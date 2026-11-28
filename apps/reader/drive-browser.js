@@ -592,5 +592,16 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
   } else if (!client.connected && config.connected && window.ReactNativeWebView) {
     silentRefresh().catch(() => {});
   }
-  return { show, hide, update, trash, setQuick, newest, onQueueItemDone, back, forward, canGoBack, canGoForward, fetch: (file, onProgress) => fetchFile(file, undefined, onProgress), get ready() { return client.ready; }, get busy() { return importing; } };
+  return {
+    show, hide, update, trash, setQuick, newest, onQueueItemDone, back, forward, canGoBack, canGoForward,
+    fetch: (file, onProgress) => fetchFile(file, undefined, onProgress),
+    // Saving to cloud: the folder trail, write permission and create/upload are reused here.
+    writeAccess,
+    get client() { return client; },
+    get currentFolder() { return folder; },
+    children: (pageToken, signal) => folder ? client.children(folder, pageToken, signal) : client.roots(pageToken, signal),
+    create: (name, blob, parent = folder, signal) => client.create(name, blob, parent, signal),
+    createFolder: (name, parent = folder, signal) => client.createFolder(name, parent, signal),
+    get ready() { return client.ready; }, get busy() { return importing; },
+  };
 }

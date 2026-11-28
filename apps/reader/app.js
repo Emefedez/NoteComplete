@@ -19,6 +19,7 @@ import { textStudy } from "./text-study.js";
 import { textFind } from "./text-find.js";
 import { groupStore, groupPanel, localMember, webMember } from "./groups.js";
 import { webViewer, normalizeLink, linkTitle } from "./web-view.js";
+import { cloudSaveController } from "./cloud-save.js";
 import { driveBrowser } from "./drive-browser.js";
 import { dropboxBrowser } from "./dropbox-browser.js";
 import { moodleBrowser } from "./moodle-browser.js";
@@ -5337,6 +5338,13 @@ const { exportRequest, exportRequested } = pageExporter({
   save,
   busy,
   closeMenus,
+  markdownPdfInfo: async () => ({
+    title: $("title").textContent || activeFileName || "Document",
+    documentText: textView.hasDocument ? textView.text : "",
+    notesText: (await notes?.flush?.(), notes?.text || ""),
+  }),
+  toHtml: (text) => call("markdownHtml", { text }),
+  imageUrl: textImageUrl,
   $,
 });
 const odtExporter = odtExportController({
@@ -6246,8 +6254,12 @@ async function exportNoteOf(entry, kind) {
   if (!file) throw Error(`${entry.name} is no longer kept on this device.`);
   await library.touch(entry.key);
   if (!(await openFromLibrary(file, entry))) return;
+  if (kind === "pdf") {
+    const button = $(doc ? "exportPdf" : "exportMarkdownPdf");
+    if (button && !button.disabled) return button.click();
+    return status("This file has no PDF export.", true);
+  }
   if (!doc) return;
-  if (kind === "pdf") return $("exportPdf").click();
   await save(true, kind);
 }
 // ⋯ on a Recent note: its decks and quizzes to Anki, without opening it.
@@ -6651,6 +6663,50 @@ const webdav = webdavBrowser({
   status,
   exportOpenNote: exportOpenNoteFile,
 });
+// Saving to cloud: reuse the connections the user already set up in Home. The browser button
+// covers a provider whose site can upload but whose API this app cannot write to.
+const webdavClient = async () => {
+  let config = {};
+  try { config = JSON.parse(localStorage.getItem("notecomplete-webdav-config-v1") || "{}") || {}; } catch { /* Optional. */ }
+  const { WebDavCloudClient } = await import("./chunked-note.js");
+  return new WebDavCloudClient().configure(config);
+};
+const cloudSave = cloudSaveController({
+  status,
+  openBrowser: (url) => { if ($("exportDialog")?.open) $("exportDialog").close(); openWeb({ url, name: linkTitle(url) }); },
+  providers: [
+    {
+      id: "drive", label: "Google Drive", rootName: "My Drive",
+      browserUrl: "https://drive.google.com/drive/u/0/my-drive",
+      isFolder: (f) => String(f.mimeType || "").includes("folder"),
+      list: async () => { await drive.writeAccess(); return (await drive.children()).files || []; },
+      createFolder: (name, parent) => drive.createFolder(name, parent),
+      upload: (name, blob, parent) => drive.create(name, blob, parent),
+    },
+    {
+      id: "webdav", label: "Nextcloud / WebDAV", rootName: "root",
+      browserUrl: (() => { try { return JSON.parse(localStorage.getItem("notecomplete-webdav-config-v1") || "{}").url || "https://nextcloud.com"; } catch { return "https://nextcloud.com"; } })(),
+      isFolder: (f) => !!f.isFolder,
+      list: async (folder) => (await webdavClient()).list(folder?.path || ""),
+      createFolder: (name, folder) => webdavClient().then((c) => c.createFolder(name, folder?.path || "")),
+      upload: (name, blob, folder) => webdavClient().then((c) => c.upload(name, blob, folder?.path || "")),
+    },
+    {
+      id: "browser", label: "Other cloud (browser)", rootName: "website",
+      browserUrl: "https://www.dropbox.com/home",
+      isFolder: () => true,
+      list: async () => [],
+      createFolder: async () => { throw Error("Create the folder in the website, then use its Upload button."); },
+      upload: async () => { throw Error("Use the browser button to upload to this cloud."); },
+    },
+  ],
+});
+$("cloudSave").onclick = async () => {
+  if ($("exportDialog")?.open) $("exportDialog").close();
+  const file = await exportOpenNoteFile();
+  if (!file) return status("Open a note or text document to save it to a cloud.", true);
+  cloudSave.open(file);
+};
 const moodle = moodleBrowser({
   library,
   queue: downloadQueue,
@@ -7185,6 +7241,8 @@ function documentControls() {
   officeButton();
   for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
+  // Markdown and the notes can be printed even when the open file has no pages.
+  if ($("exportMarkdownPdf")) $("exportMarkdownPdf").disabled = !(open || textView.hasDocument || htmlView?.hasDocument);
   // Noteful has no infinite page: a canvas exports to .nfedit only.
   for (const id of ["native", "nativeMarkdown"]) {
     $(id).dataset.title ??= $(id).title;

@@ -58,6 +58,33 @@ export class DriveClient {
     if (!response.ok) throw Error(response.status === 403 ? 'Google refused the update. Check that you can edit this file.' : `Google Drive update failed (${response.status}).`);
     return response.json();
   }
+  // Create a new file in a folder (saving an exported copy, not overwriting an existing one).
+  async create(name, blob, parent = null, signal) {
+    if (!this.canWrite) throw Error('Allow NoteComplete to update Drive files first.');
+    const metadata = { name, ...(parent?.id ? { parents: [parent.id] } : {}) };
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+    form.append('media', blob, name);
+    const url = new URL('https://www.googleapis.com/upload/drive/v3/files');
+    url.search = new URLSearchParams({ uploadType: 'multipart', supportsAllDrives: 'true', fields: 'id,name,modifiedTime,size' }).toString();
+    const headers = { Authorization: `Bearer ${this.writeToken}` };
+    if (parent?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = `${parent.id}/${parent.resourceKey}`;
+    const response = await this.fetcher(url.href, { method: 'POST', headers, body: form, signal, credentials: 'omit', redirect: 'error' });
+    if (!response.ok) throw Error(response.status === 403 ? 'Google refused the upload. Check that you can write to this folder.' : `Google Drive upload failed (${response.status}).`);
+    return response.json();
+  }
+  async createFolder(name, parent = null, signal) {
+    if (!this.canWrite) throw Error('Allow NoteComplete to update Drive files first.');
+    const url = 'https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id%2Cname%2CmimeType';
+    const headers = { Authorization: `Bearer ${this.writeToken}`, 'Content-Type': 'application/json' };
+    if (parent?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = `${parent.id}/${parent.resourceKey}`;
+    const response = await this.fetcher(url, {
+      method: 'POST', headers, signal, credentials: 'omit', redirect: 'error',
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME, ...(parent?.id ? { parents: [parent.id] } : {}) }),
+    });
+    if (!response.ok) throw Error(response.status === 403 ? 'Google refused to create the folder.' : `Creating the Drive folder failed (${response.status}).`);
+    return response.json();
+  }
   get connected() { return !!this.token && this.expires > Date.now() + 10000; }
   // Without sign-in, an API key can read folders shared as "Anyone with the link".
   get publicAccess() { return !this.connected && !!this.apiKey; }

@@ -71,6 +71,9 @@ export function pageExporter({
   download,
   jobs,
   status,
+  markdownPdfInfo = () => ({ title: '', documentText: '', notesText: '' }),
+  toHtml = null,
+  imageUrl = null,
   save = () => {},
   busy = () => false,
   closeMenus = () => {},
@@ -103,6 +106,26 @@ export function pageExporter({
       const bytes = await call('jpegPagesPdf', { data, layout, title: documentInfo().title });
       await download(bytes, `${filename()}.pdf`, 'application/pdf');
       job.finish(`PDF exported: ${pages} page${pages === 1 ? '' : 's'}.`);
+    } catch (error) {
+      job.fail(error.message);
+    }
+  }
+  // The Markdown document and its notes (which live outside the note's session for text
+  // files) as one PDF, keeping the marks, maths, figures and pinyin the reader shows.
+  async function markdownPdf() {
+    const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
+    try {
+      await save(true);
+      const info = await markdownPdfInfo();
+      const html = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
+        ...info,
+        toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
+        imageUrl: info.imageUrl || imageUrl,
+      }));
+      job.set(0.6, 'rendering the PDF');
+      const bytes = await import('./markdown-pdf.js').then((m) => m.renderMarkdownPdf(html, info.title, { call }));
+      await download(bytes, `${filename()}-text.pdf`, 'application/pdf');
+      job.finish('Markdown and notes exported as a styled PDF.');
     } catch (error) {
       job.fail(error.message);
     }
@@ -148,6 +171,7 @@ export function pageExporter({
     if ($('nativeMarkdown')) $('nativeMarkdown').onclick = () => save(true, 'markdown');
     if ($('exportProject')) $('exportProject').onclick = () => save(true, 'project');
     if ($('exportPdf')) $('exportPdf').onclick = () => { closeMenus(); if (!busy()) pdf(); };
+    if ($('exportMarkdownPdf')) $('exportMarkdownPdf').onclick = () => { closeMenus(); markdownPdf(); };
     if ($('imageTypes') && doc) {
       $('imageTypes').replaceChildren(...IMAGE_TYPES.map((t) => {
         const b = doc.createElement('button');
@@ -184,5 +208,5 @@ export function pageExporter({
     });
   }
 
-  return { pdf, image, svg, exportRequest, exportRequested };
+  return { pdf, markdownPdf, image, svg, exportRequest, exportRequested };
 }

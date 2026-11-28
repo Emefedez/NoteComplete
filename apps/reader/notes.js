@@ -200,27 +200,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       requestAnimationFrame(markLines);
     });
     $('notesEditor').querySelector('.TinyMDE')?.setAttribute('contenteditable', String(!shared || shared.canEdit));
-    // Tab indents the notes instead of moving focus to the Home button. The Chinese
-    // IME gets first refusal (its candidate list uses Tab) through its capture handler.
-    mdEl()?.addEventListener('keydown', (event) => {
-      if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
-      event.preventDefault();
-      if (!editor || (shared && !shared.canEdit)) return;
-      const anchor = editor.getSelection(true), focus = editor.getSelection(false);
-      if (!anchor || !focus) return;
-      if (!event.shiftKey && anchor.row === focus.row && anchor.col === focus.col) {
-        editor.pushHistory?.();
-        editor.paste('  ', anchor, focus);
-        return;
-      }
-      const first = Math.min(anchor.row, focus.row), last = Math.max(anchor.row, focus.row);
-      const before = editor.getContent();
-      const { text, delta } = indentNotes(before, first, last, event.shiftKey);
-      if (text === before) return;
-      editor.setContent(text);
-      const moved = ({ row, col }) => ({ row, col: Math.max(0, col + (row === first ? delta : 0)) });
-      editor.setSelection(moved(focus), moved(anchor));
-    });
     // Pictures pasted or dropped in (an animated GIF stays animated).
     attachPictureInput($('notesEditor'), (md) => { if (!shared || shared.canEdit) editor?.paste(md); });
     // Chinese typed here goes in through the editor (one change, so sharing sees it).
@@ -250,6 +229,30 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       : (() => { const line = markerLine(text, index + 1); return line == null ? null : $('notesEditor').querySelector('.TinyMDE')?.children[line]; })();
     target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
+  // Tab indents the notes instead of moving focus to the Home button. Capture on the stable
+  // host (it survives remounts) so an IME handler on .TinyMDE cannot swallow the key; only a
+  // real candidate list gets first refusal, not an empty list that is still loading.
+  $('notesEditor').addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+    if (!mdEl()?.contains(event.target)) return;
+    if (document.querySelector('.zh-ime li[data-i]')) return;
+    event.preventDefault();
+    if (!editor || (shared && !shared.canEdit)) return;
+    const anchor = editor.getSelection(true), focus = editor.getSelection(false);
+    if (!anchor || !focus) return;
+    if (!event.shiftKey && anchor.row === focus.row && anchor.col === focus.col) {
+      editor.pushHistory?.();
+      editor.paste('  ', anchor, focus);
+      return;
+    }
+    const first = Math.min(anchor.row, focus.row), last = Math.max(anchor.row, focus.row);
+    const before = editor.getContent();
+    const { text, delta } = indentNotes(before, first, last, event.shiftKey);
+    if (text === before) return;
+    editor.setContent(text);
+    const moved = ({ row, col }) => ({ row, col: Math.max(0, col + (row === first ? delta : 0)) });
+    editor.setSelection(moved(focus), moved(anchor));
+  }, true);
   $('notesEditor').addEventListener('click', event => {
     const chip = event.target.closest('[data-page]');
     if (chip) jump(Number(chip.dataset.page) - 1);

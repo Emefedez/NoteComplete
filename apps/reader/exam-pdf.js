@@ -167,14 +167,14 @@ async function waitForHostImages(host) {
   }));
 }
 
-async function webFallbackPdf(html, title, call) {
+async function webFallbackPdf(html, title, call, css = EXAM_PRINT_CSS) {
   const host = document.createElement('div');
   Object.assign(host.style, {
     position: 'fixed', left: '-10000px', top: '0', width: '794px', visibility: 'hidden', pointerEvents: 'none',
   });
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const styleEl = document.createElement('style');
-  styleEl.textContent = EXAM_PRINT_CSS;
+  styleEl.textContent = css;
   host.append(styleEl);
   for (const child of Array.from(doc.body.children)) {
     if (child.tagName !== 'SCRIPT') host.append(document.importNode(child, true));
@@ -209,12 +209,12 @@ async function webFallbackPdf(html, title, call) {
   }
 }
 
-export async function renderExamPdfAndTapes(html, { title = 'Exam', bridge = globalThis.notecompleteFiles, call } = {}) {
+export async function renderExamPdfAndTapes(html, { title = 'Exam', bridge = globalThis.notecompleteFiles, call, css = EXAM_PRINT_CSS } = {}) {
   if (typeof bridge?.renderHtmlPdf === 'function') {
     const res = await bridge.renderHtmlPdf(html);
     const pdf = res.pdf instanceof Uint8Array ? res.pdf : new Uint8Array(res.pdf);
     const sizes = res.sizes?.length ? res.sizes : Array.from({ length: res.pageCount || 1 }, () => [...A4_UNITS]);
     return { pdf, sizes, pageCount: sizes.length, tapes: res.tapes || [] };
   }
-  return webFallbackPdf(html, title, call);
+  return webFallbackPdf(html, title, call, css);
 }

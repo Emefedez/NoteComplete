@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prefabMarkdown, markdownForOffice, PREFAB_LINE, MARKDOWN_TABLE, insertPrefabInto, prefabCommand } from './markdown-prefab.js';
+import { prefabMarkdown, markdownForOffice, markdownMathForOffice, PREFAB_LINE, MARKDOWN_TABLE, insertPrefabInto, prefabCommand } from './markdown-prefab.js';
 import { extractPrefabSpecFromDataUri } from './chinese/zh-menu.js';
 import { cards } from './prefab-registry.js';
 
@@ -82,4 +82,19 @@ test('svgUriSize reads a figure size from width/height or the viewBox', async ()
   assert.equal(svgUriSize(uri('<svg></svg>')), null);
   const line = (await prefabMarkdown({ spec: card('uml-class').spec })).trim();
   assert.ok(svgUriSize(line.match(PREFAB_LINE)[2])?.every((n) => n > 0));
+});
+
+test('markdownForOffice typesets LaTeX as PNGs but leaves prices, code and broken TeX alone', async () => {
+  const seen = [];
+  const out = await markdownMathForOffice(
+    'A $x^2$ and $$\\frac{a}{b}$$, \\[c\\], price $5 and $10, `code $z$`, bad $\\foo{$.',
+    async (tex, display) => {
+      seen.push([tex, display]);
+      return tex.includes('foo') ? null : 'data:image/png;base64,AAAA';
+    },
+  );
+  assert.deepEqual(seen, [['x^2', false], ['\\frac{a}{b}', true], ['c', true], ['\\foo{', false]]);
+  assert.match(out, /A !\[x\^2\]\(data:image\/png;base64,AAAA\)/);
+  assert.match(out, /price \$5 and \$10, `code \$z\$`, bad \$\\foo\{\$\./);
+  assert.equal(await markdownMathForOffice('plain $5 and $10', async () => { throw Error('not called'); }), 'plain $5 and $10');
 });

@@ -5,6 +5,9 @@
 // (UML, charts, algorithms, stroke order…) goes in from the editor's toolbar (prefabCommand) or
 // its right-click menu, and markdownForOffice turns them into PNG pictures for Euro-Office.
 import { paintEditorHighlights, applyHighlight } from './md-highlight.js';
+// Euro-Office's Markdown converter writes raw $…$ TeX as plain text (it never makes an
+// Office equation), so LaTeX is rasterised to a PNG here, the same way prefab SVGs are.
+const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?![\d\s])([^$\n]+?)(?<![\s\\])\$(?![$])/g;
 import { paths as iconPaths } from './icons.js';
 
 export const MARKER = /^\s*<!--\s*page\s+(\d+)\s*-->\s*$/;
@@ -62,14 +65,74 @@ export async function insertPrefabInto(editor, choose, after = () => {}, place =
   return true;
 }
 
+// One formula as a white-background PNG data URI. MathML is drawn by the browser inside an
+// SVG foreignObject; KaTeX's own CSS/fonts are not needed for this. Bad TeX keeps its source.
+export async function latexToPng(tex, display = false, { scale = 2, fontSize = 20 } = {}) {
+  const { loadKatex } = await import('./rich-text.js');
+  const katex = await loadKatex();
+  const mathml = katex.renderToString(tex, { displayMode: display, throwOnError: true, output: 'mathml' });
+  const style = `background:#fff;color:#000;font:${fontSize}px/1.25 serif;padding:4px;white-space:nowrap`;
+  const probe = document.createElement('div');
+  probe.style.cssText = `position:fixed;left:-100000px;top:0;${style}`;
+  probe.innerHTML = mathml;
+  document.body.append(probe);
+  const rect = probe.getBoundingClientRect();
+  const w = Math.max(24, Math.ceil(rect.width) + 10), h = Math.max(20, Math.ceil(rect.height) + 10);
+  probe.remove();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">`
+    + `<foreignObject x="0" y="0" width="${w}" height="${h}">`
+    + `<div xmlns="http://www.w3.org/1999/xhtml" style="${style}">${mathml}</div>`
+    + `</foreignObject></svg>`;
+  const img = new Image();
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(Error('LaTeX rasterization failed'));
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
+
+// Markdown maths → PNG pictures. Code, prices ($5), escaped dollars and broken TeX stay as
+// they were; every distinct formula is drawn only once.
+export async function markdownMathForOffice(md, rasterize = latexToPng) {
+  const parts = String(md || '').split(/(```[\s\S]*?```|`[^`\n]+`|!\[[^\]\n]*\]\([^)\n]*\))/g);
+  const cache = new Map();
+  async function rewrite(segment) {
+    const found = [...segment.matchAll(MATH_PATTERN)];
+    if (!found.length) return segment;
+    const info = found.map((m) => {
+      const tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+      const display = m[1] != null || m[2] != null;
+      return { m, tex, display, key: `${display ? 'd' : 'i'}:${tex}` };
+    }).filter((x) => x.tex);
+    for (const x of info) if (!cache.has(x.key)) cache.set(x.key, await Promise.resolve(rasterize(x.tex, x.display)).catch(() => null));
+    let out = '', last = 0;
+    for (const x of info) {
+      const png = cache.get(x.key);
+      if (!png) continue;
+      out += `${segment.slice(last, x.m.index)}![${x.tex.replace(/[[\]\n\r]/g, ' ')}](${png})`;
+      last = x.m.index + x.m[0].length;
+    }
+    return out + segment.slice(last);
+  }
+  for (let i = 0; i < parts.length; i += 2) parts[i] = await rewrite(parts[i]);
+  return parts.join('');
+}
+
 // Markdown for Euro-Office: each prefab picture (an SVG data URI, which its converter does not
 // draw) becomes a PNG data URI of the same figure, so the converted document shows it. The
 // prefab's spec is carried in the Markdown alt text as `notecomplete-prefab:<json>` so
 // Euro-Office keeps it in the image's description and right-click → Edit prefab… can reopen it.
 // `rasterize(svgDataUri)` resolves to a PNG data URI or null (that picture then stays as it was).
 // The same figure is drawn once.
-export async function markdownForOffice(md, rasterize, { embedSpec = false } = {}) {
-  const text = String(md || '');
+export async function markdownForOffice(md, rasterize, { embedSpec = false, math = true, latexRasterizer = null } = {}) {
+  let text = String(md || '');
+  if (math) text = await markdownMathForOffice(text, latexRasterizer || undefined);
   const found = [...text.matchAll(prefabPattern())];
   if (!found.length) return text;
   const { extractPrefabSpecFromDataUri } = embedSpec ? await import('./chinese/zh-menu.js') : {};

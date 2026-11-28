@@ -19,6 +19,11 @@ version comes out, move that file's version section here and write the new one i
 - **Polish for the Markdown split editor.** The preview's typing indicator is now a 1-pixel line that blinks like a text caret (and stays still when reduced motion is preferred). Line numbers now sit inside each pane's existing margin, so turning them on no longer narrows the text.
 - **Underlining LaTeX works.** Highlighting visible formula text wraps the whole `$…$` expression instead of putting `==` inside the math, so KaTeX keeps rendering it. Underline and Normal highlight are also in the editor's right-click menu, next to Insert prefab and Paste.
 
+## 2.0.47
+
+- **Underline in the selection bar.** The popup that appears over selected text in the Markdown editor now has *Underline* in its **Format** row, next to Bold, Italic, Highlight and Inline code. On a formula, it wraps the whole `$…$` expression, so the LaTeX still renders.
+- **Scrollable menus.** A context menu taller than the window now scrolls inside itself; wheeling over it scrolls instead of closing it (wheeling outside still dismisses it).
+
 ## 2.0.43
 
 - **Reorder notebook pages from AI/MCP (`move_page`).** The NoteComplete MCP can now move any page to a new display position (`move_page(path, from_page, to_page)`), keeping a backup when editing in place and returning a preview of the page in its new place. AI study workflows can restructure or rebalance crowded notes instead of rebuilding them from scratch.

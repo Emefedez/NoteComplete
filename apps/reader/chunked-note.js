@@ -491,6 +491,13 @@ export class WebDavCloudClient {
     return new File([await res.arrayBuffer()], item.name);
   }
 
+  async createFolder(name, folder = '') {
+    if (!this.configured) throw Error('Connect a Nextcloud or WebDAV link first.');
+    const relPath = [String(folder || '').replace(/^\/+|\/+$/g, ''), name].filter(Boolean).join('/');
+    const res = await this.fetcher(this.itemUrl(relPath), { method: 'MKCOL', headers: this.headers() });
+    if (!res.ok && res.status !== 405) throw Error(`Creating the WebDAV folder failed (${res.status}).`);
+    return { path: relPath, name };
+  }
   async upload(name, bytes, folder = '') {
     if (!this.configured) throw Error('Connect a Nextcloud or WebDAV link first.');
     const relPath = [String(folder || '').replace(/^\/+|\/+$/g, ''), name].filter(Boolean).join('/');

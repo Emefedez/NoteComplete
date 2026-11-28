@@ -208,8 +208,14 @@ export function imeReduce(state, k) {
     if (!buffer && !s.chosen.length) return { state: clear(s), handled: true };
     return { state: { ...s, buffer, justChose: false, cands: buffer ? s.cands : null }, handled: true, query: buffer || undefined };
   }
-  if (key === 'ArrowRight' || (key === 'Tab' && !k.shift)) return move(s, 1);
-  if (key === 'ArrowLeft' || (key === 'Tab' && k.shift)) return move(s, -1);
+  // Tab belongs to the candidate list only while it actually has candidates to move through.
+  // With an empty (or still loading) list it must reach the editor, where Tab indents notes.
+  if (key === 'Tab') {
+    if (!items(s).length) return { state: s };
+    return move(s, k.shift ? -1 : 1);
+  }
+  if (key === 'ArrowRight') return move(s, 1);
+  if (key === 'ArrowLeft') return move(s, -1);
   if (key === 'ArrowDown') return moveVertical(s, 1);
   if (key === 'ArrowUp') return moveVertical(s, -1);
   if (key in PAGE_KEYS) return page(s, PAGE_KEYS[key]);

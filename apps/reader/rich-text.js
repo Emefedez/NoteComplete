@@ -124,7 +124,7 @@ export function loadKatex() {
 
 // `document`: a text document's own Markdown, whose links are not AI page or image
 // references (text-view.js follows them); web links still open in the browser.
-export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null } = {}) {
+export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html' } = {}) {
   // A document's HTML tables with merged cells (office.js writes them) are the one piece of
   // raw HTML read as markup: rebuilt from their cells, spans only (html-table.js).
   const marker = `NCTABLE${Math.random().toString(36).slice(2, 10)}`;
@@ -189,7 +189,7 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   for (const span of maths) {
     const source = span.textContent;
     span.dataset.tex = source;
-    tex.render(source, span, { displayMode: span.classList.contains('math-display'), throwOnError: false, output: 'html' });
+    tex.render(source, span, { displayMode: span.classList.contains('math-display'), throwOnError: false, output: katexOutput });
   }
 }
 
