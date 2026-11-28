@@ -77,6 +77,25 @@ export function markerLine(text, page) {
   return i < 0 ? null : i;
 }
 
+// Two spaces per indent level on every line of a selection in the Markdown editor.
+// `delta` is how much the first line's column moved, so the caret can follow it.
+export function indentNotes(text, first, last, outdent = false) {
+  const lines = text.split('\n');
+  let delta = 0;
+  for (let row = Math.max(0, first); row <= Math.min(lines.length - 1, last); row++) {
+    if (outdent) {
+      const spaces = lines[row].match(/^ {1,2}/)?.[0].length || 0;
+      if (!spaces) continue;
+      lines[row] = lines[row].slice(spaces);
+      if (row === first) delta = -spaces;
+    } else {
+      lines[row] = `  ${lines[row]}`;
+      if (row === first) delta = 2;
+    }
+  }
+  return { text: lines.join('\n'), delta };
+}
+
 export function notesController({ call, jump, currentPage, store, status, editPrefab = null, choosePrefab = null }) {
   // `core`: notes of a note live in its session (saved with projects and .notecomplete);
   // an HTML page has no session or pages, so its notes are only kept on this device.
@@ -181,6 +200,27 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       requestAnimationFrame(markLines);
     });
     $('notesEditor').querySelector('.TinyMDE')?.setAttribute('contenteditable', String(!shared || shared.canEdit));
+    // Tab indents the notes instead of moving focus to the Home button. The Chinese
+    // IME gets first refusal (its candidate list uses Tab) through its capture handler.
+    mdEl()?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!editor || (shared && !shared.canEdit)) return;
+      const anchor = editor.getSelection(true), focus = editor.getSelection(false);
+      if (!anchor || !focus) return;
+      if (!event.shiftKey && anchor.row === focus.row && anchor.col === focus.col) {
+        editor.pushHistory?.();
+        editor.paste('  ', anchor, focus);
+        return;
+      }
+      const first = Math.min(anchor.row, focus.row), last = Math.max(anchor.row, focus.row);
+      const before = editor.getContent();
+      const { text, delta } = indentNotes(before, first, last, event.shiftKey);
+      if (text === before) return;
+      editor.setContent(text);
+      const moved = ({ row, col }) => ({ row, col: Math.max(0, col + (row === first ? delta : 0)) });
+      editor.setSelection(moved(focus), moved(anchor));
+    });
     // Pictures pasted or dropped in (an animated GIF stays animated).
     attachPictureInput($('notesEditor'), (md) => { if (!shared || shared.canEdit) editor?.paste(md); });
     // Chinese typed here goes in through the editor (one change, so sharing sees it).
