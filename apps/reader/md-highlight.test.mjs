@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { findHighlights, findMarkdownHighlights, highlightStyle, highlightElement, stripHighlights, wrapHighlight, highlightAt, tinyMdeHighlightGrammar, highlightMenuEntries } from './md-highlight.js';
+import { findHighlights, findMarkdownHighlights, highlightStyle, highlightElement, stripHighlights, wrapHighlight, highlightAt, tinyMdeHighlightGrammar, highlightMenuEntries, applyHighlight, mathSpanAt } from './md-highlight.js';
 import { plainText } from './rich-text.js';
 
 const texts = (s) => findHighlights(s).map((h) => [h.tag, h.text]);
@@ -122,4 +122,23 @@ test('the highlight menu has a plain underline and a normal highlight', () => {
   wrapped = null;
   highlightMenuEntries(editor).find((e) => e.label === 'Normal highlight').run();
   assert.deepEqual(wrapped, { before: '==', after: '==' });
+});
+
+test('underlining visible LaTeX marks the whole formula, not its inside', () => {
+  const formula = '$TamMaxTrabajo = nº \\;  máx\\,págs\\,trbj\\;  \\cdot tam = 2^{p} \\cdot 2^{10} B = 64KiB$';
+  const line = `Before ${formula} after`;
+  const inside = line.indexOf('máx');
+  const span = mathSpanAt(line, inside, inside + 3);
+  assert.deepEqual([line.slice(span.start, span.end)], [formula]);
+  let result = '';
+  const editor = {
+    getSelection: (anchor = false) => ({ row: 0, col: anchor ? inside : inside + 3 }),
+    lines: [line],
+    wrapSelection: (pre, post, focus, anchor) => {
+      result = line.slice(0, anchor.col) + pre + line.slice(anchor.col, focus.col) + post + line.slice(focus.col);
+    },
+  };
+  assert.equal(applyHighlight(editor, '_'), true);
+  assert.equal(result, `Before =={_}${formula}== after`);
+  assert.equal(result.indexOf('==', result.indexOf('$')), result.lastIndexOf('=='));
 });

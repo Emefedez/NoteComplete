@@ -4,7 +4,7 @@
 // document view's Markdown editor (text-view.js), so neither pulls in the other. Any prefab
 // (UML, charts, algorithms, stroke order…) goes in from the editor's toolbar (prefabCommand) or
 // its right-click menu, and markdownForOffice turns them into PNG pictures for Euro-Office.
-import { paintEditorHighlights } from './md-highlight.js';
+import { paintEditorHighlights, applyHighlight } from './md-highlight.js';
 import { paths as iconPaths } from './icons.js';
 
 export const MARKER = /^\s*<!--\s*page\s+(\d+)\s*-->\s*$/;
@@ -220,8 +220,29 @@ export function attachMarkdownPrefabContextMenu({
       if (hit && root.contains(node)) { sel?.removeAllRanges(); sel?.addRange(hit); }
       const place = editor.getSelection(false);
       const { clientX: x, clientY: y } = event;
+      // Underline / highlight the word under the pointer (or the current selection) from the
+      // same pop-up menu, so formatting is available without reaching for the format bar.
+      const mark = (tag) => {
+        const focus = editor.getSelection(false), anchor = editor.getSelection(true);
+        if (!focus) return;
+        let { row } = focus, start, end;
+        if (anchor && (anchor.row !== row || anchor.col !== focus.col)) {
+          start = Math.min(anchor.col, focus.col); end = Math.max(anchor.col, focus.col);
+        } else {
+          const line = editor.lines?.[row] || '';
+          const word = /[\p{L}\p{N}_]/u;
+          start = focus.col; end = focus.col;
+          while (start > 0 && word.test(line[start - 1])) start--;
+          while (end < line.length && word.test(line[end])) end++;
+          if (start === end) return;
+          editor.setSelection({ row, col: end }, { row, col: start });
+        }
+        applyHighlight(editor, tag);
+      };
       import('./context-menu.js').then(({ openContextMenu }) => openContextMenu(x, y, [
         { label: 'Insert prefab…', icon: 'graph', run: () => insertPrefabInto(editor, choosePrefab, afterInsert, place) },
+        { label: 'Underline', icon: 'highlight', run: () => mark('_') },
+        { label: 'Normal highlight', icon: 'highlight', run: () => mark('') },
         ...extraEntries(),
         '-',
         navigator.clipboard?.readText && { label: 'Paste', key: 'Ctrl V', run: async () => { const t = await navigator.clipboard.readText().catch(() => ''); if (t) { if (place) editor.paste(t, place, place); else editor.paste(t); } } },

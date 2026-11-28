@@ -59,3 +59,8 @@ test('greedy alignment survives small edits in either stream', () => {
   assert.equal(s2d.filter((j) => j >= 0).length, shown(a).length);
   assert.equal(d2s.filter((i) => i >= 0).length, shown(b).length);
 });
+
+test('a highlight around a formula is one rendered character', () => {
+  const s = sourceStream('See =={_}$x^2$== now');
+  assert.equal(shown(s), 'See \uFFFC now');
+});

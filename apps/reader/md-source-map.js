@@ -77,7 +77,10 @@ export function sourceStream(markdown) {
       // ==highlight== and =={tag}highlight==: the tag is markup, the words are text.
       if (rest.startsWith('==') && (m = /^==(?:\{([._]?[A-Za-z0-9#-]{0,24})\})?([^=\n]*?[^\s=])==/.exec(rest))) {
         const inner = 2 + (m[1] ? m[1].length + 2 : 0);
-        for (let k = 0; k < m[2].length; k++) add(m[2][k], at + inner + k);
+        // =={_}$x^2$== marks a whole formula (md-highlight.js keeps math intact); it is
+        // still one rendered box, not the characters of the LaTeX.
+        if (/^(?:\$[^$\n]+\$|\$\$[^$\n]*\$\$|\\\[[^\n]*\\\]|\\\([^\n]*\\\))$/.test(m[2])) add(ATOMIC, at + inner);
+        else for (let k = 0; k < m[2].length; k++) add(m[2][k], at + inner + k);
         i += m[0].length; continue;
       }
       if ((m = /^(`+)([\s\S]*?)\1/.exec(rest))) {

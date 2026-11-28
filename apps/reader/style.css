@@ -465,24 +465,25 @@ body.pages-dark .text-diagram .diagram-view img { filter: invert(0.88) hue-rotat
 .doc-editor-plain:focus, .doc-editor-plain:focus-visible { outline: none; }
 /* Markdown line numbers: one toggle in the document bar, a gutter in each pane. The editor
    counts its own source lines; the preview's numbers come from the source↔preview map. */
-#textView.md-line-numbers .notes-render.text-doc:not(.text-diagram-editor),
-#textView.md-line-numbers .doc-editor .notes-editor .TinyMDE { padding-left: calc(max(24px, calc((100cqi - var(--text-width, 760px)) / 2)) + 2.6em); }
+/* No extra padding: the numbers sit inside the margin the pane already has. */
 #textView.md-line-numbers .doc-editor .notes-editor .TinyMDE { counter-reset: md-line; }
 #textView.md-line-numbers .doc-editor .notes-editor .TinyMDE > div { position: relative; counter-increment: md-line; }
 #textView.md-line-numbers .doc-editor .notes-editor .TinyMDE > div::before,
 #textView.md-line-numbers .notes-render.text-doc > [data-md-line]::before,
 #textView.md-line-numbers .notes-render.text-doc :is(li, tr)[data-md-line]::before {
   content: attr(data-md-line);
-  position: absolute; left: -2.6em; top: 0; width: 2.2em;
-  text-align: right; color: var(--muted); font: 11px/1.65 ui-monospace, "JetBrains Mono", monospace;
+  position: absolute; left: -1.9em; top: 0; width: 1.8em;
+  text-align: right; color: var(--muted); font: 10px/1.65 ui-monospace, "JetBrains Mono", monospace;
   pointer-events: none; user-select: none;
 }
 #textView.md-line-numbers .notes-render.text-doc > [data-md-line],
 #textView.md-line-numbers .notes-render.text-doc :is(li, tr)[data-md-line] { position: relative; }
 #textView.md-line-numbers .doc-editor .notes-editor .TinyMDE > div::before { content: counter(md-line); }
 /* The caret's twin in the preview, while typing (and 20 s after the last keystroke). */
-.md-caret-mirror { position: absolute; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 3; }
+.md-caret-mirror { position: absolute; width: 1px; background: var(--accent); pointer-events: none; z-index: 3; animation: md-caret-blink 1.06s steps(1, end) infinite; }
 .md-caret-mirror[hidden] { display: none; }
+@keyframes md-caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .md-caret-mirror { animation: none; } }
 #textEdit[aria-pressed="true"], #htmlEdit[aria-pressed="true"], #htmlNotes[aria-expanded="true"], #textNotes[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
 .html-bar .zoom-controls { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; }
 /* Document bar actions are filled chips, like the File menu's export buttons (MD, PDF…);

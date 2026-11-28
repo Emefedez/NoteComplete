@@ -215,6 +215,20 @@ export function highlightAt(line, col) {
   return findHighlights(line).find((h) => col >= h.start && col <= h.end) || null;
 }
 
+// Math spans on one line ($…$, $$…$$, \(…\), \[…\]). Highlights inside the delimiters
+// would be read as LaTeX by KaTeX, so a mark over visible formula text has to wrap the
+// whole expression, delimiters included.
+export function mathSpans(line) {
+  const spans = [];
+  const re = /\$\$[^$\n]*?\$\$|\$([^$\n]+?)\$(?!\d)|\\\[[^\n]*?\\\]|\\\([^\n]*?\\\)/g;
+  let m;
+  while ((m = re.exec(String(line ?? '')))) spans.push({ start: m.index, end: m.index + m[0].length });
+  return spans;
+}
+export function mathSpanAt(line, from, to) {
+  return mathSpans(line).find((span) => from < span.end && to > span.start) || null;
+}
+
 // Takes the highlight off around the caret (or the selection's start) in a TinyMDE editor.
 export function removeHighlight(editor) {
   const at = editor.getSelection?.(false), anchor = editor.getSelection?.(true);
@@ -248,9 +262,19 @@ export function applyHighlight(editor, tag = '') {
     return true;
   }
   if (!anchor || anchor.row !== at.row || anchor.col === at.col) return false;
-  const [a, b] = at.col < anchor.col ? [at.col, anchor.col] : [anchor.col, at.col];
-  const picked = line.slice(a, b), lead = picked.match(/^\s*/)[0].length, trail = picked.match(/\s*$/)[0].length;
-  if (lead === picked.length) return false;
+  let [a, b] = at.col < anchor.col ? [at.col, anchor.col] : [anchor.col, at.col];
+  let lead = 0, trail = 0;
+  // A selection over part of a formula (or over its rendered text, mirrored by the split
+  // preview) becomes a mark around the whole formula: $...$ stays intact for KaTeX.
+  const math = mathSpanAt(line, a, b);
+  if (math) {
+    a = math.start; b = math.end;
+  } else {
+    const picked = line.slice(a, b);
+    lead = picked.match(/^\s*/)[0].length;
+    trail = picked.match(/\s*$/)[0].length;
+    if (lead === picked.length) return false;
+  }
   editor.wrapSelection(`==${tag ? `{${tag}}` : ''}`, '==', { row: at.row, col: b - trail }, { row: at.row, col: a + lead });
   return true;
 }
@@ -296,8 +320,11 @@ export function highlightCommand(svgPath = 'm9 4 8 8-5 5-8-8 5-5ZM5 10l-3 6 6-2M
       const button = pointer?.target?.closest?.('.TMCommandButton');
       const box = button?.getBoundingClientRect?.();
       const x = box ? box.left : pointer?.x || 80, y = box ? box.bottom + 4 : pointer?.y || 80;
-      // The selection is lost when the menu takes the focus: kept, and given back.
-      const focus = editor.getSelection(false), anchor = editor.getSelection(true);
+      // The selection is lost when the menu takes the focus: kept, and given back. A
+      // selection left in the preview (or elsewhere) is not the editor's to read.
+      const outside = globalThis.getSelection?.()?.anchorNode && editor.e && !editor.e.contains(globalThis.getSelection().anchorNode);
+      const focus = outside ? null : editor.getSelection(false);
+      const anchor = focus ? editor.getSelection(true) : null;
       const run = (fn) => () => { if (focus) editor.setSelection(focus, anchor); fn(); };
       const { openContextMenu } = await import('./context-menu.js');
       openContextMenu(x, y, highlightMenuEntries(editor, run), { title: 'Highlight' });
