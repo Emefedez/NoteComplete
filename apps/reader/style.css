@@ -378,7 +378,7 @@ main {
 #textRubyToggle { min-width: 30px; min-height: 28px; padding: 2px 6px 0; border-radius: 6px; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 #textRubyToggle ruby { ruby-position: over; }
 #textRubyToggle rt { font-size: 8px; line-height: 1; font-weight: 500; }
-.text-body-pane { flex: 1; min-width: 0; display: flex; container-type: inline-size; }
+.text-body-pane { flex: 1; min-width: 0; display: flex; position: relative; container-type: inline-size; }
 .text-body-pane:has(> #textBody[hidden]) { display: none; }
 .text-split-resize { display: none; flex: none; position: relative; touch-action: none; user-select: none; }
 .text-split-resize::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1px; height: 100%; background: var(--line); transition: background .15s ease, width .15s ease; }
@@ -463,6 +463,26 @@ body.pages-dark .text-diagram .diagram-view img { filter: invert(0.88) hue-rotat
   padding-right: 16px;
 }
 .doc-editor-plain:focus, .doc-editor-plain:focus-visible { outline: none; }
+/* Markdown line numbers: one toggle in the document bar, a gutter in each pane. The editor
+   counts its own source lines; the preview's numbers come from the source↔preview map. */
+#textView.md-line-numbers .notes-render.text-doc:not(.text-diagram-editor),
+#textView.md-line-numbers .doc-editor .notes-editor .TinyMDE { padding-left: calc(max(24px, calc((100cqi - var(--text-width, 760px)) / 2)) + 2.6em); }
+#textView.md-line-numbers .doc-editor .notes-editor .TinyMDE { counter-reset: md-line; }
+#textView.md-line-numbers .doc-editor .notes-editor .TinyMDE > div { position: relative; counter-increment: md-line; }
+#textView.md-line-numbers .doc-editor .notes-editor .TinyMDE > div::before,
+#textView.md-line-numbers .notes-render.text-doc > [data-md-line]::before,
+#textView.md-line-numbers .notes-render.text-doc :is(li, tr)[data-md-line]::before {
+  content: attr(data-md-line);
+  position: absolute; left: -2.6em; top: 0; width: 2.2em;
+  text-align: right; color: var(--muted); font: 11px/1.65 ui-monospace, "JetBrains Mono", monospace;
+  pointer-events: none; user-select: none;
+}
+#textView.md-line-numbers .notes-render.text-doc > [data-md-line],
+#textView.md-line-numbers .notes-render.text-doc :is(li, tr)[data-md-line] { position: relative; }
+#textView.md-line-numbers .doc-editor .notes-editor .TinyMDE > div::before { content: counter(md-line); }
+/* The caret's twin in the preview, while typing (and 20 s after the last keystroke). */
+.md-caret-mirror { position: absolute; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 3; }
+.md-caret-mirror[hidden] { display: none; }
 #textEdit[aria-pressed="true"], #htmlEdit[aria-pressed="true"], #htmlNotes[aria-expanded="true"], #textNotes[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
 .html-bar .zoom-controls { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; }
 /* Document bar actions are filled chips, like the File menu's export buttons (MD, PDF…);
@@ -2985,6 +3005,7 @@ body.study-text [data-material="pdf"], body.study-text [data-material="note"], b
 /* Find in a text document (text-find.js): same colours as the matches on note pages. */
 ::highlight(text-find) { background-color: #ffd33d59; }
 ::highlight(text-find-current) { background-color: #ff8a0099; }
+::highlight(md-sync) { background-color: #4c9aff55; }
 /* Stars in a folder (groups.js starButton): empty until clicked, then filled; starred documents are listed first. */
 .star-toggle { flex: none; display: inline-grid; place-items: center; width: 24px; min-height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .star-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; }

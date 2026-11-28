@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DOMParser } from '@xmldom/xmldom';
+import { sourceStream, domStream, alignStreams, buildSourceMap, indexFromRowCol, rowColFromIndex } from './md-source-map.js';
+
+const parse = (html) => new DOMParser().parseFromString(`<div>${html}</div>`, 'text/xml').documentElement;
+const shown = (stream) => stream.map((t) => t.ch).join('');
+
+test('the source stream drops Markdown syntax and keeps source offsets', () => {
+  const md = '# Tema\nSome **bold** and [a link](https://x.test) and =={pink}marked==.\n- item 1\n- item 2\n';
+  const s = sourceStream(md);
+  assert.equal(shown(s), 'Tema Some bold and a link and marked. item 1 item 2');
+  for (const t of s) if (t.ch !== ' ') assert.equal(md[t.at], t.ch, `offset ${t.at}`);
+});
+
+test('code, maths, pictures and page chips are one character each', () => {
+  const s = sourceStream('a `code b` $x^2$ ![pic](f.png)\n<!-- page 3 -->\nc');
+  assert.equal(shown(s), 'a code b \uFFFC \uFFFC \uFFFC c');
+  const stream = domStream(parse('<p>a <code>code b</code> <span class="math"><span class="katex">x^2</span></span> <img src="f.png"></p>\n<div class="md-page" data-page="3">Page 3</div>\n<p>c</p>'));
+  assert.equal(shown(stream), 'a code b \uFFFC \uFFFC \uFFFC c');
+});
+
+test('dom stream skips KaTeX duplicates and ruby annotations', () => {
+  const stream = domStream(parse('<p>a <span class="math"><span class="katex"><span class="katex-mathml">x y</span><span class="katex-html">x</span></span></span><ruby>字<rt>zì</rt></ruby></p>'));
+  assert.equal(shown(stream), 'a \uFFFC字');
+});
+
+test('the map converts source positions to DOM points and back', () => {
+  const md = '# Tema\nSome **bold** and =={pink}marked== text.\n- first item\n- second item\n';
+  const html = '<h1>Tema</h1>\n<p>Some <strong>bold</strong> and <mark class="md-hl">marked</mark> text.</p>\n<ul>\n<li>first item</li>\n<li>second item</li>\n</ul>';
+  const parsed = parse(html);
+  const map = buildSourceMap(parsed, md);
+  assert.equal(map.size > 20, true);
+  assert.equal(map.lineAt(map.sourceForNode(parsed.getElementsByTagName('li')[0])), 3);
+  for (const token of sourceStream(md)) {
+    if (token.ch === ' ') continue;
+    const point = map.fromSource(token.at);
+    assert.ok(point, `no preview point for ${token.at}`);
+    const back = map.toSource(point.node, point.offset);
+    assert.ok(back != null && Math.abs(back - token.at) <= 2, `${md.slice(token.at, token.at + 8)} → ${back}`);
+  }
+  // A known word maps to where it is rendered.
+  const bold = md.indexOf('bold');
+  const point = map.fromSource(bold);
+  assert.equal(point.node.data.slice(point.offset, point.offset + 4), 'bold');
+});
+
+test('row/column helpers agree with the source indices', () => {
+  const md = 'one\ntwo\nthree';
+  for (const index of [0, 2, 4, 8, 13]) {
+    assert.equal(indexFromRowCol(md, rowColFromIndex(md, index)), index);
+  }
+});
+
+test('greedy alignment survives small edits in either stream', () => {
+  const a = sourceStream('Hello **world** and ==words==');
+  const b = domStream(parse('<p>Hello <strong>world</strong> and <mark>words</mark></p>'));
+  const { s2d, d2s } = alignStreams(a, b);
+  assert.equal(s2d.filter((j) => j >= 0).length, shown(a).length);
+  assert.equal(d2s.filter((i) => i >= 0).length, shown(b).length);
+});

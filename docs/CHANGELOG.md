@@ -4,6 +4,10 @@ Every version's changes before the latest one, newest first. The latest release'
 in [RELEASE_NOTES.md](RELEASE_NOTES.md), which is the text of the GitHub release: when a new
 version comes out, move that file's version section here and write the new one in its place.
 
+## 2.0.44
+
+- **Tab indents in the Markdown notes editor.** Pressing Tab in the notes editor now inserts two spaces at the caret instead of moving focus to the Home button. With a selection, Tab indents every selected line by two spaces and Shift+Tab outdents them.
+
 ## 2.0.43
 
 - **Reorder notebook pages from AI/MCP (`move_page`).** The NoteComplete MCP can now move any page to a new display position (`move_page(path, from_page, to_page)`), keeping a backup when editing in place and returning a preview of the page in its new place. AI study workflows can restructure or rebalance crowded notes instead of rebuilding them from scratch.

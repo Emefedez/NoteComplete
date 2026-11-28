@@ -9,6 +9,7 @@ import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
 import { rubyOn, setRuby, rubyElement } from './chinese/ruby.js';
 import { decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
+import { buildSourceMap, indexFromRowCol, rowColFromIndex } from './md-source-map.js';
 
 export { isTextName, isMarkdownName, isDiagramName } from './text-types.js';
 
@@ -80,6 +81,9 @@ export function headingFor(headings, fragment) {
 // a word after a table's copy (table-filter.js attachTableFilters says more).
 export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, openLink = () => {}, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
+  // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
+  // belongs to the preview currently in `body`; it is rebuilt on every render.
+  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
@@ -286,6 +290,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       splitBtn.hidden = !canSplit;
       splitBtn.setAttribute('aria-pressed', String(inSplit));
     }
+    if (linesBtn) linesBtn.hidden = !canSplit;
     root?.classList?.toggle('split-preview', inSplit);
     root?.classList?.toggle('text-markdown-edit', canSplit);
     if (inSplit) body.hidden = false;
@@ -297,10 +302,140 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   if (splitBtn) {
     splitBtn.onclick = () => {
       splitPreview = !splitPreview;
+      if (!splitPreview) { clearPreviewMarks(); clearCaret(); }
       syncSplitLayout();
       if (editing && splitPreview) render();
     };
   }
+  // ---- Source ↔ preview: selection, line numbers and the caret shown in the preview. ----
+  const linesBtn = root?.querySelector?.('#textLinesToggle') || null;
+  const caretHost = root?.querySelector?.('.text-body-pane') || body.parentElement;
+  const LINES_KEY = 'notecomplete-text-lines';
+  let linesOn = false;
+  try { linesOn = localStorage.getItem(LINES_KEY) === '1'; } catch { /* Optional. */ }
+  const marks = globalThis.CSS?.highlights && typeof globalThis.Highlight !== 'undefined';
+  function clearPreviewMarks() {
+    if (marks) { CSS.highlights.delete('md-sync'); CSS.highlights.delete('md-caret'); }
+  }
+  function paintSelection(from, to) {
+    if (!marks || !sourceMap) return;
+    const a = sourceMap.fromSource(from), b = sourceMap.fromSource(to, true);
+    if (!a || !b) { CSS.highlights.delete('md-sync'); return; }
+    const range = body.ownerDocument.createRange();
+    try { range.setStart(a.node, a.offset); range.setEnd(b.node, b.offset); } catch { return; }
+    if (range.collapsed || (a.node === b.node && a.offset === b.offset)) CSS.highlights.delete('md-sync');
+    else CSS.highlights.set('md-sync', new Highlight(range));
+  }
+  function clearCaret() {
+    if (caretMark) caretMark.hidden = true;
+  }
+  // A thin caret in the preview, at the character matching the editor's caret. It is only
+  // shown while typing (and for 20 s after the last keystroke), never as a second selection.
+  function showCaret(index) {
+    const elapsed = Date.now() - lastTyped;
+    if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); return; }
+    const point = sourceMap.fromSource(index);
+    if (!point) { clearCaret(); return; }
+    const doc = body.ownerDocument, range = doc.createRange();
+    try {
+      if (point.node.nodeType === 3) {
+        range.setStart(point.node, point.offset);
+        range.setEnd(point.node, Math.min(point.node.length, point.offset + 1));
+      } else range.selectNode(point.node);
+    } catch { clearCaret(); return; }
+    const rect = range.getClientRects()[0];
+    if (!rect || !caretHost) { clearCaret(); return; }
+    if (!caretMark) {
+      caretMark = doc.createElement('div');
+      caretMark.className = 'md-caret-mirror';
+      caretHost.append(caretMark);
+    }
+    const host = caretHost.getBoundingClientRect();
+    caretMark.style.left = `${Math.round(rect.left - host.left)}px`;
+    caretMark.style.top = `${Math.round(rect.top - host.top)}px`;
+    caretMark.style.height = `${Math.max(12, Math.round(rect.height || 18))}px`;
+    caretMark.hidden = false;
+    clearTimeout(caretTimer);
+    caretTimer = setTimeout(clearCaret, 20_000 - elapsed);
+  }
+  function syncFromEditor() {
+    if (!editing || !splitPreview || !mde?.editor || !sourceMap) return;
+    const sel = globalThis.getSelection?.();
+    if (!sel?.anchorNode || !editorHost?.contains(sel.anchorNode)) return;
+    const focus = mde.editor.getSelection(false), anchor = mde.editor.getSelection(true);
+    if (!focus) return;
+    const a = indexFromRowCol(text, anchor || focus), b = indexFromRowCol(text, focus);
+    paintSelection(Math.min(a, b), Math.max(a, b));
+    showCaret(b);
+  }
+  function syncFromPreview(range) {
+    if (!editing || !splitPreview || !mde?.editor || !sourceMap || !range) return;
+    const a = sourceMap.toSource(range.startContainer, range.startOffset);
+    const b = sourceMap.toSource(range.endContainer, range.endOffset);
+    if (a == null || b == null) return;
+    mde.editor.setSelection(rowColFromIndex(text, b), rowColFromIndex(text, a));
+    paintSelection(Math.min(a, b), Math.max(a, b));
+  }
+  globalThis.document?.addEventListener?.('selectionchange', () => {
+    if (!editing || !splitPreview || !sourceMap) return;
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      if (!editing || !splitPreview) return;
+      const sel = globalThis.getSelection?.();
+      if (!sel?.anchorNode) return;
+      if (editorHost?.contains(sel.anchorNode)) syncFromEditor();
+      else if (body.contains(sel.anchorNode) && sel.rangeCount) syncFromPreview(sel.getRangeAt(0));
+    }, 0);
+  });
+  body.addEventListener('click', (event) => {
+    if (!editing || !splitPreview || !mde?.editor || !sourceMap) return;
+    if (event.target.closest?.('a[href], button, input, select, .tf-bar, .md-page, [data-prefab]')) return;
+    const sel = globalThis.getSelection?.();
+    if (sel && !sel.isCollapsed && body.contains(sel.anchorNode)) return; // a selection, not a click
+    let at = null;
+    if (sel?.rangeCount && body.contains(sel.anchorNode)) at = sourceMap.toSource(sel.anchorNode, sel.anchorOffset);
+    if (at == null && globalThis.document?.caretRangeFromPoint) {
+      const range = document.caretRangeFromPoint(event.clientX, event.clientY);
+      if (range && body.contains(range.startContainer)) at = sourceMap.toSource(range.startContainer, range.startOffset);
+    }
+    if (at == null) return;
+    const editorEl = editorHost.querySelector('.TinyMDE');
+    editorEl?.focus?.({ preventScroll: true });
+    const pos = rowColFromIndex(text, at);
+    mde.editor.setSelection(pos, pos);
+    paintSelection(at, at);
+    mde.editor.lineElements?.[pos.row]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  });
+  function numberPreviewLines() {
+    if (!sourceMap) return;
+    const blocks = [];
+    for (const el of Array.from(body.children || [])) {
+      const tag = String(el.tagName || '').toUpperCase();
+      if (tag === 'UL' || tag === 'OL') blocks.push(...Array.from(el.children || []).filter((c) => String(c.tagName).toUpperCase() === 'LI'));
+      else if (tag === 'TABLE') blocks.push(...Array.from(el.querySelectorAll?.('tr') || []));
+      else blocks.push(el);
+    }
+    let last = 1;
+    for (const el of blocks) {
+      const at = sourceMap.sourceForNode(el);
+      const line = at == null ? last : sourceMap.lineAt(at);
+      el.setAttribute?.('data-md-line', String(line));
+      last = line;
+    }
+  }
+  function applyLineNumbers() {
+    root?.classList?.toggle('md-line-numbers', linesOn);
+    linesBtn?.setAttribute?.('aria-pressed', String(linesOn));
+    if (linesOn) numberPreviewLines();
+  }
+  if (linesBtn) {
+    linesBtn.onclick = () => {
+      linesOn = !linesOn;
+      try { localStorage.setItem(LINES_KEY, linesOn ? '1' : '0'); } catch { /* Optional. */ }
+      applyLineNumbers();
+    };
+  }
+  applyLineNumbers();
   // The language of the open file when it is source code ('' for plain text and Markdown).
   const codeLang = () => { const lang = langFromName(key || name); return lang === 'markdown' ? '' : lang; };
   // The UML editor showing a .puml file (diagram.mount), while it is open.
@@ -409,14 +544,20 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (lang) body.dataset.lang = lang; else delete body.dataset.lang;
     if (!markdown) {
       releaseDiagram();
+      sourceMap = null;
+      clearPreviewMarks();
       if (lang) body.innerHTML = highlight(text, lang); else body.textContent = text;
       return;
     }
-    if (isDiagram()) return renderDiagram(token);
+    if (isDiagram()) { sourceMap = null; clearPreviewMarks(); return renderDiagram(token); }
     const scratch = body.ownerDocument.createElement('div');
     await renderMarkdown(scratch, text, toHtml, { document: true, imageUrl });
     if (token !== renders) return;
+    clearPreviewMarks();
     body.replaceChildren(...scratch.childNodes);
+    sourceMap = buildSourceMap(body, text);
+    numberPreviewLines();
+    if (caretMark && !caretMark.hidden && mde?.editor) showCaret(indexFromRowCol(text, mde.editor.getSelection(false)));
     // Tables get a filter bar and sorting (view only), and Put on page (table-filter.js).
     if (body.querySelector('table')) {
       import('./table-filter.js').then(({ attachTableFilters }) => { if (token === renders) attachTableFilters(body, { pageMenu: tablePage, notify: tableNotify }); }).catch(() => {});
@@ -436,6 +577,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
+    clearPreviewMarks();
+    clearCaret();
     ime?.detach?.();
     ime = null;
     syncZhBar();
@@ -486,6 +629,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       editor.addEventListener('change', (event) => {
         changed(event.content);
         requestAnimationFrame(markEditorLines);
+        // The mirror follows typing, and goes away 20 s after the last keystroke.
+        lastTyped = Date.now();
+        showCaret(indexFromRowCol(text, editor.getSelection(false)));
       });
       mde = { editor, bar };
       markEditorLines();

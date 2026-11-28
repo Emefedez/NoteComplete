@@ -263,6 +263,29 @@ function trackPointer() {
   pointer = { x: 0, y: 0 };
   document.addEventListener('pointerdown', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.target = e.target; }, true);
 }
+// The format bar's menu, as entries for context-menu.js. `run` restores the editor's
+// selection before each command (the menu itself takes the focus).
+export function highlightMenuEntries(editor, run = (fn) => fn) {
+  // prefix '' (fill), '_' (underline) or '.' (text colour).
+  const colours = (prefix) => Object.entries(HIGHLIGHT_COLOURS).filter(([name]) => !(prefix === '.' && name === 'yellow')).map(([name, c]) => ({
+    label: c.label,
+    swatch: prefix ? c.strong : c.fill,
+    run: run(() => applyHighlight(editor, prefix ? `${prefix}${name}` : name === 'yellow' ? '' : name)),
+  }));
+  return [
+    // The two everyday marks first: a normal yellow highlight and its underlined
+    // form (=={_}text==), without opening a colour submenu.
+    { label: 'Normal highlight', swatch: HIGHLIGHT_COLOURS.yellow.fill, run: run(() => applyHighlight(editor, '')) },
+    { label: 'Underline', swatch: HIGHLIGHT_COLOURS.yellow.strong, run: run(() => applyHighlight(editor, '_')) },
+    '-',
+    ...colours(''),
+    '-',
+    { label: 'Underline colour', icon: 'minus', submenu: colours('_') },
+    { label: 'Text colour', icon: 'text', submenu: colours('.') },
+    { label: 'Remove highlight', icon: 'erase', run: run(() => removeHighlight(editor)) },
+  ];
+}
+
 export function highlightCommand(svgPath = 'm9 4 8 8-5 5-8-8 5-5ZM5 10l-3 6 6-2M2 22h20') {
   trackPointer();
   return {
@@ -276,20 +299,8 @@ export function highlightCommand(svgPath = 'm9 4 8 8-5 5-8-8 5-5ZM5 10l-3 6 6-2M
       // The selection is lost when the menu takes the focus: kept, and given back.
       const focus = editor.getSelection(false), anchor = editor.getSelection(true);
       const run = (fn) => () => { if (focus) editor.setSelection(focus, anchor); fn(); };
-      // prefix '' (fill), '_' (underline) or '.' (text colour).
-      const colours = (prefix) => Object.entries(HIGHLIGHT_COLOURS).filter(([name]) => !(prefix === '.' && name === 'yellow')).map(([name, c]) => ({
-        label: c.label,
-        swatch: prefix ? c.strong : c.fill,
-        run: run(() => applyHighlight(editor, prefix ? `${prefix}${name}` : name === 'yellow' ? '' : name)),
-      }));
       const { openContextMenu } = await import('./context-menu.js');
-      openContextMenu(x, y, [
-        ...colours(''),
-        '-',
-        { label: 'Underline', icon: 'minus', submenu: colours('_') },
-        { label: 'Text colour', icon: 'text', submenu: colours('.') },
-        { label: 'Remove highlight', icon: 'erase', run: run(() => removeHighlight(editor)) },
-      ], { title: 'Highlight' });
+      openContextMenu(x, y, highlightMenuEntries(editor, run), { title: 'Highlight' });
     },
   };
 }

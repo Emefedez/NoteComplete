@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { findHighlights, findMarkdownHighlights, highlightStyle, highlightElement, stripHighlights, wrapHighlight, highlightAt, tinyMdeHighlightGrammar } from './md-highlight.js';
+import { findHighlights, findMarkdownHighlights, highlightStyle, highlightElement, stripHighlights, wrapHighlight, highlightAt, tinyMdeHighlightGrammar, highlightMenuEntries } from './md-highlight.js';
 import { plainText } from './rich-text.js';
 
 const texts = (s) => findHighlights(s).map((h) => [h.tag, h.text]);
@@ -103,4 +103,23 @@ test('notes without highlights render exactly as before', async () => {
   // And the comparisons a note may hold.
   const html = markdown_html('If `a == b` then x == y, and ====\n\n| a | b |\n|---|---|\n| == | x==y |');
   assert.equal(serialize(highlightElement(parse(html))), serialize(parse(html)));
+});
+
+test('the highlight menu has a plain underline and a normal highlight', () => {
+  const entries = highlightMenuEntries({});
+  const labels = entries.filter((e) => typeof e === 'object').map((e) => e.label);
+  assert.ok(labels.includes('Normal highlight'));
+  assert.ok(labels.includes('Underline'));
+  assert.ok(labels.includes('Underline colour'));
+  let wrapped = null;
+  const editor = {
+    getSelection: (anchor = false) => ({ row: 0, col: anchor ? 0 : 4 }),
+    lines: ['word'],
+    wrapSelection: (before, after) => { wrapped = { before, after }; },
+  };
+  highlightMenuEntries(editor).find((e) => e.label === 'Underline').run();
+  assert.deepEqual(wrapped, { before: '=={_}', after: '==' });
+  wrapped = null;
+  highlightMenuEntries(editor).find((e) => e.label === 'Normal highlight').run();
+  assert.deepEqual(wrapped, { before: '==', after: '==' });
 });
