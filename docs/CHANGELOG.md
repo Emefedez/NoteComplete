@@ -14,6 +14,11 @@ version comes out, move that file's version section here and write the new one i
 - **Line numbers in both panes.** The `#` button in the document bar shows source line numbers beside the editor and beside the rendered preview. The choice is remembered on this device.
 - **Underline from the highlight menu.** The highlight dropdown now has a direct *Normal highlight* and *Underline* entry (`=={_}text==`), alongside the colour fills, coloured underlines and text colours.
 
+## 2.0.46
+
+- **Polish for the Markdown split editor.** The preview's typing indicator is now a 1-pixel line that blinks like a text caret (and stays still when reduced motion is preferred). Line numbers now sit inside each pane's existing margin, so turning them on no longer narrows the text.
+- **Underlining LaTeX works.** Highlighting visible formula text wraps the whole `$…$` expression instead of putting `==` inside the math, so KaTeX keeps rendering it. Underline and Normal highlight are also in the editor's right-click menu, next to Insert prefab and Paste.
+
 ## 2.0.43
 
 - **Reorder notebook pages from AI/MCP (`move_page`).** The NoteComplete MCP can now move any page to a new display position (`move_page(path, from_page, to_page)`), keeping a backup when editing in place and returning a preview of the page in its new place. AI study workflows can restructure or rebalance crowded notes instead of rebuilding them from scratch.

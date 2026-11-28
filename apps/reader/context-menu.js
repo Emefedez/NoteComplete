@@ -119,10 +119,15 @@ function uiZoom() {
 // there is no room there.
 function place(el, x, y, flipX = null, leftFirst = false) {
   const z = uiZoom();
-  const r = el.getBoundingClientRect();
+  const vw = innerWidth / z, vh = innerHeight / z, m = 8;
+  // A menu taller than the window scrolls inside itself instead of running off the screen.
+  el.style.maxHeight = '';
+  el.style.overflowY = '';
+  let r = el.getBoundingClientRect();
+  const maxH = Math.max(120, vh - m * 2);
+  if (r.height / z > maxH) { el.style.maxHeight = `${maxH}px`; el.style.overflowY = 'auto'; r = el.getBoundingClientRect(); }
   const rw = r.width / z, rh = r.height / z;
   const px = x / z, py = y / z, fx = flipX == null ? null : flipX / z;
-  const vw = innerWidth / z, vh = innerHeight / z, m = 8;
   const rawLeft = leftFirst && fx != null
     ? (fx - rw >= m ? fx - rw : px)
     : px + rw + m > vw ? (fx ?? px) - rw : px;
@@ -208,10 +213,13 @@ export function openContextMenu(x, y, entries, { title = '', host = null, onClos
     items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   };
   const gone = () => closeContextMenu();
+  // A wheel outside closes the menu; over a menu that had to scroll to fit the screen, it
+  // scrolls the entries instead of dismissing them.
+  const wheel = (e) => { if (!inside(e.target)) gone(); };
   // A tick later, so the press or release that opened it does not close it.
   const timer = setTimeout(() => {
     document.addEventListener('pointerdown', away, true);
-    addEventListener('wheel', gone, { passive: true });
+    addEventListener('wheel', wheel, { passive: true });
   }, 0);
   document.addEventListener('keydown', keys, true);
   addEventListener('resize', gone);
@@ -224,7 +232,7 @@ export function openContextMenu(x, y, entries, { title = '', host = null, onClos
       clearTimeout(timer);
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', keys, true);
-      removeEventListener('wheel', gone);
+      removeEventListener('wheel', wheel);
       removeEventListener('resize', gone);
       removeEventListener('blur', gone);
     },

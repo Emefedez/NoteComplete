@@ -82,7 +82,7 @@ function buildRow(tag, controls) {
   return row;
 }
 // Also for text found another way (the grab tool's region): `rect` in client pixels.
-export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false) {
+export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '') {
   fromSelection = selection;
   const isEditable = typeof replace === 'function';
   const inMathBar = Boolean(near?.closest?.('.math-bar-input'));
@@ -124,7 +124,8 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
       rows.push(buildRow('Format', [
         iconButton('bold', 'Bold (**…**)', (t) => replace(`**${t}**`)),
         iconButton('italic', 'Italic (*…*)', (t) => replace(`*${t}*`)),
-        iconButton('highlight', 'Highlight (==…==)', (t) => replace(`==${t}==`)),
+        iconButton('highlight', 'Highlight (==…==)', (t) => replace(mathText ? `==${mathText}==` : `==${t}==`)),
+        iconButton('underline', 'Underline (=={_}…==)', (t) => replace(mathText ? `=={_}${mathText}==` : `=={_}${t}==`)),
         iconButton('code', 'Inline code (`…`)', (t) => replace(`\`${t}\``)),
       ]));
     }
@@ -189,6 +190,21 @@ function rangeInsideMath(editable, range) {
     return false;
   }
 }
+// The whole $…$ expression the selection is in, so a Format action wraps the formula
+// instead of putting Markdown markers inside the LaTeX (which KaTeX cannot render).
+function mathTextFor(editable, range) {
+  try {
+    const full = editable.textContent || '';
+    const pre = document.createRange();
+    pre.selectNodeContents(editable);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const start = pre.toString().length, end = start + range.toString().length;
+    const re = /\$\$[^$\n]*?\$\$|\$([^$\n]+?)\$(?!\d)/g;
+    let m;
+    while ((m = re.exec(full))) if (start < m.index + m[0].length && end > m.index) return m[0];
+  } catch { /* Not a formula. */ }
+  return '';
+}
 function currentSelection(lastPointer) {
   const active = document.activeElement;
   if (isTextField(active) && !active.closest(SKIP)) {
@@ -220,7 +236,7 @@ function currentSelection(lastPointer) {
   const editable = near.closest?.('[contenteditable="true"], [contenteditable=""]');
   const replace = editable ? editableReplacer(editable, range, text) : null;
   const insideMath = editable ? rangeInsideMath(editable, range) : false;
-  return { text, rect, near, replace, insideMath };
+  return { text, rect, near, replace, insideMath, mathText: insideMath ? mathTextFor(editable, range) : '' };
 }
 
 export function installZhSelection(h = {}) {
@@ -235,7 +251,7 @@ export function installZhSelection(h = {}) {
       const isEditable = Boolean(s?.replace);
       if (!s || !text || text.length > MAX || (!isZh && !isEditable)) return fromSelection && hideBar();
       if (text === barFor && s.near === barNear && !bar?.hidden) return;
-      showBar(text, s.rect, s.near, true, s.replace, s.insideMath);
+      showBar(text, s.rect, s.near, true, s.replace, s.insideMath, s.mathText);
     }, 30);
   };
   document.addEventListener('pointerup', (e) => { pointer = [e.clientX, e.clientY]; if (!e.target.closest?.('.zh-select-bar')) check(); }, true);
