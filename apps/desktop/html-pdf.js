@@ -1,4 +1,8 @@
 // Hidden Chromium HTML -> paginated A4 vector PDF + [data-tape-answer] box measurement.
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const A4_PT = [595.2756, 841.8898];
 const UNITS_PER_POINT = 11 / 6;
@@ -135,18 +139,21 @@ export async function renderHtmlToPdfWithTapes({ BrowserWindow, html, timeoutMs 
       javascript: true,
     },
   });
-  let timer;
+  let timer, folder = '';
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Error('Timed out rendering exam PDF.')), timeoutMs);
   });
   try {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event, targetUrl) => {
-      if (!/^(data:text\/html|about:blank)/.test(String(targetUrl))) event.preventDefault();
+      if (!/^(data:text\/html|file:|about:blank)/.test(String(targetUrl))) event.preventDefault();
     });
     // A data: URL fails with ERR_INVALID_URL once a note carries inlined fonts, a big SVG
-    // prefab and the embedded Markdown source. setContent has no such size limit.
-    await Promise.race([win.webContents.setContent(String(html || ''), { waitUntil: 'load' }), timeout]);
+    // prefab and the embedded Markdown source. A local file has no such size limit.
+    folder = await mkdtemp(path.join(tmpdir(), 'notecomplete-pdf-'));
+    const file = path.join(folder, 'print.html');
+    await writeFile(file, String(html || ''), 'utf8');
+    await Promise.race([win.webContents.loadURL(pathToFileURL(file).href), timeout]);
     // Markdown PDFs flow natively across paper pages; the exam paginator would clip generic
     // Markdown blocks (it only splits exam-specific classes).
     const paginate = !String(html || '').includes('data-paginate="off"');
@@ -172,6 +179,7 @@ export async function renderHtmlToPdfWithTapes({ BrowserWindow, html, timeoutMs 
     };
   } finally {
     clearTimeout(timer);
+    if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {});
     if (!win.isDestroyed()) win.destroy();
   }
 }
