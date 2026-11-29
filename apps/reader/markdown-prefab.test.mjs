@@ -7,7 +7,8 @@ import { cards } from './prefab-registry.js';
 const card = (id) => cards().find((c) => c.id === id);
 
 test('every picture prefab goes into Markdown as one line that keeps its spec', async () => {
-  for (const c of cards().filter((x) => x.spec && (x.kind === 'prefab' || x.kind === 'uml'))) {
+  for (const c of cards().filter((x) => x.spec && (x.kind === 'prefab' || x.kind === 'uml') && x.id !== 'mermaid-flowchart')) {
+    // Mermaid is rendered in the browser and cached in the spec, so it has no static SVG in Node.
     const md = await prefabMarkdown({ spec: c.spec });
     const m = md.trim().match(PREFAB_LINE);
     assert.ok(m, c.id);
@@ -105,4 +106,17 @@ test('a table spec can be inserted as a prefab picture and opened again', async 
   assert.match(md.trim(), PREFAB_LINE);
   const [, alt, uri] = md.trim().match(PREFAB_LINE);
   assert.deepEqual(extractPrefabSpecFromDataUri(uri, alt), spec);
+});
+
+test('imported PNG/SVG picture lines get pills without touching the Markdown text', async () => {
+  const { decorateTinyMdeLines, pictureLine } = await import('./markdown-prefab.js');
+  const png = '![photo](data:image/png;base64,AAAA)';
+  const svg = '![map](map.svg)';
+  assert.equal(pictureLine(png)[1], 'photo');
+  assert.equal(pictureLine(svg)[1], 'map');
+  const lines = [{ textContent: png, dataset: {} }, { textContent: svg, dataset: {} }];
+  decorateTinyMdeLines({ children: lines });
+  assert.equal(lines[0].dataset.picture, 'photo');
+  assert.equal(lines[1].dataset.picture, 'map');
+  assert.equal(lines[0].textContent, png);
 });

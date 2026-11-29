@@ -112,7 +112,7 @@ export function pageExporter({
   }
   // The Markdown document and its notes (which live outside the note's session for text
   // files) as one PDF, keeping the marks, maths, figures and pinyin the reader shows.
-  async function markdownPdf() {
+  async function markdownPdf({ keepSource = true } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
     try {
       await save(true);
@@ -121,9 +121,10 @@ export function pageExporter({
         ...info,
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
         imageUrl: info.imageUrl || imageUrl,
+        keepSource,
       }));
       job.set(0.6, 'rendering the PDF');
-      const bytes = await import('./markdown-pdf.js').then((m) => m.renderMarkdownPdf(html, info.title, { call }));
+      const bytes = await import('./markdown-pdf.js').then((m) => m.renderMarkdownPdf(html, info.title, { call, keepSource }));
       await download(bytes, `${filename()}-text.pdf`, 'application/pdf');
       job.finish('Markdown and notes exported as a styled PDF.');
     } catch (error) {
@@ -171,7 +172,10 @@ export function pageExporter({
     if ($('nativeMarkdown')) $('nativeMarkdown').onclick = () => save(true, 'markdown');
     if ($('exportProject')) $('exportProject').onclick = () => save(true, 'project');
     if ($('exportPdf')) $('exportPdf').onclick = () => { closeMenus(); if (!busy()) pdf(); };
-    if ($('exportMarkdownPdf')) $('exportMarkdownPdf').onclick = () => { closeMenus(); markdownPdf(); };
+    if ($('exportMarkdownPdf')) $('exportMarkdownPdf').onclick = () => {
+      closeMenus();
+      markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false });
+    };
     if ($('imageTypes') && doc) {
       $('imageTypes').replaceChildren(...IMAGE_TYPES.map((t) => {
         const b = doc.createElement('button');

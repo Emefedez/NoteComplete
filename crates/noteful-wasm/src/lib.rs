@@ -708,6 +708,11 @@ pub fn markdown_export(src: &str, title: &str) -> String {
 pub fn jpeg_pages_pdf(data: &[u8], layout: &str, title: &str) -> Result<Vec<u8>, Failure> {
     noteful_core::jpeg_pages_pdf(data, layout, title).map_err(Failure)
 }
+/// Keep a styled PDF's Markdown source as an embedded file, recoverable later.
+#[wasm_bindgen]
+pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8>, Failure> {
+    noteful_core::attach_pdf_source(pdf, source, name).map_err(Failure)
+}
 /// The Markdown dialect the handwriting engine writes (what an AI tool is asked to write).
 #[wasm_bindgen]
 pub fn handwriting_dialect() -> String {

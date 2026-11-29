@@ -226,6 +226,7 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   launched: () => ipcRenderer.invoke('files:launched'),
   readRecent: file => ipcRenderer.invoke('files:read-recent', file),
   openExternalPath: file => ipcRenderer.invoke('files:open-external-path', file),
+  openImageExternal: (info) => ipcRenderer.invoke('files:open-image-external', info),
   openWithSystem: file => ipcRenderer.invoke('files:open-with-system', file),
   showInFolder: file => ipcRenderer.invoke('files:show-in-folder', file),
   readLocalNote: file => ipcRenderer.invoke('files:read-local-note', file),

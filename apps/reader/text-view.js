@@ -83,7 +83,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
   // belongs to the preview currently in `body`; it is rebuilt on every render.
-  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null;
+  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, tabAbort = null;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
@@ -577,6 +577,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
+    tabAbort?.abort(); tabAbort = null;
     clearPreviewMarks();
     clearCaret();
     ime?.detach?.();
@@ -617,7 +618,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       commands.className = 'notes-commands';
       area.className = 'notes-editor';
       editorHost.append(commands, area);
-      const { MARKDOWN_COMMANDS, MARKDOWN_GRAMMAR } = await import('./notes.js');
+      const { MARKDOWN_COMMANDS, MARKDOWN_GRAMMAR, indentNotes } = await import('./notes.js');
       const editor = new TinyMDE.Editor({ ...MARKDOWN_GRAMMAR, element: area, content: text, placeholder: 'Write Markdown here (# heading, **bold**, ==highlight==, $math$, - list)…' });
       const markEditorLines = () => decorateTinyMdeLines(area.querySelector('.TinyMDE'));
       // Beside the formatting: Insert prefab (any figure, as a picture that edits again). Open in
@@ -634,6 +635,29 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
         showCaret(indexFromRowCol(text, editor.getSelection(false)));
       });
       mde = { editor, bar };
+      // Tab indents this editor instead of moving focus to the next control. Capture on the
+      // stable host so an IME handler on .TinyMDE cannot swallow it; a real candidate list wins.
+      tabAbort?.abort();
+      tabAbort = new AbortController();
+      editorHost.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+        if (!editorHost.contains(event.target) || ime?.hasCandidates) return;
+        event.preventDefault();
+        const anchor = editor.getSelection(true), focus = editor.getSelection(false);
+        if (!anchor || !focus) return;
+        if (!event.shiftKey && anchor.row === focus.row && anchor.col === focus.col) {
+          editor.pushHistory?.();
+          editor.paste('  ', anchor, focus);
+          return;
+        }
+        const first = Math.min(anchor.row, focus.row), last = Math.max(anchor.row, focus.row);
+        const before = editor.getContent();
+        const { text: next, delta } = indentNotes(before, first, last, event.shiftKey);
+        if (next === before) return;
+        editor.setContent(next);
+        const moved = ({ row, col }) => ({ row, col: Math.max(0, col + (row === first ? delta : 0)) });
+        editor.setSelection(moved(focus), moved(anchor));
+      }, { capture: true, signal: tabAbort.signal });
       markEditorLines();
       wireIme(area.querySelector('.TinyMDE'), (t) => editor.paste(t));
       // Pictures pasted or dropped in go in as Markdown pictures (md-pictures.js).

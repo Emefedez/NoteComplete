@@ -1,0 +1,21 @@
+{
+  "id": "mermaid",
+  "api": 1,
+  "version": "1.0.0",
+  "order": 90,
+  "pack": "diagrams",
+  "label": "Mermaid diagrams",
+  "kind": "custom",
+  "output": "picture",
+  "types": ["mermaid"],
+  "names": { "mermaid": "Mermaid diagram" },
+  "editor": "editor.js",
+  "groups": { "diagram": "Diagrams" },
+  "prefabs": [
+    { "id": "mermaid-flowchart", "group": "diagram", "label": "Mermaid flowchart",
+      "hint": "Write Mermaid code; the SVG is rendered and cached inside the note",
+      "icon": "graph",
+      "spec": { "type": "mermaid", "module": "mermaid", "title": "", "width": 900,
+        "source": "flowchart TD\n  A[Start] --> B{OK?}\n  B -->|yes| C[Done]\n  B -->|no| A" } }
+  ]
+}

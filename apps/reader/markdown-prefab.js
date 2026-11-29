@@ -16,6 +16,14 @@ export const MARKER = /^\s*<!--\s*page\s+(\d+)\s*-->\s*$/;
 // glosses such as "[Taiwan pr.]").
 const PREFAB_ALT = '((?:[^\\]\\n]|\\](?!\\())*)';
 export const PREFAB_LINE = new RegExp(`^\\s*!\\[${PREFAB_ALT}\\]\\((data:image\\/svg\\+xml\\S*)\\)\\s*$`);
+// An imported picture on a line of its own (PNG, JPEG, SVG data URI, or a file beside the
+// document). Prefabs keep their own detection above so their Edit menu still wins.
+export const PICTURE_LINE = new RegExp(`^\\s*!\\[${PREFAB_ALT}\\]\\((.+)\\)\\s*$`);
+const pictureSource = (src) => /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i.test(src) || /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(src);
+export const pictureLine = (line) => {
+  const m = String(line || '').match(PICTURE_LINE);
+  return m && pictureSource(m[2]) ? m : null;
+};
 // The same pictures anywhere in a text: the URI ends at a ")" followed by a space or the end.
 const prefabPattern = () => new RegExp(`!\\[${PREFAB_ALT}\\]\\((data:image\\/svg\\+xml\\S*?)\\)(?=\\s|$)`, 'g');
 
@@ -208,7 +216,20 @@ export function decorateTinyMdeLines(root) {
       }
     } else {
       delete line.dataset.prefab;
-      line.querySelector?.(':scope > .md-prefab-more')?.remove();
+      const picture = pictureLine(raw);
+      if (picture) line.dataset.picture = (picture[1] || 'Picture').trim() || 'Picture';
+      else delete line.dataset.picture;
+      if (!picture) line.querySelector?.(':scope > .md-prefab-more')?.remove();
+      else if (!line.querySelector?.(':scope > .md-prefab-more') && line.ownerDocument?.createElement) {
+        const more = line.ownerDocument.createElement('button');
+        more.type = 'button';
+        more.className = 'md-prefab-more';
+        more.contentEditable = 'false';
+        more.tabIndex = -1;
+        more.setAttribute('aria-label', 'Picture menu');
+        more.setAttribute('aria-haspopup', 'menu');
+        line.append(more);
+      }
     }
   }
 }
@@ -246,7 +267,7 @@ export function attachMarkdownPrefabContextMenu({
     if (nextBlock) replaceLine(nextBlock);
     return true;
   };
-  const openMenuFor = async (event, { alt, uri, replaceLine, removeLine }) => {
+  const openMenuFor = async (event, { alt, uri, replaceLine, removeLine, path = '', picture = false }) => {
     event.preventDefault();
     event.stopPropagation();
     const { openContextMenu } = await import('./context-menu.js');
@@ -261,6 +282,11 @@ export function attachMarkdownPrefabContextMenu({
         run: () => openEditorFor({ alt, uri, replaceLine }),
       },
       {
+        label: 'Zoom / explore image',
+        icon: 'image',
+        run: () => import('./image-viewer.js').then((m) => m.openImagePreview(uri, alt, { path, name: alt })),
+      },
+      {
         label: 'Copy Markdown',
         icon: 'copy',
         key: 'Ctrl C',
@@ -268,7 +294,7 @@ export function attachMarkdownPrefabContextMenu({
       },
       '-',
       {
-        label: 'Delete prefab',
+        label: picture ? 'Delete picture' : 'Delete prefab',
         icon: 'trash',
         danger: true,
         run: () => removeLine(),
@@ -279,7 +305,7 @@ export function attachMarkdownPrefabContextMenu({
     // Right-click in the text (not on a prefab, a selection or Chinese, which have their own
     // menus): Insert prefab… at that place, and Paste (the browser's menu is not shown).
     editorContainer.addEventListener('contextmenu', (event) => {
-      if (event.defaultPrevented || event.shiftKey || event.target.closest?.('[data-prefab]')) return;
+      if (event.defaultPrevented || event.shiftKey || event.target.closest?.(':is([data-prefab], [data-picture])')) return;
       const root = editorContainer.querySelector('.TinyMDE');
       if (!root?.contains(event.target)) return;
       const sel = getSelection();
@@ -332,10 +358,20 @@ export function attachMarkdownPrefabContextMenu({
     const pillAt = () => {
       const sel = getSelection();
       const node = sel?.anchorNode;
-      const line = (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.('[data-prefab]');
+      const line = (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(':is([data-prefab], [data-picture])');
       return line && editorContainer.contains(line) ? line : null;
     };
     const lineIndex = (line) => [...(editorContainer.querySelector('.TinyMDE')?.children || [])].indexOf(line);
+    const targetAt = (idx) => {
+      const lines = String(getText() || '').split('\n'), line = lines[idx] || '';
+      const m = line.match(PREFAB_LINE) || pictureLine(line);
+      if (!m) return null;
+      return {
+        alt: m[1], uri: m[2], picture: !PREFAB_LINE.test(line),
+        replaceLine: (nextLine) => { if (idx < lines.length) { lines[idx] = nextLine; setText(lines.join('\n')); } },
+        removeLine: () => { if (idx < lines.length) { lines.splice(idx, 1); setText(lines.join('\n')); } },
+      };
+    };
     const removeAt = (idx) => {
       const cur = String(getText() || '').split('\n');
       if (idx < 0 || idx >= cur.length || !PREFAB_LINE.test(cur[idx])) return;
@@ -386,78 +422,38 @@ export function attachMarkdownPrefabContextMenu({
     editorContainer.addEventListener('click', (event) => {
       const btn = event.target.closest?.('.md-prefab-more');
       if (!btn) return;
-      const chip = btn.closest('[data-prefab]');
+      const chip = btn.closest(':is([data-prefab], [data-picture])');
       const root = editorContainer.querySelector('.TinyMDE');
       const idx = chip && root ? [...root.children].indexOf(chip) : -1;
-      const m = idx < 0 ? null : (String(getText() || '').split('\n')[idx] || '').match(PREFAB_LINE);
-      if (!m) return;
+      const target = idx < 0 ? null : targetAt(idx);
+      if (!target) return;
       event.preventDefault();
       event.stopPropagation();
       const r = btn.getBoundingClientRect();
-      openMenuFor({ clientX: r.right, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, {
-        alt: m[1], uri: m[2],
-        replaceLine: (nextLine) => {
-          const cur = String(getText() || '').split('\n');
-          if (idx < cur.length) { cur[idx] = nextLine; setText(cur.join('\n')); }
-        },
-        removeLine: () => {
-          const cur = String(getText() || '').split('\n');
-          if (idx < cur.length) { cur.splice(idx, 1); setText(cur.join('\n')); }
-        },
-      });
+      openMenuFor({ clientX: r.right, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, target);
     });
     editorContainer.addEventListener('dblclick', (event) => {
-      const chip = event.target.closest?.('[data-prefab]');
-      if (!chip || !editPrefab || event.target.closest?.('.md-prefab-more')) return;
+      const chip = event.target.closest?.(':is([data-prefab], [data-picture])');
+      if (!chip || event.target.closest?.('.md-prefab-more')) return;
       const root = editorContainer.querySelector('.TinyMDE');
-      if (!root) return;
-      const idx = [...root.children].indexOf(chip);
-      if (idx < 0) return;
-      const lines = String(getText() || '').split('\n');
-      const m = (lines[idx] || '').match(PREFAB_LINE);
-      if (!m) return;
+      const idx = root ? [...root.children].indexOf(chip) : -1;
+      const target = idx < 0 ? null : targetAt(idx);
+      if (!target) return;
       event.preventDefault();
       event.stopPropagation();
-      openEditorFor({
-        alt: m[1],
-        uri: m[2],
-        replaceLine: (nextLine) => {
-          const cur = String(getText() || '').split('\n');
-          if (idx < cur.length) {
-            cur[idx] = nextLine;
-            setText(cur.join('\n'));
-          }
-        },
-      });
+      if (target.picture) import('./image-viewer.js').then((m) => m.openImagePreview(target.uri, target.alt, { name: target.alt }));
+      else if (editPrefab) openEditorFor(target);
     });
     editorContainer.addEventListener('contextmenu', (event) => {
-      const chip = event.target.closest?.('[data-prefab]');
+      const chip = event.target.closest?.(':is([data-prefab], [data-picture])');
       if (!chip) return;
       const root = editorContainer.querySelector('.TinyMDE');
       if (!root) return;
       const idx = [...root.children].indexOf(chip);
       if (idx < 0) return;
-      const lines = String(getText() || '').split('\n');
-      const m = (lines[idx] || '').match(PREFAB_LINE);
-      if (!m) return;
-      openMenuFor(event, {
-        alt: m[1],
-        uri: m[2],
-        replaceLine: (nextLine) => {
-          const cur = String(getText() || '').split('\n');
-          if (idx < cur.length) {
-            cur[idx] = nextLine;
-            setText(cur.join('\n'));
-          }
-        },
-        removeLine: () => {
-          const cur = String(getText() || '').split('\n');
-          if (idx < cur.length) {
-            cur.splice(idx, 1);
-            setText(cur.join('\n'));
-          }
-        },
-      });
+      const target = targetAt(idx);
+      if (!target) return;
+      openMenuFor(event, target);
     });
   }
   if (previewContainer) {
@@ -482,6 +478,16 @@ export function attachMarkdownPrefabContextMenu({
       };
       return { alt, uri: src, replaceLine: (nextLine) => replaceOccurrence(nextLine), removeLine: () => replaceOccurrence(null) };
     };
+    // Clicking a picture opens the zoom/pan viewer; dblclick still edits prefabs.
+    previewContainer.addEventListener('click', (event) => {
+      const img = event.target.closest?.('img');
+      if (!img || img.closest?.('a')) return;
+      const src = img.getAttribute('src') || '';
+      if (!src) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      import('./image-viewer.js').then((m) => m.openImagePreview(src, img.alt || '', { path: img.dataset.file || '', name: img.alt || 'image' }));
+    });
     previewContainer.addEventListener('dblclick', (event) => {
       if (!editPrefab) return;
       const target = previewTarget(event);

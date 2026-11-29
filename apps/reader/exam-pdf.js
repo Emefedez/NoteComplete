@@ -57,7 +57,7 @@ export function paginateAndMeasureDom(hostRoot = document) {
     // into a shallow copy (same class and tape attribute) for the next page; null when
     // nothing can be split off.
     // Only these are split, between their parts (never one line, formula or figure).
-    const SPLITTABLE = '.prob-card, .key, .key-sum, .key-steps, p.sp, .writing-lines, .solve-steps-box, .solve-part-ans, .theory-box';
+    const SPLITTABLE = '.prob-card, .key, .key-sum, .key-steps, p.sp, .writing-lines, .solve-steps-box, .solve-part-ans, .theory-box, .md-doc, p, li, blockquote, pre, table, tbody, tr, ul, ol, h1, h2, h3, h4, figure, .md-prefab, .math-display';
     const splitToFit = (el, bottom) => {
       if (!el.matches?.(SPLITTABLE)) return null;
       const kids = Array.from(el.children);

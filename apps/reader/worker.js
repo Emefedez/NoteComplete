@@ -1,4 +1,4 @@
-import init, { EditorSession, markdown_html, markdown_export, jpeg_pages_pdf, md5_hex, notecomplete_audio, compose_preview, handwriting_dialect, compose_note_file, create_pdf_note_with_tapes, is_project_archive, project_archive_from_json, extract_note_summary, extract_note_pdf } from "./pkg/noteful_wasm.js";
+import init, { EditorSession, markdown_html, markdown_export, jpeg_pages_pdf, attach_pdf_source, md5_hex, notecomplete_audio, compose_preview, handwriting_dialect, compose_note_file, create_pdf_note_with_tapes, is_project_archive, project_archive_from_json, extract_note_summary, extract_note_pdf } from "./pkg/noteful_wasm.js";
 const ready = init();
 // The notebook importer (pkg/import), loaded the first time a notebook is opened.
 let importer = null;
@@ -40,7 +40,7 @@ ready
 // (engine.js) never passes for one of this worker's.
 let state = Math.floor(Math.random() * 2 ** 40);
 // Operations that leave the note as it is. Any other, also one that fails, moves the state on.
-const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "composeNoteFile", "createPdfNoteWithTapes", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
+const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "attachPdfSource", "composeNoteFile", "createPdfNoteWithTapes", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
 
 // The page as it now is: what `view` and every edit but a drawn line answer with.
 const view = (page) => Object.assign(JSON.parse(session.view(page)), { engine_state: state });
@@ -131,6 +131,7 @@ const standalone = {
   extractNotePdf: (args) => extract_note_pdf(new Uint8Array(args.bytes || []), args.pdfId || ""),
   md5: (args) => md5_hex(new Uint8Array(args.bytes)),
   jpegPagesPdf: (args) => jpeg_pages_pdf(args.data, args.layout, args.title),
+  attachPdfSource: (args) => attach_pdf_source(args.pdf, args.source, args.name),
 };
 
 // Operations on the open document.
@@ -292,7 +293,7 @@ const onDocument = {
 };
 
 // Replies that are bytes made for this message: their buffer is handed over, not copied.
-const TRANSFERRED = new Set(["jpegPagesPdf", "exportNotecomplete", "export", "audio", "pdf", "pdfWithout", "pdfIsolate", "pdfFont"]);
+const TRANSFERRED = new Set(["jpegPagesPdf", "attachPdfSource", "attachPdfSource", "exportNotecomplete", "export", "audio", "pdf", "pdfWithout", "pdfIsolate", "pdfFont"]);
 
 self.onmessage = async ({ data: { id, op, page = 0, ...args } }) => {
   try {

@@ -235,7 +235,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
   $('notesEditor').addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
     if (!mdEl()?.contains(event.target)) return;
-    if (document.querySelector('.zh-ime li[data-i]')) return;
+    if (mdEl()?.__zhIme?.hasCandidates) return;
     event.preventDefault();
     if (!editor || (shared && !shared.canEdit)) return;
     const anchor = editor.getSelection(true), focus = editor.getSelection(false);

@@ -488,6 +488,7 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
     el, kind,
     get mode() { return st.mode; },
     get busy() { return busy(); },
+    get hasCandidates() { return items(st).length > 0; },
     get latin() { return st.latin; },
     setMode: setModeTo,
     cycle: () => setModeTo(nextMode(st.mode)),

@@ -900,6 +900,7 @@ name = "noteful-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "lopdf",
  "md-5",
  "pdf-writer 0.15.0",
  "pulldown-cmark",

@@ -26,7 +26,7 @@ export const PAGINATE_AND_MEASURE_SCRIPT = `(() => {
     };
     // Same splitting as the reader's paginateAndMeasureDom (exam-pdf.js): only these are
     // split, between their parts, and the rest goes first on the next page.
-    const SPLITTABLE = '.prob-card, .key, .key-sum, .key-steps, p.sp, .writing-lines, .solve-steps-box, .solve-part-ans, .theory-box';
+    const SPLITTABLE = '.prob-card, .key, .key-sum, .key-steps, p.sp, .writing-lines, .solve-steps-box, .solve-part-ans, .theory-box, .md-doc, p, li, blockquote, pre, table, tbody, tr, ul, ol, h1, h2, h3, h4, figure, .md-prefab, .math-display';
     const splitToFit = (el, bottom) => {
       if (!el.matches || !el.matches(SPLITTABLE)) return null;
       const kids = Array.from(el.children);
@@ -146,10 +146,13 @@ export async function renderHtmlToPdfWithTapes({ BrowserWindow, html, timeoutMs 
     });
     const url = `data:text/html;charset=utf-8,${encodeURIComponent(String(html || ''))}`;
     await Promise.race([win.webContents.loadURL(url), timeout]);
-    const measured = await Promise.race([
+    // Markdown PDFs flow natively across paper pages; the exam paginator would clip generic
+    // Markdown blocks (it only splits exam-specific classes).
+    const paginate = !String(html || '').includes('data-paginate="off"');
+    const measured = paginate ? await Promise.race([
       win.webContents.executeJavaScript(PAGINATE_AND_MEASURE_SCRIPT, true),
       timeout,
-    ]);
+    ]) : { pageCount: 0, tapes: [] };
     const pdfBytes = await Promise.race([
       win.webContents.printToPDF({
         printBackground: true,

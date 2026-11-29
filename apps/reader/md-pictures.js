@@ -6,10 +6,10 @@
 import { pictureFormat, readImage } from './media-import.js';
 import { paths as iconPaths } from './icons.js';
 
-const AS_IS = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1, 'image/avif': 1 };
-export const PICTURE_ACCEPT = 'image/*,.heic,.heif,.jfif,.apng,.avif,.ico';
+const AS_IS = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1, 'image/avif': 1, 'image/svg+xml': 1 };
+export const PICTURE_ACCEPT = 'image/*,.heic,.heif,.jfif,.apng,.avif,.ico,.svg';
 
-const isPicture = (file) => /^image\//.test(file?.type || '') || /\.(png|jpe?g|jfif|apng|gif|webp|avif|heic|heif|bmp|ico)$/i.test(file?.name || '');
+const isPicture = (file) => /^image\//.test(file?.type || '') || /\.(png|jpe?g|jfif|apng|gif|webp|avif|heic|heif|bmp|ico|svg)$/i.test(file?.name || '');
 
 function base64Of(blob) {
   return new Promise((resolve, reject) => {
@@ -26,6 +26,13 @@ export async function pictureData(file) {
   const format = pictureFormat(head);
   const alt = (file.name || 'picture').replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '') || 'picture';
   let mime = file.type, base64;
+  // SVG is vector: keep the text as-is (URL-encoded, like the app's prefab pictures) instead
+  // of rasterising it to a fixed-size PNG. <img> loads it in static mode: no scripts run.
+  if (format === 'svg' || mime === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) {
+    const svg = await file.text();
+    const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg).replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
+    return { alt, url };
+  }
   if (format !== 'heic' && AS_IS[mime]) base64 = await base64Of(file);
   else ({ base64, mime } = await readImage(file, { any: true }));
   return { alt, url: `data:${mime};base64,${base64}` };

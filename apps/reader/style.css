@@ -1799,7 +1799,13 @@ body.bar-compact .bar-ai { min-height: 22px; padding: 0 8px; }
 .image-viewer { max-width: none; max-height: none; width: 100vw; height: 100dvh; margin: 0; padding: 24px; border: 0; background: transparent; display: none; place-items: center; cursor: zoom-out; }
 .image-viewer[open] { display: grid; }
 .image-viewer::backdrop { background: #000c; }
-.image-viewer img { max-width: 100%; max-height: calc(100dvh - 48px); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-dialog); }
+.image-viewer img { max-width: 100%; max-height: calc(100dvh - 48px); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-dialog); cursor: zoom-in; }
+.image-viewer { grid-template-rows: auto 1fr; gap: 8px; }
+.image-viewer-bar { display: flex; align-items: center; gap: 6px; color: #fff; }
+.image-viewer-bar button { min-width: 32px; min-height: 28px; }
+.image-viewer-label { flex: 1; color: #ddd; font-size: 12.5px; }
+.image-viewer-stage { width: 100%; height: 100%; overflow: auto; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.image-viewer-stage:active { cursor: grabbing; }
 .quiz-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .quiz-actions button { padding: 3px 10px; font-size: 12px; gap: 6px; }
 .prompt-text { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
@@ -2715,6 +2721,8 @@ body.bar-compact .tab { height: 22px; }
    (underline), set per highlight; softer in the dark so the light text stays readable. */
 mark.md-hl, .TinyMDE .TMHighlight { background: color-mix(in srgb, var(--hl, #fff169) 78%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 mark.md-hl.md-ul, .TinyMDE .TMHighlight.TMUnderline { background: none; padding: 0; text-decoration: underline 2px var(--hl-strong, var(--hl, #c99700)); text-underline-offset: 3px; text-decoration-skip-ink: none; }
+/* KaTeX's .katex-base is inline-block: the mark's underline stops at its edge. */
+mark.md-hl.md-ul .katex-base, .TinyMDE .TMHighlight.TMUnderline .katex-base { text-decoration: underline 2px var(--hl-strong, var(--hl, #c99700)); text-underline-offset: 3px; text-decoration-skip-ink: none; }
 mark.md-hl.md-tc, .TinyMDE .TMHighlight.TMTextColour { background: none; padding: 0; color: var(--hl-strong, #d92d20); }
 .TinyMDE .TMMark_TMHighlight { color: var(--muted); }
 @media (prefers-color-scheme: dark) {
@@ -5446,7 +5454,7 @@ rt.zh-t1 { color: #e53935; } rt.zh-t2 { color: #ef8a00; } rt.zh-t3 { color: #2e9
 /* A prefab picture's line in the Markdown editors (notes and documents, both .notes-editor):
    one pill with its name instead of the long data, like the page chips. The caret on it rings
    it (notes.js: typing goes to a new line after it, Backspace removes it). */
-.notes-editor .TinyMDE > [data-prefab] {
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]) {
   display: flex;
   align-items: center;
   width: fit-content;
@@ -5465,28 +5473,31 @@ rt.zh-t1 { color: #e53935; } rt.zh-t2 { color: #ef8a00; } rt.zh-t3 { color: #2e9
   cursor: context-menu;
   box-sizing: border-box;
 }
-.notes-editor .TinyMDE > [data-prefab] * { font-size: 0; }
-.notes-editor .TinyMDE > [data-prefab]::before {
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]) * { font-size: 0; }
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture])::before {
   content: "◈ " attr(data-prefab);
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--accent);
   font: 600 12px/24px system-ui, sans-serif;
 }
-.notes-editor .TinyMDE > [data-prefab].prefab-caret { outline: 2px solid var(--accent); outline-offset: 1px; }
-.notes-editor .TinyMDE > [data-prefab] { gap: 6px; padding: 0 6px 0 12px; position: relative; }
-.notes-editor .TinyMDE > [data-prefab]::before { min-width: 0; flex: 0 1 auto; }
-.notes-editor .TinyMDE > [data-prefab] .md-prefab-more {
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]).prefab-caret { outline: 2px solid var(--accent); outline-offset: 1px; }
+.notes-editor .TinyMDE > [data-picture]::before { content: "▧ " attr(data-picture); }
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]) { gap: 2px; padding: 0 5px 0 12px; position: relative; overflow: visible; width: max-content; }
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture])::before { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]) .md-prefab-more {
   flex: none; display: inline-grid; place-items: center;
-  width: 20px; height: 20px; margin-left: auto; padding: 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
-  border-radius: 50%; background: var(--surface); color: var(--accent);
-  font-size: 13px; line-height: 1; cursor: pointer;
+  width: 16px; height: 20px; margin-left: 2px; padding: 0;
+  border: 0; border-radius: 5px; background: none; color: var(--muted);
+  font-size: 15px; line-height: 1; cursor: pointer; opacity: .8;
   -webkit-user-select: none; user-select: none;
 }
-.notes-editor .TinyMDE > [data-prefab] .md-prefab-more::before { content: "⋯"; font-size: 13px; line-height: 1; }
-@media (hover: hover) { .notes-editor .TinyMDE > [data-prefab] .md-prefab-more:hover { background: var(--accent-soft); border-color: var(--accent); } }
-.notes-editor .TinyMDE > [data-prefab] .md-prefab-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]) .md-prefab-more::before { content: "⋯"; font-size: 15px; line-height: 1; }
+@media (hover: hover) {
+  .notes-editor .TinyMDE > :is([data-prefab], [data-picture]):hover .md-prefab-more,
+  .notes-editor .TinyMDE > :is([data-prefab], [data-picture]) .md-prefab-more:focus-visible { opacity: 1; background: var(--fill); color: var(--accent); }
+}
+.notes-editor .TinyMDE > :is([data-prefab], [data-picture]) .md-prefab-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .notes-render img[src^="data:image/svg+xml"],
 .text-body img[src^="data:image/svg+xml"] {
   cursor: context-menu;

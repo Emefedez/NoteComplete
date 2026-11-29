@@ -29,6 +29,10 @@ version comes out, move that file's version section here and write the new one i
 - **Notes Tab, styled Markdown PDF, Euro-Office LaTeX and cloud saving**: Tab again indents in the Markdown notes editor even with Chinese input on (the IME no longer swallows Tab with an empty candidate list). The Export dialog's *Markdown + notes (PDF)* prints the document and its notes with all marks, colours, maths, figures and pinyin through the Chromium print path. Euro-Office receives maths as PNG pictures. *Saving to cloud…* uploads the exported file to a connected cloud with a browser fallback.
 - **Selection popup and menus**: blinking preview caret, line numbers that do not steal margin space, Underline in the selection bar, and scrollable context menus.
 
+## 2.0.49
+
+- Faster zoom (coalesced commits, no layout read per sheet), an off-by-default setting to re-render PDF pages on zoom, Table prefab choice, prefab ⋯ handle, `num` → `nº` in math adaptation, and PDF maths with embedded KaTeX fonts.
+
 ## 2.0.43
 
 - **Reorder notebook pages from AI/MCP (`move_page`).** The NoteComplete MCP can now move any page to a new display position (`move_page(path, from_page, to_page)`), keeping a backup when editing in place and returning a preview of the page in its new place. AI study workflows can restructure or rebalance crowded notes instead of rebuilding them from scratch.

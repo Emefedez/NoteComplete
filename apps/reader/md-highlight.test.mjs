@@ -142,3 +142,12 @@ test('underlining visible LaTeX marks the whole formula, not its inside', () => 
   assert.equal(result, `Before =={_}${formula}== after`);
   assert.equal(result.indexOf('==', result.indexOf('$')), result.lastIndexOf('=='));
 });
+
+test('the * prefix is an underline tag, including around rendered maths', () => {
+  assert.equal(findHighlights('=={*mint}x==')[0].tag, '*mint');
+  assert.deepEqual(highlightStyle('*mint'), { colour: '#99edc7', strong: '#1e9a66', underline: true, text: false, known: true });
+  assert.equal(tinyMdeHighlightGrammar().highlightTagged.regexp.exec('=={*mint}word==')[2], '*mint');
+  const html = serialize(highlightElement(parse('<p>=={*mint}a <span class="math">x{y}</span>==</p>')));
+  assert.match(html, /<mark class="md-hl md-ul" data-hl="\*mint"/);
+  assert.ok(!html.includes('{*mint}'));
+});

@@ -81,6 +81,9 @@ const HEIF_BRANDS = /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/;
 // "gif", "webp", "apng" (an animated PNG: acTL before the first IDAT), "heic", or null.
 export function pictureFormat(bytes) {
   const latin = (from, to) => new TextDecoder("latin1").decode(bytes.subarray(from, to));
+  // SVG is text; keep it vector when it comes through the picture button/paste/drop.
+  const headText = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart();
+  if (/^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(headText)) return "svg";
   const magic = latin(0, 6);
   if (magic === "GIF87a" || magic === "GIF89a") return "gif";
   if (bytes.length >= 12 && latin(0, 4) === "RIFF" && latin(8, 12) === "WEBP") return "webp";

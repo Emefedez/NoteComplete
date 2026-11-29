@@ -29,15 +29,15 @@ const ALIASES = { amber: 'yellow', coral: 'pink', green: 'mint', teal: 'mint', p
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 // A tag: an optional "_" (underline) or "." (text colour), then a colour name or #hex.
-export const TAG = /^[._]?[A-Za-z0-9#-]{0,24}$/;
-const TAG_OPEN = /^\{([._]?[A-Za-z0-9#-]{0,24})\}/;
+export const TAG = /^[*._]?[A-Za-z0-9#-]{0,24}$/;
+const TAG_OPEN = /^\{([*._]?[A-Za-z0-9#-]{0,24})\}/;
 const fullHex = (h) => (h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h).toLowerCase();
 
 // What a tag means: { colour (the fill), strong (an underline's or text's colour), underline,
 // text (coloured text, no fill), known (a colour or a hex; else the default yellow) }.
 export function highlightStyle(tag = '') {
   let t = String(tag ?? '').trim();
-  const underline = t.startsWith('_'), text = t.startsWith('.');
+  const underline = t.startsWith('_') || t.startsWith('*'), text = t.startsWith('.');
   if (underline || text) t = t.slice(1);
   const key = t.toLowerCase();
   if (HEX.test(t)) return { colour: fullHex(t), strong: fullHex(t), underline, text, known: true };
@@ -184,7 +184,7 @@ export function tinyMdeHighlightGrammar() {
   const mark = (n) => `<span class="TMMark TMMark_TMHighlight">${n}</span>`;
   return {
     highlightTagged: {
-      regexp: /^(==\{)([._]?[A-Za-z0-9#-]{0,24})(\})(?=[^\s=])(.*?[^\s=])(==)(?!=)/,
+      regexp: /^(==\{)([*._]?[A-Za-z0-9#-]{0,24})(\})(?=[^\s=])(.*?[^\s=])(==)(?!=)/,
       replacement: `${mark('$1$2$3')}<span class="TMHighlight" data-hl="$2">$4</span>${mark('$5')}`,
     },
     highlightPlain: {

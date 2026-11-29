@@ -276,6 +276,7 @@
                 <button id="nativeMarkdown" disabled class="export-item" data-icon="text" data-palette="Export Noteful + Markdown" title="The .noteful file and the notes as a .md file, with page breaks marked."><b>Noteful + Markdown</b><small>.noteful and a .md of your notes</small></button>
                 <button id="exportMarkdownPdf" disabled class="export-item" data-icon="text" data-palette="Export Markdown and notes as a styled PDF" title="The Markdown document and/or its notes as one PDF, with highlights, colours, maths, code, figures and pinyin"><b>Markdown + notes (PDF)</b><small>Styled: colours, maths, figures, pinyin</small></button>
                 <button id="cloudSave" class="export-item" data-icon="upload" data-palette="Saving to cloud…" title="Save this file to a cloud you are connected to: choose an existing folder or make a new one"><b>Saving to cloud…</b><small>Drive, Nextcloud/WebDAV or the browser</small></button>
+                <label class="export-check" title="Keep the original Markdown inside the PDF as an attachment so it can be recovered later (on by default)"><input id="keepMarkdownSource" type="checkbox" checked /> Keep Markdown source in PDF</label>
               </section>
             </div>
             <div class="export-column">
@@ -362,7 +363,7 @@
       /><input
         id="imageFile"
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,.heic,.heif"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,image/svg+xml,.heic,.heif,.svg"
         multiple
         hidden
       /><input id="pdfPagesFile" type="file" accept=".pdf,application/pdf" hidden

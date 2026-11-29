@@ -16,6 +16,7 @@ import { T3CodeService } from './t3code-service.js';
 import { agentSetup, readMcpSettings, stableBinary, writeMcpSettings } from './agent-setup.js';
 import { transcriber } from './transcriber.js';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { tabStore } from './tabs.js';
 import { updater } from './updater.js';
 import { branchBuilder } from './branch-build.js';
@@ -226,7 +227,7 @@ let started = false;
 let sendBridge = null;
 // No spell checker: notes are written in many languages and the red underlines get in the way.
 // The open dialogs' filter; "All files" also offers names without an extension.
-const OPENABLE = ['noteful', 'notepart', 'notecomplete', 'notecomp', 'nfedit', 'goodnotes', 'ntb', 'rnote', 'zip', 'tar', 'tgz', 'gz', '7z', 'rar', 'html', 'htm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'jfif', 'apng', 'ico', 'mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'weba', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'fodt', 'xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'pptx', 'pptm', 'ppt', 'odp', 'epub', 'ipynb', 'rdata', 'rda', 'rds', 'txt', 'md', 'markdown', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd', 'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'toml', 'xml', 'ini', 'conf', 'cfg', 'sh', 'py', 'c', 'h', 'cpp', 'hpp', 'java', 'js', 'ts', 'rs', 'go', 'sql', 'tex', 'r', 'm', 'asm', 's', 'lua', 'vhd', 'vhdl', 'v', 'puml', 'plantuml', 'pu', 'iuml', 'wsd'];
+const OPENABLE = ['noteful', 'notepart', 'notecomplete', 'notecomp', 'nfedit', 'goodnotes', 'ntb', 'rnote', 'zip', 'tar', 'tgz', 'gz', '7z', 'rar', 'html', 'htm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'jfif', 'apng', 'ico', 'svg', 'mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'weba', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'fodt', 'xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'pptx', 'pptm', 'ppt', 'odp', 'epub', 'ipynb', 'rdata', 'rda', 'rds', 'txt', 'md', 'markdown', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd', 'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'toml', 'xml', 'ini', 'conf', 'cfg', 'sh', 'py', 'c', 'h', 'cpp', 'hpp', 'java', 'js', 'ts', 'rs', 'go', 'sql', 'tex', 'r', 'm', 'asm', 's', 'lua', 'vhd', 'vhdl', 'v', 'puml', 'plantuml', 'pu', 'iuml', 'wsd'];
 // nodeIntegrationInSubFrames only runs the preload in the reader's frames too: in sub-frames it
 // exposes nothing and only lifts Euro-Office's 25 FPS paint cap (preload.cjs officePaintHook).
 const webPreferences = { nodeIntegration: false, nodeIntegrationInSubFrames: true, contextIsolation: true, sandbox: true, spellcheck: false, webviewTag: true, preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)) };
@@ -664,6 +665,18 @@ app.whenReady().then(async () => {
     return { path: file, name: path.basename(file), bytes };
   }));
   ipcMain.handle('files:read-recent', guarded((_event, file) => files.readRecent(file)));
+  // An image held as bytes in a note (data URI): hand it to the system viewer via a temp file.
+  ipcMain.handle('files:open-image-external', guarded(async (_event, { name, bytes, mime }) => {
+    const safe = String(name || 'image').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 80);
+    const ext = /svg/i.test(String(mime)) ? '.svg' : /png/i.test(String(mime)) ? '.png' : /jpe?g/i.test(String(mime)) ? '.jpg' : '.img';
+    const folder = path.join(tmpdir(), `notecomplete-image-${Date.now().toString(36)}`);
+    await (await import('node:fs/promises')).mkdir(folder, { recursive: true });
+    const file = path.join(folder, safe.endsWith(ext) ? safe : `${safe}${ext}`);
+    await writeFile(file, new Uint8Array(bytes || []));
+    const err = await shell.openPath(file);
+    if (err) throw Error(err);
+    return file;
+  }));
   ipcMain.handle('files:open-external-path', guarded(async (_event, file) => {
     await files.assertOpened(file, { any: true });
     const err = await shell.openPath(file);

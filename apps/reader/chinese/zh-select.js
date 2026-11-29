@@ -82,7 +82,7 @@ function buildRow(tag, controls) {
   return row;
 }
 // Also for text found another way (the grab tool's region): `rect` in client pixels.
-export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '') {
+export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null) {
   fromSelection = selection;
   const isEditable = typeof replace === 'function';
   const inMathBar = Boolean(near?.closest?.('.math-bar-input'));
@@ -121,11 +121,14 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     ]));
 
     if (inTinyMde) {
+      // A Format action on visible maths must replace the whole $…$ expression, not just the
+      // selected words inside it (which would leave Markdown markers inside the TeX).
+      const formatReplace = mathText && replaceFormula ? replaceFormula : replace;
       rows.push(buildRow('Format', [
-        iconButton('bold', 'Bold (**…**)', (t) => replace(`**${t}**`)),
-        iconButton('italic', 'Italic (*…*)', (t) => replace(`*${t}*`)),
-        iconButton('highlight', 'Highlight (==…==)', (t) => replace(mathText ? `==${mathText}==` : `==${t}==`)),
-        iconButton('underline', 'Underline (=={_}…==)', (t) => replace(mathText ? `=={_}${mathText}==` : `=={_}${t}==`)),
+        iconButton('bold', 'Bold (**…**)', (t) => formatReplace(mathText ? `**${mathText}**` : `**${t}**`)),
+        iconButton('italic', 'Italic (*…*)', (t) => formatReplace(mathText ? `*${mathText}*` : `*${t}*`)),
+        iconButton('highlight', 'Highlight (==…==)', (t) => formatReplace(mathText ? `==${mathText}==` : `==${t}==`)),
+        iconButton('underline', 'Underline (=={_}…==)', (t) => formatReplace(mathText ? `=={_}${mathText}==` : `=={_}${t}==`)),
         iconButton('code', 'Inline code (`…`)', (t) => replace(`\`${t}\``)),
       ]));
     }
@@ -201,9 +204,27 @@ function mathTextFor(editable, range) {
     const start = pre.toString().length, end = start + range.toString().length;
     const re = /\$\$[^$\n]*?\$\$|\$([^$\n]+?)\$(?!\d)/g;
     let m;
-    while ((m = re.exec(full))) if (start < m.index + m[0].length && end > m.index) return m[0];
+    while ((m = re.exec(full))) if (start < m.index + m[0].length && end > m.index)
+      return { text: m[0], start: m.index, end: m.index + m[0].length };
   } catch { /* Not a formula. */ }
-  return '';
+  return null;
+}
+// The DOM Range covering absolute text offsets in an editable, so a Format action can replace
+// the whole formula instead of just the words the user selected inside it.
+function rangeAtOffsets(editable, from, to) {
+  try {
+    const doc = editable.ownerDocument || document;
+    const range = doc.createRange();
+    const walker = doc.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
+    let pos = 0, started = false;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const next = pos + n.data.length;
+      if (!started && from <= next) { range.setStart(n, Math.max(0, from - pos)); started = true; }
+      if (started && to <= next) { range.setEnd(n, Math.max(0, to - pos)); return range; }
+      pos = next;
+    }
+  } catch { /* Out of range. */ }
+  return null;
 }
 function currentSelection(lastPointer) {
   const active = document.activeElement;
@@ -236,7 +257,13 @@ function currentSelection(lastPointer) {
   const editable = near.closest?.('[contenteditable="true"], [contenteditable=""]');
   const replace = editable ? editableReplacer(editable, range, text) : null;
   const insideMath = editable ? rangeInsideMath(editable, range) : false;
-  return { text, rect, near, replace, insideMath, mathText: insideMath ? mathTextFor(editable, range) : '' };
+  const math = insideMath ? mathTextFor(editable, range) : null;
+  let replaceFormula = null;
+  if (editable && math) {
+    const whole = rangeAtOffsets(editable, math.start, math.end);
+    if (whole) replaceFormula = editableReplacer(editable, whole, math.text);
+  }
+  return { text, rect, near, replace, insideMath, mathText: math?.text || '', replaceFormula };
 }
 
 export function installZhSelection(h = {}) {
@@ -251,7 +278,7 @@ export function installZhSelection(h = {}) {
       const isEditable = Boolean(s?.replace);
       if (!s || !text || text.length > MAX || (!isZh && !isEditable)) return fromSelection && hideBar();
       if (text === barFor && s.near === barNear && !bar?.hidden) return;
-      showBar(text, s.rect, s.near, true, s.replace, s.insideMath, s.mathText);
+      showBar(text, s.rect, s.near, true, s.replace, s.insideMath, s.mathText, s.replaceFormula);
     }, 30);
   };
   document.addEventListener('pointerup', (e) => { pointer = [e.clientX, e.clientY]; if (!e.target.closest?.('.zh-select-bar')) check(); }, true);

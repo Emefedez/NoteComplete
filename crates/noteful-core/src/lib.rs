@@ -14,7 +14,7 @@ mod view;
 pub use view::Copied;
 #[cfg(test)]
 mod view_reference;
-pub use page_pdf::jpeg_pages_pdf;
+pub use page_pdf::{attach_pdf_source, jpeg_pages_pdf};
 
 /// MD5 of a file's bytes, as hex: Google Drive reports the same checksum, so a kept
 /// copy can be matched to a re-uploaded file without downloading it again.
