@@ -194,8 +194,21 @@ export function decorateTinyMdeLines(root) {
     const prefab = raw.match(PREFAB_LINE);
     if (prefab) {
       line.dataset.prefab = (prefab[1] || 'Prefab').trim() || 'Prefab';
+      // The handle is an EMPTY button: TinyMDE copies line textContent back into the Markdown
+      // on every input, so a "⋯" text node here would end up in the saved note.
+      if (!line.querySelector?.(':scope > .md-prefab-more') && line.ownerDocument?.createElement) {
+        const more = line.ownerDocument.createElement('button');
+        more.type = 'button';
+        more.className = 'md-prefab-more';
+        more.contentEditable = 'false';
+        more.tabIndex = -1;
+        more.setAttribute('aria-label', 'Prefab menu');
+        more.setAttribute('aria-haspopup', 'menu');
+        line.append(more);
+      }
     } else {
       delete line.dataset.prefab;
+      line.querySelector?.(':scope > .md-prefab-more')?.remove();
     }
   }
 }
@@ -365,9 +378,37 @@ export function attachMarkdownPrefabContextMenu({
       const next = editorContainer.querySelector('.TinyMDE')?.children[idx + 1];
       if (next) caretToEnd(next);
     }, true);
+    // The pill's ⋯ opens the same menu as right-click, without moving the caret or injecting
+    // any text into the Markdown line.
+    editorContainer.addEventListener('pointerdown', (event) => {
+      if (event.target.closest?.('.md-prefab-more')) event.preventDefault();
+    }, true);
+    editorContainer.addEventListener('click', (event) => {
+      const btn = event.target.closest?.('.md-prefab-more');
+      if (!btn) return;
+      const chip = btn.closest('[data-prefab]');
+      const root = editorContainer.querySelector('.TinyMDE');
+      const idx = chip && root ? [...root.children].indexOf(chip) : -1;
+      const m = idx < 0 ? null : (String(getText() || '').split('\n')[idx] || '').match(PREFAB_LINE);
+      if (!m) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const r = btn.getBoundingClientRect();
+      openMenuFor({ clientX: r.right, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, {
+        alt: m[1], uri: m[2],
+        replaceLine: (nextLine) => {
+          const cur = String(getText() || '').split('\n');
+          if (idx < cur.length) { cur[idx] = nextLine; setText(cur.join('\n')); }
+        },
+        removeLine: () => {
+          const cur = String(getText() || '').split('\n');
+          if (idx < cur.length) { cur.splice(idx, 1); setText(cur.join('\n')); }
+        },
+      });
+    });
     editorContainer.addEventListener('dblclick', (event) => {
       const chip = event.target.closest?.('[data-prefab]');
-      if (!chip || !editPrefab) return;
+      if (!chip || !editPrefab || event.target.closest?.('.md-prefab-more')) return;
       const root = editorContainer.querySelector('.TinyMDE');
       if (!root) return;
       const idx = [...root.children].indexOf(chip);

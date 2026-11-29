@@ -271,7 +271,7 @@ let panels = [],
   thumbnailObserver = null,
   scrollFrame = 0,
   zoom = "fit";
-let displayQuality, zoomDetail = true;
+let displayQuality, zoomDetail = true, zoomRaster = false;
 // View → Lag log…: freezes written down with what was going on (lag-log.js).
 lagLog.start();
 {
@@ -475,9 +475,10 @@ async function pumpRenders() {
     if (renderQueue.size) queueMicrotask(pumpRenders);
   }
 }
-const quality = qualitySettings((value, rasterChanged, detail, preloadChanged) => {
+const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, rasterOnZoom) => {
   displayQuality = value;
   zoomDetail = detail;
+  zoomRaster = rasterOnZoom;
   // A filter list (never "none"): dark pages append invert() to it, and "none invert()" is
   // invalid CSS. At 100 % there is none at all (dark pages fall back to contrast(100%)): an
   // identity filter still makes every page a filtered layer, redrawn whole on each change.
@@ -503,9 +504,11 @@ function redrawPdfPages() {
   }
 }
 (function watchPixelRatio() {
+  let timer;
   matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
-    redrawPdfPages();
-    watchPixelRatio();
+    clearTimeout(timer);
+    // Interface zoom changes the ratio several times in a row: redraw once, at the last one.
+    timer = setTimeout(() => { if (doc && zoomRaster) redrawPdfPages(); watchPixelRatio(); }, 300);
   }, { once: true });
 })();
 const audio = new AudioController(
@@ -1839,7 +1842,8 @@ function resize() {
   const gutter = pages.dataset.align === "free"
     ? 2 * parseFloat(styles.paddingTop)
     : parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const space = Math.max(1, $("viewport").clientWidth - gutter);
+  const viewportWidth = $("viewport").clientWidth;
+  const space = Math.max(1, viewportWidth - gutter);
   const colGap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 24;
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
   const reraster = [];
@@ -1847,13 +1851,15 @@ function resize() {
   // document once per page (a long note took 100 ms and more for each zoom step).
   for (const p of panels) p.el.style.width = (fit ? fitWidth : p.size[0] * zoom) + "px";
   for (const p of panels) {
-    const width = rasterWidthFor(p.el.clientWidth);
-    if (
-      p.view?.pdf_background &&
-      p.rasterWidth > 0 &&
-      Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.08 &&
-      !p.loading
-    ) {
+    // Only a page with a PDF raster can need another one. Reading clientWidth for every
+    // sheet forced a layout of the whole note on each zoom step. A .sheet has no border
+    // or padding, so the width just assigned is the width clientWidth would report.
+    // Setting off (the faster default): scale the raster we have; drawDetail sharpens what
+    // is on screen, so a whole-page re-render on every zoom step is unnecessary.
+    if (!zoomRaster) break;
+    if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
+    const width = rasterWidthFor(Math.round(fit ? fitWidth : p.size[0] * zoom), viewportWidth);
+    if (Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.08) {
       // One kept drawn outside the band (keepObserver) is drawn afresh when it comes back.
       if (!p.near && p.index !== page && gesture?.panel !== p) unmountPage(p);
       else reraster.push(p);
@@ -1927,7 +1933,8 @@ async function renderPage(p, provided) {
     // so the existing image moves over at once instead of blinking out while
     // the background cache answers.
     // With fast zoom sharpening the page raster stays at most window-wide (drawDetail).
-    const displayWidth = rasterWidthFor(p.el.clientWidth || p.size[0]);
+    // style.width is the width resize() just assigned; reading it avoids a layout flush.
+    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
     // At another width the old raster (placed in page units) stays as a
     // placeholder until the sharper one arrives.
     const inkItems = result.pdf_background ? inkCount(result.svg) : null;
@@ -3730,6 +3737,7 @@ function pinchBy(clientX, clientY, step) {
   pinch.scale = Math.max(0.1 / pinch.base, Math.min(4 / pinch.base, pinch.scale * step));
   $("pages").style.transform = `scale(${pinch.scale})`;
   $("zoomValue").value = Math.round(pinch.base * pinch.scale * 100) + "%";
+  updateZoom();
   clearTimeout(pinch.timer);
   pinch.timer = setTimeout(() => {
     const { base, scale, cx, cy, x, y, anchor, clientX, clientY } = pinch;
@@ -3745,7 +3753,16 @@ function pinchBy(clientX, clientY, step) {
       viewport.scrollLeft = cx * scale - x;
       viewport.scrollTop = cy * scale - y;
     }
-  }, 160);
+  // A burst of wheel notches or key steps becomes one layout and one raster pass, not one
+  // per tick. The transform already shows the new scale while we wait.
+  }, 300);
+}
+// Keyboard and toolbar zoom use the same compositor-only transform as wheel/pinch.
+function keyZoom(direction) {
+  const box = $("viewport").getBoundingClientRect();
+  const base = currentZoom();
+  const target = Math.max(0.1, Math.min(4, base + direction * 0.1));
+  pinchBy(box.left + box.width / 2, box.top + box.height / 3, target / base);
 }
 // Fingers on the pages: two move and pinch-zoom, a two-finger tap undoes, three redo.
 // Scrolls that keep going after the fingers lift (momentum.js); a touch, wheel or key stops them.
@@ -5685,8 +5702,7 @@ function setZoom(value) {
   resize();
 }
 function stepZoom(direction) {
-  const value = Math.round(currentZoom() * 100) / 100;
-  setZoom(Math.max(0.1, Math.min(4, value + direction * 0.1)));
+  keyZoom(direction);
 }
 
 receiveNativeFiles({ open: openImportedFile, canReplace, isBusy: busy, status });
@@ -8667,7 +8683,7 @@ $("uiReset").onclick = () => applyUiSize(0);
           return webUiZoom;
         },
       },
-      quality: { get: () => quality.get(), set: (value, detail) => quality.set(value, detail) },
+      quality: { get: () => quality.get(), set: (value, detail, raster) => quality.set(value, detail, raster) },
       pressure: { get: () => pressureOn(), set: (on) => { $("pressure").value = on ? "on" : "off"; $("pressure").dispatchEvent(new Event("change")); } },
       smoothing: { get: () => smoothingOn, set: (on) => { if (on !== smoothingOn) $("penSmoothToggle").click(); } },
       toolNames: { get: () => toolNamesOn(), set: (on) => { if (on !== toolNamesOn()) $("toolNames").click(); } },

@@ -13,7 +13,8 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
   // DETAIL_PAN_MS during a long pan.
   const DETAIL_PAUSE_MS = 90, DETAIL_PAN_MS = 350, DETAIL_MARGIN = 0.15;
   let detailTimer = 0, detailDue = 0, detailBusy = false, detailAgain = false;
-  const rasterWidthFor = (width) => (app.zoomDetail ? Math.min(width, Math.max(1, $("viewport").clientWidth)) : width);
+  const rasterWidthFor = (width, viewportWidth) =>
+    (app.zoomDetail ? Math.min(width, Math.max(1, viewportWidth ?? $("viewport").clientWidth)) : width);
   // After a zoom step the sharp part waits longer, also when a scroll asks for it meanwhile.
   const ZOOM_DETAIL_PAUSE_MS = 220;
   let zoomHoldUntil = 0;

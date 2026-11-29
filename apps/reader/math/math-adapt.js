@@ -873,6 +873,12 @@ function replaceRelationsAndSymbols(str) {
   for (const [pat, rep] of wordSyms) {
     s = s.replace(new RegExp(`${W_PRE}(?:${pat})${W_POST}`, 'g'), rep);
   }
+  // 'num' / 'núm' (Spanish "número") -> 'nº' on strict word boundaries. '_' and '\\' are
+  // included so identifiers (numPages, num_i) and commands (\num{x}) stay as they were.
+  s = s.replace(
+    /(?<![\\a-zA-Z0-9_\u00C0-\u024F])(?:num|Num|NUM|núm|Núm|NÚM)(?![a-zA-Z0-9_\u00C0-\u024F])/g,
+    'nº',
+  );
 
   // Greek letters on strict word boundaries
   s = s.replace(GREEK_RE, (_m, name) => `\\${name}`);
@@ -1345,6 +1351,14 @@ export const MATH_ADAPT_CHEATSHEET = [
         en: 'Greek letters (word-bounded) and multiplication dot',
         es: 'Letras griegas (solo palabras completas) y producto',
         tags: ['greek', 'griegas', 'alpha', 'theta', 'lambda', 'sigma', 'cdot'],
+      },
+      {
+        notation: 'num / Num / núm',
+        example: 'nº marcos = num páginas',
+        latex: 'nº marcos = nº páginas',
+        en: 'Spanish abbreviation "número" → ordinal symbol nº (whole word only)',
+        es: 'Abreviatura de "número" → símbolo ordinal nº (solo palabra completa)',
+        tags: ['num', 'núm', 'número', 'numero', 'nº', 'abbreviation', 'abreviatura', 'ordinal'],
       },
     ],
   },

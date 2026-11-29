@@ -763,7 +763,7 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
   // editor, but not placed on a page. Resolves with { spec }, { kind: "table" } (Markdown has
   // its own tables), or null. The function graph is an ink object of a page: not offered.
   async function chooseFigureSpec() {
-    const choice = await oneFigure(() => choosePrefab({ only: (c) => c.kind === "prefab" || c.kind === "uml" || c.kind === "table" }));
+    const choice = await oneFigure(() => choosePrefab({ only: (c) => c.kind === "prefab" || c.kind === "uml" || c.kind === "table", markdownTables: true }));
     if (!choice) return null;
     if (choice.kind === "uml-import") {
       try {
@@ -776,7 +776,12 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       }
     }
     notePrefabUsed(choice.id);
-    if (choice.kind === "table") return { kind: "table" };
+    if (choice.kind === "table") {
+      if (choice.tableFlavour !== "prefab") return { kind: "table" }; // plain GFM, as before
+      // Still inside oneFigure: do not call figureEditor() here (it would be blocked).
+      const spec = await oneFigure(() => editTable({ spec: tableSpec(), editing: false }));
+      return spec ? { spec: { module: "table", ...spec } } : null;
+    }
     const start = choice.module && choice.spec && !choice.spec.module && moduleOf(choice.spec)?.manifest.id !== choice.module ? { module: choice.module, ...choice.spec } : choice.spec;
     const spec = await figureEditor(start);
     queuedFigures.length = 0;

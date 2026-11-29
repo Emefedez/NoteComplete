@@ -5474,6 +5474,19 @@ rt.zh-t1 { color: #e53935; } rt.zh-t2 { color: #ef8a00; } rt.zh-t3 { color: #2e9
   font: 600 12px/24px system-ui, sans-serif;
 }
 .notes-editor .TinyMDE > [data-prefab].prefab-caret { outline: 2px solid var(--accent); outline-offset: 1px; }
+.notes-editor .TinyMDE > [data-prefab] { gap: 6px; padding: 0 6px 0 12px; position: relative; }
+.notes-editor .TinyMDE > [data-prefab]::before { min-width: 0; flex: 0 1 auto; }
+.notes-editor .TinyMDE > [data-prefab] .md-prefab-more {
+  flex: none; display: inline-grid; place-items: center;
+  width: 20px; height: 20px; margin-left: auto; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 50%; background: var(--surface); color: var(--accent);
+  font-size: 13px; line-height: 1; cursor: pointer;
+  -webkit-user-select: none; user-select: none;
+}
+.notes-editor .TinyMDE > [data-prefab] .md-prefab-more::before { content: "⋯"; font-size: 13px; line-height: 1; }
+@media (hover: hover) { .notes-editor .TinyMDE > [data-prefab] .md-prefab-more:hover { background: var(--accent-soft); border-color: var(--accent); } }
+.notes-editor .TinyMDE > [data-prefab] .md-prefab-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .notes-render img[src^="data:image/svg+xml"],
 .text-body img[src^="data:image/svg+xml"] {
   cursor: context-menu;

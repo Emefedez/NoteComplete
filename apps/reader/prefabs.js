@@ -75,7 +75,7 @@ const previewOf = (svgText) => {
 // the one pointed at on the right. Cards from packs not installed show a cloud icon: clicking
 // one downloads its pack with progress and then inserts it. Resolves with the chosen card, or null.
 // `only(card)`: the cards offered (the Markdown editors leave out the page-only function graph).
-export function choosePrefab({ only = null } = {}) {
+export function choosePrefab({ only = null, markdownTables = false } = {}) {
   const offered = (c) => !only || only(c);
   return new Promise((resolve) => {
     const dialog = make('dialog', { className: 'ocr-dialog prefab-dialog prefab-picker' });
@@ -244,6 +244,7 @@ export function choosePrefab({ only = null } = {}) {
     const go = (p) => {
       if (!p || busy) return;
       if (p.missing && p.pack) { downloadPack(p.pack, p.id); return; }
+      if (p.id === 'table' && markdownTables) { tableStep(p); return; }
       if (codeCapable(p) && askUmlView()) editorStep(p);
       else finish(p);
     };
@@ -278,6 +279,39 @@ export function choosePrefab({ only = null } = {}) {
       step.hidden = false;
       mark(chosen);
       cardsEl.find((c) => c.dataset.view === chosen).focus();
+    }
+    // In the Markdown editors, Table offers the plain GFM template or the table figure.
+    function tableStep(p) {
+      let chosen = 'markdown';
+      const cardsEl = [
+        { v: 'markdown', label: 'Markdown table', does: 'A plain table in the text. Type in it like any other Markdown.', ic: 'text' },
+        { v: 'prefab', label: 'Table prefab', does: 'A drawn table with cells, merges and colours. Open it again from its pill.', ic: 'table' },
+      ].map(({ v, label, does, ic }) => {
+        const card = make('button', { type: 'button', className: 'prefab-editor' }, make('div', { className: 'prefab-editor-picture' }, icon(ic)), make('strong', {}, icon(ic), ` ${label}`), make('span', { textContent: does }));
+        card.dataset.view = v;
+        card.onclick = () => pick(v);
+        card.onfocus = () => mark(v);
+        return card;
+      });
+      const mark = (v) => { chosen = v; for (const c of cardsEl) c.setAttribute('aria-pressed', String(c.dataset.view === v)); };
+      const pick = (v) => finish({ ...p, tableFlavour: v });
+      const back = make('button', { type: 'button', textContent: 'Back' });
+      const insert = make('button', { type: 'button', className: 'primary', textContent: 'Insert' });
+      back.onclick = () => { step.hidden = true; step.replaceChildren(); filter.hidden = split.hidden = actions.hidden = false; search.focus(); };
+      insert.onclick = () => pick(chosen);
+      step.replaceChildren(
+        make('h3', { className: 'exam-sub' }, icon('table'), ' Table: what would you like to insert?'),
+        make('div', { className: 'prefab-editors', role: 'group' }, ...cardsEl),
+        make('div', { className: 'ocr-actions' }, make('span', { className: 'prefab-step-spacer' }), back, insert));
+      step.onkeydown = (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const v = e.key === 'ArrowLeft' ? 'markdown' : 'prefab'; mark(v); cardsEl.find((c) => c.dataset.view === v).focus(); }
+        else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); pick(chosen); }
+        else if (e.key === 'Backspace' && e.target.tagName !== 'INPUT') { e.preventDefault(); back.click(); }
+      };
+      filter.hidden = split.hidden = actions.hidden = true;
+      step.hidden = false;
+      mark(chosen);
+      cardsEl[0].focus();
     }
     editorChip.onclick = () => { if (active && !active.missing) { setAskUmlView(true); editorStep(active); } };
     function show(p) {

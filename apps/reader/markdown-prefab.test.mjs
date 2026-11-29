@@ -98,3 +98,11 @@ test('markdownForOffice typesets LaTeX as PNGs but leaves prices, code and broke
   assert.match(out, /price \$5 and \$10, `code \$z\$`, bad \$\\foo\{\$\./);
   assert.equal(await markdownMathForOffice('plain $5 and $10', async () => { throw Error('not called'); }), 'plain $5 and $10');
 });
+
+test('a table spec can be inserted as a prefab picture and opened again', async () => {
+  const spec = { module: 'table', cells: [['A', 'B'], ['1', '2']] };
+  const md = await prefabMarkdown({ spec });
+  assert.match(md.trim(), PREFAB_LINE);
+  const [, alt, uri] = md.trim().match(PREFAB_LINE);
+  assert.deepEqual(extractPrefabSpecFromDataUri(uri, alt), spec);
+});

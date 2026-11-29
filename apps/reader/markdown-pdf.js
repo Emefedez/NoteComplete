@@ -5,13 +5,10 @@
 import { renderMarkdown } from './rich-text.js';
 import { rubyElement } from './chinese/ruby.js';
 import { renderExamPdfAndTapes } from './exam-pdf.js';
+import { EXAM_PRINT_CSS } from './exam-html.js';
 
 export const MARKDOWN_PRINT_CSS = `
-  @page { size: A4; margin: 16mm; }
-  html, body { background: #fff; color: #1a202c; }
-  body { font: 10.5pt/1.55 system-ui, sans-serif; }
-  .md-doc { break-after: page; }
-  .md-doc:last-child, .md-doc:only-child { break-after: auto; }
+  .md-doc { margin-bottom: 1em; }
   h1, h2, h3, h4 { line-height: 1.25; margin: .8em 0 .35em; }
   h1 { font-size: 18pt; } h2 { font-size: 14pt; } h3 { font-size: 12pt; }
   p, ul, ol, blockquote { margin: .4em 0; }
@@ -31,6 +28,36 @@ export const MARKDOWN_PRINT_CSS = `
   .math-display { display: block; text-align: center; margin: .7em 0; }
   .md-page { border-bottom: 1px solid #ddd; color: #666; font-size: 9pt; }
 `;
+// The page box and pagination rules are the exam printer's; the Markdown rules add the marks.
+export const PRINT_CSS = `${EXAM_PRINT_CSS}\n${MARKDOWN_PRINT_CSS}`;
+const KATEX_CSS_URL = new URL('./vendor/katex/katex.min.css', import.meta.url);
+const base64 = (buffer) => {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+};
+// The desktop printer loads the exported HTML from a data: URL, so relative font URLs in
+// KaTeX's stylesheet cannot resolve. Without those fonts Chrome flattens MathML constructs
+// such as \overset (the label lands beside the arrow instead of above it). Embed them.
+let katexCssPromise = null;
+export function katexCssWithFonts() {
+  return katexCssPromise ||= (async () => {
+    const css = await (await fetch(KATEX_CSS_URL)).text();
+    const urls = [...new Set([...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1].replace(/["']/g, '').trim()))];
+    let out = css;
+    for (const url of urls) {
+      try {
+        const data = await (await fetch(new URL(url, KATEX_CSS_URL))).arrayBuffer();
+        out = out.replaceAll(url, `data:font/woff2;base64,${base64(data)}`);
+      } catch { /* Keep the original URL if a font cannot be read. */ }
+    }
+    return out;
+  })().catch((error) => { katexCssPromise = null; throw error; });
+}
+export async function fullPrintCss() {
+  return `${PRINT_CSS}\n${await katexCssWithFonts()}`;
+}
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function inlineBlobs(root) {
@@ -57,17 +84,21 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
   holder.append(documentEl, notesEl);
   for (const [host, text, own] of [[documentEl, documentText, true], [notesEl, notesText, false]]) {
     if (!text) continue;
-    await renderMarkdown(host, text, toHtml, { document: own, imageUrl, katexOutput: 'mathml' });
+    // KaTeX's HTML layout keeps constructs like \overset stacked in print; its MathML output
+    // is flattened by Chromium's print path (the label lands beside the arrow).
+    await renderMarkdown(host, text, toHtml, { document: own, imageUrl, katexOutput: 'html' });
     if (/\p{Script=Han}/u.test(text)) await rubyElement(host).catch(() => {});
   }
   await inlineBlobs(holder);
   const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${MARKDOWN_PRINT_CSS}</style></head><body>${heading}${holder.innerHTML}</body></html>`;
+  // exam-pdf.js paginates .exam-flow into .exam-pages (both on desktop and in the
+  // rasterising fallback), so the document must carry that structure.
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${await fullPrintCss()}</style></head><body><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
 export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = MARKDOWN_PRINT_CSS } = {}) {
   // On the desktop this goes through webContents.printToPDF with all the styles; elsewhere
   // exam-pdf.js rasterises the same HTML and binds the rasters with jpegPagesPdf.
-  const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css });
+  const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: css || await fullPrintCss() });
   return pdf;
 }

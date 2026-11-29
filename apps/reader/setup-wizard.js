@@ -211,10 +211,12 @@ export function buildSteps(env) {
           { value: 'performance', title: 'Performance', sub: 'Quickest pages, least memory', badge: suggested === 'performance' ? 'Suggested' : '' },
           { value: 'balanced', title: 'Balanced', sub: 'Sharp text at a normal cost', badge: suggested === 'balanced' ? 'Suggested' : '' },
           { value: 'sharp', title: 'Sharp', sub: 'Most detail, for big screens' },
-        ], current, (v) => s.quality.set(presets[v], s.quality.get().detail)));
+        ], current, (v) => s.quality.set(presets[v], s.quality.get().detail, s.quality.get().rasterOnZoom)));
         if (!current) body.append(make('p', { className: 'wizard-hint', textContent: 'Now: your own settings from Display quality…. Picking a preset replaces them.' }));
-        body.append(toggle({ get: () => s.quality.get().detail, set: (on) => s.quality.set(s.quality.get().quality, on) }, 'Fast zoom sharpening',
+        body.append(toggle({ get: () => s.quality.get().detail, set: (on) => s.quality.set(s.quality.get().quality, on, s.quality.get().rasterOnZoom) }, 'Fast zoom sharpening',
           'Zoomed PDF pages sharpen sooner by drawing only what is on screen.'));
+        body.append(toggle({ get: () => !!s.quality.get().rasterOnZoom, set: (on) => s.quality.set(s.quality.get().quality, s.quality.get().detail, on) }, 'Re-render PDF pages on zoom',
+          'Sharper at high zoom, but much slower. Off: the existing page image is scaled and only the visible part is sharpened.'));
       },
     },
     {

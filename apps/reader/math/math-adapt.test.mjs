@@ -313,3 +313,17 @@ test('isInsideMathDelimiters detects selections inside existing $...$ or $$...$$
   assert.equal(isInsideMathDelimiters(block, bStart, bStart + 8), true);
   assert.equal(isInsideMathDelimiters(block, 0, 5), false);
 });
+
+test('num / Num abbreviation (Spanish número) converts to nº on word boundaries', () => {
+  assert.equal(adaptMathToLatex('nº marcos = num páginas'), 'nº marcos = nº páginas');
+  assert.equal(adaptMathToLatex('Num bits'), 'nº bits');
+  assert.equal(adaptMathToLatex('NUM bits'), 'nº bits');
+  assert.equal(adaptMathToLatex('núm bits'), 'nº bits');
+  assert.equal(adaptMath('Num bits', { wrap: 'block' }), '$$nº bits$$');
+  assert.equal(adaptMathToLatex('numPages'), 'numPages');
+  assert.equal(adaptMathToLatex('num_i'), 'num_{i}');
+  assert.equal(adaptMathToLatex('número'), 'número');
+  assert.equal(adaptMathToLatex('\\num{x}'), '\\num{x}');
+  assert.equal(adaptMathToLatex('A => num = 5'), 'A \\Rightarrow nº = 5');
+  assert.equal(adaptMathToLatex('=(num de marcos)='), '\\overset{\\text{num de marcos}}{=}');
+});

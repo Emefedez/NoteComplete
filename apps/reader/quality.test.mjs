@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeQuality, presets, zoomDetailFrom } from './quality.js';
+import { normalizeQuality, presets, zoomDetailFrom, rasterOnZoomFrom } from './quality.js';
 import { rasterTarget } from './pdf-background.js';
 
 test('quality preferences reject invalid storage and bound memory controls', () => {
@@ -51,4 +51,11 @@ test('fast zoom sharpening is on unless turned off', () => {
   assert.equal(zoomDetailFrom('1'), true);
   assert.equal(zoomDetailFrom('0'), false);
   assert.equal(zoomDetailFrom(''), false, 'turned off before it was the default');
+});
+
+test('re-rendering PDF pages on zoom is off unless turned on', () => {
+  assert.equal(rasterOnZoomFrom(null), false, 'default: the faster path');
+  assert.equal(rasterOnZoomFrom('0'), false);
+  assert.equal(rasterOnZoomFrom('1'), true);
+  assert.equal(rasterOnZoomFrom(true), true);
 });
