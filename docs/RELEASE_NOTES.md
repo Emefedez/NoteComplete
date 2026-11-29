@@ -1,8 +1,5 @@
-## What's new in 2.0.50
+## What's new in 2.0.51
 
-- **Fixes to the recent changes.** Tab now indents in the document's Markdown editor too (it only worked in the Notes panel), and the Chinese IME only claims Tab when it really has candidates. Underlining LaTeX from the selection bar now wraps the whole `$…$` expression instead of putting markers inside it. `=={*mint}…==` works as a mint underline, and underlines are drawn across KaTeX formulas. The prefab `⋯` is a subtle, unclipped icon that matches the app's styling.
-- **Markdown PDF no longer loses content.** It now flows natively across pages (the exam paginator clipped ordinary paragraphs/tables). The original Markdown is embedded in the PDF as an attachment by default, so it can be recovered; untick *Keep Markdown source in PDF* in the Export dialog to leave it out.
-- **Mermaid prefab.** A new *Mermaid diagram* module renders Mermaid code to a cached SVG, with the usual editor: double-click the figure or its pill to change the source, following the app's prefab window styling. Registered in the diagrams pack. The flowchart from `SOI_texto.md` was inserted there as a prefab.
-- **SVG and picture improvements.** Adding pictures accepts SVG and keeps it vector. Imported PNG/SVG pictures become compact pills like prefabs. Clicking a picture opens a zoom/pan viewer, with a button to open it in the local image viewer.
+- **Large Markdown PDFs work again.** The desktop printer was loading the generated HTML as a `data:` URL, which Chromium rejects once a note carries inlined fonts, a big SVG prefab and the embedded source. It now uses `setContent` instead, so exporting `SOI_texto` and other large notes no longer fails with `ERR_INVALID_URL`.
 
 Detailed change history: [CHANGELOG.md](https://github.com/Emefedez/NoteComplete/blob/main/docs/CHANGELOG.md). Preview installers for Android, Linux (AppImage), macOS and Windows; `SHA256SUMS.txt` has the checksums. Not signed or notarized; see `docs/BUILDS.md`.

@@ -142,10 +142,11 @@ export async function renderHtmlToPdfWithTapes({ BrowserWindow, html, timeoutMs 
   try {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event, targetUrl) => {
-      if (!String(targetUrl).startsWith('data:text/html')) event.preventDefault();
+      if (!/^(data:text\/html|about:blank)/.test(String(targetUrl))) event.preventDefault();
     });
-    const url = `data:text/html;charset=utf-8,${encodeURIComponent(String(html || ''))}`;
-    await Promise.race([win.webContents.loadURL(url), timeout]);
+    // A data: URL fails with ERR_INVALID_URL once a note carries inlined fonts, a big SVG
+    // prefab and the embedded Markdown source. setContent has no such size limit.
+    await Promise.race([win.webContents.setContent(String(html || ''), { waitUntil: 'load' }), timeout]);
     // Markdown PDFs flow natively across paper pages; the exam paginator would clip generic
     // Markdown blocks (it only splits exam-specific classes).
     const paginate = !String(html || '').includes('data-paginate="off"');

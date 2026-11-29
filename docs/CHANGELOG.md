@@ -33,6 +33,10 @@ version comes out, move that file's version section here and write the new one i
 
 - Faster zoom (coalesced commits, no layout read per sheet), an off-by-default setting to re-render PDF pages on zoom, Table prefab choice, prefab ⋯ handle, `num` → `nº` in math adaptation, and PDF maths with embedded KaTeX fonts.
 
+## 2.0.50
+
+- Fixes: Tab in the document Markdown editor, LaTeX underlining, `*mint`, flat prefab handle, styled multi-page Markdown PDF with recoverable source, Mermaid prefab, SVG import/pills and zoom viewer.
+
 ## 2.0.43
 
 - **Reorder notebook pages from AI/MCP (`move_page`).** The NoteComplete MCP can now move any page to a new display position (`move_page(path, from_page, to_page)`), keeping a backup when editing in place and returning a preview of the page in its new place. AI study workflows can restructure or rebalance crowded notes instead of rebuilding them from scratch.
