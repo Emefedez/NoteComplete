@@ -8,7 +8,7 @@
 // Read and use the note server, Codex runs read-only, Antigravity gets only the
 // folder, OpenCode may not edit, run commands or fetch the web.
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { terminateProcess } from './terminate-process.js';
@@ -92,20 +92,24 @@ export const STREAMS = new Set(['claude', 'antigravity', 'opencode', 't3code']);
 
 // OpenCode's answer: the text written after its last tool call.
 export function openCodeAnswer(out) {
-  let parts = [];
+  let parts = [], last = '';
   for (const line of out.split('\n')) {
     const { part, tool, error } = streamLine('opencode', line);
     if (error) throw Error(`OpenCode failed: ${error}`);
     if (tool) parts = [];
-    else if (typeof part === 'string' && part.trim()) parts.push(part.trim());
+    else if (typeof part === 'string' && part.trim()) { parts.push(part.trim()); last = part.trim(); }
   }
-  return parts.join('\n\n');
+  // A run that ends on a tool call (a file written, a last check) has no text after it:
+  // its last words are still the answer, not "returned no answer".
+  return parts.length ? parts.join('\n\n') : last;
 }
 
 // Config given to OpenCode for one request: the note server, and no edits,
 // shell commands or web fetches (reading the request's folder stays allowed).
-export function openCodeConfig(mcp) {
-  const config = { permission: { edit: 'deny', bash: 'deny', webfetch: 'deny' } };
+export function openCodeConfig(mcp, outDir = '') {
+  // Edits are refused except in `outDir`, where files made for the user are kept.
+  const edit = outDir ? { '*': 'deny', [`${outDir}/*`]: 'allow' } : 'deny';
+  const config = { permission: { edit, bash: 'deny', webfetch: 'deny' } };
   if (mcp) config.mcp = { notecomplete: { type: 'local', command: [mcp, 'mcp'], enabled: true } };
   return JSON.stringify(config);
 }
@@ -126,7 +130,7 @@ export async function antigravityHasServer(home = homedir()) {
 // this context") and then gave up; the tools themselves work.
 export const MCP_USE = 'Call the notecomplete MCP tools directly by name (note_outline, page_text, page_image, search_note, read_notes, write_notes, add_prefab, create_markdown…); do not list or read MCP resources, and if one call fails, try the tool itself before saying the tools are unavailable.';
 
-export function invocation(provider, { prompt, images, attachedPaths = [], dir, model, mcp, stream = false, agyHasServer = false }) {
+export function invocation(provider, { prompt, images, attachedPaths = [], dir, model, mcp, stream = false, agyHasServer = false, outDir = '' }) {
   const allFiles = [...images, ...attachedPaths];
   const listed = allFiles.length ? `\n\nAttached files (read them):\n${allFiles.map(i => `- ${i}`).join('\n')}` : '';
   const extraDirs = [...new Set([dir, ...attachedPaths.map(p => path.dirname(p))])];
@@ -169,8 +173,8 @@ export function invocation(provider, { prompt, images, attachedPaths = [], dir, 
     const others = attachedPaths.length > 0 || images.some(i => !/\.(png|jpe?g)$/i.test(i));
     return {
       args,
-      stdin: prompt + (others ? listed : ''),
-      env: { OPENCODE_CONFIG_CONTENT: openCodeConfig(mcp), OPENCODE_DISABLE_AUTOUPDATE: '1' },
+      stdin: prompt + (others ? listed : '') + (outDir ? `\n\nIf you make a file for the user (a PDF, a document…), save it in ${outDir} and tell them its full path; anything left elsewhere is deleted when this request ends.` : ''),
+      env: { OPENCODE_CONFIG_CONTENT: openCodeConfig(mcp, outDir), OPENCODE_DISABLE_AUTOUPDATE: '1' },
       parse: openCodeAnswer,
       failure: out => out.split('\n').map(l => streamLine('opencode', l).error).filter(Boolean).at(-1),
     };
@@ -340,7 +344,11 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null } = {}
           ? `\n\nThe open note file is ${notePath}; the notecomplete MCP tools can read, edit, expand, or create notes and prefabs. ${MCP_USE}`
           : (attachedPaths.length && mcp ? `\n\nThe notecomplete MCP tools can read, edit, expand, or create notes and prefabs for any of the attached files. ${MCP_USE}` : '');
         const agyHasServer = provider === 'antigravity' && mcp ? await antigravityHasServer() : false;
-        const call = invocation(provider, { prompt: prompt + mcpHint, images: files, attachedPaths, dir, model, mcp, stream, agyHasServer });
+        // OpenCode may keep what it makes for the user in the Documents/NoteComplete/AI files folder.
+        const outDir = provider === 'opencode' ? path.join(homedir(), 'Documents', 'NoteComplete', 'AI files') : '';
+        if (outDir) await mkdir(outDir, { recursive: true }).catch(() => {});
+        const before = outDir ? new Set(await readdir(outDir).catch(() => [])) : null;
+        const call = invocation(provider, { prompt: prompt + mcpHint, images: files, attachedPaths, dir, model, mcp, stream, agyHasServer, outDir });
         for (const [name, content] of call.files || []) {
           await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
           await writeFile(path.join(dir, name), content);
@@ -404,7 +412,10 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null } = {}
           if (call.stdin != null) child.stdin.end(call.stdin);
           else child.stdin.end();
         });
-        const text = await call.parse(output);
+        const parsed = await call.parse(output);
+        // Files made in the keep folder are named in the answer, so they are not lost.
+        const made = outDir ? (await readdir(outDir).catch(() => [])).filter(f => !before.has(f)) : [];
+        const text = typeof parsed === 'string' && made.length ? `${parsed.trim()}\n\nSaved: ${made.map(f => path.join(outDir, f)).join(', ')}` : parsed;
         if (typeof text !== 'string' || !text.trim()) throw Error(`${PROVIDERS[provider].label} returned no answer.`);
         return { text };
       } finally {

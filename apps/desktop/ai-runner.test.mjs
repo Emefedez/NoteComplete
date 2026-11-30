@@ -176,6 +176,8 @@ test('OpenCode gets the prompt on stdin, images as files and the note server in 
   const out = [text('Let me read page 2.'), '{"type":"tool_use","part":{"tool":"notecomplete_page_text"}}', text('Mitosis has'), text('four phases.'), '{"type":"step_finish"}'].join('\n');
   assert.equal(openCodeAnswer(out), 'Mitosis has\n\nfour phases.');
   assert.equal(openCodeAnswer(text('Hi')), 'Hi');
+  // Ending on a tool call: the last words are the answer.
+  assert.equal(openCodeAnswer(`${text('Fixing the gap')}\n{"type":"tool_use","part":{"tool":"edit","state":{"input":{}}}}`), 'Fixing the gap');
   assert.throws(() => openCodeAnswer('{"type":"error","error":{"name":"ProviderAuthError","data":{"message":"no key"}}}'), /no key/);
   assert.equal(call.failure('{"type":"error","error":{"message":"Model not found"}}\n'), 'Model not found');
   assert.deepEqual(parseOpenCodeModels('anthropic/claude-opus-5-5\nopenrouter/meta/llama-4:free\n\nnot a model\nvertex/claude@2026#high\n').map(m => m.id),
@@ -187,7 +189,7 @@ test('a fake OpenCode streams its text parts and its error message reaches the r
   const fake = path.join(bin, 'opencode');
   // Echoes back whether the config arrived and the prompt it read on stdin.
   await writeFile(fake, `#!/bin/sh
-prompt=$(cat)
+prompt=$(cat | head -n 1)
 case "$prompt" in fail*) echo '{"type":"error","error":{"name":"UnknownError","data":{"message":"Model not found: x/y"}}}'; exit 1;; esac
 echo '{"type":"text","part":{"text":"Reading."}}'
 sleep 0.2
