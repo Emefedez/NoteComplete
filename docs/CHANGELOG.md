@@ -1197,9 +1197,13 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 - **One Select button for Recent.** The separate Batch transcribe and Batch OCR buttons are replaced by a single **Select** mode. Tick any notes, PDFs, Markdown and other files and act on all of them at once: **Export…** (a dialog picks PDF, NoteComplete project, Noteful, Noteful + Markdown or the original file per type), **Transcribe…** (audio recordings) or **Recognize…** (OCR). Transcribe and Recognize hand the chosen notes straight to their own dialogs; web links and archive members are skipped.
 - **Global search hits open their files again.** A match in the "Search everywhere" bar called `.click()` on a child button the cards do not have, so nothing opened. It now clicks the card itself, which opens the Recent note or cloud file.
 
+## 2.0.61
+
+- **The plain-editor fallback is gone.** With formatting deferred, the rich editor types at ~5 ms per key even on a 940-line note, so long Markdown files use TinyMDE again with no **Rich / Fast** toggle.
+
 ## 2.0.60
 
-- **Long Markdown notes type fast.** TinyMDE's per-keystroke whole-document parse and caret restore cost about 180 ms per key on a 300 KB note. Files over 80 KB now open in the plain text editor (about 7 ms per key), the split preview still renders formatted Markdown, and a **Rich / Fast** button in the bar switches modes. Editor lines off screen use `content-visibility: auto` so caret layout skips them.
+- **Long Markdown notes type fast in the rich editor.** TinyMDE's whole-document formatting pass ran on every keystroke (~180 ms per key on a 300 KB note, 940 lines). It is now deferred until typing pauses: editing runs at ~3 ms per key and syntax colours return as soon as you stop. Editor lines off screen use `content-visibility: auto`, and the preview's caret mirror no longer forces a full layout per key.
 
 ## 2.0.59
 
