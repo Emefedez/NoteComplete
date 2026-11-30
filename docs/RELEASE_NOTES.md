@@ -1,4 +1,8 @@
-## What's new in 2.0.65
+## What's new in 2.0.66
+
+- **Export dropdowns tidied.** The PDF menu offers Pages plus an **Accompanying .md** checkbox to save the Markdown and notes beside the PDF in one run; its items use the same SVG icons and layout as the rest of the Export dialog. The image formats expand into three compact buttons in one row (JPEG, WebP, PNG), icon and name only.
+
+## 2.0.65
 
 - **Click-to-jump works after tables and formulas.** The source↔preview aligner was advancing the wrong stream when characters existed on only one side, so one table was enough to break every later mapping. It now skips the side whose match is nearer, and undo restores the editor fully (formatting runs synchronously only inside `setContent`, which undo/redo use).
 

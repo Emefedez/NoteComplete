@@ -169,11 +169,12 @@ export const layered = {
  sendBackward:[{d:behind(3,8,10,7,12),fill:1},{d:sheet(7,12,9.5),fill:.18},{d:'M18.5 3v7m-3-3 3 3 3-3'}],
 };
 for(const [name,parts] of Object.entries(layered))paths[name]=parts.map(p=>p.d).join('');
-export function icon(name) {
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+export function icon(name, doc = globalThis.document) {
+ if (!doc?.createElementNS) return null; // a document-less stand-in (unit tests)
+ const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
  for(const part of layered[name]||[{d:paths[name]||paths.note}]){
-  const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',part.d);
+  const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',part.d);
   if(part.fill){path.setAttribute('fill','currentColor');if(part.fill<1)path.setAttribute('fill-opacity',part.fill);}
   svg.append(path);
  }

@@ -263,9 +263,10 @@
               <section aria-labelledby="exportPages">
                 <h3 id="exportPages">Pages</h3>
                 <button id="exportPdfMenu" disabled class="export-item has-caret" data-icon="pages" aria-haspopup="menu" aria-expanded="false" data-palette="Export as PDF…" title="Export as PDF: every page as shown, or the Markdown and notes styled"><b>PDF</b><small>Pages as shown, or Markdown + notes styled</small><span class="caret"></span></button>
-                <div id="pdfKinds" class="menu-sub" role="menu" aria-label="PDF kind" hidden>
-                  <button id="exportPdf" disabled role="menuitem" data-palette="Export pages as PDF" title="Every page as one PDF, as shown (runs in the background)"><span>Pages</span><span class="muted">Every page, as shown</span></button>
-                  <button id="exportMarkdownPdf" disabled role="menuitem" data-palette="Export Markdown and notes as a styled PDF" title="The Markdown document and/or its notes as one PDF, with highlights, colours, maths, code, figures and pinyin"><span>Markdown + notes</span><span class="muted">Styled: colours, maths, figures, pinyin</span></button>
+                <div id="pdfKinds" class="menu-sub pdf-kinds" role="menu" aria-label="PDF kind" hidden>
+                  <button id="exportPdf" disabled role="menuitem" class="export-item" data-icon="pages" data-palette="Export pages as PDF" title="Every page as one PDF, as shown (runs in the background)"><b>Pages</b><small>Every page, as shown</small></button>
+                  <label class="export-check pdf-with-md" title="Also save the document's Markdown and notes as a .md file beside the PDF"><input id="pdfWithMd" type="checkbox" /> Accompanying .md</label>
+                  <button id="exportMarkdownPdf" disabled role="menuitem" class="export-item" data-icon="text" data-palette="Export Markdown and notes as a styled PDF" title="Styled PDF of the Markdown document and notes" hidden><b>Styled PDF</b><small>Markdown and notes</small></button>
                 </div>
                 <button id="exportOdt" disabled class="export-item" data-icon="text" data-palette="Convert to OpenOffice / OpenDocument (.odt)…" title="Transform this document into an editable OpenOffice / LibreOffice (.odt) file directly or by extracting PDF text blocks in place"><b>OpenOffice (.odt)…</b><small>PDF Move Tool text blocks or visual pages</small></button>
                 <button id="exportImage" disabled class="export-item has-caret" data-icon="image" aria-haspopup="menu" aria-expanded="false" data-palette="Export page as image…" title="This page as an image: choose the format"><b>Image</b><small>This page; choose the format</small><span class="caret"></span></button>

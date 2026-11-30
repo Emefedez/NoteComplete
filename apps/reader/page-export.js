@@ -3,6 +3,7 @@
 // image in a chosen format, or the current page as SVG, plus the Export dialog
 // and menu wiring.
 import { UNITS_PER_POINT } from './insert-pages.js';
+import { icon } from './icons.js';
 
 export const IMAGE_TYPES = [
   { id: 'jpeg', label: 'JPEG', mime: 'image/jpeg', ext: 'jpg', quality: 0.88, hint: 'small, photos and scans' },
@@ -105,7 +106,16 @@ export function pageExporter({
       const { data, layout } = packPages(drawn);
       const bytes = await call('jpegPagesPdf', { data, layout, title: documentInfo().title });
       await download(bytes, `${filename()}.pdf`, 'application/pdf');
-      job.finish(`PDF exported: ${pages} page${pages === 1 ? '' : 's'}.`);
+      const withMd = typeof $ === 'function' && Boolean($('pdfWithMd')?.checked);
+      if (withMd && typeof markdownPdfInfo === 'function') {
+        job.set(0.98, 'saving the accompanying Markdown');
+        try {
+          const info = await markdownPdfInfo();
+          const text = [info.documentText, info.notesText].filter(Boolean).join('\n\n---\n\n');
+          if (text) await download(new TextEncoder().encode(text), `${filename()}.md`, 'text/markdown');
+        } catch (error) { /* The PDF is already saved; the .md is optional. */ }
+      }
+      job.finish(`PDF exported: ${pages} page${pages === 1 ? '' : 's'}${withMd ? ' with an accompanying .md' : ''}.`);
     } catch (error) {
       job.fail(error.message);
     }
@@ -191,14 +201,16 @@ export function pageExporter({
       $('imageTypes').replaceChildren(...IMAGE_TYPES.map((t) => {
         const b = doc.createElement('button');
         b.type = 'button';
+        b.className = 'export-item image-kind';
         b.setAttribute('role', 'menuitem');
         b.dataset.palette = `Export page as ${t.label}`;
-        const label = doc.createElement('span');
+        const label = doc.createElement('b');
         label.textContent = t.label;
-        const hint = doc.createElement('span');
-        hint.className = 'muted';
-        hint.textContent = t.hint;
-        b.append(label, hint);
+        // Three compact buttons in one row: just an icon and the format name.
+        const svg = icon('image', doc);
+        if (svg) b.prepend(svg);
+        b.append(label);
+        b.title = `Export this page as ${t.label}`;
         b.onclick = () => { closeMenus(); image(t.id); };
         return b;
       }));
