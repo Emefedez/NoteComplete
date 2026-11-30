@@ -78,7 +78,8 @@ pub fn jpeg_pages_pdf(data: &[u8], layout: &str, title: &str) -> Result<Vec<u8>,
 /// be turned back into text later (PDF attachments survive copy/share, unlike page metadata).
 pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8>, String> {
     use lopdf::{Dictionary, Object, Stream, StringFormat};
-    let mut doc = lopdf::Document::load_from(pdf).map_err(|e| format!("Cannot read the PDF: {e}"))?;
+    let mut doc =
+        lopdf::Document::load_from(pdf).map_err(|e| format!("Cannot read the PDF: {e}"))?;
     let mut embedded = Dictionary::new();
     embedded.set("Type", Object::Name(b"EmbeddedFile".to_vec()));
     embedded.set("Subtype", Object::Name(b"text#2Fmarkdown".to_vec()));
@@ -91,7 +92,10 @@ pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8
     spec.set("Type", Object::Name(b"Filespec".to_vec()));
     spec.set("F", label.clone());
     spec.set("UF", label.clone());
-    spec.set("Desc", Object::String(b"Original Markdown source".to_vec(), StringFormat::Literal));
+    spec.set(
+        "Desc",
+        Object::String(b"Original Markdown source".to_vec(), StringFormat::Literal),
+    );
     let mut ef = Dictionary::new();
     ef.set("F", file);
     ef.set("UF", file);
@@ -99,17 +103,26 @@ pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8
     spec.set("AFRelationship", Object::Name(b"Source".to_vec()));
     let spec_ref = doc.add_object(spec);
     let mut tree = Dictionary::new();
-    tree.set("Names", Object::Array(vec![label, Object::Reference(spec_ref)]));
+    tree.set(
+        "Names",
+        Object::Array(vec![label, Object::Reference(spec_ref)]),
+    );
     let tree_ref = doc.add_object(tree);
-    let catalog_id = doc.trailer.get(b"Root").and_then(Object::as_reference)
+    let catalog_id = doc
+        .trailer
+        .get(b"Root")
+        .and_then(Object::as_reference)
         .map_err(|e| format!("PDF has no catalog: {e}"))?;
-    let catalog = doc.get_object_mut(catalog_id).and_then(Object::as_dict_mut)
+    let catalog = doc
+        .get_object_mut(catalog_id)
+        .and_then(Object::as_dict_mut)
         .map_err(|e| format!("PDF catalog is unusable: {e}"))?;
     let mut names = Dictionary::new();
     names.set("EmbeddedFiles", Object::Reference(tree_ref));
     catalog.set("Names", Object::Dictionary(names));
     let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(|e| format!("Cannot write the PDF: {e}"))?;
+    doc.save_to(&mut out)
+        .map_err(|e| format!("Cannot write the PDF: {e}"))?;
     Ok(out)
 }
 

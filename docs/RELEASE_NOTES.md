@@ -1,4 +1,8 @@
-## What's new in 2.0.67
+## What's new in 2.0.68
+
+- **CI unblocked again.** `cargo fmt --check` had drifted in `page_pdf.rs`, which failed the Portable core workflow; formatting applied.
+
+## 2.0.67
 
 - **Stable Markdown mirrors and highlight colors while typing.** The preview's caret mirror is only drawn from a map built for the current text (no jump back to an earlier spot), and TinyMDE keeps the dirty-line flags that arrive while its formatting pass is deferred, so `=={.red}…==` and `=={_blue}…==` keep their own colors instead of flashing yellow when a new highlight is inserted.
 
