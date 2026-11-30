@@ -4,10 +4,10 @@
 // document view's Markdown editor (text-view.js), so neither pulls in the other. Any prefab
 // (UML, charts, algorithms, stroke order…) goes in from the editor's toolbar (prefabCommand) or
 // its right-click menu, and markdownForOffice turns them into PNG pictures for Euro-Office.
-import { paintEditorHighlights, applyHighlight } from './md-highlight.js';
+import { paintEditorHighlights, applyHighlight, stripHighlights } from './md-highlight.js';
 // Euro-Office's Markdown converter writes raw $…$ TeX as plain text (it never makes an
 // Office equation), so LaTeX is rasterised to a PNG here, the same way prefab SVGs are.
-const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?![\d\s])([^$\n]+?)(?<![\s\\])\$(?![$])/g;
+const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?!\s)([^$\n]+?)(?<![\s\\])\$(?![$\d])/g;
 import { paths as iconPaths } from './icons.js';
 
 export const MARKER = /^\s*<!--\s*page\s+(\d+)\s*-->\s*$/;
@@ -75,7 +75,7 @@ export async function insertPrefabInto(editor, choose, after = () => {}, place =
 
 // One formula as a white-background PNG data URI. MathML is drawn by the browser inside an
 // SVG foreignObject; KaTeX's own CSS/fonts are not needed for this. Bad TeX keeps its source.
-export async function latexToPng(tex, display = false, { scale = 2, fontSize = 20 } = {}) {
+export async function latexToPng(tex, display = false, { scale = 3, fontSize = 20 } = {}) {
   const { loadKatex } = await import('./rich-text.js');
   const katex = await loadKatex();
   const mathml = katex.renderToString(tex, { displayMode: display, throwOnError: true, output: 'mathml' });
@@ -103,6 +103,19 @@ export async function latexToPng(tex, display = false, { scale = 2, fontSize = 2
   g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
   g.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/png');
+}
+
+// $…$ follows Pandoc's rule: the opening $ has no space after it, the closing one no space
+// before it and no digit after it. So `$1\;bit$` and `$1$` are formulas but "$5 and $6" is
+// money. (Refusing every formula that starts with a digit used to shift the pairing of all the
+// $ after it, and the text between two formulas was drawn as one.)
+
+// ==highlights== (Euro-Office's converter does not know them: they stayed as literal "=="),
+// taken off outside code and pictures.
+export function stripHighlightsForOffice(md) {
+  const parts = String(md || '').split(/(```[\s\S]*?```|`[^`\n]+`|!\[[^\]\n]*\]\([^)\n]*\))/g);
+  for (let i = 0; i < parts.length; i += 2) parts[i] = stripHighlights(parts[i]);
+  return parts.join('');
 }
 
 // Markdown maths → PNG pictures. Code, prices ($5), escaped dollars and broken TeX stay as
@@ -139,7 +152,7 @@ export async function markdownMathForOffice(md, rasterize = latexToPng) {
 // `rasterize(svgDataUri)` resolves to a PNG data URI or null (that picture then stays as it was).
 // The same figure is drawn once.
 export async function markdownForOffice(md, rasterize, { embedSpec = false, math = true, latexRasterizer = null } = {}) {
-  let text = String(md || '');
+  let text = stripHighlightsForOffice(md);
   if (math) text = await markdownMathForOffice(text, latexRasterizer || undefined);
   const found = [...text.matchAll(prefabPattern())];
   if (!found.length) return text;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { markdownMathForOffice, stripHighlightsForOffice } from './reader/markdown-prefab.js';
+import { markdownMathForOffice, stripHighlightsForOffice } from './markdown-prefab.js';
 
 const fake = (tex) => `data:image/png;base64,${Buffer.from(tex).toString('hex')}`;
 
