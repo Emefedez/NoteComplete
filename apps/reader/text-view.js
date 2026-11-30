@@ -83,7 +83,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
   // belongs to the preview currently in `body`; it is rebuilt on every render.
-  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, tabAbort = null;
+  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, mirrorFrame = 0;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
@@ -302,7 +302,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   if (splitBtn) {
     splitBtn.onclick = () => {
       splitPreview = !splitPreview;
-      if (!splitPreview) { clearPreviewMarks(); clearCaret(); }
+      if (!splitPreview) { clearPreviewMarks(); clearCaret(); caretWanted = false; }
       syncSplitLayout();
       if (editing && splitPreview) render();
     };
@@ -333,7 +333,10 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   // shown while typing (and for 20 s after the last keystroke), never as a second selection.
   function showCaret(index) {
     const elapsed = Date.now() - lastTyped;
-    if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); return; }
+    // The map still describes the preview before the last keystroke, so a just-typed index
+    // can be missing for a moment. Hide the mark, but keep wanting it: render() shows it
+    // again once the map is rebuilt. Only leaving split or the 20 s idle clears that wish.
+    if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); caretWanted = false; return; }
     const point = sourceMap.fromSource(index);
     if (!point) { clearCaret(); return; }
     const doc = body.ownerDocument, range = doc.createRange();
@@ -557,7 +560,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     body.replaceChildren(...scratch.childNodes);
     sourceMap = buildSourceMap(body, text);
     numberPreviewLines();
-    if (caretMark && !caretMark.hidden && mde?.editor) showCaret(indexFromRowCol(text, mde.editor.getSelection(false)));
+    if (caretWanted && mde?.editor) showCaret(indexFromRowCol(text, mde.editor.getSelection(false)));
     // Tables get a filter bar and sorting (view only), and Put on page (table-filter.js).
     if (body.querySelector('table')) {
       import('./table-filter.js').then(({ attachTableFilters }) => { if (token === renders) attachTableFilters(body, { pageMenu: tablePage, notify: tableNotify }); }).catch(() => {});
@@ -569,17 +572,24 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     text = next;
     onChange(text);
     if (editing && splitPreview && markdown && !isDiagram()) {
+      // A big document takes real time to render (core Markdown + KaTeX + table bars). Rebuild
+      // only when typing has settled, and give long notes more room: replacing the whole
+      // preview on every keystroke is what makes the editor feel sticky.
       clearTimeout(splitTimer);
-      splitTimer = setTimeout(() => { if (editing && splitPreview) render(); }, 120);
+      const delay = text.length > 80_000 ? 700 : 300;
+      splitTimer = setTimeout(() => { if (editing && splitPreview) render(); }, delay);
     }
   }
   // The editor follows MD: with it, TinyMDE (formatting toolbar) for any text file; without, plain.
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
+    cancelAnimationFrame(mirrorFrame);
+    mirrorFrame = 0;
     tabAbort?.abort(); tabAbort = null;
     clearPreviewMarks();
     clearCaret();
+    caretWanted = false;
     ime?.detach?.();
     ime = null;
     syncZhBar();
@@ -629,10 +639,19 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       const bar = new TinyMDE.CommandBar({ element: commands, editor, commands: extra.length ? [...MARKDOWN_COMMANDS, '|', ...extra] : MARKDOWN_COMMANDS });
       editor.addEventListener('change', (event) => {
         changed(event.content);
-        requestAnimationFrame(markEditorLines);
-        // The mirror follows typing, and goes away 20 s after the last keystroke.
+        // The mirror follows typing, and goes away 20 s after the last keystroke. All the
+        // layout-reading work is coalesced into one frame, so fast typing never queues a
+        // fresh forced layout for each key.
         lastTyped = Date.now();
-        showCaret(indexFromRowCol(text, editor.getSelection(false)));
+        caretWanted = true;
+        if (mirrorFrame) return;
+        mirrorFrame = requestAnimationFrame(() => {
+          mirrorFrame = 0;
+          if (!editing || !splitPreview) return;
+          markEditorLines();
+          syncFromEditor();
+          showCaret(indexFromRowCol(text, editor.getSelection(false)));
+        });
       });
       mde = { editor, bar };
       // Tab indents this editor instead of moving focus to the next control. Capture on the

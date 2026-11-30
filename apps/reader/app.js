@@ -6300,6 +6300,13 @@ const loadDarkReader = () => (darkReader ||= fetch("vendor/darkreader/darkreader
   if (!r.ok) throw Error("Dark Reader is missing from this build.");
   return r.text();
 }).catch((error) => { darkReader = null; status(error.message, true); throw error; }));
+// Tailwind's Play CDN, vendored at build time: HTML documents that ask for it get an inline
+// copy, since the sandboxed frame has no network. Fetched once, only when such a page opens.
+let tailwindScript = null;
+const loadTailwind = () => (tailwindScript ||= fetch("vendor/tailwind/tailwind.js").then((r) => {
+  if (!r.ok) throw Error("Tailwind is missing from this build.");
+  return r.text();
+}).catch((error) => { tailwindScript = null; status(error.message, true); throw error; }));
 let embeddedExam = null;
 const htmlView = htmlViewer({
   root: $("htmlView"),
@@ -6323,6 +6330,7 @@ const htmlView = htmlViewer({
     tabBar.update({ title: htmlView.name, dirty: true }); sendInbox?.publish();
   },
   darkScript: loadDarkReader,
+  tailwindScript: loadTailwind,
   // The dark theme's --canvas and --ink, also when the app itself is light.
   darkColors: () => ({ mode: 1, brightness: 100, contrast: 100, sepia: 0, darkSchemeBackgroundColor: "#15171b", darkSchemeTextColor: "#e5e8ed" }),
   onOwnDark: (own) => {
@@ -6331,7 +6339,7 @@ const htmlView = htmlViewer({
 });
 // Web links (web-view.js): a page in a sandboxed <webview> on the desktop, the browser elsewhere.
 const webView = webViewer({
-  root: $("webView"), host: $("webHost"), title: $("webTitle"), address: $("webAddress"), back: $("webBack"), forward: $("webForward"), reload: $("webReload"),
+  root: $("webView"), host: $("webHost"), title: $("webTitle"), address: $("webAddress"), back: $("webBack"), forward: $("webForward"), reload: $("webReload"), clearCache: $("webClearCache"),
   external: $("webExternal"), fallback: $("webFallback"), status,
   onTitle: (name, url) => {
     $("title").textContent = name;
@@ -6634,6 +6642,47 @@ function chosenLink() {
 $("linkCancel").onclick = () => $("linkDialog").close();
 $("linkOpen").onclick = () => { const m = chosenLink(); if (!m) return; $("linkDialog").close(); openWeb(m).catch((e) => status(e.message, true)); };
 $("linkUrl").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("linkOpen").click(); } };
+// New → Hyperlink: keep a website in Recent from Home (or the New menu) and open it in the
+// included browser. The webview's partition keeps its cache and sign-ins between visits.
+function openNewLinkDialog() {
+  $("linkNewUrl").value = "";
+  $("linkNewName").value = "";
+  $("linkNewError").hidden = true;
+  $("linkNewDialog").showModal();
+  $("linkNewUrl").focus();
+}
+if ($("newHyperlink")) $("newHyperlink").onclick = () => { $("newNoteMenuDialog").close(); openNewLinkDialog(); };
+if ($("homeMenuHyperlink")) $("homeMenuHyperlink").onclick = () => { closeHomeFileMenu(); openNewLinkDialog(); };
+if ($("linkNewCancel")) $("linkNewCancel").onclick = () => $("linkNewDialog").close();
+function newLinkMember() {
+  const url = normalizeLink($("linkNewUrl").value);
+  $("linkNewError").hidden = Boolean(url);
+  return url ? webMember(url, $("linkNewName").value.trim() || linkTitle(url)) : null;
+}
+if ($("linkNewUrl")) {
+  $("linkNewUrl").oninput = () => {
+    if ($("linkNewName").value.trim()) return;
+    const url = normalizeLink($("linkNewUrl").value);
+    if (url) $("linkNewName").value = linkTitle(url);
+  };
+  $("linkNewUrl").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("linkNewOpen").click(); } };
+}
+if ($("linkNewSave")) $("linkNewSave").onclick = async () => {
+  const member = newLinkMember();
+  if (!member) return;
+  $("linkNewDialog").close();
+  try {
+    await library.rememberWeb(member.url, member.name);
+    home.renderRecent?.();
+    status(`${member.name} saved in Recent.`);
+  } catch (error) { status(error.message, true); }
+};
+if ($("linkNewOpen")) $("linkNewOpen").onclick = () => {
+  const member = newLinkMember();
+  if (!member) return;
+  $("linkNewDialog").close();
+  openWeb(member).catch((error) => status(error.message, true));
+};
 $("linkAdd").onclick = async () => {
   const m = chosenLink();
   if (!m || !docMember) return;
@@ -8035,6 +8084,11 @@ async function pageCanvas(index, width = 2200, { liftTape = false, inkOnly = fal
   const view = source ? await source.view(index) : await call("view", { page: index });
   const holder = document.createElement("div");
   holder.innerHTML = view.svg;
+  // Offscreen renders (PDF export, thumbnails, OCR) never pass through showHeic() on the page:
+  // decode the iPhone photos here as well, into data URLs, because an SVG drawn as an image
+  // cannot fetch a blob: URL from inside itself. Without this the PDF shows an empty box.
+  if (!inkOnly && view.svg.includes('data-format="heic"'))
+    await import("./heic.js").then((m) => m.showHeicPictures(holder, { dataUrl: true })).catch(() => { /* The labelled box stays. */ });
   if (liftTape) for (const tape of holder.querySelectorAll("[data-tape]")) tape.setAttribute("opacity", "0.18");
   if (inkOnly) {
     for (const item of holder.querySelectorAll("[data-item]"))

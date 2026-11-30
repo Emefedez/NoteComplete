@@ -13,6 +13,15 @@ test('the source stream drops Markdown syntax and keeps source offsets', () => {
   for (const t of s) if (t.ch !== ' ') assert.equal(md[t.at], t.ch, `offset ${t.at}`);
 });
 
+test('every highlight tag, including the * underline prefix, keeps its offsets', () => {
+  for (const tag of ['', '{_}', '{*mint}', '{.red}']) {
+    const md = `a ==${tag}word== b`;
+    const stream = sourceStream(md);
+    assert.equal(shown(stream), 'a word b', tag);
+    for (const t of stream) if (t.ch !== ' ') assert.equal(md[t.at], t.ch, tag);
+  }
+});
+
 test('code, maths, pictures and page chips are one character each', () => {
   const s = sourceStream('a `code b` $x^2$ ![pic](f.png)\n<!-- page 3 -->\nc');
   assert.equal(shown(s), 'a code b \uFFFC \uFFFC \uFFFC c');

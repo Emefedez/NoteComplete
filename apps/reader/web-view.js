@@ -16,7 +16,7 @@ export function normalizeLink(text) {
 
 export const linkTitle = (url) => { try { const u = new URL(url); return `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`.replace(/\/$/, ''); } catch { return url; } };
 
-export function webViewer({ root, host, title, address, back, forward = null, reload, external, fallback, onTitle = () => {}, status = () => {} }) {
+export function webViewer({ root, host, title, address, back, forward = null, reload, clearCache = null, external, fallback, onTitle = () => {}, status = () => {} }) {
   let view = null, url = '', name = '', zoom = 1, dark = false, darkScript = null;
   const desktop = Boolean(globalThis.notecompleteFiles);
   const syncButtons = () => {
@@ -47,6 +47,29 @@ export function webViewer({ root, host, title, address, back, forward = null, re
   back.onclick = goBack;
   if (forward) forward.onclick = goForward;
   reload.onclick = () => view?.reload();
+  // The webview uses a persistent partition, so logins and cache stay between visits. Clear
+  // only this site's data (and reload) without signing the user out of other sites.
+  if (clearCache) {
+    clearCache.hidden = !desktop;
+    clearCache.onclick = async () => {
+      if (!view?.getSession) return;
+      let origin = '';
+      try { origin = new URL(url).origin; } catch { /* Keep everything. */ }
+      clearCache.disabled = true;
+      try {
+        const session = view.getSession();
+        await session.clearCache();
+        await session.clearStorageData(origin ? {
+          origin,
+          storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'shadercache', 'websql'],
+        } : {});
+        status(`Cache and saved data cleared for ${origin || linkTitle(url)}.`);
+        view.reload();
+      } catch (error) {
+        status(error.message, true);
+      } finally { clearCache.disabled = false; }
+    };
+  }
   external.onclick = () => url && window.open(url, '_blank', 'noopener');
   return {
     open({ url: link, name: shown, darkReader }) {

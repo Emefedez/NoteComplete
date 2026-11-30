@@ -329,6 +329,10 @@
                 <button id="newRStudioDoc" type="button" class="export-item" data-icon="rstudio" data-palette="New R script or workspace (R Commander Studio)…"><b>R Script or Workspace…</b><small>Create a single .R / .Rmd file or an R workspace folder and open in R Commander Studio</small></button>
                 <button id="homeCreatePrefab" type="button" class="export-item" data-icon="graph" data-palette="Create prefab in a new note…"><b>Start with a prefab…</b><small>Create a graph, chart, truth table, Chinese stroke order or UML diagram in a new note</small></button>
               </section>
+              <section aria-labelledby="newWebHead">
+                <h3 id="newWebHead">Web</h3>
+                <button id="newHyperlink" type="button" class="export-item" data-icon="link" data-palette="New hyperlink…"><b>Hyperlink…</b><small>Keep a website in Recent and open it in NoteComplete's browser, with its cache and logins</small></button>
+              </section>
             </div>
             <div class="export-column">
               <section aria-labelledby="newAiHead">
@@ -393,6 +397,7 @@
               <button id="homeNewMarkdown" type="button" class="filter-option" role="menuitem" data-icon="text"><span>Markdown note</span></button>
               <button id="homeMenuRStudio" type="button" class="filter-option" role="menuitem" data-icon="rstudio"><span>R Script or Workspace…</span></button>
               <button id="homeMenuPrefab" type="button" class="filter-option" role="menuitem" data-icon="graph"><span>Start with a prefab…</span></button>
+              <button id="homeMenuHyperlink" type="button" class="filter-option" role="menuitem" data-icon="link"><span>Hyperlink…</span></button>
               <button id="homeMenuHandwritten" type="button" class="filter-option" role="menuitem" data-icon="draw"><span>Handwritten from Markdown…</span></button>
               <button id="homeMenuTakeNotesAi" type="button" class="filter-option" role="menuitem" data-icon="batchNotes"><span>Take notes with AI…</span></button>
               <hr role="separator" />
@@ -464,6 +469,12 @@
             <ul id="contentList" class="content-list"></ul>
           </div>
           <ul id="recentList" class="note-grid"></ul>
+          <nav id="recentPages" class="recent-pages" aria-label="Recent pages" hidden>
+            <button id="recentPagePrev" type="button" class="icon-button" data-icon="back" aria-label="Previous page" title="Previous page"></button>
+            <span id="recentPageList" class="recent-page-list"></span>
+            <button id="recentPageNext" type="button" class="icon-button" data-icon="forward" aria-label="Next page" title="Next page"></button>
+            <span id="recentPageInfo" class="muted"></span>
+          </nav>
         </div>
       </section>
       <section id="cloudSection" class="home-section" aria-labelledby="cloudTitle">
@@ -770,7 +781,7 @@
       <div class="side-body"><div id="htmlGroupSlot" class="group-slot"></div><iframe id="htmlFrame" title="HTML document"></iframe><div id="htmlEditor" class="doc-editor" hidden></div></div>
     </section>
     <section id="webView" hidden>
-      <div class="html-bar chrome"><button id="webSide" type="button" class="side-toggle" aria-label="Documents" data-icon="pages" aria-expanded="false" aria-controls="groupPanel" disabled></button><button id="webDark" type="button" class="pages-dark-toggle" aria-label="Dark pages" title="Dark pages: darken this page (D)" aria-pressed="false" data-icon="moon"></button><strong id="webTitle"></strong><span id="webAddress" class="muted"></span><button id="webBack" type="button" class="icon-button nav-arrow" data-icon="back" aria-label="Back" title="Back" disabled></button><button id="webForward" type="button" class="icon-button nav-arrow" data-icon="forward" aria-label="Forward" title="Forward" disabled></button><button id="webReload" type="button" data-icon="restart" aria-label="Reload" title="Reload the page"></button><button id="webExternal" type="button" title="Open this page in your web browser">Browser</button><div class="zoom-controls" role="group" aria-label="Page zoom"><button id="webZoomOut" type="button" aria-label="Zoom out" title="Zoom out (Ctrl −)">−</button><button id="webZoomValue" type="button" class="zoom-reset" title="Back to 100% (Ctrl 0)">100%</button><button id="webZoomIn" type="button" aria-label="Zoom in" title="Zoom in (Ctrl +)">+</button></div></div>
+      <div class="html-bar chrome"><button id="webSide" type="button" class="side-toggle" aria-label="Documents" data-icon="pages" aria-expanded="false" aria-controls="groupPanel" disabled></button><button id="webDark" type="button" class="pages-dark-toggle" aria-label="Dark pages" title="Dark pages: darken this page (D)" aria-pressed="false" data-icon="moon"></button><strong id="webTitle"></strong><span id="webAddress" class="muted"></span><button id="webBack" type="button" class="icon-button nav-arrow" data-icon="back" aria-label="Back" title="Back" disabled></button><button id="webForward" type="button" class="icon-button nav-arrow" data-icon="forward" aria-label="Forward" title="Forward" disabled></button><button id="webReload" type="button" data-icon="restart" aria-label="Reload" title="Reload the page"></button><button id="webClearCache" type="button" data-icon="trash" aria-label="Clear cache for this site" title="Clear this site's cache, cookies and saved data in NoteComplete, then reload"></button><button id="webExternal" type="button" title="Open this page in your web browser">Browser</button><div class="zoom-controls" role="group" aria-label="Page zoom"><button id="webZoomOut" type="button" aria-label="Zoom out" title="Zoom out (Ctrl −)">−</button><button id="webZoomValue" type="button" class="zoom-reset" title="Back to 100% (Ctrl 0)">100%</button><button id="webZoomIn" type="button" aria-label="Zoom in" title="Zoom in (Ctrl +)">+</button></div></div>
       <div class="side-body"><div id="webGroupSlot" class="group-slot"></div><div id="webHost" class="web-host"></div><div id="webFallback" class="web-fallback" hidden><p>Web pages open inside the NoteComplete desktop app. Here, open it in your browser.</p><button id="webFallbackOpen" type="button" class="primary">Open in browser</button></div></div>
     </section>
     <section id="officeView" hidden>
@@ -1364,6 +1375,15 @@
   <label class="ocr-languages">Link<input id="linkUrl" type="url" placeholder="https://…notion.site/…" spellcheck="false" autocomplete="off" /></label>
   <p id="linkError" class="muted link-error" hidden>Type a web address (https://…).</p>
   <div class="ocr-actions"><button id="linkCancel" type="button">Cancel</button><button id="linkAdd" type="button" title="List the link with the open document, to jump between them" disabled>Add to this group</button><button id="linkOpen" type="button" class="primary">Open</button></div>
+</dialog>
+
+<dialog id="linkNewDialog" class="ocr-dialog" aria-labelledby="linkNewTitle">
+  <h2 id="linkNewTitle">New hyperlink</h2>
+  <p class="muted">A website kept in Recent and opened in NoteComplete's browser. Its cache and sign-ins stay in this app; the browser's toolbar can clear them for this site.</p>
+  <label class="ocr-languages">Address<input id="linkNewUrl" type="url" placeholder="https://example.com/page" spellcheck="false" autocomplete="off" /></label>
+  <label class="ocr-languages">Name<input id="linkNewName" type="text" placeholder="Shown in Recent (optional)" spellcheck="false" autocomplete="off" /></label>
+  <p id="linkNewError" class="muted link-error" hidden>Type a web address (https://…).</p>
+  <div class="ocr-actions"><button id="linkNewCancel" type="button">Cancel</button><button id="linkNewSave" type="button">Save link</button><button id="linkNewOpen" type="button" class="primary">Save &amp; open</button></div>
 </dialog>
 
 <dialog id="installDialog" class="ocr-dialog" aria-labelledby="installTitle">

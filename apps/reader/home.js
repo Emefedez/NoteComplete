@@ -88,6 +88,9 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   const batches = [batchTranscriber, batchOcr, batchShare, batchPick];
   // Search inside notes (set further down): declared first, Recent may draw before.
   let contentMode = false, contentMatches = null, contentRun = 0, contentTimer = 0;
+  // Recent lists every note, a page at a time (pages and arrows under the cards).
+  const RECENT_PAGE_SIZE = 24;
+  let recentPage = 0, recentPages = 1, lastRecentQuery = '';
   const ago = time => {
     const minutes = Math.round((Date.now() - time) / 60000);
     if (minutes < 1) return 'just now';
@@ -325,7 +328,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     merging ||= library.mergeDuplicates?.().then(n => { if (n) renderRecent(); }).catch((e) => console.warn('Merge duplicates:', e));
     let entries = [];
     try {
-      const read = shownFolder ? folderEntries(shownFolder) : library.recent();
+      const read = shownFolder ? folderEntries(shownFolder) : library.recent(Infinity);
       entries = await Promise.race([read, new Promise((_, reject) => setTimeout(() => reject(Error('the note storage did not answer')), 6000))]);
     }
     catch (error) {
@@ -342,6 +345,38 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     const fragment = document.createDocumentFragment();
     for (const entry of entries) fragment.append(...recentCard(entry));
     $('recentList').replaceChildren(fragment);
+    const cards = [...$('recentList').children];
+    recentPages = Math.max(1, Math.ceil(cards.length / RECENT_PAGE_SIZE));
+    if (recentPage >= recentPages) recentPage = recentPages - 1;
+    for (const [i, li] of cards.entries()) li.dataset.recentPage = String(Math.floor(i / RECENT_PAGE_SIZE));
+    const pager = $('recentPages');
+    if (pager) {
+      pager.hidden = recentPages < 2;
+      if (recentPages > 1) {
+        $('recentPagePrev').disabled = recentPage === 0;
+        $('recentPageNext').disabled = recentPage === recentPages - 1;
+        const list = $('recentPageList');
+        list.replaceChildren();
+        const wanted = [];
+        for (let p = 0; p < recentPages; p++) {
+          if (p === 0 || p === recentPages - 1 || Math.abs(p - recentPage) <= 2) wanted.push(p);
+          else if (wanted[wanted.length - 1] !== 'gap') wanted.push('gap');
+        }
+        for (const p of wanted) {
+          if (p === 'gap') {
+            const gap = document.createElement('span');
+            gap.className = 'page-gap'; gap.textContent = '…'; list.append(gap);
+            continue;
+          }
+          const button = document.createElement('button');
+          button.type = 'button'; button.textContent = String(p + 1);
+          if (p === recentPage) button.setAttribute('aria-current', 'page');
+          button.onclick = () => { recentPage = p; renderRecent(); };
+          list.append(button);
+        }
+        $('recentPageInfo').textContent = `${recentPage * RECENT_PAGE_SIZE + 1}–${Math.min(cards.length, (recentPage + 1) * RECENT_PAGE_SIZE)} of ${cards.length}`;
+      }
+    }
     applyFilters();
     for (const batch of batches) batch.onRecentRendered();
     if (contentMode && contentQuery()) runContentSearch();
@@ -1213,6 +1248,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       } else applySelectedCloudPanels();
     }
     const query = ($('recentSearch')?.value || '').trim().toLowerCase();
+    // A new search starts at the first page so its matches can be seen.
+    if (query !== lastRecentQuery) { lastRecentQuery = query; recentPage = 0; }
     const terms = query ? query.split(/\s+/).filter(Boolean) : [];
     const cloudQuery = ($('cloudMultiSearch')?.value || '').trim().toLowerCase();
     const cloudTerms = cloudQuery ? cloudQuery.split(/\s+/).filter(Boolean) : [];
@@ -1227,6 +1264,10 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       const inRecent = Boolean(card.closest('#recentList'));
       if (inRecent) recentTotal++;
       let show = !active || !card.note || matches(card.note, filters);
+      if (inRecent) {
+        const li = card.closest('li');
+        if (li?.dataset.recentPage != null && Number(li.dataset.recentPage) !== recentPage) show = false;
+      }
       if (show && inRecent && contentMode) {
         if (contentMatches) show = contentMatches.has(card.noteEntry?.key);
       } else if (show && inRecent && terms.length) {
@@ -1341,6 +1382,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     $('contentList').replaceChildren(fragment);
   }
   if ($('recentContentSearch')) $('recentContentSearch').onclick = () => { setContentMode(!contentMode); $('recentSearch')?.focus(); };
+  if ($('recentPagePrev')) $('recentPagePrev').onclick = () => { if (recentPage > 0) { recentPage--; renderRecent(); } };
+  if ($('recentPageNext')) $('recentPageNext').onclick = () => { if (recentPage < recentPages - 1) { recentPage++; renderRecent(); } };
   if ($('recentSearch')) {
     $('recentSearch').oninput = () => {
       if (!contentMode) return applyFilters();

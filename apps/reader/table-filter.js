@@ -312,10 +312,29 @@ function tableBar(table, { pageMenu }) {
     };
     bar.append(put);
   }
+  // A down arrow hides the table in the preview without changing the file; the bar stays,
+  // with an up arrow to bring it back. Handy in long documents with many wide tables.
+  const hidden = doc.createElement('span');
+  hidden.className = 'tf-hidden-note muted';
+  const hide = doc.createElement('button');
+  hide.type = 'button';
+  hide.className = 'tf-hide';
+  hide.dataset.label = '▾';
+  hide.setAttribute('aria-label', 'Hide table');
+  hide.setAttribute('aria-pressed', 'false');
+  hide.title = 'Hide this table in the preview (press the up arrow in its bar to show it again)';
+  hide.onclick = () => {
+    const collapsed = wrap.classList.toggle('tf-collapsed');
+    hide.dataset.label = collapsed ? '▴' : '▾';
+    hide.setAttribute('aria-label', collapsed ? 'Show table' : 'Hide table');
+    hide.setAttribute('aria-pressed', String(collapsed));
+    hidden.textContent = collapsed ? `${original.length} rows hidden` : '';
+  };
+  bar.append(hide);
   const wrap = doc.createElement('div');
   wrap.className = 'tf-wrap';
   table.before(wrap);
-  wrap.append(bar, table);
+  wrap.append(bar, table, hidden);
 
   // Columns: every header cell one column wide sorts and filters its column.
   const headers = [];

@@ -43,17 +43,26 @@ addEventListener('message',function(e){if(e.source===parent&&e.data&&typeof e.da
 })()</script>`;
 }
 
+// A page that asks for Tailwind's Play CDN gets the pinned, vendored copy instead: the
+// sandboxed frame has no network, and its own `tailwind.config` script still follows this tag.
+const TAILWIND_CDN = /<script\b[^>]*\bsrc=["'][^"']*cdn\.tailwindcss\.com[^"']*["'][^>]*>\s*<\/script>/i;
+
 // Put the shim before the page's own scripts without altering its content.
-export function prepareHtml(source, seed = {}, dark = null, zoom = 1) {
+export function prepareHtml(source, seed = {}, dark = null, zoom = 1, tailwind = null) {
+  let page = source;
+  if (tailwind?.script && TAILWIND_CDN.test(page)) {
+    const inline = `<script>${tailwind.script.replace(/<\/script/gi, '<\\/script')}</script>`;
+    page = page.replace(TAILWIND_CDN, () => inline);
+  }
   const tag = shim(seed, zoom) + (dark?.script ? darkener(dark) : '');
-  const head = /<head[^>]*>/i.exec(source);
-  if (head) return source.slice(0, head.index + head[0].length) + tag + source.slice(head.index + head[0].length);
-  const html = /<html[^>]*>/i.exec(source);
-  if (html) return source.slice(0, html.index + html[0].length) + tag + source.slice(html.index + html[0].length);
-  return tag + source;
+  const head = /<head[^>]*>/i.exec(page);
+  if (head) return page.slice(0, head.index + head[0].length) + tag + page.slice(head.index + head[0].length);
+  const html = /<html[^>]*>/i.exec(page);
+  if (html) return page.slice(0, html.index + html[0].length) + tag + page.slice(html.index + html[0].length);
+  return tag + page;
 }
 
-export function htmlViewer({ root, frame, title, reload, clear, status, darkScript = null, darkColors = () => ({}), onOwnDark = () => {}, editorHost = null, edit = null, onChange = () => {} }) {
+export function htmlViewer({ root, frame, title, reload, clear, status, darkScript = null, tailwindScript = null, darkColors = () => ({}), onOwnDark = () => {}, editorHost = null, edit = null, onChange = () => {} }) {
   let key = '', source = '', currentTitle = '', dark = false, darkInFrame = false, renders = 0, zoom = 1, editing = false, code = null;
   const read = () => {
     try {
@@ -75,16 +84,18 @@ export function htmlViewer({ root, frame, title, reload, clear, status, darkScri
     frame.replaceWith(next);
     return next;
   };
-  const paint = (script) => {
+  const paint = (script, tailwind) => {
     frame = fresh();
     darkInFrame = Boolean(script);
-    frame.srcdoc = prepareHtml(source, read(), script ? { script, on: dark, colors: darkColors() } : null, zoom);
+    frame.srcdoc = prepareHtml(source, read(), script ? { script, on: dark, colors: darkColors() } : null, zoom, tailwind ? { script: tailwind } : null);
   };
   const render = () => {
     const token = ++renders;
     onOwnDark(null);
-    if (!dark || !darkScript) return paint('');
-    darkScript().then((script) => token === renders && paint(script), () => token === renders && paint(''));
+    const darkJob = dark && darkScript ? darkScript().catch(() => '') : '';
+    const twJob = tailwindScript && /cdn\.tailwindcss\.com/i.test(source) ? tailwindScript().catch(() => '') : '';
+    if (!darkJob && !twJob) return paint('', '');
+    Promise.all([darkJob, twJob]).then(([script, tailwind]) => { if (token === renders) paint(script, tailwind); });
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('message', (event) => {

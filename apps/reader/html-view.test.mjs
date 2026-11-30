@@ -42,6 +42,18 @@ test('prepareHtml injects localStorage shim into head or html without breaking m
   assert.ok(prepared.indexOf('seed=') > prepared.indexOf('<head>'));
 });
 
+test('prepareHtml inlines a vendored Tailwind in place of the CDN script', () => {
+  const src = '<html><head><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config={darkMode:"class"}</script></head><body class="dark"></body></html>';
+  const plain = prepareHtml(src, {});
+  assert.match(plain, /src="https:\/\/cdn\.tailwindcss\.com"/);
+  const script = 'var tailwind={};';
+  const prepared = prepareHtml(src, {}, null, 1, { script });
+  assert.ok(!prepared.includes('cdn.tailwindcss.com'));
+  assert.ok(prepared.includes(`<script>${script}</script>`));
+  assert.ok(prepared.indexOf(script) < prepared.indexOf('tailwind.config'));
+  assert.ok(prepared.indexOf('seed=') > prepared.indexOf('<head>'));
+});
+
 test('htmlViewer configures sandbox and manages document lifecycle', () => {
   const events = [];
   const root = { hidden: true };

@@ -5,6 +5,7 @@ import json
 import re
 import sys
 import os
+import urllib.request
 from pathlib import Path
 import shutil
 import subprocess
@@ -115,6 +116,20 @@ def main():
     dr.mkdir(parents=True,exist_ok=True)
     darkreader=ROOT/'apps/reader/node_modules/darkreader'
     for name in ['darkreader.js','LICENSE']: shutil.copy2(darkreader/name,dr/name)
+    # Tailwind Play CDN, inlined into HTML documents that ask for it: the offline viewer
+    # cannot fetch it, so a pinned copy is checked on every build (as with WebLLM below).
+    tw=ROOT/'apps/reader/vendor/tailwind'
+    if tw.exists(): shutil.rmtree(tw)
+    tw.mkdir(parents=True,exist_ok=True)
+    for name,url,pinned in [
+        ('tailwind.js','https://cdn.tailwindcss.com/3.4.17','176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15'),
+        ('LICENSE','https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v3.4.17/LICENSE','60e0b68c0f35c078eef3a5d29419d0b03ff84ec1df9c3f9d6e39a519a5ae7985'),
+    ]:
+        request=urllib.request.Request(url,headers={'User-Agent':'NoteComplete build_web.py'})
+        with urllib.request.urlopen(request,timeout=60) as response: data=response.read()
+        actual=hashlib.sha256(data).hexdigest()
+        if actual!=pinned:raise SystemExit(f'{name} from {url} has SHA-256 {actual}; update the pin in build_web.py.')
+        (tw/name).write_bytes(data)
     # Word and spreadsheet readers (office.js), fetched only when such a file is opened
     # (sw.js leaves them out of the offline install and keeps them once used).
     # The core SheetJS build reads XLSX, XLSM, XLSB, legacy XLS (BIFF8), ODS and FODS.
@@ -167,7 +182,7 @@ def check_webllm():
 # instead of at install, so a first visit (a tablet joining a session) downloads the app and
 # not 40 MB of engines. Speech, text recognition, Word and spreadsheet readers, math, Dark
 # Reader, and the fonts, character maps and image decoders only some PDFs use.
-LAZY=('vendor/libheif/','vendor/transformers/','vendor/tesseract/','vendor/mammoth/','vendor/sheetjs/','vendor/katex/','vendor/mathlive/','vendor/darkreader/','vendor/pdfjs/cmaps/','vendor/pdfjs/standard_fonts/','vendor/pdfjs/wasm/','vendor/chinese/','vendor/fonts/noto-sans-sc')
+LAZY=('vendor/libheif/','vendor/transformers/','vendor/tesseract/','vendor/mammoth/','vendor/sheetjs/','vendor/katex/','vendor/mathlive/','vendor/darkreader/','vendor/tailwind/','vendor/pdfjs/cmaps/','vendor/pdfjs/standard_fonts/','vendor/pdfjs/wasm/','vendor/chinese/','vendor/fonts/noto-sans-sc')
 def write_manifest():
     """precache.json: every file the app ships, with a hash of its contents (the service worker
     downloads a file again only when its hash changes; the desktop and Android apps ship

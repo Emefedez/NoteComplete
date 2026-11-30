@@ -1,4 +1,13 @@
-## What's new in 2.0.57
+## What's new in 2.0.58
+
+- **iPhone photos in exported PDFs.** HEIC pictures from iPad notes are decoded for PDF export, thumbnails and recognition too, not just on screen; offscreen renders use an embedded JPEG because an SVG drawn as an image cannot fetch a blob: URL.
+- **HTML pages that use Tailwind look right.** The pinned Tailwind Play CDN script is vendored and inlined into pages that ask for it, so the offline HTML viewer renders them fully (e.g. the SOI Studio study page).
+- **New → Hyperlink…** keeps a website in Recent and opens it in the included browser. The browser's toolbar has a Clear cache for this site button; the persistent web session keeps each site's cache and sign-ins until then.
+- **Live Markdown mirroring, without the lag.** The preview's blinking caret is restored after a redraw, the mirrored selection is painted on each change, and `=={*tag}…==` underlines map to the right characters. Layout-reading mirror work is coalesced into one frame and a big note's preview is rebuilt only after typing settles, so writing on the left no longer feels sticky.
+- **Hide a table in the preview.** Each table's bar now has a ▾ arrow to collapse it (with a "rows hidden" note) and ▴ to show it again, separate from Put on page.
+- **More Recent notes.** Every note is listed now, with page numbers and ‹ › arrows under the cards instead of a fixed 24.
+
+## 2.0.57
 
 - **One Select button for Recent.** Batch transcribe and Batch OCR are now one plain **Select** mode: tick any notes, PDFs, Markdown and other files, then **Export…** (notes, PDFs, text and files together, each in the formats that fit it), **Transcribe…** or **Recognize…** (OCR) in one run. The old two buttons are gone.
 - **Global search hits open their files again.** Clicking a match in the "Search everywhere" bar now opens the note or cloud file; the old handler looked for a child button the cards do not have.

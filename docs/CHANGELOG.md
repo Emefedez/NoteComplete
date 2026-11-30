@@ -1196,3 +1196,12 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 
 - **One Select button for Recent.** The separate Batch transcribe and Batch OCR buttons are replaced by a single **Select** mode. Tick any notes, PDFs, Markdown and other files and act on all of them at once: **Export…** (a dialog picks PDF, NoteComplete project, Noteful, Noteful + Markdown or the original file per type), **Transcribe…** (audio recordings) or **Recognize…** (OCR). Transcribe and Recognize hand the chosen notes straight to their own dialogs; web links and archive members are skipped.
 - **Global search hits open their files again.** A match in the "Search everywhere" bar called `.click()` on a child button the cards do not have, so nothing opened. It now clicks the card itself, which opens the Recent note or cloud file.
+
+## 2.0.58
+
+- **HEIC pictures in exported PDFs.** iPhone photos in notes from an iPad are decoded for PDF export, thumbnails and recognition as well as on screen. Offscreen renders embed a JPEG data URL, since a browser will not fetch a blob: URL from inside an SVG drawn as an image.
+- **HTML pages that use Tailwind render fully.** The pinned Tailwind Play CDN script is vendored at build time and inlined into HTML documents that ask for it; the offline viewer's sandbox has no network (e.g. the SOI Studio study page).
+- **New → Hyperlink…** keeps a website in Recent and opens it in the included browser. Its cache and sign-ins stay in the webview's persistent session; the browser toolbar's Clear cache for this site button removes just that site's data and reloads.
+- **More Recent notes.** All entries are listed, a page at a time, with page numbers and ‹ › arrows under the cards (the old list stopped at 24).
+- **Markdown split editor.** The mirrored caret comes back after the preview redraws while typing, selection is painted on each change, `=={*tag}…==` underlines keep their offsets, and mirror layout work is coalesced into one frame. Big notes rebuild their preview only after typing settles, so the editor stays responsive.
+- **Hide tables in the preview.** A ▾ arrow in a table's bar collapses it to a short "rows hidden" line; ▴ brings it back. Independent of Put on page and filtering; the file is not changed.
