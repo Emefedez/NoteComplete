@@ -1170,3 +1170,7 @@ version comes out, move that file's version section here and write the new one i
 - **Rearranging the tools with a finger**: hold a tool until it lifts, then drag it along the bar; the bar scrolls when you reach its edge. A quick swipe still scrolls the bar. (Before, the bar's own scrolling took over the drag and stopped it.) Tabs work the same way.
 
 Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loading screen, its dock along the long edge of the screen, and the pressure switch in the dock.
+
+## 2.0.52
+
+- **Large Markdown PDFs work again.** The desktop printer was loading the generated HTML as an oversized `data:` URL (Chromium's `ERR_INVALID_URL`). It now writes the HTML to a temporary local file and loads it with `file://`, so exporting `SOI_texto` and other big notes succeeds. The temp file is removed after printing.
