@@ -29,6 +29,11 @@ test('code, maths, pictures and page chips are one character each', () => {
   assert.equal(shown(stream), 'a code b \uFFFC \uFFFC \uFFFC c');
 });
 
+test('fenced code keeps its contents and resumes Markdown parsing after the closing fence', () => {
+  const markdown = '~~~~text\n**literal**\n~~~~~\n**formatted**';
+  assert.equal(shown(sourceStream(markdown)), ' **literal** formatted');
+});
+
 test('dom stream skips KaTeX duplicates and ruby annotations', () => {
   const stream = domStream(parse('<p>a <span class="math"><span class="katex"><span class="katex-mathml">x y</span><span class="katex-html">x</span></span></span><ruby>字<rt>zì</rt></ruby></p>'));
   assert.equal(shown(stream), 'a \uFFFC字');
@@ -59,6 +64,8 @@ test('row/column helpers agree with the source indices', () => {
   for (const index of [0, 2, 4, 8, 13]) {
     assert.equal(indexFromRowCol(md, rowColFromIndex(md, index)), index);
   }
+  assert.equal(indexFromRowCol(md, { row: 0, col: 99 }), 3);
+  assert.equal(indexFromRowCol(md, { row: 20, col: 0 }), md.length);
 });
 
 test('greedy alignment survives small edits in either stream', () => {

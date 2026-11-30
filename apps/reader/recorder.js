@@ -50,6 +50,7 @@ export async function packAdded(list) {
 
 export function addedAudio({ store, now = () => Date.now() }) {
   let fingerprint = '', list = [], recorder = null, onchange = () => {};
+  let generation = 0, pendingWrite = Promise.resolve();
   const key = fp => `recordings:${fp}`;
   const id = () => `${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const elapsedSeconds = (take) => {
@@ -64,28 +65,43 @@ export function addedAudio({ store, now = () => Date.now() }) {
     if (fp) await store.set('settings', key(fp), next);
     if (fp === fingerprint) { list = next; onchange(list); }
   }
-  async function add(fp, entry) { await write(fp, [...(await read(fp)), entry]); return entry; }
+  function update(fp, transform) {
+    const saved = pendingWrite.then(async () => write(fp, transform(await read(fp))));
+    pendingWrite = saved.catch(() => {});
+    return saved;
+  }
+  async function add(fp, entry) { await update(fp, (current) => [...current, entry]); return entry; }
 
   // Recording: bound to the note it started on, so switching notes mid-take still saves it there.
   async function start() {
     if (recorder) return;
+    const fp = fingerprint, opened = generation;
     if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) throw Error('This device cannot record audio here.');
     // Raw audio is best for transcribing, but a browser that does not know those settings (Safari
     // on an iPad has refused them) is asked again with none; a refusal by the user is final.
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } })
       .catch(error => (['NotAllowedError', 'SecurityError', 'NotFoundError'].includes(error.name) ? Promise.reject(error) : navigator.mediaDevices.getUserMedia({ audio: true })));
+    if (opened !== generation) {
+      for (const track of stream.getTracks()) track.stop();
+      throw new DOMException('The document changed before recording started.', 'AbortError');
+    }
     const mime = recordingMime();
     // The same for the recorder: a type or bit rate it rejects falls back to its own choice.
     let media;
     try { media = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : {}); }
-    catch { media = new MediaRecorder(stream); }
-    const chunks = [], take = { mode: 'audio', fp: fingerprint, media, stream, started: now(), paused: 0, pausedAt: 0 };
+    catch {
+      try { media = new MediaRecorder(stream); }
+      catch (error) { for (const track of stream.getTracks()) track.stop(); throw error; }
+    }
+    const chunks = [], take = { id: id(), mode: 'audio', fp, media, stream, started: now(), paused: 0, pausedAt: 0 };
     media.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     take.done = new Promise((resolve, reject) => {
       media.onstop = () => resolve(new Blob(chunks, { type: media.mimeType || mime || 'audio/webm' }));
       media.onerror = e => reject(e.error || Error('Recording failed.'));
     });
-    media.start(1000);
+    take.done.catch(() => {});
+    try { media.start(1000); }
+    catch (error) { for (const track of stream.getTracks()) track.stop(); throw error; }
     recorder = take;
     onchange(list);
   }
@@ -135,7 +151,7 @@ export function addedAudio({ store, now = () => Date.now() }) {
     try {
       const blob = await take.done;
       if (!blob.size) throw Error('Nothing was recorded.');
-      return await add(take.fp, { id: id(), name: recordingTitle(take.started), mime: blob.type, created: take.started, blob });
+      return await add(take.fp, { id: take.id, name: recordingTitle(take.started), mime: blob.type, created: take.started, blob });
     } finally {
       for (const track of take.stream.getTracks()) track.stop();
       onchange(list);
@@ -146,26 +162,31 @@ export function addedAudio({ store, now = () => Date.now() }) {
     get recording() {
       if (!recorder) return null;
       const paused = recorder.mode === 'animation' ? recorder.state === 'paused' : recorder.media.state === 'paused';
-      return { mode: recorder.mode || 'audio', seconds: elapsedSeconds(recorder), paused, here: recorder.fp === fingerprint };
+      return { id: recorder.id, mode: recorder.mode || 'audio', seconds: elapsedSeconds(recorder), paused, here: recorder.fp === fingerprint };
     },
     set onchange(fn) { onchange = fn; },
     async load(fp, incoming = []) {
-      fingerprint = fp || '';
-      let kept = await read(fingerprint);
+      const opened = ++generation;
+      fingerprint = fp = fp || '';
+      await pendingWrite;
+      let kept = await read(fp);
       if (incoming.length) {
         const merged = mergeAdded(kept, incoming);
-        if (merged.length !== kept.length) { await write(fingerprint, merged).catch((e) => console.warn('Save recordings:', e)); kept = merged; }
+        if (merged.length !== kept.length) {
+          await update(fp, (current) => (kept = mergeAdded(current, incoming))).catch((e) => console.warn('Save recordings:', e));
+        }
       }
-      if (fingerprint === (fp || '')) list = kept;
+      if (generation === opened) list = kept;
       return list;
     },
+    clear() { generation++; fingerprint = ''; list = []; },
     start, startAnimation, recordTiming, pause, stop,
     async import(file) {
       if (file.size > MAX_IMPORT) throw Error('Audio files over 500 MB are not supported.');
       const mime = file.type || `audio/${extensionOf('', file.name)}`;
       return add(fingerprint, { id: id(), name: file.name.replace(/\.[^.]+$/, '') || 'Imported audio', mime, created: now(), blob: file.slice(0, file.size, mime) });
     },
-    async remove(audioId) { await write(fingerprint, list.filter(a => a.id !== audioId)); },
+    async remove(audioId) { await update(fingerprint, (current) => current.filter(a => a.id !== audioId)); },
     packed: () => packAdded(list),
   };
 }

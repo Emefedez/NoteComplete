@@ -326,7 +326,7 @@ export function agentsState(result, { bridge = true } = {}) {
   if (waiting.length) return { state: connected.length ? 'installed' : 'missing', detail: connected.length ? `Connected: ${connected.map((t) => t.label).join(', ')} · not yet: ${waiting.join(', ')}` : `Found: ${waiting.join(', ')}`, action: 'Connect' };
   if (needsSkills.length) return { state: 'installed', detail: `Connected: ${connected.map((t) => t.label).join(', ')} · skills ready to install`, action: 'Install skills' };
   if (connected.length) return { state: 'installed', detail: `Connected: ${connected.map((t) => t.label).join(', ')}` };
-  return { state: 'unavailable', detail: 'No AI tools found (Claude Code, Codex, Antigravity, OpenCode)' };
+  return { state: 'unavailable', detail: 'No supported AI tools found' };
 }
 
 export function agentsModule(api = globalThis.notecompleteAgents) {

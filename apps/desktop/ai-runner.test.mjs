@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
+import { mkdtemp, writeFile, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { aiRunner, invocation } from './ai-runner.js';
@@ -31,7 +31,7 @@ test('runs a provider in a temporary folder, passes images and cleans up', async
   await writeFile(fake, '#!/bin/sh\nprompt=$(cat)\nprintf \'{"result":"%s"}\' "$(printf %s "$prompt" | grep -c png) images in $(pwd | grep -c notecomplete-ai)"\n');
   await chmod(fake, 0o755);
   const runner = aiRunner({ tools: async () => ({ claude: fake, antigravity: null, codex: null }) });
-  assert.deepEqual((await runner.providers()).map(p => [p.id, p.available]), [['claude', true], ['antigravity', false], ['codex', false], ['opencode', false], ['t3code', false]]);
+  assert.deepEqual((await runner.providers()).map(p => [p.id, p.available]), [['claude', true], ['antigravity', false], ['codex', false], ['opencode', false], ['muse', false], ['t3code', false]]);
   const png = new Uint8Array([137, 80, 78, 71]);
   const { text } = await runner.run('w1', { provider: 'claude', prompt: 'Cards please', images: [{ bytes: png, type: 'image/png', label: 'p1' }, { bytes: png, type: 'image/png', label: 'p2' }] });
   assert.equal(text, '2 images in 1');
@@ -39,6 +39,41 @@ test('runs a provider in a temporary folder, passes images and cleans up', async
   await assert.rejects(runner.run('w1', { provider: 'claude', prompt: '' }), /Empty/);
   await assert.rejects(runner.run('w1', { provider: 'claude', prompt: 'x', images: [{ bytes: png, type: 'text/html' }] }), /Invalid page image/);
   await assert.rejects(runner.run('w1', { provider: 'claude', prompt: 'x', model: 'a; rm -rf' }), /Invalid model/);
+});
+
+test('Muse gets a private prompt file and streams only the answer text', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nc-fake-muse-'));
+  const fake = path.join(dir, 'muse');
+  await writeFile(fake, `#!/bin/sh
+if [ "$1" = mcp ]; then
+  echo '{"servers":[]}'
+  exit
+fi
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --prompt-file) grep -q 'Cards please' "$2" || exit 1;;
+    --image) test -f "$2" || exit 2;;
+    -c) case "$2" in mcpServers.notecomplete_embedded=*) ;; *) exit 3;; esac;;
+  esac
+  shift
+done
+echo '{"payload_type":"run.output.delta","payload":{"text":"Hello"}}'
+echo '{"payload_type":"run.terminal.completed","payload":{"text":"Hello"}}'
+`, { mode: 0o755 });
+  const call = invocation('muse', { prompt: 'Q', images: [], dir, mcp: '/app/noteful', museServerReady: true });
+  assert.ok(!call.args.includes('-c'), 'uses the existing NoteComplete server');
+  assert.throws(() => call.parse('{"payload_type":"run.terminal.failed","payload":{"reason":"Usage limit reached"}}'), /Usage limit/);
+  const workspace = path.join(dir, 'work');
+  const runner = aiRunner({ tools: async () => ({ muse: fake }), mcpBinary: '/app/noteful', museWorkspace: workspace });
+  assert.equal((await runner.providers()).find(p => p.id === 'muse').available, true);
+  const deltas = [];
+  const result = await runner.run('w1', {
+    provider: 'muse', prompt: 'Cards please', notePath: '/files/test.md',
+    images: [{ bytes: new Uint8Array([137, 80, 78, 71]), type: 'image/png' }],
+  }, delta => deltas.push(delta));
+  assert.deepEqual(result, { text: 'Hello' });
+  assert.deepEqual(deltas, ['Hello']);
+  assert.deepEqual(await readdir(workspace), []);
 });
 
 test('requests run side by side and Stop cancels only its own tag', async () => {

@@ -1,6 +1,6 @@
 # NoteComplete for AI agents (MCP)
 
-`noteful mcp` is a local [Model Context Protocol](https://modelcontextprotocol.io) server. It lets an agent you already pay for, such as Claude Code, Antigravity, Codex or OpenCode, read your notes, turn them into study material, and write real, editable Noteful handwriting: new notebooks, added pages, clean copies and marks on existing pages. Everything runs on your computer. Notes are changed only when the agent asks for it explicitly, and then the previous file is kept as `<name>.bak`.
+`noteful mcp` is a local [Model Context Protocol](https://modelcontextprotocol.io) server. It lets an agent you already pay for, such as Claude Code, Antigravity, Codex, OpenCode or Muse Code, read your notes, turn them into study material, and write real, editable Noteful handwriting: new notebooks, added pages, clean copies and marks on existing pages. The MCP server runs on your computer. When the agent edits a note, the previous file is kept as `<name>.bak`.
 
 The design, wire-format notes and remaining phases are in [INK-WRITING.md](INK-WRITING.md).
 
@@ -8,7 +8,7 @@ The design, wire-format notes and remaining phases are in [INK-WRITING.md](INK-W
 
 **With the desktop app (nothing to install):** NoteComplete ships the note server. Open **Help → Connect AI tools…** and press **Connect** next to each tool; the app copies the server to a stable place in its settings folder (so updates and AppImage launches don't move it) and registers it the way each tool expects. It offers this once by itself when it finds an installed tool that is not connected. Restart the tool, then ask it about your notes. *Run it yourself* in the same dialog shows the exact command if you prefer to type it.
 
-Inside the app, Ask AI, Study and transcript revision already pass the server to whichever tool you pick (Claude Code, Antigravity, Codex or OpenCode) for the open note.
+Inside the app, Ask AI, Study and transcript revision pass the server to your chosen tool (Claude Code, Antigravity, Codex, OpenCode or Muse Code) for the open note. Muse Code uses its existing sign-in.
 
 **From source:** build the CLI (`cargo build --release -p noteful-cli`), then register it:
 
@@ -16,6 +16,7 @@ Inside the app, Ask AI, Study and transcript revision already pass the server to
 claude mcp add -s user notecomplete -- ~/path/to/noteful-re/target/release/noteful mcp
 antigravity mcp add notecomplete -- ~/path/to/noteful-re/target/release/noteful mcp
 codex mcp add notecomplete -- ~/path/to/noteful-re/target/release/noteful mcp
+muse mcp add notecomplete --user -- ~/path/to/noteful-re/target/release/noteful mcp
 ```
 
 For OpenCode, add to `~/.config/opencode/opencode.json`: `"mcp": { "notecomplete": { "type": "local", "command": ["~/path/to/noteful-re/target/release/noteful", "mcp"], "enabled": true } }`.

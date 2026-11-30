@@ -80,11 +80,11 @@ export function headingFor(headings, fragment) {
 // button (UML instead of MD) is on; draw() resolves to { svg, error? }, { missing } or { unavailable }.
 // tablePage(info): where a rendered table can go as a page table, tableNotify(message, error):
 // a word after a table's copy (table-filter.js attachTableFilters says more).
-export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, openLink = () => {}, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
+export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, onRendered = () => {}, openLink = () => {}, openFragment = () => false, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
   // belongs to the preview currently in `body`; it is rebuilt on every render.
-  let sourceMap = null, mappedText = '', selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, mirrorTimer = 0, formatTimer = 0, pendingDirty = new Set();
+  let sourceMap = null, previewText = null, selectionFrame = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, lastEditorCaret = null;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
@@ -315,11 +315,15 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   let linesOn = false;
   try { linesOn = localStorage.getItem(LINES_KEY) === '1'; } catch { /* Optional. */ }
   const marks = globalThis.CSS?.highlights && typeof globalThis.Highlight !== 'undefined';
+  function currentSourceMap() {
+    if (previewText !== text) return null;
+    return sourceMap ||= buildSourceMap(body, text);
+  }
   function clearPreviewMarks() {
     if (marks) { CSS.highlights.delete('md-sync'); CSS.highlights.delete('md-caret'); }
   }
   function paintSelection(from, to) {
-    if (!marks || !sourceMap || mappedText !== text) return;
+    if (!marks || !sourceMap || previewText !== text) return;
     const a = sourceMap.fromSource(from), b = sourceMap.fromSource(to, true);
     if (!a || !b) { CSS.highlights.delete('md-sync'); return; }
     const range = body.ownerDocument.createRange();
@@ -330,6 +334,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function clearCaret() {
     if (caretMark) caretMark.hidden = true;
   }
+  body.addEventListener('scroll', clearCaret, { passive: true });
   // A thin caret in the preview, at the character matching the editor's caret. It is only
   // shown while typing (and for 20 s after the last keystroke), never as a second selection.
   function showCaret(index) {
@@ -340,7 +345,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); caretWanted = false; return; }
     // The preview is still showing the text from before the last keystroke: hide the mark for
     // now, but keep wanting it so the next render puts it at the right place.
-    if (mappedText !== text) { clearCaret(); return; }
+    if (previewText !== text || index == null) { clearCaret(); return; }
     const point = sourceMap.fromSource(index);
     if (!point) { clearCaret(); return; }
     const doc = body.ownerDocument, range = doc.createRange();
@@ -352,6 +357,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     } catch { clearCaret(); return; }
     const rect = range.getClientRects()[0];
     if (!rect || !caretHost) { clearCaret(); return; }
+    const viewport = body.getBoundingClientRect();
+    if (rect.bottom < viewport.top || rect.top > viewport.bottom) { clearCaret(); return; }
     if (!caretMark) {
       caretMark = doc.createElement('div');
       caretMark.className = 'md-caret-mirror';
@@ -366,17 +373,22 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     caretTimer = setTimeout(clearCaret, 20_000 - elapsed);
   }
   function syncFromEditor() {
-    if (!editing || !splitPreview || !mde?.editor || !sourceMap) return;
+    if (!editing || !splitPreview || !mde?.editor || previewText !== text) return;
     const sel = globalThis.getSelection?.();
-    if (!sel?.anchorNode || !editorHost?.contains(sel.anchorNode)) return;
-    const focus = mde.editor.getSelection(false), anchor = mde.editor.getSelection(true);
-    if (!focus) return;
-    const a = indexFromRowCol(text, anchor || focus), b = indexFromRowCol(text, focus);
-    paintSelection(Math.min(a, b), Math.max(a, b));
+    if (!sel?.anchorNode || !mde.editor.e.contains(sel.anchorNode) || !mde.editor.e.contains(sel.focusNode)) return;
+    if (sel.isCollapsed && !caretWanted) { clearPreviewMarks(); return; }
+    const focus = mde.editor.getSelection(false);
+    if (!focus || !currentSourceMap()) return;
+    const b = indexFromRowCol(text, focus);
+    if (sel.isCollapsed) clearPreviewMarks();
+    else {
+      const a = indexFromRowCol(text, mde.editor.getSelection(true) || focus);
+      paintSelection(Math.min(a, b), Math.max(a, b));
+    }
     showCaret(b);
   }
   function syncFromPreview(range) {
-    if (!editing || !splitPreview || !mde?.editor || !sourceMap || !range) return;
+    if (!editing || !splitPreview || !mde?.editor || !range || !currentSourceMap()) return;
     const a = sourceMap.toSource(range.startContainer, range.startOffset);
     const b = sourceMap.toSource(range.endContainer, range.endOffset);
     if (a == null || b == null) return;
@@ -384,21 +396,22 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     paintSelection(Math.min(a, b), Math.max(a, b));
   }
   globalThis.document?.addEventListener?.('selectionchange', () => {
-    if (!editing || !splitPreview || !sourceMap) return;
-    clearTimeout(selectionTimer);
-    selectionTimer = setTimeout(() => {
-      if (!editing || !splitPreview) return;
+    if (!editing || !splitPreview || previewText !== text || selectionFrame) return;
+    selectionFrame = requestAnimationFrame(() => {
+      selectionFrame = 0;
+      if (!editing || !splitPreview || previewText !== text) return;
       const sel = globalThis.getSelection?.();
       if (!sel?.anchorNode) return;
       if (editorHost?.contains(sel.anchorNode)) syncFromEditor();
-      else if (body.contains(sel.anchorNode) && sel.rangeCount) syncFromPreview(sel.getRangeAt(0));
-    }, 0);
+      else if (body.contains(sel.anchorNode) && sel.rangeCount && !sel.isCollapsed) syncFromPreview(sel.getRangeAt(0));
+    });
   });
   body.addEventListener('click', (event) => {
-    if (!editing || !splitPreview || !mde?.editor || !sourceMap) return;
+    if (!editing || !splitPreview || !mde?.editor || previewText !== text) return;
     if (event.target.closest?.('a[href], button, input, select, .tf-bar, .md-page, [data-prefab]')) return;
     const sel = globalThis.getSelection?.();
     if (sel && !sel.isCollapsed && body.contains(sel.anchorNode)) return; // a selection, not a click
+    if (!currentSourceMap()) return;
     let at = null;
     if (sel?.rangeCount && body.contains(sel.anchorNode)) at = sourceMap.toSource(sel.anchorNode, sel.anchorOffset);
     if (at == null && globalThis.document?.caretRangeFromPoint) {
@@ -414,7 +427,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     mde.editor.lineElements?.[pos.row]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   });
   function numberPreviewLines() {
-    if (!sourceMap) return;
+    if (!currentSourceMap()) return;
     const blocks = [];
     for (const el of Array.from(body.children || [])) {
       const tag = String(el.tagName || '').toUpperCase();
@@ -522,6 +535,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     event.preventDefault();
     const href = a.getAttribute('href');
     if (!href.startsWith('#')) return openLink(href);
+    if (openFragment(href)) return;
     const fragment = href.slice(1);
     let target = [...body.querySelectorAll('[id], a[name]')].find((el) => el.id === fragment || el.getAttribute('name') === fragment);
     if (!target) {
@@ -541,6 +555,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     editorZoomer.step(event.deltaY < 0 ? 1 : -1);
   }, { passive: false });
   async function render() {
+    clearTimeout(splitTimer);
     const token = ++renders;
     dropDiagramDoc();
     format.setAttribute('aria-pressed', String(markdown));
@@ -551,38 +566,45 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (lang) body.dataset.lang = lang; else delete body.dataset.lang;
     if (!markdown) {
       releaseDiagram();
-      sourceMap = null; mappedText = '';
+      sourceMap = null; previewText = null;
       clearPreviewMarks();
       if (lang) body.innerHTML = highlight(text, lang); else body.textContent = text;
       return;
     }
-    if (isDiagram()) { sourceMap = null; mappedText = ''; clearPreviewMarks(); return renderDiagram(token); }
+    if (isDiagram()) { sourceMap = null; previewText = null; clearPreviewMarks(); return renderDiagram(token); }
     const renderedText = text;
     const scratch = body.ownerDocument.createElement('div');
     await parse.whileParsing(renderMarkdown(scratch, renderedText, toHtml, { document: true, imageUrl }));
-    if (token !== renders) return;
+    if (token !== renders || renderedText !== text) return;
+    // The preview can still be scrolled while Markdown and its pictures are loading.
+    const top = body.scrollTop, left = body.scrollLeft;
     clearPreviewMarks();
-    body.replaceChildren(...scratch.childNodes);
-    sourceMap = buildSourceMap(body, renderedText);
-    mappedText = renderedText;
-    numberPreviewLines();
-    if (caretWanted && mde?.editor) showCaret(indexFromRowCol(text, mde.editor.getSelection(false)));
+    const fragment = body.ownerDocument.createDocumentFragment();
+    while (scratch.firstChild) fragment.append(scratch.firstChild);
+    body.replaceChildren(fragment);
+    sourceMap = null;
+    previewText = renderedText;
+    if (linesOn) numberPreviewLines();
+    body.scrollTop = top;
+    body.scrollLeft = left;
+    if (caretWanted) syncFromEditor();
     // Tables get a filter bar and sorting (view only), and Put on page (table-filter.js).
     if (body.querySelector('table')) {
       import('./table-filter.js').then(({ attachTableFilters }) => { if (token === renders) attachTableFilters(body, { pageMenu: tablePage, notify: tableNotify }); }).catch(() => {});
     }
     // Pinyin over the Chinese where it now is (chinese/ruby.js), kept registered for live toggles.
     if (/\p{Script=Han}/u.test(text)) rubyElement(body).catch(() => {});
+    onRendered(body);
   }
   function changed(next) {
+    if (next === text) return;
+    const previewWasCurrent = previewText === text;
     text = next;
     onChange(text);
     if (editing && splitPreview && markdown && !isDiagram()) {
-      // A big document takes real time to render (core Markdown + KaTeX + table bars). Rebuild
-      // only when typing has settled, and give long notes more room: replacing the whole
-      // preview on every keystroke is what makes the editor feel sticky.
+      if (previewWasCurrent) { clearPreviewMarks(); clearCaret(); }
       clearTimeout(splitTimer);
-      const delay = text.length > 80_000 ? 700 : 300;
+      const delay = text.length > 80_000 ? 800 : 350;
       splitTimer = setTimeout(() => { if (editing && splitPreview) render(); }, delay);
     }
   }
@@ -590,17 +612,18 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
-    clearTimeout(mirrorTimer);
-    clearTimeout(formatTimer);
-    mirrorTimer = formatTimer = 0;
+    cancelAnimationFrame(selectionFrame);
+    selectionFrame = 0;
     tabAbort?.abort(); tabAbort = null;
     clearPreviewMarks();
     clearCaret();
     caretWanted = false;
-    sourceMap = null; mappedText = '';
+    sourceMap = null;
+    lastEditorCaret = null;
     ime?.detach?.();
     ime = null;
     syncZhBar();
+    mde?.cleanup();
     mde?.bar?.destroy?.();
     mde?.editor?.destroy?.();
     mde = null;
@@ -637,7 +660,11 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       area.className = 'notes-editor';
       editorHost.append(commands, area);
       const { MARKDOWN_COMMANDS, MARKDOWN_GRAMMAR, indentNotes } = await import('./notes.js');
+      if (!editing || mine !== mount) return;
       const editor = new TinyMDE.Editor({ ...MARKDOWN_GRAMMAR, element: area, content: text, placeholder: 'Write Markdown here (# heading, **bold**, ==highlight==, $math$, - list)…' });
+      editor.addEventListener('selection', ({ focus }) => {
+        if (focus) lastEditorCaret = focus;
+      });
       const markEditorLines = () => decorateTinyMdeLines(area.querySelector('.TinyMDE'));
       // Beside the formatting: Insert prefab (any figure, as a picture that edits again). Open in
       // Euro-Office is the document bar's button, as for an office file.
@@ -647,58 +674,47 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       const bar = new TinyMDE.CommandBar({ element: commands, editor, commands: extra.length ? [...MARKDOWN_COMMANDS, '|', ...extra] : MARKDOWN_COMMANDS });
       editor.addEventListener('change', (event) => {
         changed(event.content);
-        // The caret mirror reads layout (getClientRects) and forces the whole editor to lay
-        // out. On a long document doing that for every key is what makes typing feel sticky:
-        // keep the mirror a few steps behind, updating once typing pauses.
         lastTyped = Date.now();
         caretWanted = true;
-        requestAnimationFrame(markEditorLines);
-        clearTimeout(mirrorTimer);
-        mirrorTimer = setTimeout(() => {
-          mirrorTimer = 0;
-          if (!editing || !splitPreview) return;
-          syncFromEditor();
-          showCaret(indexFromRowCol(text, editor.getSelection(false)));
-        }, 220);
       });
-      mde = { editor, bar };
-      // TinyMDE's formatting pass walks and re-parses every source line. On a long note that
-      // is wasted work on every key, typing or deleting: the text is already right in the DOM.
-      // Defer it until the writer pauses. Re-rendering the lines replaces their DOM nodes, so
-      // remember the caret across the deferred pass and put it back afterwards.
+      let formatTimer = 0, nativeInput = false;
+      const pendingDirty = new Set();
+      mde = { editor, bar, cleanup: () => clearTimeout(formatTimer) };
       const formatNow = editor.updateFormatting.bind(editor);
-      // TinyMDE clears its dirty-line flags at the start of every edit. Keep the lines that
-      // changed while the formatting pass was waiting, or a =={red}…== stays yellow until
-      // an edit somewhere else happens to mark it again.
-      const clearDirty = editor.clearDirtyFlag.bind(editor);
-      editor.clearDirtyFlag = () => {
-        editor.lineDirty.forEach((dirty, i) => { if (dirty) pendingDirty.add(i); });
-        clearDirty();
+      const applyFormatting = () => {
+        if (pendingDirty.size) {
+          editor.lineElements.forEach((line, i) => { if (pendingDirty.has(line)) editor.lineDirty[i] = true; });
+          pendingDirty.clear();
+        }
+        formatNow();
+        markEditorLines();
       };
       editor.updateFormatting = () => {
         clearTimeout(formatTimer);
+        // A native, single-line input has already changed the DOM. Commands that write
+        // the model first (Enter, paste, undo) need the updated DOM before returning.
+        if (!nativeInput || editor.lineElements.length !== editor.lines.length) return applyFormatting();
+        editor.lineDirty.forEach((dirty, i) => { if (dirty) pendingDirty.add(editor.lineElements[i]); });
         formatTimer = setTimeout(() => {
-          if (mde?.editor !== editor) return;
-          for (const i of pendingDirty) if (i < editor.lineDirty.length) editor.lineDirty[i] = true;
-          pendingDirty.clear();
-          const focus = editor.getSelection(false), anchor = editor.getSelection(true);
-          formatNow();
-          // The deferred pass rebuilt the highlight spans with their tags; colour them again,
-          // otherwise a =={.red}…== falls back to the default yellow until another edit.
-          markEditorLines();
-          if (focus) editor.setSelection(focus, anchor);
+          const selection = document.getSelection();
+          const hasSelection = editor.e.contains(selection?.focusNode) && editor.e.contains(selection?.anchorNode);
+          const focus = hasSelection ? editor.getSelection(false) : null;
+          const anchor = hasSelection ? editor.getSelection(true) : null;
+          applyFormatting();
+          if (focus && anchor && document.activeElement === editor.e) {
+            const first = editor.computeNodeAndOffset(anchor.row, anchor.col);
+            const last = editor.computeNodeAndOffset(focus.row, focus.col);
+            selection.setBaseAndExtent(first.node, first.offset, last.node, last.offset);
+          }
         }, 160);
       };
-      // Undo/redo rebuild every line with setContent() and then restore the caret from the
-      // DOM. The lines must be formatted before that; deferring here shows a blank note.
-      const setContent = editor.setContent.bind(editor);
-      editor.setContent = (content) => {
-        clearTimeout(formatTimer);
-        pendingDirty.clear();
-        const deferred = editor.updateFormatting;
-        editor.updateFormatting = formatNow;
-        try { return setContent(content); } finally { editor.updateFormatting = deferred; }
+      const updateFromDOM = editor.updateLineContentsAndFormatting.bind(editor);
+      editor.updateLineContentsAndFormatting = () => {
+        nativeInput = editor.lineElements.length === editor.lines.length;
+        try { updateFromDOM(); } finally { nativeInput = false; }
       };
+      // Replacing a line during an IME composition would cancel the browser's entry.
+      editor.e.addEventListener('compositionstart', () => clearTimeout(formatTimer));
       // Tab indents this editor instead of moving focus to the next control. Capture on the
       // stable host so an IME handler on .TinyMDE cannot swallow it; a real candidate list wins.
       tabAbort?.abort();
@@ -726,7 +742,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       wireIme(area.querySelector('.TinyMDE'), (t) => editor.paste(t));
       // Pictures pasted or dropped in go in as Markdown pictures (md-pictures.js).
       const { attachPictureInput } = await import('./md-pictures.js');
-      if (mine === mount) attachPictureInput(area, (md) => editor.paste(md));
+      if (mine !== mount) return;
+      attachPictureInput(area, (md) => editor.paste(md));
       area.querySelector('.TinyMDE')?.focus?.();
     } else if (!markdown && codeLang() && text.length <= CODE_LIMIT) {
       // Source code: coloured as it is typed; Tab indents, Enter keeps the indentation. The
@@ -771,6 +788,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     open({ text: content, name: shown, markdown: formatted, key: id = shown, edit: openEdit = false, split: openSplit = false }) {
       stopEditing();
       text = content; name = shown; key = id; markdown = openEdit && formatted ? true : remembered(id, formatted);
+      previewText = null;
+      sourceMap = null;
       splitPreview = Boolean(openSplit);
       labelFormat();
       syncRubyBtn();
@@ -781,6 +800,26 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       return openEdit ? startEditing() : render();
     },
     insertTraceSpec,
+    async insertMarkdown(value) {
+      if (!name || isDiagram() || !markdown) return false;
+      if (editing && mde?.editor) {
+        const editor = mde.editor;
+        const position = editor.getSelection(false) || lastEditorCaret;
+        if (position && editor.lines[position.row] != null) {
+          editor.pushHistory?.();
+          editor.paste(value, { ...position }, { ...position });
+          return true;
+        }
+      }
+      const next = text + (text && !text.endsWith('\n\n') ? (text.endsWith('\n') ? '\n' : '\n\n') : '') + value;
+      if (mde?.editor) {
+        mde.editor.setContent(next);
+      } else {
+        changed(next);
+        if (!editing) await render();
+      }
+      return true;
+    },
     // New text for the open document (a shared one following its host), keeping the place read.
     async setText(content) {
       if (editing || !name) return;
@@ -796,7 +835,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
-    close() { stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); text = ''; name = ''; },
+    close() { stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
     get diagram() { return isDiagram(); },
     diagramModel: () => diagramDoc?.model?.() || null,
     diagramPlantuml: () => diagramDoc?.plantuml?.() || text,

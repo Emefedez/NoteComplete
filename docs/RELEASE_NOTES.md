@@ -1,4 +1,12 @@
-## What's new in 2.0.69
+## What's new in 2.0.70
+
+- **Markdown editing and split preview.** Typing defers whole-document formatting and preview work until a pause. The preview keeps the reader's scroll position when it updates.
+- **Audio in Markdown.** Record or import audio, insert clickable timestamps while recording or playing, and follow the active timestamp during playback. Recordings are kept in the local NoteComplete library.
+- **Muse Code.** Connect NoteComplete's MCP server and skills through setup, or select Muse in the desktop AI picker.
+- **Pages panel.** The desktop sidebar expands and collapses, and the compact drawer slides over the page. Both respect reduced motion.
+- **PDF export.** The disclosure opens consistently and shows the formats and options the current document supports. Styled PDF export uses the document's title and saves the PDF directly.
+
+## 2.0.69
 
 - **Highlights behave in the editor and preview.** Colors no longer fall back to yellow while typing (spans are repainted after the deferred pass), `=={_pink} hueco…==` with a space after the tag renders in both preview and editor like the core's ink dialect, and the preview's caret mirror waits for a map built from exactly the text it renders.
 - **Highlight menu:** hovering Normal highlight or Underline opens its palette; Underline and Text colour sit side by side, each with its own colors on hover.

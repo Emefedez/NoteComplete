@@ -99,7 +99,7 @@ Everything runs on your device with no account required. Try it in the browser a
 
 ### Study & AI
 
-All AI features run through **your own AI subscription** on desktop (Claude Code, Codex, Antigravity, OpenCode, or T3 Code, with automatic failover) or local **WebLLM** in the browser — sending only the page or snippet you choose.
+All AI features run through **your own AI subscription** on desktop (Claude Code, Codex, Antigravity, OpenCode, Muse Code, or T3 Code, with automatic failover) or local **WebLLM** in the browser — sending only the page or snippet you choose.
 
 <details open>
 <summary><b>Ask AI, Flashcards, Quizzes, Handwriting Synthesis &amp; MCP</b></summary>

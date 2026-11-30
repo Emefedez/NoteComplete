@@ -283,7 +283,7 @@ export class TranscriptController {
     try { provider = localStorage.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
     const providers = await ai.providers();
     if (!providers.some(p => p.id === provider && p.available)) provider = providers.find(p => p.available)?.id || '';
-    if (!provider) { this.status('Revision needs Claude Code, Antigravity, Codex or OpenCode installed and signed in.'); return; }
+    if (!provider) { this.status('Revision needs an AI tool installed and signed in.'); return; }
     let stopped = false;
     this.revising = true;
     $('transcriptRevise').disabled = true;

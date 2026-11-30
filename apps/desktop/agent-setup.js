@@ -1,4 +1,4 @@
-// Connects the user's own AI tools (Claude Code, Codex, Antigravity, OpenCode)
+// Connects the user's own AI tools (Claude Code, Codex, Antigravity, OpenCode, Muse Code)
 // to NoteComplete's notes, with no separate install: the app ships the
 // `noteful` MCP server, copies it to a stable place (an AppImage mounts at a new
 // path on every launch) and registers it with each tool the way that tool
@@ -18,6 +18,7 @@ export const TOOLS = {
   codex: { label: 'Codex' },
   antigravity: { label: 'Antigravity' },
   opencode: { label: 'OpenCode' },
+  muse: { label: 'Muse Code' },
 };
 
 // Where each AI harness discovers user-level skills.
@@ -144,11 +145,13 @@ export async function stableBinary({ bundled, folder }) {
 // The command that registers the server with a tool (its program is the tool's own binary).
 export function addCommand(tool, server) {
   if (tool === 'claude') return ['mcp', 'add', '-s', 'user', SERVER, '--', server, 'mcp'];
+  if (tool === 'muse') return ['mcp', 'add', SERVER, '--user', '--', server, 'mcp'];
   if (tool === 'codex' || tool === 'antigravity') return ['mcp', 'add', SERVER, '--', server, 'mcp'];
   return null;
 }
 export function removeCommand(tool) {
   if (tool === 'claude') return ['mcp', 'remove', '-s', 'user', SERVER];
+  if (tool === 'muse') return ['mcp', 'remove', SERVER, '--user'];
   if (tool === 'codex' || tool === 'antigravity') return ['mcp', 'remove', SERVER];
   return null;
 }
@@ -197,15 +200,39 @@ async function codexServer(home) {
 }
 
 const run = (binary, args, timeout = 30000) => new Promise((resolve) => {
-  execFile(binary, args, { timeout, env: { ...process.env, NO_COLOR: '1' } }, (error, stdout = '', stderr = '') =>
-    resolve({ ok: !error, out: `${stdout}${stderr}`.trim() }));
+  execFile(binary, args, { timeout, env: { ...process.env, NO_COLOR: '1', MUSE_NO_AUTO_UPDATE: '1' } }, (error, stdout = '', stderr = '') =>
+    resolve({ ok: !error, stdout, out: `${stdout}${stderr}`.trim() }));
 });
 
 export function agentSetup({ tools, server, skillsDir = null, home = homedir() }) {
+  async function museSkills(binary) {
+    const { ok, stdout } = await run(binary, ['skills', 'list', '--source', 'user', '--enabled-only', '--json']);
+    if (!ok) return [];
+    try { return JSON.parse(stdout).skills || []; } catch { return []; }
+  }
+  async function installSkills(id, binary) {
+    if (id !== 'muse') return installSkillsFor(id, { skillsDir, home });
+    if (!binary) throw Error('Muse Code was not found. Install it and sign in, then try again.');
+    const installed = await listBundledSkills(skillsDir);
+    for (const name of installed) {
+      const { ok, out } = await run(binary, ['skills', 'install', path.join(skillsDir, name), '--scope', 'user', '--force']);
+      if (!ok) throw Error(`Muse Code could not install ${name}: ${out.slice(-300) || 'no reason given'}`);
+    }
+    return { tool: id, installed };
+  }
   // Where a tool's registration points now: the path, '' when registered elsewhere or unknown, or null.
   async function registered(tool, binary) {
     if (tool === 'opencode') return openCodeServer(home);
     if (tool === 'codex') return codexServer(home);
+    if (tool === 'muse') {
+      const { ok, stdout } = await run(binary, ['mcp', 'list', '--user', '--json']);
+      if (!ok) return null;
+      try {
+        const entry = JSON.parse(stdout).servers.find((entry) => entry.name === SERVER);
+        if (!entry) return null;
+        return entry.enabled && entry.type === 'stdio' && entry.args?.length === 1 && entry.args[0] === 'mcp' ? entry.command || '' : '';
+      } catch { return null; }
+    }
     if (tool === 'claude') {
       const { ok, out } = await run(binary, ['mcp', 'get', SERVER]);
       return ok ? (out.match(/Command:\s*(\S+)/)?.[1] ?? '') : null;
@@ -222,7 +249,13 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
       return Promise.all(Object.entries(TOOLS).map(async ([id, { label }]) => {
         const binary = found[id];
         const at = binary || id === 'opencode' ? await registered(id, binary) : null;
-        const skillsInstalled = bundledSkills.length > 0 ? await hasSkillsInstalled(id, { skillsDir, home }) : false;
+        let skillsInstalled = false;
+        if (bundledSkills.length) {
+          if (id === 'muse' && binary) {
+            const installed = await museSkills(binary);
+            skillsInstalled = bundledSkills.every(name => installed.some(skill => skill.id === name));
+          } else if (id !== 'muse') skillsInstalled = await hasSkillsInstalled(id, { skillsDir, home });
+        }
         return {
           id,
           label,
@@ -242,7 +275,7 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
       const binary = (await tools())[id];
       if (id === 'opencode') {
         const file = await connectOpenCode(target, home);
-        const skills = skillsDir ? await installSkillsFor(id, { skillsDir, home }).catch(() => ({ installed: [] })) : { installed: [] };
+        const skills = skillsDir ? await installSkills(id).catch(() => ({ installed: [] })) : { installed: [] };
         return { id, file, skills: skills.installed };
       }
       if (!binary) throw Error(`${TOOLS[id].label} was not found. Install it and sign in, then try again.`);
@@ -250,11 +283,11 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
       if ((await registered(id, binary)) != null) await run(binary, removeCommand(id));
       const { ok, out } = await run(binary, addCommand(id, target), 60000);
       if (!ok) throw Error(`${TOOLS[id].label} could not add the server: ${out.split('\n').slice(-3).join(' ').slice(0, 300) || 'no reason given'}`);
-      const skills = skillsDir ? await installSkillsFor(id, { skillsDir, home }).catch(() => ({ installed: [] })) : { installed: [] };
+      const skills = skillsDir ? await installSkills(id, binary).catch(() => ({ installed: [] })) : { installed: [] };
       return { id, skills: skills.installed };
     },
     async installSkills(id) {
-      return installSkillsFor(id, { skillsDir, home });
+      return installSkills(id, id === 'muse' ? (await tools()).muse : null);
     },
   };
 }

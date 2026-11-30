@@ -759,9 +759,16 @@ body.guest-readonly #toolbar [data-tool]:not([data-tool="pan"]), body.guest-read
   padding: 10px;
   font-size: 13px;
 }
-#pagesPanel {
-  width: 176px;
+#pagesDrawer {
+  --pages-panel-width: var(--pages-width, 176px);
+  width: var(--pages-panel-width);
   flex: none;
+  overflow: hidden;
+  transition: width 180ms ease, visibility 180ms;
+}
+#pagesPanel {
+  width: var(--pages-panel-width);
+  height: 100%;
   background: var(--chrome);
   border-right: 1px solid var(--line);
   overflow: auto;
@@ -1258,9 +1265,6 @@ main.drag {
   #counts {
     display: none;
   }
-  #pagesPanel {
-    width: 176px;
-  }
   .audio-bar {
     grid-template-columns: 1fr;
   }
@@ -1359,19 +1363,6 @@ main.drag {
   #pages {
     padding: 14px;
     gap: 18px;
-  }
-  #pagesPanel {
-    display: none;
-    position: absolute;
-    z-index: 4;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(250px, 85%);
-    box-shadow: 5px 0 20px #0002;
-  }
-  #pagesPanel.open {
-    display: block;
   }
   #closePages {
     display: inline-flex;
@@ -2961,6 +2952,11 @@ mark.md-hl.md-tc, .TinyMDE .TMHighlight.TMTextColour { background: none; padding
 .recording-row button { display: inline-flex; align-items: center; gap: 5px; }
 .recording-row button svg { width: 14px; height: 14px; flex: none; }
 .audio-panel[data-mode="animation"] :is(.audio-volume, #speechSettingsToggle, #speechSettings, .transcript-panel) { display: none !important; }
+.audio-panel.markdown-audio :is(#recordAnimation, #audioPage, .icon-toggle:has(#syncEnabled)) { display: none !important; }
+#textAudioToggle.recording { color: var(--danger, #c33); }
+#textAudioToggle.recording.paused { opacity: .65; }
+#textBody a[href^="#notecomplete-audio-"] { font-variant-numeric: tabular-nums; }
+#textBody a[aria-current="time"] { background: var(--accent-soft); border-radius: 3px; }
 .audio-panel.no-audio .audio-pick > select, .audio-panel.no-audio .audio-pick > .select-trigger { display: none !important; }
 /* Scratchpad: kept AI conversations, newest first. */
 .scratch-dialog { width: min(760px, calc(100vw - 24px)); }
@@ -3917,8 +3913,6 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; color: var
   .navigation .toolbar-actions button { width: 34px; min-height: 36px; padding: 6px; }
   .tool-options { max-height: calc(100dvh - 96px); overflow: auto; }
   #pages { padding: 10px; gap: 14px; }
-  #pagesPanel { display: none; position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; width: min(250px, 40%); box-shadow: 5px 0 20px #0002; }
-  #pagesPanel.open { display: block; }
   #closePages { display: inline-flex; }
   #layersPanel { max-height: 100%; overflow: auto; }
   .notes-panel { max-width: 50%; }
@@ -4105,13 +4099,13 @@ button.nav-arrow svg { width: 16px; height: 16px; }
 .export-dialog .menu-sub { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px 32px; }
 .export-dialog .menu-sub[hidden] { display: none; }
 /* The PDF kinds are still full export items, aligned under their parent button. */
-.export-dialog #pdfKinds { display: grid; gap: 2px; }
+.export-dialog #pdfKinds:not([hidden]) { display: grid; gap: 2px; }
 .export-dialog #pdfKinds .export-item { min-height: 34px; padding: 3px 8px; }
 .export-dialog #pdfKinds .export-item > svg { width: 16px; height: 16px; }
 .export-dialog #pdfKinds .export-item small { font-size: 10.5px; }
-.export-dialog .pdf-with-md { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
-.export-dialog .pdf-with-md:has(input:checked) { color: var(--accent); }
-.export-dialog #exportMarkdownPdf[hidden] { display: none; }
+.export-dialog .pdf-option:not([hidden]) { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.export-dialog .pdf-option:has(input:checked) { color: var(--accent); }
+.export-dialog #pdfKinds [hidden] { display: none; }
 /* Image formats expand into three compact buttons on one line: icon + name only. */
 .export-dialog .export-item.image-kind { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; min-height: 30px; padding: 3px 10px; }
 .export-dialog .export-item.image-kind > svg { grid-column: auto; grid-row: auto; width: 15px; height: 15px; }
@@ -4809,9 +4803,29 @@ button.zip-caret:hover { background: var(--accent-soft); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .marquee-auto > .marquee-text { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .marquee > .marquee-text { transition: none; } }
 
-/* The pages panel (Ctrl Alt B) and the documents list beside HTML and text documents: wider or
-   narrower from their inner edge (panel-resize.js), the width remembered. */
-@media not ((max-width: 700px) or ((orientation: landscape) and (max-height: 500px))) { #pagesPanel { width: var(--pages-width, 176px); padding: 10px 8px; } }
+/* The drawer clips its full-width contents while the desktop sidebar opens or closes. */
+@media not ((max-width: 700px) or ((orientation: landscape) and (max-height: 500px))) {
+  #pagesDrawer.closed { width: 0; visibility: hidden; }
+  #pagesPanel { padding: 10px 8px; }
+}
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  #pagesDrawer {
+    position: absolute;
+    z-index: 4;
+    inset: 0 auto 0 0;
+    width: min(250px, 85%);
+    box-shadow: 5px 0 20px #0002;
+    transition: transform 180ms ease, visibility 180ms;
+  }
+  #pagesDrawer:not(.open) { transform: translateX(-100%); visibility: hidden; }
+  #pagesPanel { width: 100%; }
+  #pagesDrawer ~ .panel-grip { display: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) { #pagesDrawer { width: min(250px, 40%); } }
+@media (prefers-reduced-motion: reduce) { #pagesDrawer { transition: none; } }
+body.panel-resizing #pagesDrawer { transition: none; }
+#pagesDrawer[inert] ~ .panel-grip { display: none; }
+/* The pages and document panels can be resized from their inner edge (panel-resize.js). */
 .side-body .group-panel { width: var(--group-width, 220px); padding: 10px 8px; }
 :is(.workspace, .side-body) > .panel-grip { top: 0; bottom: 0; width: 7px; z-index: 5; cursor: col-resize; }
 :is(.workspace, .side-body) > .panel-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background .12s; }

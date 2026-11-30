@@ -18,6 +18,7 @@ export const DEFAULT_SUCCESSION_ORDER = Object.freeze([
   'antigravity',
   'codex',
   'opencode',
+  'muse',
   't3code',
   'local',
 ]);
@@ -27,6 +28,7 @@ const PROVIDER_LABELS = {
   antigravity: 'Antigravity',
   codex: 'Codex',
   opencode: 'OpenCode',
+  muse: 'Muse Code',
   t3code: 'T3 Code',
   local: 'Model in this app',
 };

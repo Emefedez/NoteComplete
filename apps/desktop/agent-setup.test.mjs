@@ -21,10 +21,42 @@ test('the bundled server is copied once to a stable folder and refreshed when it
 test('commands for each tool, and the manual steps', () => {
   assert.deepEqual(addCommand('claude', '/s/noteful'), ['mcp', 'add', '-s', 'user', 'notecomplete', '--', '/s/noteful', 'mcp']);
   assert.deepEqual(addCommand('codex', '/s/noteful'), ['mcp', 'add', 'notecomplete', '--', '/s/noteful', 'mcp']);
+  assert.deepEqual(addCommand('muse', '/s/noteful'), ['mcp', 'add', 'notecomplete', '--user', '--', '/s/noteful', 'mcp']);
   assert.equal(addCommand('opencode', '/s'), null);
   assert.equal(manualSteps('claude', '/My Apps/noteful'), "claude mcp add -s user notecomplete -- '/My Apps/noteful' mcp");
   assert.match(manualSteps('antigravity', '/s/noteful'), /^agy mcp add notecomplete/);
   assert.match(manualSteps('opencode', '/s/noteful'), /"command": \[\s*"\/s\/noteful",\s*"mcp"/);
+});
+
+test('Muse reads user registrations and installs skills through its CLI', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nc-muse-agents-'));
+  const muse = path.join(dir, 'muse');
+  const skillsDir = path.resolve(import.meta.dirname, '../../skills');
+  const bundled = await listBundledSkills(skillsDir);
+  await writeFile(muse, `#!/bin/sh
+case "$1 $2" in
+  'mcp list') if [ -f "${dir}/server" ]; then
+    printf '{"servers":[{"name":"notecomplete","enabled":true,"type":"stdio","command":"%s","args":["mcp"]}]}\n' "$(cat "${dir}/server")"
+  else echo '{"servers":[]}'; fi;;
+  'mcp add') [ "$4" = --user ] && [ "$7" = mcp ] && printf '%s' "$6" > "${dir}/server";;
+  'mcp remove') [ "$4" = --user ] && rm "${dir}/server";;
+  'skills install') [ "$4" = --scope ] && [ "$5" = user ] && basename "$3" >> "${dir}/installed";;
+  'skills list') if [ -f "${dir}/installed" ]; then
+    echo '${JSON.stringify({ skills: bundled.map(id => ({ id })) })}'
+  else echo '{"skills":[]}'; fi;;
+esac
+`, { mode: 0o755 });
+  let server = '/Old App/noteful';
+  const agents = agentSetup({ tools: async () => ({ muse }), server: () => server, skillsDir, home: dir });
+  const state = async () => (await agents.status()).find(tool => tool.id === 'muse');
+  assert.equal((await state()).connected, false);
+  assert.deepEqual((await agents.connect('muse')).skills, bundled);
+  assert.equal((await state()).skillsInstalled, true);
+  assert.equal((await state()).connected, true);
+  server = '/New App/noteful';
+  assert.equal((await state()).elsewhere, true);
+  await agents.connect('muse');
+  assert.equal((await state()).connected, true);
 });
 
 test('OpenCode keeps its other settings and gets a backup', async () => {

@@ -64,7 +64,7 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
   const els = new Map();
   const makeEl = (id = '') => ({
     id,
-    hidden: id === 'imageTypes',
+    hidden: id === 'imageTypes' || id === 'pdfKinds',
     dataset: {},
     attrs: {},
     children: [],
@@ -78,7 +78,7 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
     click() { this.onclick?.({ stopPropagation() {}, preventDefault() {} }); },
     addEventListener(type, fn) { this[`on_${type}`] = fn; },
   });
-  for (const id of ['formatsDialog', 'formatsClose', 'native', 'nativeMarkdown', 'exportProject', 'exportPdf', 'imageTypes', 'exportImage', 'svg', 'exportOpen', 'exportClose', 'exportDialog']) {
+  for (const id of ['formatsDialog', 'formatsClose', 'native', 'nativeMarkdown', 'exportProject', 'exportPdf', 'exportPdfMenu', 'exportMarkdownPdf', 'pdfKinds', 'pdfWithMd', 'imageTypes', 'exportImage', 'svg', 'exportOpen', 'exportClose', 'exportDialog']) {
     els.set(id, makeEl(id));
   }
   const doc = {
@@ -87,6 +87,7 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
   };
   const saved = [];
   const downloads = [];
+  let exported = '';
   let closedMenus = 0;
 
   const exporter = pageExporter({
@@ -110,12 +111,13 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
       start: () => ({
         prepared() {},
         set() {},
-        finish() {},
+        finish(message) { exported = message; },
         fail(msg) { throw Error(msg); },
       }),
     },
     status: () => {},
     save: async (native, kind) => { saved.push({ native, kind }); },
+    markdownPdfInfo: async () => ({ documentText: '', notesText: 'Companion text' }),
     closeMenus: () => { closedMenus++; },
     $: (id) => els.get(id),
     doc,
@@ -125,6 +127,20 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
   els.get('exportImage').click();
   assert.equal(els.get('imageTypes').hidden, false);
   assert.equal(els.get('exportImage').attrs['aria-expanded'], 'true');
+  els.get('exportMarkdownPdf').disabled = true;
+  els.get('exportPdfMenu').click();
+  assert.equal(els.get('pdfKinds').hidden, false, 'a single PDF format still opens the disclosure');
+  assert.equal(els.get('imageTypes').hidden, true);
+  els.get('exportImage').click();
+  assert.equal(els.get('pdfKinds').hidden, true);
+
+  els.get('pdfWithMd').checked = true;
+  const pendingPdf = exporter.pdf();
+  els.get('pdfWithMd').checked = false;
+  await pendingPdf;
+  assert.deepEqual(downloads.map(({ name }) => name), ['Sample.pdf', 'Sample.md']);
+  assert.equal(downloads[1].data, 'Companion text');
+  assert.match(exported, /with an accompanying .md/);
 
   els.get('native').click();
   els.get('nativeMarkdown').click();

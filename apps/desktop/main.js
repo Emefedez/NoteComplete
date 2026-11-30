@@ -837,7 +837,7 @@ app.whenReady().then(async () => {
   const serverName = process.platform === 'win32' ? 'noteful.exe' : 'noteful';
   const bundled = app.isPackaged ? path.join(process.resourcesPath, serverName) : fileURLToPath(new URL(`../../target/release/${serverName}`, import.meta.url));
   const t3 = new T3CodeService();
-  const ai = aiRunner({ mcpBinary: existsSync(bundled) ? bundled : null, t3 });
+  const ai = aiRunner({ mcpBinary: existsSync(bundled) ? bundled : null, t3, museWorkspace: path.join(app.getPath('userData'), 'muse-workspaces') });
   ipcMain.handle('t3:status', guarded(() => t3.getStatus()));
   ipcMain.handle('t3:start', guarded(() => t3.startBackend()));
   ipcMain.handle('t3:stop', guarded(() => t3.stopBackendIfOwned()));

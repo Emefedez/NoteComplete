@@ -1,5 +1,5 @@
 // Help > Connect AI tools: lets the user's own AI tools (Claude Code, Codex,
-// Antigravity, OpenCode) read and write these notes through the note server the
+// Antigravity, OpenCode, Muse Code) read and write these notes through the note server the
 // desktop app ships, with one click per tool or with the command shown. Opened
 // once by itself when a tool is installed but not connected.
 import { renderSuccessionEditor, renderT3StatusCard } from "./ai-failover.js";

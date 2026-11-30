@@ -8,17 +8,21 @@
 // Read and use the note server, Codex runs read-only, Antigravity gets only the
 // folder, OpenCode may not edit, run commands or fetch the web.
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { terminateProcess } from './terminate-process.js';
+
+const MUSE_ENV = { MUSE_NO_AUTO_UPDATE: '1' };
 
 export const PROVIDERS = {
   claude: { label: 'Claude Code', names: ['claude'] },
   antigravity: { label: 'Antigravity', names: ['agy', 'antigravity'] },
   codex: { label: 'Codex', names: ['codex'] },
   opencode: { label: 'OpenCode', names: ['opencode'] },
+  muse: { label: 'Muse Code', names: ['muse'] },
   t3code: { label: 'T3 Code', names: ['t3code', 't3-code'] },
 };
 
@@ -87,9 +91,15 @@ export function streamLine(provider, line) {
     if (value.type === 'tool_use') return { tool: true, activity: toolActivity(value.part?.tool, value.part?.state?.input) };
     if (value.type === 'error') return { error: String(value.error?.data?.message || value.error?.message || value.error?.name || 'unknown error') };
   }
+  if (provider === 'muse') {
+    const event = value.payload;
+    if (value.payload_type === 'run.output.delta' && typeof event?.text === 'string') return { delta: event.text };
+    if (value.payload_type === 'run.terminal.completed' && typeof event?.text === 'string') return { final: event.text };
+    if (value.payload_type === 'run.terminal.failed') return { error: event?.reason || 'unknown error' };
+  }
   return {};
 }
-export const STREAMS = new Set(['claude', 'antigravity', 'opencode', 't3code']);
+export const STREAMS = new Set(['claude', 'antigravity', 'opencode', 'muse', 't3code']);
 
 // OpenCode's answer: the text written after its last tool call.
 export function openCodeAnswer(out) {
@@ -125,13 +135,24 @@ export async function antigravityHasServer(home = homedir()) {
     return !!server && server.disabled !== true && typeof (server.command || server.serverUrl || server.url) === 'string';
   } catch { return false; }
 }
+async function museHasServer(binary, cwd) {
+  const entry = await new Promise(resolve => {
+    execFile(binary, ['mcp', 'list', '--user', '--json'], { cwd, timeout: 5000, env: { ...process.env, ...MUSE_ENV } }, (error, stdout) => {
+      if (error) return resolve(null);
+      try { resolve(JSON.parse(stdout).servers.find(server => server.name === 'notecomplete')); }
+      catch { resolve(null); }
+    });
+  });
+  if (!entry?.enabled || entry.type !== 'stdio' || entry.args?.length !== 1 || entry.args[0] !== 'mcp' || typeof entry.command !== 'string' || !path.isAbsolute(entry.command)) return false;
+  return access(entry.command, constants.X_OK).then(() => true, () => false);
+}
 
 // What every tool is told when the notecomplete server is on. Antigravity's models tried to
 // browse it as resources (list_resources, refused there: "server notecomplete is not allowed in
 // this context") and then gave up; the tools themselves work.
 export const MCP_USE = 'Call the notecomplete MCP tools directly by name (note_outline, page_text, page_image, search_note, read_notes, write_notes, add_prefab, create_markdown…); do not list or read MCP resources, and if one call fails, try the tool itself before saying the tools are unavailable.';
 
-export function invocation(provider, { prompt, images, attachedPaths = [], dir, model, mcp, stream = false, agyHasServer = false, outDir = '' }) {
+export function invocation(provider, { prompt, images, attachedPaths = [], dir, model, mcp, stream = false, agyHasServer = false, museServerReady = false, outDir = '' }) {
   const allFiles = [...images, ...attachedPaths];
   const listed = allFiles.length ? `\n\nAttached files (read them):\n${allFiles.map(i => `- ${i}`).join('\n')}` : '';
   const extraDirs = [...new Set([dir, ...attachedPaths.map(p => path.dirname(p))])];
@@ -180,6 +201,31 @@ export function invocation(provider, { prompt, images, attachedPaths = [], dir, 
       failure: out => out.split('\n').map(l => streamLine('opencode', l).error).filter(Boolean).at(-1),
     };
   }
+  if (provider === 'muse') {
+    const promptFile = path.join(dir, 'prompt.md');
+    // Keep native coding tools off. Register NoteComplete for this request only.
+    const args = ['exec', '--json', '--preset', 'empty', '--disable-shell', '--disable-write',
+      '--disable-web-tools', '--disable-request-user-input', '--disable-reminders',
+      '--no-foreign-personal-context', '--no-session-log', '--approval-mode', 'never',
+      '--prompt-file', promptFile];
+    // Muse reserves names in user settings. A separate name lets the bundled
+    // server work during a request even when an old registration has gone stale.
+    if (mcp && !museServerReady) args.push('-c', `mcpServers.notecomplete_embedded=${JSON.stringify({ command: mcp, args: ['mcp'] })}`);
+    if (model) args.push('--model', model);
+    for (const image of images) if (/\.(png|jpe?g)$/i.test(image)) args.push('--image', image);
+    const others = attachedPaths.length > 0 || images.some(i => !/\.(png|jpe?g)$/i.test(i));
+    const failure = out => out.split('\n').map(l => streamLine('muse', l).error).filter(Boolean).at(-1);
+    return {
+      args, stdin: null, files: [['prompt.md', prompt + (others ? listed : '')]],
+      env: MUSE_ENV,
+      parse: out => {
+        const error = failure(out);
+        if (error) throw Error(`Muse Code failed: ${error}`);
+        return lastFinal('muse', out);
+      },
+      failure,
+    };
+  }
   throw Error('Unknown AI provider.');
 }
 
@@ -210,13 +256,18 @@ async function listModels(provider, binary, home = homedir()) {
   if (provider === 'opencode') {
     return new Promise(resolve => execFile(binary, ['models'], { timeout: 30000, maxBuffer: 4e6, env: { ...process.env, NO_COLOR: '1', OPENCODE_DISABLE_AUTOUPDATE: '1' } }, (_e, stdout = '') => resolve(parseOpenCodeModels(stdout))));
   }
+  if (provider === 'muse') {
+    return new Promise(resolve => execFile(binary, ['exec', '--list-models'], { timeout: 30000, env: { ...process.env, NO_COLOR: '1', ...MUSE_ENV } }, (error, stdout = '') => {
+      resolve(error ? [] : stdout.split('\n').map(line => line.trim()).filter(id => id.startsWith('muse-') && MODEL.test(id)).map(id => ({ id, label: id })));
+    }));
+  }
   return [];
 }
 
 const lastFinal = (provider, out) => out.split('\n').map(l => streamLine(provider, l).final).filter(f => typeof f === 'string').at(-1);
 const tail = text => text.trim().split('\n').slice(-4).join(' ').slice(0, 400);
 
-export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null } = {}) {
+export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museWorkspace = null } = {}) {
   let found;
   // Several requests per window may run at once (study batches, chat); each
   // carries a tag so Stop cancels only its own.
@@ -329,7 +380,10 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null } = {}
           await t3.acquire().catch(() => {});
           t3Acquired = true;
         }
-        dir = await mkdtemp(path.join(tmpdir(), 'notecomplete-ai-'));
+        // Muse expects its own temporary storage to be outside the active workspace.
+        const workspaceRoot = provider === 'muse' && museWorkspace ? museWorkspace : tmpdir();
+        if (provider === 'muse' && museWorkspace) await mkdir(workspaceRoot, { recursive: true });
+        dir = await mkdtemp(path.join(workspaceRoot, 'notecomplete-ai-'));
         const files = [];
         // Page images, and PDFs (the source PDF of a page) up to 60 MB.
         const kinds = { 'image/png': 'png', 'image/jpeg': 'jpg', 'application/pdf': 'pdf' };
@@ -345,11 +399,12 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null } = {}
           ? `\n\nThe open note file is ${notePath}; the notecomplete MCP tools can read, edit, expand, or create notes and prefabs. ${MCP_USE}`
           : (attachedPaths.length && mcp ? `\n\nThe notecomplete MCP tools can read, edit, expand, or create notes and prefabs for any of the attached files. ${MCP_USE}` : '');
         const agyHasServer = provider === 'antigravity' && mcp ? await antigravityHasServer() : false;
+        const museServerReady = provider === 'muse' && mcp ? await museHasServer(binary, dir) : false;
         // OpenCode may keep what it makes for the user in the Documents/NoteComplete/AI files folder.
         const outDir = provider === 'opencode' ? path.join(homedir(), 'Documents', 'NoteComplete', 'AI files') : '';
         if (outDir) await mkdir(outDir, { recursive: true }).catch(() => {});
         const before = outDir ? new Set(await readdir(outDir).catch(() => [])) : null;
-        const call = invocation(provider, { prompt: prompt + mcpHint, images: files, attachedPaths, dir, model, mcp, stream, agyHasServer, outDir });
+        const call = invocation(provider, { prompt: prompt + mcpHint, images: files, attachedPaths, dir, model, mcp, stream, agyHasServer, museServerReady, outDir });
         for (const [name, content] of call.files || []) {
           await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
           await writeFile(path.join(dir, name), content);

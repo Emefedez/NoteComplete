@@ -62,6 +62,20 @@ test('says when the device cannot record', async () => {
   await assert.rejects(added.start(), /cannot record/);
 });
 
+test('overlapping imports keep both recordings on their original note', async () => {
+  const stores = new Map();
+  const store = { get: async (_s, k) => stores.get(k), set: async (_s, k, v) => { stores.set(k, v); } };
+  const added = addedAudio({ store });
+  await added.load('first');
+  const imports = ['one', 'two'].map(name => added.import(new File(['audio'], `${name}.wav`, { type: 'audio/wav' })));
+  added.clear();
+  await added.load('second');
+  await Promise.all(imports);
+  assert.deepEqual(added.list, []);
+  await added.load('first');
+  assert.deepEqual(added.list.map(a => a.name), ['one', 'two']);
+});
+
 test('records an animation without a microphone and captures stroke timings', async () => {
   let fakeNow = 1_000;
   const stores = new Map();

@@ -168,12 +168,17 @@ export class AudioController {
  }
  label(entry){return recordingName(entry?.recording,Math.max(0,this.entries.indexOf(entry)),entry?.added);}
  async seekRecording(id,time){
-  const index=this.entries.findIndex(entry=>entry.recording?.id===id);
+  return this.seekEntry(this.entries.findIndex(entry=>entry.recording?.id===id),time);
+ }
+ async seekAdded(id,time){
+  return this.seekEntry(this.entries.findIndex(entry=>entry.added?.id===id&&!this.isAnimation(entry)),time);
+ }
+ async seekEntry(index,time){
   const entry=this.entries[index];
   if(index<0||(!entry.asset&&!this.isAnimation(entry))||!Number.isFinite(time)||time<0)return false;
   const key=this.positionKey(entry);
   if(key)this.positions.set(key,time);
-  if(this.index===index){this.seek(time);return true;}
+  if(this.index===index){if(!$('playAudio').disabled)this.seek(time);return true;}
   $('recording').value=String(index);
   await this.select(index);
   return true;
@@ -221,7 +226,7 @@ export class AudioController {
  empty(){
   const none=!this.entries.length;
   $('audioBar').classList.toggle('no-audio',none);
-  if(none){$('recordingTitle').textContent='Audio';$('playAudio').disabled=true;$('audioSeek').disabled=true;$('audioPage').disabled=true;$('audioDownload').hidden=true;$('audioState').textContent='No audio or animations yet. Record, animate, or import one.';}
+  if(none){$('recordingTitle').textContent='Audio';$('playAudio').disabled=true;$('audioSeek').disabled=true;$('audioPage').disabled=true;$('audioDownload').hidden=true;$('audioState').textContent=$('audioBar').classList.contains('markdown-audio')?'No audio yet. Record or import audio.':'No audio or animations yet. Record, animate, or import one.';}
  }
  get selected(){return this.entries[this.index];}
  async select(index){

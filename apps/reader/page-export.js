@@ -88,11 +88,19 @@ export function pageExporter({
     return { canvas, widthPt, heightPt };
   }
   async function pdf() {
-    const { pages } = documentInfo();
+    const { pages, title } = documentInfo();
     if (!pages) return;
+    const name = filename();
+    const withMd = Boolean($?.('pdfWithMd')?.checked);
     let stopped = false;
     const job = jobs.start('PDF', { pages, batches: 1, kind: 'export', cancel: () => { stopped = true; } });
     try {
+      const companion = withMd
+        ? Promise.resolve().then(markdownPdfInfo).then(
+            info => ({ text: [info.documentText, info.notesText].filter(Boolean).join('\n\n---\n\n') }),
+            error => ({ error }),
+          )
+        : null;
       const drawn = [];
       for (let i = 0; i < pages && !stopped; i++) {
         const { canvas, widthPt, heightPt } = await draw(i);
@@ -104,18 +112,22 @@ export function pageExporter({
       if (stopped) return job.fail('PDF export stopped.');
       job.set(0.95, 'binding the PDF');
       const { data, layout } = packPages(drawn);
-      const bytes = await call('jpegPagesPdf', { data, layout, title: documentInfo().title });
-      await download(bytes, `${filename()}.pdf`, 'application/pdf');
-      const withMd = typeof $ === 'function' && Boolean($('pdfWithMd')?.checked);
-      if (withMd && typeof markdownPdfInfo === 'function') {
+      const bytes = await call('jpegPagesPdf', { data, layout, title });
+      if (stopped) return job.fail('PDF export stopped.');
+      await download(bytes, `${name}.pdf`, 'application/pdf');
+      let suffix = '';
+      if (companion) {
         job.set(0.98, 'saving the accompanying Markdown');
         try {
-          const info = await markdownPdfInfo();
-          const text = [info.documentText, info.notesText].filter(Boolean).join('\n\n---\n\n');
-          if (text) await download(new TextEncoder().encode(text), `${filename()}.md`, 'text/markdown');
-        } catch (error) { /* The PDF is already saved; the .md is optional. */ }
+          const { text, error } = await companion;
+          if (error) throw error;
+          if (text?.trim()) {
+            await download(text, `${name}.md`, 'text/markdown');
+            suffix = ' with an accompanying .md';
+          } else suffix = '. No Markdown or notes to accompany it';
+        } catch (error) { suffix = `. Accompanying .md failed: ${error.message}`; }
       }
-      job.finish(`PDF exported: ${pages} page${pages === 1 ? '' : 's'}${withMd ? ' with an accompanying .md' : ''}.`);
+      job.finish(`PDF exported: ${pages} page${pages === 1 ? '' : 's'}${suffix}.`);
     } catch (error) {
       job.fail(error.message);
     }
@@ -125,8 +137,9 @@ export function pageExporter({
   async function markdownPdf({ keepSource = true } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
     try {
-      await save(true);
       const info = await markdownPdfInfo();
+      if (!info.documentText?.trim() && !info.notesText?.trim()) return job.fail('There is no document text or Markdown to export.');
+      const name = String(info.title || filename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'Document';
       const html = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
         ...info,
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
@@ -135,7 +148,7 @@ export function pageExporter({
       }));
       job.set(0.6, 'rendering the PDF');
       const bytes = await import('./markdown-pdf.js').then((m) => m.renderMarkdownPdf(html, info.title, { call, keepSource }));
-      await download(bytes, `${filename()}-text.pdf`, 'application/pdf');
+      await download(bytes, `${name}-text.pdf`, 'application/pdf');
       job.finish('Markdown and notes exported as a styled PDF.');
     } catch (error) {
       job.fail(error.message);
@@ -182,14 +195,13 @@ export function pageExporter({
     if ($('nativeMarkdown')) $('nativeMarkdown').onclick = () => save(true, 'markdown');
     if ($('exportProject')) $('exportProject').onclick = () => save(true, 'project');
     if ($('exportPdf')) $('exportPdf').onclick = () => { closeMenus(); if (!busy()) pdf(); };
-    // One PDF entry: both kinds in a small menu; with only one possible it just runs.
+    // Keep the PDF options available even when only one format applies.
     if ($('exportPdfMenu')) $('exportPdfMenu').onclick = (e) => {
       e.stopPropagation();
-      const kinds = ['exportPdf', 'exportMarkdownPdf'].map((id) => $(id)).filter((b) => b && !b.disabled);
-      if (kinds.length === 1) { kinds[0].click(); return; }
       const types = $('pdfKinds');
       if (!types) return;
       const open = types.hidden;
+      if (open && $('imageTypes') && !$('imageTypes').hidden) $('exportImage').click();
       types.hidden = !open;
       $('exportPdfMenu').setAttribute('aria-expanded', String(open));
     };
@@ -221,6 +233,7 @@ export function pageExporter({
         const types = $('imageTypes');
         if (!types) return;
         const open = types.hidden;
+        if (open && $('pdfKinds') && !$('pdfKinds').hidden) $('exportPdfMenu').click();
         types.hidden = !open;
         $('exportImage').setAttribute('aria-expanded', String(open));
       };
@@ -228,6 +241,7 @@ export function pageExporter({
     if ($('svg')) $('svg').onclick = () => svg();
     if ($('exportOpen')) $('exportOpen').onclick = () => { closeMenus(); $('exportDialog')?.showModal(); };
     if ($('exportClose')) $('exportClose').onclick = () => $('exportDialog')?.close();
+    $('exportDialog')?.addEventListener?.('close', closeMenus);
     $('exportDialog')?.addEventListener?.('click', (e) => {
       const b = e.target?.closest?.('button');
       if (!b || b.id === 'exportImage' || b.id === 'exportPdfMenu' || b.id === 'exportClose' || b.hasAttribute?.('data-format-help') || b.hasAttribute?.('data-export-tab') || b.getAttribute?.('role') === 'tab') return;

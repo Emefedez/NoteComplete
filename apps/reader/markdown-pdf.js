@@ -117,7 +117,7 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${await fullPrintCss()}</style></head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
-export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = MARKDOWN_PRINT_CSS, keepSource = true } = {}) {
+export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = null, keepSource = true } = {}) {
   // On the desktop this goes through webContents.printToPDF with all the styles; elsewhere
   // exam-pdf.js rasterises the same HTML and binds the rasters with jpegPagesPdf.
   const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: css || await fullPrintCss() });

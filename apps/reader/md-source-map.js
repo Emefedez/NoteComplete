@@ -45,7 +45,7 @@ export function sourceStream(markdown) {
     if (ln) add(SPACE, base);
     const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (fence) {
-      if (new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`).test(line)) fence = null;
+      if (opening?.[1][0] === fence.char && opening[1].length >= fence.len && !line.slice(opening[0].length).trim()) fence = null;
       else {
         for (let i = 0; i < line.length; i++) add(line[i], base + i);
         if (line.length) add(SPACE, base + line.length);
@@ -171,10 +171,14 @@ export function alignStreams(source, dom, lookahead = 64) {
 
 export const indexFromRowCol = (text, pos) => {
   if (!pos) return 0;
-  const lines = String(text ?? '').split('\n');
-  let index = 0;
-  for (let r = 0; r < Math.min(pos.row, lines.length); r++) index += lines[r].length + 1;
-  return Math.min(String(text ?? '').length, index + Math.min(pos.col, lines[Math.min(pos.row, lines.length - 1)]?.length ?? 0));
+  const value = String(text ?? '');
+  let start = 0, end = value.indexOf('\n');
+  for (let row = 0; row < pos.row; row++) {
+    if (end === -1) return value.length;
+    start = end + 1;
+    end = value.indexOf('\n', start);
+  }
+  return Math.min(end === -1 ? value.length : end, start + pos.col);
 };
 export const rowColFromIndex = (text, index) => {
   const before = String(text ?? '').slice(0, Math.max(0, Math.min(index, String(text ?? '').length))).split('\n');
@@ -190,6 +194,7 @@ export function buildSourceMap(root, markdown) {
   const ats = source.map((t) => t.at);
   const byNode = new Map();
   dom.forEach((t, j) => { if (t.node) { if (!byNode.has(t.node)) byNode.set(t.node, []); byNode.get(t.node).push(j); } });
+  let lineStarts;
 
   const sourceToken = (index) => {
     let lo = 0, hi = ats.length - 1, found = 0;
@@ -204,9 +209,13 @@ export function buildSourceMap(root, markdown) {
   const domToken = (node, offset) => {
     const tokens = byNode.get(node);
     if (!tokens?.length) return -1;
-    let found = tokens[0];
-    for (const j of tokens) if (dom[j].offset <= offset) found = j;
-    return found;
+    let low = 0, high = tokens.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (dom[tokens[mid]].offset <= offset) low = mid + 1;
+      else high = mid;
+    }
+    return tokens[Math.max(0, low - 1)];
   };
   return {
     // Source index → Range point in the preview. `after` puts the point past the character
@@ -251,7 +260,19 @@ export function buildSourceMap(root, markdown) {
       };
       return visit(node);
     },
-    lineAt: (index) => lineAt(text, index),
+    lineAt(index) {
+      if (!lineStarts) {
+        lineStarts = [0];
+        for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) lineStarts.push(i + 1);
+      }
+      let low = 0, high = lineStarts.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (lineStarts[mid] <= index) low = mid + 1;
+        else high = mid;
+      }
+      return Math.max(1, low);
+    },
     get size() { return dom.length; },
   };
 }

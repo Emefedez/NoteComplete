@@ -277,7 +277,7 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   }
   async function open() {
     if (!ai) {
-      status('Ask AI needs the desktop app with an AI tool (Claude Code, Antigravity, Codex or OpenCode), or a browser with WebGPU (recent Chrome, Edge or Safari) to run a model in this app.', true);
+      status('Ask AI needs the desktop app with an AI tool (Claude Code, Antigravity, Codex, OpenCode or Muse Code), or a browser with WebGPU (recent Chrome, Edge or Safari) to run a model in this app.', true);
       return;
     }
     const select = $('chatProvider');

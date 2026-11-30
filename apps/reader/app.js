@@ -82,6 +82,7 @@ import { expandController } from "./expand.js";
 import { agentConnector } from "./agents.js";
 import { AudioController } from "./audio.js";
 import { addedAudio, AUDIO_TYPES, clock } from "./recorder.js";
+import { audioTimestamp, markdownAudioFollow, parseAudioTimestamp } from "./markdown-audio.js";
 import { TranscriptController } from "./transcript.js";
 import { AudioProcessing } from "./audio-processing.js";
 import { Engine } from "./engine.js";
@@ -514,11 +515,16 @@ function redrawPdfPages() {
 const audio = new AudioController(
   (resource) => call("audio", { resource }),
   jump,
-  (...a) => syncInk(...a),
+  (...a) => {
+    if (markdownAudioKey) updateMarkdownAudio(true);
+    else syncInk(...a);
+  },
 );
 audio.transcript = new TranscriptController(audio);
 audio.processing = new AudioProcessing(audio.audio);
 let addedStore = null; // recordings added in NoteComplete, set up with the library below
+let markdownAudioKey = "", markdownAudioOpen = 0;
+const markdownAudio = markdownAudioFollow();
 const selection = new SelectionController({
   // A part of a graph or table selects all of it (pickWhole, with the object's editor).
   call: (op, args) => (op === "pick" ? pickWhole(args) : call(op, args)),
@@ -846,6 +852,14 @@ function reset({ opening = false, keepSession = false } = {}) {
   thumbsDue.clear();
   backgrounds?.close();
   stopRecording();
+  addedStore?.clear();
+  markdownAudioOpen++;
+  markdownAudioKey = "";
+  markdownAudio.render();
+  $("audioBar").classList.remove("markdown-audio");
+  $("markdownAudioFollow").hidden = true;
+  $("textAudioToggle").hidden = $("textAudioMark").hidden = true;
+  $("textAudioToggle").setAttribute("aria-expanded", "false");
   if (globalAudio.isExternal) globalAudio.detachExternal({ stop: false });
   audio.reset();
   panels = [];
@@ -979,6 +993,7 @@ async function load(file, preparedDocument = null) {
       if (prepared.kind === "html") { htmlView.open({ text: prepared.text, fingerprint: sideFp, name: sideTitle }); notes?.load(sideFp, { core: false }); }
       else {
         await textView.open({ text: prepared.text, name: sideTitle, markdown: prepared.markdown ?? (isMarkdownName(file.name) || isDiagramName(file.name)), key: file.name });
+        if (!textView.diagram && (isMarkdownName(file.name) || prepared.markdown || textView.markdown)) await openMarkdownAudio();
         textSource.forget();
         // Its notes (a guest keeps the shared ones, bound by the session).
         if (collab?.role !== "guest") notes?.load(sideFp, { core: false });
@@ -1342,8 +1357,7 @@ function buildPageList() {
     button.append(thumb);
     button.onclick = () => {
       jump(panel.index);
-      $("pagesPanel").classList.remove("open");
-      syncPagePanel();
+      closePagesDrawer();
     };
     const meta = document.createElement("div");
     meta.className = "page-meta";
@@ -1695,34 +1709,27 @@ const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, 
 // share the page row, so the chrome does not eat a short screen.
 const COMPACT = "(max-width:700px), (orientation: landscape) and (max-height:500px)";
 const phoneLayout = matchMedia(COMPACT);
+const pagesDrawer = $("pagesDrawer");
+function pagesPanelShown() {
+  return phoneLayout.matches ? pagesDrawer.classList.contains("open") : !pagesDrawer.classList.contains("closed");
+}
 function syncPagePanel() {
-  const small = phoneLayout.matches;
-  $("pagesToggle").setAttribute(
-    "aria-expanded",
-    String(
-      small
-        ? $("pagesPanel").classList.contains("open")
-        : !$("pagesPanel").hidden,
-    ),
-  );
+  const shown = pagesPanelShown();
+  if (!shown && pagesDrawer.contains(document.activeElement)) $("pagesToggle").focus();
+  pagesDrawer.inert = !shown;
+  $("pagesToggle").setAttribute("aria-expanded", String(shown));
+}
+function closePagesDrawer() {
+  pagesDrawer.classList.remove("open");
+  syncPagePanel();
 }
 $("pagesToggle").onclick = () => {
-  if (phoneLayout.matches) {
-    $("pagesPanel").hidden = false;
-    $("pagesPanel").classList.toggle("open");
-  } else {
-    $("pagesPanel").hidden = !$("pagesPanel").hidden;
-  }
+  pagesDrawer.classList.toggle(phoneLayout.matches ? "open" : "closed");
   syncPagePanel();
-  resize();
 };
-$("closePages").onclick = () => {
-  $("pagesPanel").classList.remove("open");
-  syncPagePanel();
-  $("pagesToggle").focus();
-};
+$("closePages").onclick = closePagesDrawer;
 phoneLayout.addEventListener("change", () => {
-  $("pagesPanel").hidden = false;
+  pagesDrawer.classList.remove("closed");
   syncPagePanel();
 });
 // Narrow windows: undo, redo and the panel toggles join the page row, so phones get two
@@ -4373,7 +4380,10 @@ function shortcut(e) {
   const studyKey = !doc && textView.visible && { q: resumeQuiz, Q: () => study.quiz(), C: () => study.cards(), F: () => study.check(), D: () => quizIndex.open(), W: () => quizzes.retakeWrong(), "/": () => textFinder.open() }[k];
   if (studyKey) return studyKey(), true;
   if (!doc && (htmlView.visible || textView.visible) && k === "n") return notesButton().click(), true;
-  if (!doc) return sideView()?.visible && k === "d" ? ($("htmlDark").click(), true) : false;
+  if (!doc) {
+    if (markdownAudioKey && textView.visible && audioShortcut(e)) return true;
+    return sideView()?.visible && k === "d" ? ($("htmlDark").click(), true) : false;
+  }
   if (k === "f" && tool === "shape" && !$("editor").hidden) return setShapeFill({ none: "tint", tint: "solid", solid: "none" }[shapeFill]), status(`Shape fill: ${shapeFill === "none" ? "outline only" : shapeFill}.`), true;
   // 1–9: the colour with that number on the tool's swatches, as a click on it. Not while a
   // quiz or flashcards window is in front (their own number keys) or the focus is in a window.
@@ -4400,19 +4410,7 @@ function shortcut(e) {
   if (k === "U") return (tapeAllLifted ? $("tapeCover") : $("tapeReveal")).click(), true;
   if (k === "T") return $("toolsToggle").click(), true;
   if (k === "n") return notesButton().click(), true;
-  if (k.toLowerCase() === "a" && !e.shiftKey) return $("audioToggle")?.click(), true;
-  if (k === "A" && !$("audioToggle").hidden) return $("audioPage").click(), true;
-  // Text from part of the recording (audio-trim.js): the scissors, with the audio panel open.
-  if (k === "K" && !$("audioBar").hidden) return $("trimAudio")?.click(), true;
-  if (k === "R" && !$("audioToggle").hidden) return (addedStore.recording ? stopRecording() : (toggleAudio(true), startRecording())), true;
-  if (k === "i" && !$("audioToggle").hidden) return $("syncEnabled").click(), true;
-  if (!$("audioToggle").hidden && ["j", "k", "l"].includes(k)) {
-    if (k === "k") { if (!e.repeat) $("playAudio").click(); }
-    else audio.skip(k === "j" ? -1 : 1, e.repeat);
-    return true;
-  }
-  // Playback speed one step slower / faster.
-  if (!$("audioToggle").hidden && (k === "[" || k === "]")) return status(`Playback speed ${audio.stepRate(k === "]" ? 1 : -1)}×.`), true;
+  if (audioShortcut(e)) return true;
   if (k === "d") return $("pagesDark").click(), true;
   if (k === "q") return resumeQuiz(), true;
   if (k === "Q") return study.quiz(), true;
@@ -4505,8 +4503,7 @@ document.addEventListener("keydown", (e) => {
     setCompact(true);
     $("layersPanel").hidden = true;
     $("layersToggle").setAttribute("aria-expanded", "false");
-    $("pagesPanel").classList.remove("open");
-    syncPagePanel();
+    closePagesDrawer();
     for (const menu of document.querySelectorAll("details.menu")) menu.open = false;
     return;
   }
@@ -4932,6 +4929,7 @@ async function openNewMarkdown({ title = "Untitled", initialText = "" } = {}) {
   document.title = `${title} — NoteComplete`;
   tabBar.update({ title, dirty: false }); sendInbox?.publish();
   await textView.open({ text: initialText, name: title, markdown: true, key, edit: true, split: true });
+  await openMarkdownAudio(key);
   textSource.forget();
   if (collab?.role !== "guest") notes?.load(sideFp, { core: false });
   showDocument();
@@ -5337,7 +5335,8 @@ $("insertHandwritten").onclick = () => { closeMenus(); if (doc) converter.open({
 function closeMenus() {
   for (const menu of document.querySelectorAll("details.menu")) menu.open = false;
   $("imageTypes").hidden = true;
-  if ($("pdfKinds")) $("pdfKinds").hidden = true;
+  $("pdfKinds").hidden = true;
+  $("exportPdfMenu").setAttribute("aria-expanded", "false");
   $("exportImage").setAttribute("aria-expanded", "false");
 }
 const { exportRequest, exportRequested, pdf: exportPagesPdf, markdownPdf: exportTextPdf } = pageExporter({
@@ -5356,11 +5355,16 @@ const { exportRequest, exportRequested, pdf: exportPagesPdf, markdownPdf: export
   save,
   busy,
   closeMenus,
-  markdownPdfInfo: async () => ({
-    title: $("title").textContent || activeFileName || "Document",
-    documentText: textView.hasDocument ? textView.text : "",
-    notesText: (await notes?.flush?.(), notes?.text || ""),
-  }),
+  markdownPdfInfo: async () => {
+    const title = $("title").textContent || activeFileName || "Document";
+    let documentText = textView.hasDocument ? textView.text : "";
+    const html = htmlView.hasDocument ? htmlView.text : "";
+    const api = await notesApi();
+    await api.flush();
+    const notesText = api.text || "";
+    if (html) documentText = (await import("./office.js")).htmlToMarkdown(html);
+    return { title, documentText, notesText };
+  },
   toHtml: (text) => call("markdownHtml", { text }),
   imageUrl: textImageUrl,
   $,
@@ -5461,16 +5465,15 @@ const sideTabs = Object.fromEntries(["left", "right"].map((side) => {
   return [side, tab];
 }));
 function syncSideTabs() {
-  const pagesShown = phoneLayout.matches ? $("pagesPanel").classList.contains("open") : !$("pagesPanel").hidden;
-  sideTabs.left.hidden = !doc || pagesShown || $("editor").hidden;
+  sideTabs.left.hidden = !doc || pagesPanelShown() || $("editor").hidden;
   sideTabs.right.hidden = !(doc || htmlView.visible || textView.visible) || !$("notesPanel").hidden || document.body.classList.contains("guest-mode");
 }
 const sideWatch = new MutationObserver(syncSideTabs);
-for (const id of ["pagesPanel", "notesPanel", "editor"]) sideWatch.observe($(id), { attributes: true, attributeFilter: ["hidden", "class"] });
+for (const id of ["pagesDrawer", "notesPanel", "editor"]) sideWatch.observe($(id), { attributes: true, attributeFilter: ["hidden", "class", "inert"] });
 for (const id of ["closePages", "closeNotes"]) $(id).title = id === "closePages" ? "Hide the pages (Ctrl Alt B)" : "Hide the notes (Ctrl B)";
 // The pages panel and the documents list beside HTML, text and web documents: their inner edge
 // resizes them (panel-resize.js); the width is remembered.
-resizablePanels(document.querySelector("#editor .workspace"), [{ panel: $("pagesPanel"), variable: "--pages-width", side: "left", key: "pages", min: 132, max: 560 }]);
+resizablePanels(document.querySelector("#editor .workspace"), [{ panel: pagesDrawer, variable: "--pages-width", side: "left", key: "pages", min: 132, max: 560 }]);
 for (const slot of ["htmlGroupSlot", "textGroupSlot", "webGroupSlot"]) {
   const body = $(slot)?.closest(".side-body");
   if (body) resizablePanels(body, [{ panel: $("groupPanel"), variable: "--group-width", side: "left", key: "group", min: 150, max: 560 }]);
@@ -5734,10 +5737,33 @@ function dockNoteAudioToGlobalBar() {
     },
   });
 }
+function audioButton() {
+  const button = markdownAudioKey ? $("textAudioToggle") : $("audioToggle");
+  return button.hidden ? null : button;
+}
+function audioShortcut(e) {
+  const button = audioButton(), k = e.key;
+  if (!button) return false;
+  if (k === "a") return button.click(), true;
+  if (k === "A" && doc) return $("audioPage").click(), true;
+  // Text from part of the recording (audio-trim.js): the scissors, with the audio panel open.
+  if (k === "K" && !$("audioBar").hidden) return $("trimAudio")?.click(), true;
+  if (k === "R") return (addedStore.recording ? stopRecording() : (toggleAudio(true), startRecording())), true;
+  if (k === "i") return $(markdownAudioKey ? "markdownAudioSync" : "syncEnabled").click(), true;
+  if (["j", "k", "l"].includes(k)) {
+    if (k === "k") { if (!e.repeat) $("playAudio").click(); }
+    else audio.skip(k === "j" ? -1 : 1, e.repeat);
+    return true;
+  }
+  // Playback speed one step slower / faster.
+  if ((k === "[" || k === "]")) return status(`Playback speed ${audio.stepRate(k === "]" ? 1 : -1)}×.`), true;
+  return false;
+}
 function toggleAudio(open = $("audioBar").hidden, { forceStop = false } = {}) {
-  if ($("audioToggle").hidden) return;
+  const button = audioButton();
+  if (!button) return;
   $("audioBar").hidden = !open;
-  $("audioToggle").setAttribute("aria-expanded", String(open));
+  button.setAttribute("aria-expanded", String(open));
   if (open) {
     if (globalAudio.isExternal) globalAudio.detachExternal({ stop: false });
     audio.transcript.lookup();
@@ -5860,6 +5886,7 @@ $("speechSettingsToggle").onclick = () => {
 };
 try { setDarkPages(localStorage.getItem("notecomplete-dark-pages") === "1"); } catch { /* Optional. */ }
 $("audioToggle").onclick = () => toggleAudio();
+$("textAudioToggle").onclick = () => toggleAudio();
 // Floating windows may cover the whole screen below the top bar (menus stay reachable).
 // Floating windows may go anywhere on the screen, over the top bar too (floating.js `.over-bar`).
 const screenArea = () => { const z = uiZoom(); return { left: 0, top: 0, width: Math.round(innerWidth / z), height: Math.round(innerHeight / z) }; };
@@ -5900,7 +5927,7 @@ function recordingState() {
   const r = addedStore.recording;
   $("recordingRow").hidden = !r;
   $("audioSources").hidden = !!r;
-  for (const el of [$("audioToggle"), $("recordingRow")]) { el.classList.toggle("recording", !!r); el.classList.toggle("paused", !!r?.paused); }
+  for (const el of [$("audioToggle"), $("textAudioToggle"), $("recordingRow")]) { el.classList.toggle("recording", !!r); el.classList.toggle("paused", !!r?.paused); }
   $("audioToggle").title = r ? `${r.mode === "animation" ? "Animation" : "Recording"} ${clock(r.seconds)}: audio and animation (A)` : "Audio and animation (A)";
   if (r) {
     $("recordingClock").textContent = clock(r.seconds);
@@ -5913,6 +5940,7 @@ function recordingState() {
   clearTimeout(clockTimer);
   if (r && !r.paused) clockTimer = setTimeout(recordingState, 500);
   const selected = audio.selected;
+  $("textAudioMark").hidden = !markdownAudioKey || !(r?.here && r.mode === "audio" || selected?.added && !audio.isAnimation(selected));
   $("stripAudioToAnim").hidden = !(selected && selected.asset && selected.recording && !selected.added && !audio.isAnimation(selected));
   $("removeAudio").hidden = !selected;
   if (selected) {
@@ -5932,8 +5960,9 @@ async function startRecording() {
   try {
     await addedStore.start();
     audio.audio.pause();
-    status("Recording. Stop keeps it in this note.");
+    status(markdownAudioKey ? "Recording. Use the clock button in the Markdown toolbar to mark a timestamp." : "Recording. Stop keeps it in this note.");
   } catch (e) {
+    if (e.name === "AbortError") return;
     const said = {
       NotAllowedError: "The microphone is blocked for this site. Allow it in the browser's settings (Safari: aA → Website Settings → Microphone; a home screen app: Settings → Safari → Microphone), then try again.",
       SecurityError: "The browser does not allow the microphone here: it needs a secure (https) page.",
@@ -6389,6 +6418,21 @@ const textView = textViewer({
   openInOffice: () => openTextInOffice(),
   tablePage: (info) => tablePageMenu(info),
   tableNotify: (message, error = false) => status(message, error),
+  onRendered: (body) => {
+    markdownAudio.render(body);
+    updateMarkdownAudio();
+  },
+  openFragment: (href) => {
+    const marker = parseAudioTimestamp(href);
+    if (!marker) return false;
+    if (markdownAudioKey) {
+      toggleAudio(true);
+      void audio.seekAdded(marker.id, marker.time).then((found) => {
+        if (!found) status("This recording is unavailable on this device or is still being recorded.", true);
+      });
+    } else status("This recording is unavailable on this device.", true);
+    return true;
+  },
   // A relative link to another file opens it here, from this file's folder.
   openLink: (href) => {
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return status(`NoteComplete cannot open ${href.split(":")[0]}: links.`, true);
@@ -6400,11 +6444,56 @@ const textView = textViewer({
   onChange: () => {
     textFinder.refresh();
     collab?.textChanged?.();
+    const newlyDirty = !dirty || !changed;
     dirty = changed = true;
     $("textSave").hidden = false;
-    tabBar.update({ title: textView.name, dirty: true }); sendInbox?.publish();
+    if (newlyDirty) { tabBar.update({ title: textView.name, dirty: true }); sendInbox?.publish(); }
   },
 });
+const markdownAudioAlias = (identity) => `markdown-audio:${identity}`;
+async function openMarkdownAudio(draft = "") {
+  if (collab?.role === "guest") return;
+  const opened = ++markdownAudioOpen;
+  const content = `content:${sideFp || draft}`;
+  const identity = docMember?.source === "local" ? `file:${docMember.path}` : content;
+  const readAlias = (value) => library.store.get("settings", markdownAudioAlias(value)).catch(() => null);
+  const alias = !draft && (await readAlias(identity) || (identity !== content && await readAlias(content)));
+  if (opened !== markdownAudioOpen) return;
+  const key = alias || `markdown:${draft || identity}`;
+  const recordings = await addedStore.load(key);
+  if (opened !== markdownAudioOpen) return;
+  markdownAudioKey = key;
+  $("audioBar").classList.add("markdown-audio");
+  $("markdownAudioFollow").hidden = false;
+  addedList = recordings;
+  audio.open([], [], recordings);
+  $("audioToggle").hidden = true;
+  $("textAudioToggle").hidden = false;
+  recordingState();
+}
+async function linkMarkdownAudio(name, text, filePath = "") {
+  const key = markdownAudioKey;
+  if (!key || !(addedStore.list.length || addedStore.recording?.here || startingRecording || text.includes("#notecomplete-audio-"))) return;
+  const identity = filePath ? `file:${filePath}` : `content:${await noteFingerprint(new File([text], name))}`;
+  await library.store.set("settings", markdownAudioAlias(identity), key);
+}
+function updateMarkdownAudio(playback = false) {
+  const enabled = markdownAudioKey && $("markdownAudioSync").checked;
+  markdownAudio.update(enabled ? audio.selected?.added?.id : null, audio.time,
+    enabled && playback && !audio.paused && !$("textView").hidden && !$("textBody").hidden);
+}
+$("markdownAudioSync").onchange = () => updateMarkdownAudio(true);
+// The pointer should leave the editor selection where the timestamp belongs.
+$("textAudioMark").onmousedown = (event) => event.preventDefault();
+$("textAudioMark").onclick = async () => {
+  const take = addedStore.recording;
+  const recording = take?.here && take.mode === "audio" ? take : null;
+  const id = recording?.id || audio.selected?.added?.id;
+  if (!id) return;
+  if (await textView.insertMarkdown(audioTimestamp(id, recording?.seconds ?? audio.time))) {
+    status("Timestamp inserted. Click it in the formatted Markdown to seek.");
+  } else status("Turn on MD to insert an audio timestamp.");
+};
 // Ctrl F in a text document: the formatted text, the Markdown editor or the plain editor.
 const textFinder = textFind({
   bar: $("textFindBar"), input: $("textFindInput"), count: $("textFindCount"), prev: $("textFindPrev"), next: $("textFindNext"), close: $("textFindClose"),
@@ -6427,14 +6516,17 @@ async function saveConvertedCopy() {
     if (bridge?.saveCopy) {
       const original = docMember?.source === "local" ? docMember.path : null;
       const saved = await bridge.saveCopy(original, { name, text, images: used.map(({ name: file, bytes }) => ({ name: file, bytes })), folder: convertedFolder, replace: copyTarget });
+      await linkMarkdownAudio(saved.name, text, saved.path);
       copyTarget = saved;
       await library.rememberLocal(saved.path, saved.name, saved.size).catch((e) => console.warn("Remember local:", e));
       message = `Saved a copy as ${saved.name}${original ? "" : " in your downloads folder"}${saved.folder ? `, with its pictures in ${saved.folder}` : ""}. The original is untouched.`;
     } else if (used.length) {
       const zipName = `${textView.name}.zip`;
+      await linkMarkdownAudio(name, text);
       await download(zipFiles([{ name, bytes: new TextEncoder().encode(text) }, ...used.map((image) => ({ name: image.path, bytes: image.bytes }))]), zipName, "application/zip");
       message = `${zipName} downloaded: the .md and its ${convertedFolder} folder of pictures. Unzip it together to keep the links working.`;
     } else {
+      await linkMarkdownAudio(name, text);
       await download(text, name, "text/markdown");
       message = `${name} saved. The original is untouched.`;
     }
@@ -6451,19 +6543,21 @@ async function saveText() {
   if (!view || !changed) return;
   const html = view === htmlView, ext = html ? ".html" : view.markdown ? ".md" : ".txt";
   const name = docMember?.name || (/\.(md|markdown|txt|html?)$/i.test(view.name) ? view.name : `${view.name}${ext}`);
+  const content = view.text;
   try {
     if (docMember?.source === "local" && window.notecompleteFiles?.writeOpened) {
-      await window.notecompleteFiles.writeOpened(docMember.path, new TextEncoder().encode(view.text));
+      await window.notecompleteFiles.writeOpened(docMember.path, new TextEncoder().encode(content));
       status(`Saved ${name}.`);
     } else {
-      await download(view.text, name, html ? "text/html" : "text/plain");
+      if (!html) await linkMarkdownAudio(name, content);
+      await download(content, name, html ? "text/html" : "text/plain");
       status(`This file isn't on this device, so ${name} was downloaded with the changes.`);
     }
     dirty = changed = false;
     $(html ? "htmlSave" : "textSave").hidden = true;
     tabBar.update({ title: view.name, dirty: false }); sendInbox?.publish();
     // Study material and notes are kept per content fingerprint: they follow the saved text.
-    const before = sideFp, after = await noteFingerprint(new File([view.text], name)).catch(() => "");
+    const before = sideFp, after = await noteFingerprint(new File([content], name)).catch(() => "");
     if (before && after && after !== before) {
       await notes?.flush();
       await carryStudy(library.store, before, after, ["decks", "quizzes", "notes", "recordings", "scratch"]);
@@ -7145,7 +7239,13 @@ if (window.notecompleteFiles?.showInFolder && $("showInFolder")) {
 // studied too, takes them while it is shown (text-study.js).
 function studyPanelsTo(text) {
   document.body.classList.toggle("study-text", text);
-  const host = text ? $("textView").querySelector(".side-body") : $("audioBar").parentElement;
+  const pageWorkspace = $("grabMenu").parentElement;
+  const host = text ? $("textView").querySelector(".side-body") : pageWorkspace;
+  const audioHost = text && markdownAudioKey ? host : pageWorkspace;
+  if ($("audioBar").parentElement !== audioHost) {
+    if (audioHost === pageWorkspace) $("grabMenu").after($("audioBar"));
+    else audioHost.append($("audioBar"));
+  }
   const after = text ? null : $("audioBar");
   for (const id of ["quizPanel", "chatPanel"]) {
     const panel = $(id);
@@ -7309,8 +7409,10 @@ function documentControls() {
   for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
   // Markdown and the notes can be printed even when the open file has no pages.
-  if ($("exportMarkdownPdf")) $("exportMarkdownPdf").disabled = !(open || textView.hasDocument || htmlView?.hasDocument);
-  if ($("exportPdfMenu")) $("exportPdfMenu").disabled = Boolean($("exportPdf")?.disabled && $("exportMarkdownPdf")?.disabled);
+  const canStylePdf = open || textView.hasDocument || htmlView.hasDocument;
+  $("exportPdf").hidden = $("pdfWithMdOption").hidden = !open;
+  $("exportMarkdownPdf").hidden = $("exportMarkdownPdf").disabled = $("pdfKeepSourceOption").hidden = !canStylePdf;
+  $("exportPdfMenu").disabled = !canStylePdf;
   // Noteful has no infinite page: a canvas exports to .nfedit only.
   for (const id of ["native", "nativeMarkdown"]) {
     $(id).dataset.title ??= $(id).title;
@@ -9004,6 +9106,8 @@ $("hubOpen").onclick = () => $("open").click();
     for (const b of $("exportDialog").querySelectorAll(".export-item[data-num]")) { delete b.dataset.num; b.removeAttribute("aria-keyshortcuts"); }
     exportItems().slice(0, 9).forEach((b, i) => { b.dataset.num = String(i + 1); b.setAttribute("aria-keyshortcuts", String(i + 1)); });
   }
+  const submenus = new MutationObserver(numberExportItems);
+  for (const id of ["pdfKinds", "imageTypes"]) submenus.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
   for (const t of tabs) t.onclick = () => setExportTab(t.dataset.exportTab);
   for (const t of subTabs) t.onclick = () => setExportSubTab(t.dataset.exportSubtab);
   // Export opens on Notes; whether Open & Import or Export shows is remembered.
@@ -9015,7 +9119,16 @@ $("hubOpen").onclick = () => $("open").click();
   });
   $("exportDialog").addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const pdf = $("exportPdfMenu"), kinds = $("pdfKinds");
+    const inPdf = !kinds.hidden && (e.target === pdf || kinds.contains(e.target));
+    if (inPdf && e.key === "Escape") {
+      e.preventDefault();
+      pdf.click();
+      pdf.focus();
+      return;
+    }
     if (e.key === "Tab") {
+      if (inPdf) return;
       e.preventDefault();
       const at = VIEWS.indexOf(currentView());
       const next = VIEWS[(at + (e.shiftKey ? VIEWS.length - 1 : 1)) % VIEWS.length];
@@ -9035,7 +9148,8 @@ $("hubOpen").onclick = () => $("open").click();
     // Arrows move between the items of the view (Enter or Space chooses).
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step && !e.target.closest?.("[role=menu]")) {
-      const items = exportItems().filter((b) => !b.disabled);
+      const options = inPdf ? [...kinds.querySelectorAll("button, input")].filter((el) => !el.closest("[hidden]")) : [];
+      const items = options.length ? [pdf, ...options] : exportItems().filter((b) => !b.disabled);
       if (!items.length) return;
       e.preventDefault();
       const i = items.indexOf(e.target);

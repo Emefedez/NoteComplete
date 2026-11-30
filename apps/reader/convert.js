@@ -445,7 +445,7 @@ export function handwritingConverter({
     if (saved && select.querySelector(`option[value="${saved}"]:not([disabled])`)) select.value = saved;
     else select.value = select.querySelector("option:not([disabled])")?.value || "";
     if (select.value) await model.load(select.value);
-    else el("hwAiStatus").textContent = "No AI tool found. Install Claude Code, Antigravity, Codex or OpenCode and sign in.";
+    else el("hwAiStatus").textContent = "No AI tool found. Install a supported AI tool and sign in.";
   }
   // From a prompt, or from your Markdown made richer: the tool writes the Markdown, it
   // streams into the editor and the preview follows.

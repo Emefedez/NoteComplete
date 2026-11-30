@@ -1,8 +1,10 @@
 // Converts exam HTML -> A4 PDF bytes + aligned Noteful Tape specs.
 // Uses Electron desktop printToPDF when available, or Web/Android paginated canvas PDF fallback.
 import { EXAM_PRINT_CSS } from './exam-html.js';
+import { packPages } from './page-export.js';
 
 const A4_PT = [595.2756, 841.8898];
+const A4_RASTER = [1488, 2104];
 const UNITS_PER_POINT = 11 / 6;
 export const A4_UNITS = [A4_PT[0] * UNITS_PER_POINT, A4_PT[1] * UNITS_PER_POINT];
 
@@ -127,14 +129,15 @@ export function paginateAndMeasureDom(hostRoot = document) {
   return { pages, tapes };
 }
 
-async function pageElementToJpeg(pageEl, widthPx = 1488, heightPx = 2104) {
+async function pageElementToJpeg(pageEl, css) {
+  const [widthPx, heightPx] = A4_RASTER;
   const clone = pageEl.cloneNode(true);
   clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
   const xhtml = new XMLSerializer().serializeToString(clone);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="794" height="1123" viewBox="0 0 794 1123">`
     + `<foreignObject x="0" y="0" width="794" height="1123">`
     + `<div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;background:#fff;width:794px;height:1123px;">`
-    + `<style>${EXAM_PRINT_CSS}</style>${xhtml}</div></foreignObject></svg>`;
+    + `<style>${css.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</style>${xhtml}</div></foreignObject></svg>`;
   const img = new Image();
   img.width = widthPx;
   img.height = heightPx;
@@ -184,21 +187,14 @@ async function webFallbackPdf(html, title, call, css = EXAM_PRINT_CSS) {
     await waitForHostImages(host);
     const { pages, tapes } = paginateAndMeasureDom(host);
     const jpegs = [];
+    const [widthPx, heightPx] = A4_RASTER, [widthPt, heightPt] = A4_PT;
     for (const p of pages) {
-      jpegs.push(await pageElementToJpeg(p));
+      jpegs.push({ bytes: await pageElementToJpeg(p, css), widthPx, heightPx, widthPt, heightPt });
     }
-    const total = jpegs.reduce((acc, b) => acc + b.length, 0);
-    const data = new Uint8Array(total);
-    const layout = [];
-    let at = 0;
-    for (const b of jpegs) {
-      data.set(b, at);
-      layout.push({ offset: at, length: b.length, width: A4_PT[0], height: A4_PT[1] });
-      at += b.length;
-    }
+    const { data, layout } = packPages(jpegs);
     const pdfOut = await call('jpegPagesPdf', {
       data,
-      layout: JSON.stringify(layout),
+      layout,
       title: title || 'Exam',
     }, [data.buffer]);
     const pdf = pdfOut instanceof Uint8Array ? pdfOut : new Uint8Array(pdfOut);

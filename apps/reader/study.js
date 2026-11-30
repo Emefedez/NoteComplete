@@ -164,7 +164,7 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     await model.load(select.value);
   }
   function unavailable() {
-    status('Flashcards, quizzes and chat need the desktop app with an AI tool (Claude Code, Antigravity, Codex or OpenCode), or a browser with WebGPU (recent Chrome, Edge or Safari) to run a model in this app.', true);
+    status('Flashcards, quizzes and chat need the desktop app with an AI tool (Claude Code, Antigravity, Codex, OpenCode or Muse Code), or a browser with WebGPU (recent Chrome, Edge or Safari) to run a model in this app.', true);
   }
   async function open(kind) {
     if (!ai) return unavailable();
