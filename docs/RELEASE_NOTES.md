@@ -1,4 +1,8 @@
-## What's new in 2.0.62
+## What's new in 2.0.63
+
+- **Deleting in a long Markdown note is fast too.** The deferred formatting pass now covers Backspace/Delete as well as typing; the caret is saved and restored across the deferred re-render, so editing stays quick without jumping to the start of the line.
+
+## 2.0.62
 
 - **Backspace is coherent again in the rich Markdown editor.** The deferred formatting pass now applies only to plain typing; deletions, Enter, paste and IME keep it synchronous, so the caret stays where you are writing (verified backspacing inside bold/highlighted words). Long notes still type fast.
 
