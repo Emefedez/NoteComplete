@@ -5037,7 +5037,7 @@ function officeButton() {
     if ((isOffice ? officeFile : markdownOfficeName()) !== shown) return;
     b.setAttribute("aria-disabled", String(!installed));
     b.title = installed
-      ? (isMd ? "Turn this Markdown file into a Euro-Office document (.docx)" : "Open this file in Euro-Office, the office suite")
+      ? (isMd ? "Open this Markdown as an editable OpenDocument with equations" : "Open this file in Euro-Office, the office suite")
       : "Euro-Office is not installed: install it from Help ▸ Setup wizard ▸ Modules";
   });
 }
@@ -5046,42 +5046,54 @@ if ($("textOpenOffice")) $("textOpenOffice").onclick = () => {
   if (b.getAttribute("aria-disabled") === "true") return notInstalledMenu(b);
   void openTextInOffice();
 };
-// The text view's document in Euro-Office (the bar button, and the Markdown editor's right-click
-// menu): an office file shown as text as itself; Markdown as it is now, its prefab
-// pictures (SVG, which Euro-Office's converter does not draw) and the pictures beside it put in
-// as PNG/JPEG data, so the Word document it becomes shows them.
+const ODT_MIME = "application/vnd.oasis.opendocument.text";
+async function markdownOfficeFile(mdName, { includeNotes = false } = {}) {
+  const title = textView.name;
+  const documentText = textView.text;
+  let notesText = "";
+  if (includeNotes) {
+    const api = await notesApi();
+    await api.flush();
+    notesText = api.text || "";
+  }
+  const { markdownOdt } = await import("./markdown-odt.js");
+  const bytes = await markdownOdt({
+    title, documentText, notesText, imageUrl: textImageUrl,
+    toHtml: (text) => call("markdownHtml", { text }),
+  });
+  const name = mdName.replace(/\.[^.]+$/, ".odt").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+  return new File([bytes], name, { type: ODT_MIME });
+}
+// Euro-Office receives the same native equations as the downloaded OpenDocument.
 async function openTextInOffice(anchor = $("textOpenOffice")) {
   if (!(await moduleState()).installed) return anchor && notInstalledMenu(anchor);
   if (officeFile && euroOfficeMode(officeFile.name)) return reopenWith(officeFile, "euro-office");
   const mdName = markdownOfficeName();
   if (!mdName) return status("Only Markdown documents can be opened in Euro-Office from here.", true);
-  // Euro-Office can take a while to start: say so at once.
-  status("Opening in Euro-Office…");
-  let md = textView.text || "";
-  if (/!\[[^\]]*\]\(/.test(md)) {
-    status("Preparing the pictures for Euro-Office…");
-    const { markdownForOffice, svgUriToPng } = await import("./markdown-prefab.js");
-    md = await markdownForOffice(md, (uri) => svgUriToPng(uri), { embedSpec: true });
-    md = await inlineSiblingPictures(md);
-  }
-  // Unsaved edits go with it (Euro-Office saves the result as a new .docx), so opening it there
-  // does not ask to discard them; they are kept if it does not open.
-  const before = { dirty, changed };
-  dirty = changed = false;
-  // The way back (Open as text in the Euro-Office bar): this Markdown as it was, its prefabs still
-  // SVG with their specs, its place on disk and its unsaved edits.
-  const origin = { name: mdName, text: textView.text || "", member: docMember, unsaved: Boolean(before.dirty && before.changed) };
-  markdownOrigin = origin;
-  const opened = await reopenWith(new File([md], mdName, { type: "text/markdown" }), "euro-office");
-  if (!opened && activeDocKind === "text") { ({ dirty, changed } = before); markdownOrigin = null; }
-  return opened;
+  const original = textView.text, member = docMember;
+  status("Preparing the OpenDocument for Euro-Office…");
+  try {
+    const file = await markdownOfficeFile(mdName);
+    if (!textView.visible || textView.text !== original || docMember !== member) return;
+    const before = { dirty, changed };
+    dirty = changed = false;
+    markdownOrigin = { name: mdName, officeName: file.name, text: original, member, unsaved: Boolean(before.dirty && before.changed) };
+    try {
+      if (await officeModule.open(file, { mode: "convert" })) return true;
+    } catch (error) {
+      status(error.message, true);
+    }
+    await openOfficeAsText(file);
+    ({ dirty, changed } = before);
+    return false;
+  } catch (error) { status(error.message, true); }
 }
 // The Markdown the open Euro-Office document was made from (openTextInOffice), or null.
 let markdownOrigin = null;
 // Open as text from Euro-Office: an office file in the text view; a document made from Markdown
 // goes back to that Markdown, where it was, edits and all.
 async function openOfficeAsText(file) {
-  const origin = markdownOrigin && file?.name === markdownOrigin.name ? markdownOrigin : null;
+  const origin = markdownOrigin && file?.name === markdownOrigin.officeName ? markdownOrigin : null;
   markdownOrigin = null;
   if (!origin) return reopenWith(file, "text");
   const member = origin.member;
@@ -5099,23 +5111,6 @@ function markdownOfficeName() {
   if (isMarkdownName(name)) return name;
   if (isMarkdownName(activeFileName || "")) return activeFileName;
   return textView.markdown && !/\.[a-z0-9]{1,6}$/i.test(name) ? `${name || "Untitled"}.md` : "";
-}
-// Pictures a Markdown file links to beside it (![a](img/x.png)) as data URIs: the copy Euro-Office
-// converts has no folder around it.
-async function inlineSiblingPictures(md) {
-  const links = [...md.matchAll(/!\[([^\]\n]*)\]\(([^()\s]+)\)/g)].filter((m) => !/^[a-z][a-z0-9+.-]*:/i.test(m[2]));
-  let out = md;
-  for (const m of links) {
-    let path = m[2];
-    try { path = decodeURIComponent(path); } catch { /* As written. */ }
-    const url = await textImageUrl(path).catch(() => null);
-    if (!url) continue;
-    const blob = await fetch(url).then((r) => r.blob()).catch(() => null);
-    if (!blob) continue;
-    const data = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => resolve(null); r.readAsDataURL(blob); });
-    if (data) out = out.replace(m[0], () => `![${m[1]}](${data})`);
-  }
-  return out;
 }
 // Opening the same file again another way (the bar button above, and Sprint 6's "Open as text").
 setReopenWith(async (file, opener) => {
@@ -5136,7 +5131,7 @@ const officeView = officeViewer({
   getTheme: () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"),
   getLang: () => "en",
   onOpenAsText: (file) => void openOfficeAsText(file),
-  canOpenAsText: (file) => Boolean(markdownOrigin && file?.name === markdownOrigin.name),
+  canOpenAsText: (file) => Boolean(markdownOrigin && file?.name === markdownOrigin.officeName),
   onEditPrefab: async ({ spec }) => {
     const updated = await editFigureSpec(spec);
     if (!updated) return null;
@@ -5404,7 +5399,18 @@ const odtExporter = odtExportController({
   busy,
   closeMenus,
 });
-if ($("exportOdt")) $("exportOdt").onclick = () => odtExporter.open();
+$("exportOdt").onclick = async () => {
+  const name = markdownOfficeName();
+  if (doc) return odtExporter.open();
+  if (!name) return;
+  closeMenus();
+  const job = jobs.start("OpenDocument", { pages: 1, batches: 1, kind: "export" });
+  try {
+    const file = await markdownOfficeFile(name, { includeNotes: true });
+    await download(file, file.name, ODT_MIME);
+    job.finish(`Exported ${file.name}.`);
+  } catch (error) { job.fail(error.message); }
+};
 // Chinese settings kept in the note, and pinyin over characters (chinese/ruby.js).
 configureRuby({
   getNote: () => (doc ? call("getChinese") : Promise.resolve({})),
@@ -7408,6 +7414,9 @@ function documentControls() {
   officeButton();
   for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
+  const markdownOdtName = markdownOfficeName();
+  $("exportOdt").disabled = !(open || markdownOdtName);
+  $("exportOdt").querySelector("small").textContent = markdownOdtName ? "Editable Markdown and equations" : "PDF Move Tool text blocks or visual pages";
   // Markdown and the notes can be printed even when the open file has no pages.
   const canStylePdf = open || textView.hasDocument || htmlView.hasDocument;
   $("exportPdf").hidden = $("pdfWithMdOption").hidden = !open;

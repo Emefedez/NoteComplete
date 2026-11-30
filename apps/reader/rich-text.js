@@ -127,7 +127,7 @@ export function loadKatex() {
 
 // `document`: a text document's own Markdown, whose links are not AI page or image
 // references (text-view.js follows them); web links still open in the browser.
-export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html' } = {}) {
+export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true } = {}) {
   // A document's HTML tables with merged cells (office.js writes them) are the one piece of
   // raw HTML read as markup: rebuilt from their cells, spans only (html-table.js).
   const marker = `NCTABLE${Math.random().toString(36).slice(2, 10)}`;
@@ -182,9 +182,11 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
       a.setAttribute('href', '#');
     }
   }
-  decorateCodeBlocks(element);
-  // Pinyin over the Chinese, when on (chinese/ruby.js); loaded only for text with Chinese.
-  if (/[\u3400-\u9fff]/.test(element.textContent)) import('./chinese/ruby.js').then(m => m.rubyElement(element)).catch(() => {});
+  if (decorateCodeAndRuby) {
+    decorateCodeBlocks(element);
+    // Pinyin over the Chinese, when on (chinese/ruby.js); loaded only for text with Chinese.
+    if (/[\u3400-\u9fff]/.test(element.textContent)) import('./chinese/ruby.js').then(m => m.rubyElement(element)).catch(() => {});
+  }
   const maths = element.querySelectorAll('.math');
   if (!maths.length) return;
   const tex = await loadKatex().catch(() => null);

@@ -1,4 +1,9 @@
-## What's new in 2.0.70
+## What's new in 2.0.71
+
+- **Editable OpenDocument export.** Markdown exports as flowing text with headings, lists, and tables. LaTeX formulas become editable equations at text size, and multilingual text keeps its original characters.
+- **Faster ODT export.** The exporter measures just the equations and skips syntax highlighting and pinyin decoration used by the on-screen preview.
+
+## 2.0.70
 
 - **Markdown editing and split preview.** Typing defers whole-document formatting and preview work until a pause. The preview keeps the reader's scroll position when it updates.
 - **Audio in Markdown.** Record or import audio, insert clickable timestamps while recording or playing, and follow the active timestamp during playback. Recordings are kept in the local NoteComplete library.

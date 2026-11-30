@@ -1251,3 +1251,11 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 - **More Recent notes.** All entries are listed, a page at a time, with page numbers and ‹ › arrows under the cards (the old list stopped at 24).
 - **Markdown split editor.** The mirrored caret comes back after the preview redraws while typing, selection is painted on each change, `=={*tag}…==` underlines keep their offsets, and mirror layout work is coalesced into one frame. Big notes rebuild their preview only after typing settles, so the editor stays responsive.
 - **Hide tables in the preview.** A ▾ arrow in a table's bar collapses it to a short "rows hidden" line; ▴ brings it back. Independent of Put on page and filtering; the file is not changed.
+
+## 2.0.70
+
+- **Markdown editing and split preview.** Typing defers whole-document formatting and preview work until a pause. The preview keeps the reader's scroll position when it updates.
+- **Audio in Markdown.** Record or import audio, insert clickable timestamps while recording or playing, and follow the active timestamp during playback. Recordings are kept in the local NoteComplete library.
+- **Muse Code.** Connect NoteComplete's MCP server and skills through setup, or select Muse in the desktop AI picker.
+- **Pages panel.** The desktop sidebar expands and collapses, and the compact drawer slides over the page. Both respect reduced motion.
+- **PDF export.** The disclosure opens consistently and shows the formats and options the current document supports. Styled PDF export uses the document's title and saves the PDF directly.
