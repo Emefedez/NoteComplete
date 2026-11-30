@@ -657,11 +657,20 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       });
       mde = { editor, bar };
       // TinyMDE's formatting pass walks and re-parses every source line. On a long note that
-      // work is wasted on every keystroke: the text is already correct in the DOM. Defer it
-      // until typing pauses, so syntax colours come back as soon as the writer stops.
+      // work is wasted on every plain keystroke: the text is already correct in the DOM. Defer
+      // it until typing pauses. Deletions, Enter and IME must keep it synchronous — TinyMDE
+      // restores the caret from its line model there, and a stale model puts the caret at the
+      // start of the line instead of where the writer is.
       const formatNow = editor.updateFormatting.bind(editor);
+      const handleInput = editor.handleInputEvent.bind(editor);
+      let plainTyping = false;
+      editor.handleInputEvent = (event) => {
+        plainTyping = event?.inputType === 'insertText';
+        try { return handleInput(event); } finally { plainTyping = false; }
+      };
       editor.updateFormatting = () => {
         clearTimeout(formatTimer);
+        if (!plainTyping) { formatNow(); return; }
         formatTimer = setTimeout(() => { if (mde?.editor === editor) formatNow(); }, 160);
       };
       // Tab indents this editor instead of moving focus to the next control. Capture on the

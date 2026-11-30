@@ -2021,9 +2021,6 @@ body.pages-dark .sheet { background: #1a1a1a; }
 body.pages-dark #viewport, body.pages-dark #pages { background: #0f1012; }
 .pages-dark-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 /* Job chips follow the bar's compact height. */
-/* Skip layout for editor lines that are off screen: caret work in a long note gets cheaper. */
-.TinyMDE > div { content-visibility: auto; contain-intrinsic-size: auto 24px; }
-
 .job-chip, .job-ready { flex: 0 1 auto; min-width: 0; }
 /* A parse that runs longer than three seconds gets a small spinner in the command bar. */
 .parse-spinner { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: var(--control); color: var(--muted); }

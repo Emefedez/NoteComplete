@@ -1,4 +1,8 @@
-## What's new in 2.0.61
+## What's new in 2.0.62
+
+- **Backspace is coherent again in the rich Markdown editor.** The deferred formatting pass now applies only to plain typing; deletions, Enter, paste and IME keep it synchronous, so the caret stays where you are writing (verified backspacing inside bold/highlighted words). Long notes still type fast.
+
+## 2.0.61
 
 - **The rich Markdown editor is fast on long notes** — TinyMDE's whole-document formatting pass is deferred until typing pauses, so a 300 KB / 940-line note types at ~5 ms per key instead of ~180 ms. The plain-editor fallback and its toggle are gone; syntax colours return as soon as you stop writing.
 
