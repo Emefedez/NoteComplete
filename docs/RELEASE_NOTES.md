@@ -1,4 +1,8 @@
-## What's new in 2.0.66
+## What's new in 2.0.67
+
+- **Stable Markdown mirrors and highlight colors while typing.** The preview's caret mirror is only drawn from a map built for the current text (no jump back to an earlier spot), and TinyMDE keeps the dirty-line flags that arrive while its formatting pass is deferred, so `=={.red}…==` and `=={_blue}…==` keep their own colors instead of flashing yellow when a new highlight is inserted.
+
+## 2.0.66
 
 - **Export dropdowns tidied.** The PDF menu offers Pages plus an **Accompanying .md** checkbox to save the Markdown and notes beside the PDF in one run; its items use the same SVG icons and layout as the rest of the Export dialog. The image formats expand into three compact buttons in one row (JPEG, WebP, PNG), icon and name only.
 

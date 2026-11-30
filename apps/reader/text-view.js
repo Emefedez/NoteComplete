@@ -84,7 +84,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
   // belongs to the preview currently in `body`; it is rebuilt on every render.
-  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, mirrorTimer = 0, formatTimer = 0;
+  let sourceMap = null, mappedText = '', selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, mirrorTimer = 0, formatTimer = 0, pendingDirty = new Set();
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
@@ -319,7 +319,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (marks) { CSS.highlights.delete('md-sync'); CSS.highlights.delete('md-caret'); }
   }
   function paintSelection(from, to) {
-    if (!marks || !sourceMap) return;
+    if (!marks || !sourceMap || mappedText !== text) return;
     const a = sourceMap.fromSource(from), b = sourceMap.fromSource(to, true);
     if (!a || !b) { CSS.highlights.delete('md-sync'); return; }
     const range = body.ownerDocument.createRange();
@@ -337,7 +337,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     // The map still describes the preview before the last keystroke, so a just-typed index
     // can be missing for a moment. Hide the mark, but keep wanting it: render() shows it
     // again once the map is rebuilt. Only leaving split or the 20 s idle clears that wish.
-    if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); caretWanted = false; return; }
+    if (!lastTyped || elapsed > 20_000 || !sourceMap || mappedText !== text || !splitPreview) { clearCaret(); caretWanted = false; return; }
     const point = sourceMap.fromSource(index);
     if (!point) { clearCaret(); return; }
     const doc = body.ownerDocument, range = doc.createRange();
@@ -548,18 +548,19 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (lang) body.dataset.lang = lang; else delete body.dataset.lang;
     if (!markdown) {
       releaseDiagram();
-      sourceMap = null;
+      sourceMap = null; mappedText = '';
       clearPreviewMarks();
       if (lang) body.innerHTML = highlight(text, lang); else body.textContent = text;
       return;
     }
-    if (isDiagram()) { sourceMap = null; clearPreviewMarks(); return renderDiagram(token); }
+    if (isDiagram()) { sourceMap = null; mappedText = ''; clearPreviewMarks(); return renderDiagram(token); }
     const scratch = body.ownerDocument.createElement('div');
     await parse.whileParsing(renderMarkdown(scratch, text, toHtml, { document: true, imageUrl }));
     if (token !== renders) return;
     clearPreviewMarks();
     body.replaceChildren(...scratch.childNodes);
     sourceMap = buildSourceMap(body, text);
+    mappedText = text;
     numberPreviewLines();
     if (caretWanted && mde?.editor) showCaret(indexFromRowCol(text, mde.editor.getSelection(false)));
     // Tables get a filter bar and sorting (view only), and Put on page (table-filter.js).
@@ -592,6 +593,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     clearPreviewMarks();
     clearCaret();
     caretWanted = false;
+    sourceMap = null; mappedText = '';
     ime?.detach?.();
     ime = null;
     syncZhBar();
@@ -661,10 +663,20 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       // Defer it until the writer pauses. Re-rendering the lines replaces their DOM nodes, so
       // remember the caret across the deferred pass and put it back afterwards.
       const formatNow = editor.updateFormatting.bind(editor);
+      // TinyMDE clears its dirty-line flags at the start of every edit. Keep the lines that
+      // changed while the formatting pass was waiting, or a =={red}…== stays yellow until
+      // an edit somewhere else happens to mark it again.
+      const clearDirty = editor.clearDirtyFlag.bind(editor);
+      editor.clearDirtyFlag = () => {
+        editor.lineDirty.forEach((dirty, i) => { if (dirty) pendingDirty.add(i); });
+        clearDirty();
+      };
       editor.updateFormatting = () => {
         clearTimeout(formatTimer);
         formatTimer = setTimeout(() => {
           if (mde?.editor !== editor) return;
+          for (const i of pendingDirty) if (i < editor.lineDirty.length) editor.lineDirty[i] = true;
+          pendingDirty.clear();
           const focus = editor.getSelection(false), anchor = editor.getSelection(true);
           formatNow();
           if (focus) editor.setSelection(focus, anchor);
@@ -675,6 +687,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       const setContent = editor.setContent.bind(editor);
       editor.setContent = (content) => {
         clearTimeout(formatTimer);
+        pendingDirty.clear();
         const deferred = editor.updateFormatting;
         editor.updateFormatting = formatNow;
         try { return setContent(content); } finally { editor.updateFormatting = deferred; }
