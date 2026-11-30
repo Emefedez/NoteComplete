@@ -172,6 +172,17 @@ export function pageExporter({
     if ($('nativeMarkdown')) $('nativeMarkdown').onclick = () => save(true, 'markdown');
     if ($('exportProject')) $('exportProject').onclick = () => save(true, 'project');
     if ($('exportPdf')) $('exportPdf').onclick = () => { closeMenus(); if (!busy()) pdf(); };
+    // One PDF entry: both kinds in a small menu; with only one possible it just runs.
+    if ($('exportPdfMenu')) $('exportPdfMenu').onclick = (e) => {
+      e.stopPropagation();
+      const kinds = ['exportPdf', 'exportMarkdownPdf'].map((id) => $(id)).filter((b) => b && !b.disabled);
+      if (kinds.length === 1) { kinds[0].click(); return; }
+      const types = $('pdfKinds');
+      if (!types) return;
+      const open = types.hidden;
+      types.hidden = !open;
+      $('exportPdfMenu').setAttribute('aria-expanded', String(open));
+    };
     if ($('exportMarkdownPdf')) $('exportMarkdownPdf').onclick = () => {
       closeMenus();
       markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false });
@@ -207,7 +218,7 @@ export function pageExporter({
     if ($('exportClose')) $('exportClose').onclick = () => $('exportDialog')?.close();
     $('exportDialog')?.addEventListener?.('click', (e) => {
       const b = e.target?.closest?.('button');
-      if (!b || b.id === 'exportImage' || b.id === 'exportClose' || b.hasAttribute?.('data-format-help') || b.hasAttribute?.('data-export-tab') || b.getAttribute?.('role') === 'tab') return;
+      if (!b || b.id === 'exportImage' || b.id === 'exportPdfMenu' || b.id === 'exportClose' || b.hasAttribute?.('data-format-help') || b.hasAttribute?.('data-export-tab') || b.getAttribute?.('role') === 'tab') return;
       setTimeout(() => $('exportDialog')?.close(), 0);
     });
   }

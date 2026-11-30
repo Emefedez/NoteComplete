@@ -5337,6 +5337,7 @@ $("insertHandwritten").onclick = () => { closeMenus(); if (doc) converter.open({
 function closeMenus() {
   for (const menu of document.querySelectorAll("details.menu")) menu.open = false;
   $("imageTypes").hidden = true;
+  if ($("pdfKinds")) $("pdfKinds").hidden = true;
   $("exportImage").setAttribute("aria-expanded", "false");
 }
 const { exportRequest, exportRequested } = pageExporter({
@@ -7259,6 +7260,7 @@ function documentControls() {
     if ($(id)) $(id).disabled = !open;
   // Markdown and the notes can be printed even when the open file has no pages.
   if ($("exportMarkdownPdf")) $("exportMarkdownPdf").disabled = !(open || textView.hasDocument || htmlView?.hasDocument);
+  if ($("exportPdfMenu")) $("exportPdfMenu").disabled = Boolean($("exportPdf")?.disabled && $("exportMarkdownPdf")?.disabled);
   // Noteful has no infinite page: a canvas exports to .nfedit only.
   for (const id of ["native", "nativeMarkdown"]) {
     $(id).dataset.title ??= $(id).title;
