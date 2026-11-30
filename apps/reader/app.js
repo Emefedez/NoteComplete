@@ -6364,7 +6364,7 @@ function drawPlantuml(text) {
     : Promise.resolve({ unavailable: true });
 }
 const textView = textViewer({
-  root: $("textView"), body: $("textBody"), editorHost: $("textEditor"), title: $("textTitle"), format: $("textMarkdown"), edit: $("textEdit"),
+  root: $("textView"), body: $("textBody"), editorHost: $("textEditor"), title: $("textTitle"), format: $("textMarkdown"), edit: $("textEdit"), fast: $("textFastEdit"),
   zoom: { out: $("textZoomOut"), into: $("textZoomIn"), value: $("textZoomValue") },
   editorZoom: { out: $("textEditorZoomOut"), into: $("textEditorZoomIn"), value: $("textEditorZoomValue") },
   toHtml: (value) => call("markdownHtml", { text: value }),

@@ -26,6 +26,10 @@ export function diagramMessage(result) {
 // Code bigger than this is shown uncoloured (it would still be quick, but a huge log-like
 // file gains nothing from it).
 const CODE_LIMIT = 2_000_000;
+// TinyMDE re-parses and restores the caret over every line on each keystroke. Past this size
+// that costs ~180 ms per key on an average laptop, so long Markdown files open in the plain
+// editor, where typing stays fast; the split preview still shows the formatted document.
+const LARGE_MD = 80_000;
 
 const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 const ZOOM_KEY = 'notecomplete-text-zoom';
@@ -80,11 +84,11 @@ export function headingFor(headings, fragment) {
 // button (UML instead of MD) is on; draw() resolves to { svg, error? }, { missing } or { unavailable }.
 // tablePage(info): where a rendered table can go as a page table, tableNotify(message, error):
 // a word after a table's copy (table-filter.js attachTableFilters says more).
-export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, openLink = () => {}, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
+export function textViewer({ root, body, editorHost, title, format, edit, fast = null, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, openLink = () => {}, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
   // belongs to the preview currently in `body`; it is rebuilt on every render.
-  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, mirrorFrame = 0;
+  let sourceMap = null, selectionTimer = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, mirrorTimer = 0, plainLarge = false;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
@@ -440,6 +444,19 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     };
   }
   applyLineNumbers();
+  // The plain editor can be switched in or out on long Markdown documents.
+  function updateFastButton() {
+    if (!fast) return;
+    const big = markdown && text.length > LARGE_MD && !isDiagram();
+    fast.hidden = !big;
+    fast.textContent = plainLarge ? 'Fast' : 'Rich';
+    fast.setAttribute('aria-pressed', String(plainLarge));
+    fast.title = plainLarge
+      ? 'Use the plain text editor: much faster to write in long notes; the split preview still shows formatted Markdown'
+      : 'Use the rich Markdown editor (syntax colours and formatting buttons; slower on long notes)';
+  }
+  if (fast) fast.onclick = () => { plainLarge = !plainLarge; if (editing) { unmount(); startEditing(); } else updateFastButton(); };
+  updateFastButton();
   // The language of the open file when it is source code ('' for plain text and Markdown).
   const codeLang = () => { const lang = langFromName(key || name); return lang === 'markdown' ? '' : lang; };
   // The UML editor showing a .puml file (diagram.mount), while it is open.
@@ -541,6 +558,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     const token = ++renders;
     dropDiagramDoc();
     format.setAttribute('aria-pressed', String(markdown));
+    updateFastButton();
     body.classList.toggle('text-plain', !markdown);
     body.classList.toggle('text-diagram', markdown && isDiagram());
     const lang = !markdown && text.length <= CODE_LIMIT ? codeLang() : '';
@@ -585,8 +603,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
-    cancelAnimationFrame(mirrorFrame);
-    mirrorFrame = 0;
+    clearTimeout(mirrorTimer);
+    mirrorTimer = 0;
     tabAbort?.abort(); tabAbort = null;
     clearPreviewMarks();
     clearCaret();
@@ -621,7 +639,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       ime.addButton(zhToggle);
       syncZhBar();
     };
-    if (markdown && loadEditor && !isDiagram()) {
+    updateFastButton();
+    if (markdown && loadEditor && !isDiagram() && !(text.length > LARGE_MD && !plainLarge)) {
       const TinyMDE = await loadEditor();
       if (!editing || mine !== mount) return;
       const commands = document.createElement('div'), area = document.createElement('div');
@@ -640,19 +659,19 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       const bar = new TinyMDE.CommandBar({ element: commands, editor, commands: extra.length ? [...MARKDOWN_COMMANDS, '|', ...extra] : MARKDOWN_COMMANDS });
       editor.addEventListener('change', (event) => {
         changed(event.content);
-        // The mirror follows typing, and goes away 20 s after the last keystroke. All the
-        // layout-reading work is coalesced into one frame, so fast typing never queues a
-        // fresh forced layout for each key.
+        // The caret mirror reads layout (getClientRects) and forces the whole editor to lay
+        // out. On a long document doing that for every key is what makes typing feel sticky:
+        // keep the mirror a few steps behind, updating once typing pauses.
         lastTyped = Date.now();
         caretWanted = true;
-        if (mirrorFrame) return;
-        mirrorFrame = requestAnimationFrame(() => {
-          mirrorFrame = 0;
+        requestAnimationFrame(markEditorLines);
+        clearTimeout(mirrorTimer);
+        mirrorTimer = setTimeout(() => {
+          mirrorTimer = 0;
           if (!editing || !splitPreview) return;
-          markEditorLines();
           syncFromEditor();
           showCaret(indexFromRowCol(text, editor.getSelection(false)));
-        });
+        }, 220);
       });
       mde = { editor, bar };
       // Tab indents this editor instead of moving focus to the next control. Capture on the

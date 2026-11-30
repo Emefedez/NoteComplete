@@ -1,4 +1,8 @@
-## What's new in 2.0.59
+## What's new in 2.0.60
+
+- **Writing long Markdown notes is fast again.** TinyMDE re-parsed and restored the caret over every line on each keystroke (~180 ms per key on a 300 KB note). Long files now open in the plain editor (~7 ms per key), with the split preview still showing formatted Markdown; a **Rich / Fast** button in the document bar switches editor modes. Off-screen editor lines no longer take part in layout.
+
+## 2.0.59
 
 - **A spinner for slow parses.** Find's first indexing pass and rendering a big Markdown note now show a small spinner in the command bar if they take more than three seconds, and it disappears when the work is done. Quick parses stay completely quiet.
 
