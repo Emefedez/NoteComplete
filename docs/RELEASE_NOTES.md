@@ -1,4 +1,8 @@
-## What's new in 2.0.63
+## What's new in 2.0.64
+
+- **Installer releases are unblocked.** The desktop PDF test still expected the old oversized `data:` URL; it now checks the temporary print file (and its removal) used since 2.0.53. The release workflow had been failing on that test since 2.0.50.
+
+## 2.0.63
 
 - **Deleting in a long Markdown note is fast too.** The deferred formatting pass now covers Backspace/Delete as well as typing; the caret is saved and restored across the deferred re-render, so editing stays quick without jumping to the start of the line.
 

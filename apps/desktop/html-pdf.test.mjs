@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile, stat } from 'node:fs/promises';
 import { A4_UNITS, PAGINATE_AND_MEASURE_SCRIPT, renderHtmlToPdfWithTapes, tapeLinesFromNormalized } from './html-pdf.js';
 
 test('tapeLinesFromNormalized scales normalized coordinates to Noteful A4 units and distinguishes colors', () => {
@@ -15,9 +16,9 @@ test('tapeLinesFromNormalized scales normalized coordinates to Noteful A4 units 
   assert.notDeepEqual(lines[0].rgba, lines[1].rgba);
 });
 
-test('renderHtmlToPdfWithTapes loads data HTML, measures tapes, prints PDF and destroys window', async () => {
+test('renderHtmlToPdfWithTapes writes HTML to a temp file, measures tapes, prints PDF and destroys window', async () => {
   let destroyed = false;
-  let loadedUrl = '';
+  let loadedUrl = '', loadedHtml = '';
   let executedScript = '';
   let printedOptions = null;
   class FakeWindow {
@@ -25,7 +26,7 @@ test('renderHtmlToPdfWithTapes loads data HTML, measures tapes, prints PDF and d
       this.webContents = {
         setWindowOpenHandler() {},
         on() {},
-        async loadURL(url) { loadedUrl = url; },
+        async loadURL(url) { loadedUrl = url; loadedHtml = await readFile(new URL(url), 'utf8'); },
         async executeJavaScript(script) {
           executedScript = script;
           return {
@@ -44,7 +45,11 @@ test('renderHtmlToPdfWithTapes loads data HTML, measures tapes, prints PDF and d
   }
   const result = await renderHtmlToPdfWithTapes({ BrowserWindow: FakeWindow, html: '<html><body>Hi</body></html>' });
   assert.ok(destroyed);
-  assert.ok(loadedUrl.startsWith('data:text/html;charset=utf-8,'));
+  // A big note exceeds the data: URL limit, so the HTML is printed from a temp file that is
+  // removed when the job ends.
+  assert.match(loadedUrl, /^file:.*notecomplete-pdf-.*\/print\.html$/);
+  assert.equal(loadedHtml, '<html><body>Hi</body></html>');
+  await assert.rejects(() => stat(new URL(loadedUrl)), { code: 'ENOENT' });
   assert.equal(executedScript, PAGINATE_AND_MEASURE_SCRIPT);
   assert.equal(printedOptions.preferCSSPageSize, true);
   assert.equal(printedOptions.printBackground, true);
