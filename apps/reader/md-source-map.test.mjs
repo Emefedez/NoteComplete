@@ -69,6 +69,22 @@ test('greedy alignment survives small edits in either stream', () => {
   assert.equal(d2s.filter((i) => i >= 0).length, shown(b).length);
 });
 
+test('alignment recovers from characters present on only one side', () => {
+  const stream = (text) => [...text].map((ch) => ({ ch }));
+  // One side has extra characters: the other side must still be fully mapped.
+  for (const [a, b] of [['aXb', 'ab'], ['tabla | con | celdas texto', 'tabla con celdas texto']]) {
+    const map = alignStreams(stream(a), stream(b));
+    assert.ok(map.d2s.every((i) => i >= 0), `every DOM char of ${b} maps back to ${a}`);
+  }
+  for (const [a, b] of [['ab', 'aXb'], ['tabla con celdas texto', 'tabla | con | celdas texto']]) {
+    const map = alignStreams(stream(a), stream(b));
+    assert.ok(map.s2d.every((j) => j >= 0), `every source char of ${a} maps to ${b}`);
+  }
+  // Different extra characters: the unchanged tail after them is still aligned.
+  const map = alignStreams(stream('aXXb'), stream('aYYb'));
+  assert.equal(map.d2s[3], 3);
+});
+
 test('a highlight around a formula is one rendered character', () => {
   const s = sourceStream('See =={_}$x^2$== now');
   assert.equal(shown(s), 'See \uFFFC now');

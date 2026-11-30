@@ -1,4 +1,8 @@
-## What's new in 2.0.64
+## What's new in 2.0.65
+
+- **Click-to-jump works after tables and formulas.** The source↔preview aligner was advancing the wrong stream when characters existed on only one side, so one table was enough to break every later mapping. It now skips the side whose match is nearer, and undo restores the editor fully (formatting runs synchronously only inside `setContent`, which undo/redo use).
+
+## 2.0.64
 
 - **Installer releases are unblocked.** The desktop PDF test still expected the old oversized `data:` URL; it now checks the temporary print file (and its removal) used since 2.0.53. The release workflow had been failing on that test since 2.0.50.
 

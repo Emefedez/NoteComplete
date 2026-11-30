@@ -159,9 +159,12 @@ export function alignStreams(source, dom, lookahead = 64) {
     }
     const inDom = next(dom, j, source[i].ch);
     const inSource = next(source, i, dom[j].ch);
-    const skipSource = inDom < 0 ? Infinity : inDom - j;
-    const skipDom = inSource < 0 ? Infinity : inSource - i;
-    if (skipSource <= skipDom) i++; else j++;
+    const skipSource = inDom < 0 ? Infinity : inDom - j; // cost of advancing j to the source char
+    const skipDom = inSource < 0 ? Infinity : inSource - i; // cost of advancing i to the DOM char
+    // Advance the side whose character matches sooner. Skipping the wrong side here used to
+    // desynchronise both streams for the rest of the note (a table or a formula was enough),
+    // so every later preview click mapped to nothing.
+    if (skipDom <= skipSource) i++; else j++;
   }
   return { s2d, d2s };
 }

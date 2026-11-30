@@ -670,6 +670,15 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
           if (focus) editor.setSelection(focus, anchor);
         }, 160);
       };
+      // Undo/redo rebuild every line with setContent() and then restore the caret from the
+      // DOM. The lines must be formatted before that; deferring here shows a blank note.
+      const setContent = editor.setContent.bind(editor);
+      editor.setContent = (content) => {
+        clearTimeout(formatTimer);
+        const deferred = editor.updateFormatting;
+        editor.updateFormatting = formatNow;
+        try { return setContent(content); } finally { editor.updateFormatting = deferred; }
+      };
       // Tab indents this editor instead of moving focus to the next control. Capture on the
       // stable host so an IME handler on .TinyMDE cannot swallow it; a real candidate list wins.
       tabAbort?.abort();

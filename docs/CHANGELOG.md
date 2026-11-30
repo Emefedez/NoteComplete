@@ -1197,6 +1197,10 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 - **One Select button for Recent.** The separate Batch transcribe and Batch OCR buttons are replaced by a single **Select** mode. Tick any notes, PDFs, Markdown and other files and act on all of them at once: **Export…** (a dialog picks PDF, NoteComplete project, Noteful, Noteful + Markdown or the original file per type), **Transcribe…** (audio recordings) or **Recognize…** (OCR). Transcribe and Recognize hand the chosen notes straight to their own dialogs; web links and archive members are skipped.
 - **Global search hits open their files again.** A match in the "Search everywhere" bar called `.click()` on a child button the cards do not have, so nothing opened. It now clicks the card itself, which opens the Recent note or cloud file.
 
+## 2.0.65
+
+- **Preview clicks still jump to the right source after a table or formula.** `alignStreams` compared the skip costs backwards and advanced the wrong stream, desynchronising source and preview from the first table onward; later DOM nodes then mapped to nothing. Undo/redo also restore the editor correctly: `setContent` runs the formatting pass synchronously (typing and deleting stay deferred).
+
 ## 2.0.64
 
 - **Release builds work again.** `apps/desktop/html-pdf.test.mjs` still asserted a `data:text/html` print URL after the printer switched to a temporary file; updated to check the temp file and its cleanup. This test had blocked every installer workflow since 2.0.50.
