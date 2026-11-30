@@ -4536,7 +4536,7 @@ document.addEventListener("keydown", (e) => {
     mathBar.toggle();
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "j" && doc) {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "j" && (doc || studyText())) {
     e.preventDefault();
     showDocument();
     chat.toggle();
