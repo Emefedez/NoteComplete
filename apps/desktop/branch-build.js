@@ -13,8 +13,10 @@ import { REPOSITORY, parseVersion } from './updater.js';
 
 export const REMOTE = `https://github.com/${REPOSITORY}.git`;
 // Tools the build needs on PATH (wasm-bindgen is installed into the clone when missing).
-export const NEEDED = ['git', 'cargo', 'node', 'npm', 'python3', 'mksquashfs'];
+export const NEEDED = ['git', 'cargo', 'node', 'npm', 'python3', 'mksquashfs', 'unsquashfs'];
 const ARCH = { arm64: 'arm64', x64: 'x64' };
+const GIT_TIMEOUT = 5 * 60_000;
+const GIT_NETWORK = ['-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=45', '-c', 'credential.interactive=false'];
 
 // A branch name as git accepts it, without anything a command line could take for an option.
 export function validBranch(name) {
@@ -101,57 +103,86 @@ export function branchBuilder({
   const repo = path.join(workDir, 'NoteComplete');
   const logFile = path.join(workDir, 'build.log');
   let job = null; // { branch, child, cancelled, lines }
-  let envCache = null;
+  let envPromise = null, logWrites = Promise.resolve();
   const state = async () => { try { return JSON.parse(await readFile(stateFile, 'utf8')); } catch { return {}; } };
   const remember = async patch => { await writeFile(stateFile, JSON.stringify({ ...(await state()), ...patch })).catch(() => {}); };
   const supported = () => platform === 'linux' && !!appImage && !!ARCH[arch];
 
   // One command; its output goes to the log and, line by line, to onLine. Resolves with stdout
   // when asked for, rejects on a non-zero exit or a cancel.
-  function runCommand(cmd, args, { cwd = repo, capture = false, onLine = () => {}, quiet = false, track = false } = {}) {
+  function writeLog(line) {
+    logWrites = logWrites.then(() => appendFile(logFile, line + '\n')).catch(() => {});
+    return logWrites;
+  }
+  function runCommand(cmd, args, { cwd = repo, capture = false, onLine = () => {}, quiet = false, track = false, commandEnv, timeout = 0 } = {}) {
     return new Promise((resolve, reject) => {
       if (track && job?.cancelled) return reject(Error('Build cancelled.'));
-      if (!quiet) { const line = `+ ${[cmd, ...args].join(' ')}`; appendFile(logFile, line + '\n').catch(() => {}); onLine(line); }
+      const report = line => { if (!quiet) { writeLog(line); onLine(line); } };
+      report(`+ ${[cmd, ...args].join(' ')}`);
       let child;
-      try { child = spawn(cmd, args, { cwd, env: envCache, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (error) { return reject(error); }
+      try { child = spawn(cmd, args, { cwd, env: commandEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (error) { return reject(error); }
       if (track && job) job.child = child;
-      let out = '', partial = '';
-      const take = chunk => {
-        const text = chunk.toString();
-        if (capture) out += text;
-        appendFile(logFile, text).catch(() => {});
-        const parts = (partial + text).split(/\r?\n|\r/);
-        partial = parts.pop();
-        for (const part of parts) if (part.trim()) onLine(part);
-      };
-      child.stdout?.on('data', take);
-      child.stderr?.on('data', take);
-      child.on('error', reject);
+      let out = '', lastError = '', timedOut = false;
+      const label = `${path.basename(cmd)} ${args.find(arg => !arg.startsWith('-') && !arg.includes('=')) ?? ''}`.trim();
+      const timer = timeout && setTimeout(() => { timedOut = true; stopProcess(child); }, timeout);
+      function read(stream, stderr) {
+        let partial = '';
+        stream?.setEncoding?.('utf8');
+        stream?.on('data', chunk => {
+          if (capture && !stderr) out += chunk.toString();
+          const parts = (partial + chunk).split(/[\r\n]/);
+          partial = parts.pop();
+          for (const part of parts) line(part);
+        });
+        function line(value) {
+          if (!value.trim()) return;
+          if (stderr) lastError = value.trim();
+          report(value);
+        }
+        return () => line(partial);
+      }
+      const flushOut = read(child.stdout, false), flushErr = read(child.stderr, true);
+      child.on('error', error => { clearTimeout(timer); reject(error); });
       child.on('close', (code, signal) => {
+        clearTimeout(timer);
         if (track && job) job.child = null;
-        if (partial.trim()) onLine(partial);
+        flushOut();
+        flushErr();
         if (track && job?.cancelled) return reject(Error('Build cancelled.'));
+        if (timedOut) return reject(Error(`${label} timed out.`));
         if (code === 0) return resolve(out);
-        reject(Error(`${path.basename(cmd)} ${args[0] ?? ''} failed (${signal || `exit ${code}`}).`));
+        reject(Error(`${label} failed (${signal || `exit ${code}`}).${lastError ? ` ${lastError.slice(0, 400)}` : ''}`));
       });
     });
   }
-  async function prepareEnv() {
-    if (envCache) return envCache;
+  function stopProcess(child) {
+    if (!child?.pid) return;
+    const kill = signal => {
+      try { process.kill(-child.pid, signal); } catch { try { child.kill(signal); } catch { /* Gone. */ } }
+    };
+    const timer = setTimeout(() => kill('SIGKILL'), 4000);
+    timer.unref?.();
+    child.once('close', () => clearTimeout(timer));
+    kill('SIGTERM');
+  }
+  async function discoverEnv() {
     // The user's PATH as a login shell sets it (cargo and node are often only there when the
     // app was started from the desktop). `env` prints it the same way from any shell.
     let loginPath = '';
     const shell = env.SHELL && path.isAbsolute(env.SHELL) ? env.SHELL : '/bin/sh';
-    envCache = buildEnv(env, '');
     try {
-      const out = await Promise.race([
-        runCommand(shell, ['-l', '-c', 'env'], { cwd: homedir(), capture: true, quiet: true }),
-        new Promise((_, reject) => setTimeout(() => reject(Error('slow shell')), 8000)),
-      ]);
+      const out = await runCommand(shell, ['-l', '-c', 'env'], { cwd: homedir(), capture: true, quiet: true, commandEnv: buildEnv(env), timeout: 8000 });
       loginPath = (String(out).split('\n').find(l => l.startsWith('PATH=')) || '').slice(5);
     } catch { /* Fall back to the app's PATH. */ }
-    envCache = buildEnv(env, loginPath);
-    return envCache;
+    return buildEnv(env, loginPath);
+  }
+  const prepareEnv = () => envPromise ||= discoverEnv();
+  const gitEnv = e => ({ ...e, GIT_TERMINAL_PROMPT: '0' });
+  async function remoteHeads(refs = []) {
+    const commandEnv = gitEnv(await prepareEnv());
+    const out = await runCommand('git', [...GIT_NETWORK, 'ls-remote', '--heads', REMOTE, ...refs],
+      { cwd: homedir(), capture: true, quiet: true, commandEnv, timeout: 60_000 });
+    return parseHeads(out);
   }
 
   return {
@@ -167,17 +198,11 @@ export function branchBuilder({
       };
     },
     // Branches on GitHub, by git itself (no API rate limit).
-    async branches() {
-      await prepareEnv();
-      const out = await runCommand('git', ['ls-remote', '--heads', REMOTE], { cwd: homedir(), capture: true, quiet: true });
-      return parseHeads(out);
-    },
+    branches: () => remoteHeads(),
     // A branch's newest commit and whether it differs from what was last built from it.
     async status(branch) {
       if (!validBranch(branch)) throw Error('That is not a branch name.');
-      await prepareEnv();
-      const out = await runCommand('git', ['ls-remote', '--heads', REMOTE, `refs/heads/${branch}`], { cwd: homedir(), capture: true, quiet: true });
-      const head = parseHeads(out).find(h => h.name === branch);
+      const head = (await remoteHeads([`refs/heads/${branch}`])).find(h => h.name === branch);
       if (!head) throw Error(`There is no branch "${branch}" on GitHub.`);
       const s = await state();
       const running = branchOf(app.getVersion());
@@ -192,17 +217,18 @@ export function branchBuilder({
       if (job) throw Error(`A build of ${job.branch} is already running.`);
       job = { branch, child: null, cancelled: false };
       const started = now();
-      const run = (cmd, args, options = {}) => runCommand(cmd, args, { track: true, ...options });
       try {
         await mkdir(workDir, { recursive: true });
         await writeFile(logFile, `NoteComplete branch build: ${branch}, ${new Date(started).toISOString()}\n`);
         const e = await prepareEnv();
+        const run = (cmd, args, options = {}) => runCommand(cmd, args, { track: true, commandEnv: e, ...options });
         const missing = await missingTools(e.PATH, NEEDED, toolExists);
         if (missing.length) throw Error(`Install ${missing.join(', ')} first (the build runs them).`);
         onStep('Fetching the branch');
         await mkdir(repo, { recursive: true });
         try { await access(path.join(repo, '.git')); } catch { await run('git', ['init', '--quiet'], { onLine }); }
-        await run('git', ['fetch', '--depth', '1', '--no-tags', REMOTE, `refs/heads/${branch}`], { onLine });
+        await run('git', [...GIT_NETWORK, 'fetch', '--progress', '--depth', '1', '--no-tags', REMOTE, `refs/heads/${branch}`],
+          { onLine, commandEnv: gitEnv(e), timeout: GIT_TIMEOUT });
         await run('git', ['checkout', '--force', '--detach', 'FETCH_HEAD'], { onLine });
         // Build output kept from the last run (cargo's target, the wasm-bindgen install) makes the
         // next build faster; everything else comes from the branch alone.
@@ -241,20 +267,26 @@ export function branchBuilder({
         if (size < minSize || !(await checkAppImage(built))) throw Error('The build produced something that is not a working AppImage; not installing it.');
         if (job.cancelled) throw Error('Build cancelled.');
         onStep('Installing');
-        // As a release update does: the new file next to the old, then two renames, so the
-        // AppImage is never half written; the running copy stays as .previous.
         const next = `${appImage}.download`, previous = `${appImage}.previous`;
-        await copyFile(built, next);
-        await chmod(next, (await stat(appImage)).mode | 0o755);
-        await rm(previous, { force: true });
-        await rename(appImage, previous);
-        await rename(next, appImage);
+        const backup = `${previous}.partial`;
+        try {
+          const mode = (await stat(appImage)).mode | 0o755;
+          await copyFile(built, next);
+          await chmod(next, mode);
+          await copyFile(appImage, backup);
+          await chmod(backup, mode);
+          if (job.cancelled) throw Error('Build cancelled.');
+          await rename(backup, previous);
+          await rename(next, appImage);
+        } finally {
+          await Promise.allSettled([rm(next, { force: true }), rm(backup, { force: true })]);
+        }
         const last = { branch, sha, version, builtAt: now(), seconds: Math.round((now() - started) / 1000) };
         await remember({ last });
-        await appendFile(logFile, `Installed ${version} as ${appImage}; previous copy kept as ${path.basename(previous)}\n`).catch(() => {});
+        await writeLog(`Installed ${version} as ${appImage}; previous copy kept as ${path.basename(previous)}`);
         return last;
       } catch (error) {
-        await appendFile(logFile, `\nFAILED: ${error.message}\nThe installed copy was not changed.\n`).catch(() => {});
+        await writeLog(`\nFAILED: ${error.message}\nThe installed copy was not changed.`);
         throw error;
       } finally {
         job = null;
@@ -264,11 +296,7 @@ export function branchBuilder({
     cancel() {
       if (!job) return false;
       job.cancelled = true;
-      const child = job.child;
-      if (child?.pid) {
-        try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch { /* Gone. */ } }
-        setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* Gone. */ } }, 4000).unref?.();
-      }
+      stopProcess(job.child);
       return true;
     },
     get building() { return job?.branch || null; },

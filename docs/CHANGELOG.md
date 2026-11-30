@@ -1259,3 +1259,8 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 - **Muse Code.** Connect NoteComplete's MCP server and skills through setup, or select Muse in the desktop AI picker.
 - **Pages panel.** The desktop sidebar expands and collapses, and the compact drawer slides over the page. Both respect reduced motion.
 - **PDF export.** The disclosure opens consistently and shows the formats and options the current document supports. Styled PDF export uses the document's title and saves the PDF directly.
+
+## 2.0.71
+
+- **Editable OpenDocument export.** Markdown exports as flowing text with headings, lists, and tables. LaTeX formulas become editable equations at text size, and multilingual text keeps its original characters.
+- **Faster ODT export.** The exporter measures just the equations and skips syntax highlighting and pinyin decoration used by the on-screen preview.

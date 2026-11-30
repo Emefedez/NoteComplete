@@ -62,19 +62,21 @@ function fakeSpawn(handlers, calls) {
   return (cmd, args, options) => {
     const child = new EventEmitter();
     child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.pid = 0;
-    const name = `${path.basename(cmd)} ${args[0] ?? ''}`.trim();
-    calls.push({ name, args, cwd: options.cwd });
+    const subcommand = path.basename(cmd) === 'git' ? args.find(arg => !arg.startsWith('-') && !arg.includes('=')) : args[0];
+    const name = `${path.basename(cmd)} ${subcommand ?? ''}`.trim();
+    calls.push({ name, args, cwd: options.cwd, env: options.env });
     setImmediate(async () => {
       let result = { code: 0, out: '' };
       for (const [match, handler] of handlers) if (name.startsWith(match)) { result = { code: 0, out: '', ...(await handler(args, options)) }; break; }
       if (result.out) child.stdout.emit('data', Buffer.from(result.out));
+      if (result.err) child.stderr.emit('data', Buffer.from(result.err));
       child.emit('close', result.code, null);
     });
     return child;
   };
 }
 
-async function setup({ buildCode = 0, produce = true, minSize } = {}) {
+async function setup({ buildCode = 0, fetchCode = 0, produce = true, minSize } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'nc-branch-'));
   const appImage = path.join(dir, 'NoteComplete.AppImage');
   await writeFile(appImage, 'old copy', { mode: 0o755 });
@@ -92,8 +94,9 @@ async function setup({ buildCode = 0, produce = true, minSize } = {}) {
       await writeFile(path.join(repo, 'apps/desktop/package.json'), JSON.stringify({ version: '1.2.93' }));
       await writeFile(path.join(repo, 'Cargo.lock'), '[[package]]\nname = "wasm-bindgen"\nversion = "0.2.128"\n');
     }],
-    ['git rev-parse', () => ({ out: `${sha}\n` })],
-    ['git ls-remote', () => ({ out: `${sha}\trefs/heads/claude/perf\n` })],
+    ['git fetch', () => fetchCode ? { code: fetchCode, err: 'fatal: connection timed out\n' } : { err: 'Receiving objects: 15%\rReceiving objects: 100%\n' }],
+    ['git rev-parse', () => ({ out: `${sha}\n`, err: 'warning: diagnostic\n' })],
+    ['git ls-remote', () => ({ out: `${sha}\trefs/heads/claude/perf\n`, err: 'warning: diagnostic\n' })],
     ['wasm-bindgen', () => ({ out: 'wasm-bindgen 0.2.128\n' })],
     ['python3 tools/update_appimage.py', async () => {
       if (buildCode) return { code: buildCode, out: 'error: compile failed\n' };
@@ -124,6 +127,10 @@ test('a branch builds in its own clone and replaces the AppImage, keeping the ol
   assert.ok(names.includes('git fetch'));
   const fetch = calls.find(c => c.name === 'git fetch');
   assert.deepEqual(fetch.args.slice(-1), ['refs/heads/claude/perf']);
+  assert.ok(fetch.args.includes('--progress'));
+  assert.equal(fetch.env.GIT_TERMINAL_PROMPT, '0');
+  assert.ok(lines.includes('Receiving objects: 15%'));
+  assert.ok(lines.includes('Receiving objects: 100%'));
   assert.ok(names.includes('npm ci'));
   assert.ok(names.includes('python3 tools/update_appimage.py'));
   assert.ok(!names.includes('cargo install'), 'wasm-bindgen already matches');
@@ -155,6 +162,14 @@ test('a failed build leaves the install as it was and says so in the log', async
   assert.equal(await readFile(appImage, 'utf8'), 'old copy');
   assert.match(await readFile(builder.logFile, 'utf8'), /FAILED[\s\S]*not changed/);
   assert.equal((await builder.info()).building, null);
+});
+
+test('a fetch error surfaces the Git diagnostic and stops before checkout', async () => {
+  const { appImage, builder, calls } = await setup({ fetchCode: 128 });
+  await assert.rejects(builder.build('claude/perf'), /git fetch failed .*connection timed out/);
+  assert.equal(await readFile(appImage, 'utf8'), 'old copy');
+  assert.equal(calls.some(c => c.name === 'git checkout'), false);
+  assert.match(await readFile(builder.logFile, 'utf8'), /fatal: connection timed out\n\nFAILED/);
 });
 
 test('bad names and unsupported installs are refused before anything runs', async () => {
