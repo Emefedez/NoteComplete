@@ -1197,6 +1197,12 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 - **One Select button for Recent.** The separate Batch transcribe and Batch OCR buttons are replaced by a single **Select** mode. Tick any notes, PDFs, Markdown and other files and act on all of them at once: **Export…** (a dialog picks PDF, NoteComplete project, Noteful, Noteful + Markdown or the original file per type), **Transcribe…** (audio recordings) or **Recognize…** (OCR). Transcribe and Recognize hand the chosen notes straight to their own dialogs; web links and archive members are skipped.
 - **Global search hits open their files again.** A match in the "Search everywhere" bar called `.click()` on a child button the cards do not have, so nothing opened. It now clicks the card itself, which opens the Recent note or cloud file.
 
+## 2.0.69
+
+- **Custom highlight colors stay put while writing.** After TinyMDE's deferred formatting pass replaces the editor's highlight spans, `decorateTinyMdeLines` runs again to reapply each tag's color (verified `.red` and `_blue` stay colored before, during and after typing). The split preview also builds its map from the exact text it rendered, so the caret mirror cannot point at an earlier spot.
+- **A space after a highlight tag is kept.** `=={_pink} hueco…==` now renders in the preview and editor like the core's ink dialect, instead of being left as text.
+- **Highlight menu:** Normal highlight and Underline reveal their colour palettes on hover; Underline and Text colour are a side-by-side pair, each with its own palette.
+
 ## 2.0.68
 
 - **Portable core builds again.** Applied `cargo fmt` to `page_pdf.rs` so the Rust formatting check in CI passes.

@@ -13,6 +13,11 @@ test('==text== and =={tag}text== are found with their tags', () => {
   assert.deepEqual([h.start, h.from, h.to, h.end], [2, 10, 11, 13]);
 });
 
+test('a space after a tag belongs to the highlight, as the core ink dialect writes it', () => {
+  assert.deepEqual(texts('=={_pink} hueco más grande disponible=='), [['_pink', ' hueco más grande disponible']]);
+  assert.deepEqual(findHighlights('== spaced =='), [], 'the plain form still refuses a leading space');
+});
+
 test('what is not a highlight stays text', () => {
   for (const s of ['a == b', 'if (x == y) and (y == z)', '=== heading ===', 'a ==b ==', 'a == b==', '\\==not==', '====', '==\n\nsplit==', 'x === y === z']) {
     assert.deepEqual(findHighlights(s), [], s);
@@ -107,17 +112,22 @@ test('notes without highlights render exactly as before', async () => {
 
 test('the highlight menu has a plain underline and a normal highlight', () => {
   const entries = highlightMenuEntries({});
-  const labels = entries.filter((e) => typeof e === 'object').map((e) => e.label);
+  const labels = entries.flatMap((e) => e.pair || [e]).filter((e) => typeof e === 'object').map((e) => e.label);
   assert.ok(labels.includes('Normal highlight'));
   assert.ok(labels.includes('Underline'));
-  assert.ok(labels.includes('Underline colour'));
+  assert.ok(labels.includes('Text colour'));
+  // Hovering each mark reveals its own palette.
+  for (const label of ['Normal highlight', 'Underline', 'Text colour']) {
+    const entry = entries.flatMap((e) => e.pair || [e]).find((e) => e.label === label);
+    assert.ok(entry.submenu.length >= 5, label);
+  }
   let wrapped = null;
   const editor = {
     getSelection: (anchor = false) => ({ row: 0, col: anchor ? 0 : 4 }),
     lines: ['word'],
     wrapSelection: (before, after) => { wrapped = { before, after }; },
   };
-  highlightMenuEntries(editor).find((e) => e.label === 'Underline').run();
+  highlightMenuEntries(editor).flatMap((e) => e.pair || [e]).find((e) => e.label === 'Underline').run();
   assert.deepEqual(wrapped, { before: '=={_}', after: '==' });
   wrapped = null;
   highlightMenuEntries(editor).find((e) => e.label === 'Normal highlight').run();

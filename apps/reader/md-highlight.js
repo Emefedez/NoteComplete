@@ -66,7 +66,9 @@ export function findHighlights(s) {
     let j = o + 2, tag = '';
     const m = TAG_OPEN.exec(s.slice(j, j + 28));
     if (m) { tag = m[1]; j += m[0].length; }
-    if (j >= s.length || /\s/.test(s[j]) || s[j] === '=') { i = o + 2; continue; }
+    // A tag's `}` is markup: a space after it belongs to the highlighted words (the core's
+    // ink dialect allows it). The plain ==form== still cannot start with a space.
+    if (j >= s.length || s[j] === '=' || (!tag && /\s/.test(s[j]))) { i = o + 2; continue; }
     let close = -1;
     for (let k = j + 1; k < s.length;) {
       const c = s.indexOf('==', k);
@@ -184,7 +186,7 @@ export function tinyMdeHighlightGrammar() {
   const mark = (n) => `<span class="TMMark TMMark_TMHighlight">${n}</span>`;
   return {
     highlightTagged: {
-      regexp: /^(==\{)([*._]?[A-Za-z0-9#-]{0,24})(\})(?=[^\s=])(.*?[^\s=])(==)(?!=)/,
+      regexp: /^(==\{)([*._]?[A-Za-z0-9#-]{0,24})(\})(.*?[^\s=])(==)(?!=)/,
       replacement: `${mark('$1$2$3')}<span class="TMHighlight" data-hl="$2">$4</span>${mark('$5')}`,
     },
     highlightPlain: {
@@ -297,15 +299,22 @@ export function highlightMenuEntries(editor, run = (fn) => fn) {
     run: run(() => applyHighlight(editor, prefix ? `${prefix}${name}` : name === 'yellow' ? '' : name)),
   }));
   return [
-    // The two everyday marks first: a normal yellow highlight and its underlined
-    // form (=={_}text==), without opening a colour submenu.
-    { label: 'Normal highlight', swatch: HIGHLIGHT_COLOURS.yellow.fill, run: run(() => applyHighlight(editor, '')) },
-    { label: 'Underline', swatch: HIGHLIGHT_COLOURS.yellow.strong, run: run(() => applyHighlight(editor, '_')) },
+    // The everyday marks apply straight away on click; resting the mouse opens the palette of
+    // colours for that mark. Underline and text colour sit side by side as a pair.
+    {
+      label: 'Normal highlight', swatch: HIGHLIGHT_COLOURS.yellow.fill,
+      run: run(() => applyHighlight(editor, '')), submenu: colours(''),
+    },
+    {
+      pair: [
+        {
+          label: 'Underline', short: 'Underline', swatch: HIGHLIGHT_COLOURS.yellow.strong,
+          run: run(() => applyHighlight(editor, '_')), submenu: colours('_'),
+        },
+        { label: 'Text colour', short: 'Text colour', icon: 'text', submenu: colours('.') },
+      ],
+    },
     '-',
-    ...colours(''),
-    '-',
-    { label: 'Underline colour', icon: 'minus', submenu: colours('_') },
-    { label: 'Text colour', icon: 'text', submenu: colours('.') },
     { label: 'Remove highlight', icon: 'erase', run: run(() => removeHighlight(editor)) },
   ];
 }

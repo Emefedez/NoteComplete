@@ -1,4 +1,9 @@
-## What's new in 2.0.68
+## What's new in 2.0.69
+
+- **Highlights behave in the editor and preview.** Colors no longer fall back to yellow while typing (spans are repainted after the deferred pass), `=={_pink} hueco…==` with a space after the tag renders in both preview and editor like the core's ink dialect, and the preview's caret mirror waits for a map built from exactly the text it renders.
+- **Highlight menu:** hovering Normal highlight or Underline opens its palette; Underline and Text colour sit side by side, each with its own colors on hover.
+
+## 2.0.68
 
 - **CI unblocked again.** `cargo fmt --check` had drifted in `page_pdf.rs`, which failed the Portable core workflow; formatting applied.
 

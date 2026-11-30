@@ -337,7 +337,10 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     // The map still describes the preview before the last keystroke, so a just-typed index
     // can be missing for a moment. Hide the mark, but keep wanting it: render() shows it
     // again once the map is rebuilt. Only leaving split or the 20 s idle clears that wish.
-    if (!lastTyped || elapsed > 20_000 || !sourceMap || mappedText !== text || !splitPreview) { clearCaret(); caretWanted = false; return; }
+    if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); caretWanted = false; return; }
+    // The preview is still showing the text from before the last keystroke: hide the mark for
+    // now, but keep wanting it so the next render puts it at the right place.
+    if (mappedText !== text) { clearCaret(); return; }
     const point = sourceMap.fromSource(index);
     if (!point) { clearCaret(); return; }
     const doc = body.ownerDocument, range = doc.createRange();
@@ -554,13 +557,14 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       return;
     }
     if (isDiagram()) { sourceMap = null; mappedText = ''; clearPreviewMarks(); return renderDiagram(token); }
+    const renderedText = text;
     const scratch = body.ownerDocument.createElement('div');
-    await parse.whileParsing(renderMarkdown(scratch, text, toHtml, { document: true, imageUrl }));
+    await parse.whileParsing(renderMarkdown(scratch, renderedText, toHtml, { document: true, imageUrl }));
     if (token !== renders) return;
     clearPreviewMarks();
     body.replaceChildren(...scratch.childNodes);
-    sourceMap = buildSourceMap(body, text);
-    mappedText = text;
+    sourceMap = buildSourceMap(body, renderedText);
+    mappedText = renderedText;
     numberPreviewLines();
     if (caretWanted && mde?.editor) showCaret(indexFromRowCol(text, mde.editor.getSelection(false)));
     // Tables get a filter bar and sorting (view only), and Put on page (table-filter.js).
@@ -679,6 +683,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
           pendingDirty.clear();
           const focus = editor.getSelection(false), anchor = editor.getSelection(true);
           formatNow();
+          // The deferred pass rebuilt the highlight spans with their tags; colour them again,
+          // otherwise a =={.red}…== falls back to the default yellow until another edit.
+          markEditorLines();
           if (focus) editor.setSelection(focus, anchor);
         }, 160);
       };
