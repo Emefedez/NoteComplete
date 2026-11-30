@@ -19,13 +19,16 @@ const plural = (n, [one, many]) => `${n} ${n === 1 ? one : many}`;
 //   annotate   (card, info) optional: after discovery, before the card is drawn
 //   open       () => the action's dialog (Start pressed)
 //   onEnter    () optional: another selection mode is left
-export function batchSelection({ doc = document, status = () => {}, ids, discover, noun, startLabel, pill, noItems, skip = () => false, annotate = () => {}, open, onEnter = () => {} }) {
+export function batchSelection({ doc = document, status = () => {}, ids, discover, noun, startLabel, pill, noItems, skip = () => false, annotate = () => {}, open, onEnter = () => {}, onToolbar = () => {} }) {
   const $ = (id) => doc.getElementById(id);
   let selecting = false;
   // Map<entryKey, { entry, title, items, selectedIds: Set<string> }>
   const noteMap = new Map();
   const selectedNotes = new Set();
   let inspectToken = 0;
+  // enter({ keys, autoStart }): notes chosen elsewhere (the Select mode) and the action's dialog
+  // opened as soon as they have been read.
+  let pendingKeys = null, autoStart = false;
 
   function totals() {
     let notes = 0, items = 0;
@@ -49,6 +52,8 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
   const cardOf = (key) => doc.querySelector(`#recentList .note-card[data-entry-key="${CSS.escape(key)}"]`);
 
   function updateToolbar() {
+    const now = selecting ? totals() : { notes: 0, items: 0 };
+    onToolbar({ selecting, notes: now.notes, items: now.items });
     const modeBtn = $(ids.mode), allBtn = $(ids.selectAll), startBtn = $(ids.start), cancelBtn = $(ids.cancel);
     if (!modeBtn) return;
     modeBtn.hidden = selecting;
@@ -149,18 +154,27 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
         info = { entry, title: card.note?.title || entry.name, items, selectedIds: new Set(items.map((i) => i.id)) };
         noteMap.set(entry.key, info);
       }
+      if (pendingKeys?.has(entry.key) && info.items.length) setNote(info, true);
       annotate(card, info);
       syncCard(card);
     };
     await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
       while (queue.length && token === inspectToken) await inspectCard(queue.shift());
     }));
-    if (token === inspectToken) updateToolbar();
+    if (token !== inspectToken) return;
+    updateToolbar();
+    if (autoStart) {
+      autoStart = false;
+      if (totals().items > 0) void open();
+      else { status(noItems); exit(); }
+    }
   }
 
-  function enter() {
+  function enter(opts = null) {
     onEnter();
     selecting = true;
+    pendingKeys = opts?.keys ? new Set(opts.keys) : null;
+    autoStart = Boolean(opts?.autoStart);
     selectedNotes.clear();
     for (const info of noteMap.values()) info.selectedIds = new Set(info.items.map((i) => i.id));
     $('recentList')?.classList.add('queue-selecting', 'batch-selecting');
@@ -170,6 +184,7 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
   function exit() {
     if (!selecting) return;
     selecting = false;
+    pendingKeys = null; autoStart = false;
     inspectToken++;
     selectedNotes.clear();
     $('recentList')?.classList.remove('queue-selecting', 'batch-selecting');
@@ -266,12 +281,14 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
   }
 
   if ($(ids.mode)) $(ids.mode).onclick = () => enter();
+  const selectedKeys = () => [...selectedNotes].filter((key) => (noteMap.get(key)?.selectedIds.size || 0) > 0);
   if ($(ids.selectAll)) $(ids.selectAll).onclick = () => toggleAll();
   if ($(ids.cancel)) $(ids.cancel).onclick = () => exit();
   if ($(ids.start)) $(ids.start).onclick = () => { void open(); };
 
   return {
     get selecting() { return selecting; },
+    enter, selectedKeys,
     tasks, totals, renderChecklist, handleCardClick, exit,
     onRecentRendered: () => { if (selecting) void inspect(); },
   };

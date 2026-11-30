@@ -1,5 +1,6 @@
-## What's new in 2.0.56
+## What's new in 2.0.57
 
-- **File paths in Ask AI answers are clickable.** A path written as plain text (`/home/you/Documents/NoteComplete/AI files/plantilla.pdf`, spaces included) now becomes a link that opens the file, like the links the AI already made itself. Files OpenCode saves are listed as links.
+- **One Select button for Recent.** Batch transcribe and Batch OCR are now one plain **Select** mode: tick any notes, PDFs, Markdown and other files, then **Export…** (notes, PDFs, text and files together, each in the formats that fit it), **Transcribe…** or **Recognize…** (OCR) in one run. The old two buttons are gone.
+- **Global search hits open their files again.** Clicking a match in the "Search everywhere" bar now opens the note or cloud file; the old handler looked for a child button the cards do not have.
 
 Detailed change history: [CHANGELOG.md](https://github.com/Emefedez/NoteComplete/blob/main/docs/CHANGELOG.md). Preview installers for Android, Linux (AppImage), macOS and Windows; `SHA256SUMS.txt` has the checksums. Not signed or notarized; see `docs/BUILDS.md`.

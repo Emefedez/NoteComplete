@@ -1187,3 +1187,12 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 ## 2.0.55
 
 - **Ask AI (OpenCode) no longer loses files it makes.** A request that asked for a PDF ended with "returned no answer" and the file was deleted with the request's temporary folder. OpenCode may now write into `Documents/NoteComplete/AI files`, files made there are named in the answer, and a run that ends on a tool call still shows its last message instead of failing.
+
+## 2.0.56
+
+- **File paths in Ask AI answers are clickable.** A path written as plain text (`/home/you/Documents/NoteComplete/AI files/plantilla.pdf`, spaces included) now becomes a link that opens the file, like the links the AI already made itself. Files OpenCode saves are listed as links.
+
+## 2.0.57
+
+- **One Select button for Recent.** The separate Batch transcribe and Batch OCR buttons are replaced by a single **Select** mode. Tick any notes, PDFs, Markdown and other files and act on all of them at once: **Export…** (a dialog picks PDF, NoteComplete project, Noteful, Noteful + Markdown or the original file per type), **Transcribe…** (audio recordings) or **Recognize…** (OCR). Transcribe and Recognize hand the chosen notes straight to their own dialogs; web links and archive members are skipped.
+- **Global search hits open their files again.** A match in the "Search everywhere" bar called `.click()` on a child button the cards do not have, so nothing opened. It now clicks the card itself, which opens the Recent note or cloud file.

@@ -19,6 +19,7 @@ import { attachOpenWithMenu } from './open-with-ui.js';
 import { setupBatchTranscribe } from './batch-transcribe.js';
 import { setupBatchOcr, indexNotes } from './batch-ocr.js';
 import { setupBatchShare } from './batch-share.js';
+import { setupBatchRecent } from './batch-recent.js';
 import { contentSearcher } from './content-search.js';
 const CATEGORY_ICONS = { types: 'note', period: 'clock', sources: 'cloud', sizes: 'storage', tags: 'hash' };
 /** Return true when a document is text/Markdown and should skip raster page-0 cover screengrabs. */
@@ -83,7 +84,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   const batchTranscriber = setupBatchTranscribe({ library, status, jobs, onEnter: others(() => batchTranscriber) });
   const batchOcr = setupBatchOcr({ library, status, jobs, pageCanvas, onKept: kept, onEnter: others(() => batchOcr) });
   const batchShare = setupBatchShare({ library, status, shareZip, onEnter: others(() => batchShare) });
-  const batches = [batchTranscriber, batchOcr, batchShare];
+  const batchPick = setupBatchRecent({ library, status, exportNote, transcribe: batchTranscriber, ocr: batchOcr, onEnter: others(() => batchPick) });
+  const batches = [batchTranscriber, batchOcr, batchShare, batchPick];
   // Search inside notes (set further down): declared first, Recent may draw before.
   let contentMode = false, contentMatches = null, contentRun = 0, contentTimer = 0;
   const ago = time => {
@@ -1069,7 +1071,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         source: 'Recent',
         sub: card.note?.source ? (SOURCES[card.note.source] || 'Local') : 'On this device',
         name: name || 'Untitled note',
-        open: () => card.querySelector('button.note-open, button')?.click(),
+        // A Recent card is itself the button that opens the entry; it has no child button.
+        open: () => card.click(),
       });
     }
 
@@ -1106,7 +1109,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
           source: label,
           sub: label,
           name: name || 'Document',
-          open: () => card.querySelector('button.note-open, button')?.click(),
+          // A Recent card is itself the button that opens the entry; it has no child button.
+        open: () => card.click(),
         });
       }
     }

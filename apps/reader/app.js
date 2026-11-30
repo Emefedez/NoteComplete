@@ -5340,7 +5340,7 @@ function closeMenus() {
   if ($("pdfKinds")) $("pdfKinds").hidden = true;
   $("exportImage").setAttribute("aria-expanded", "false");
 }
-const { exportRequest, exportRequested } = pageExporter({
+const { exportRequest, exportRequested, pdf: exportPagesPdf, markdownPdf: exportTextPdf } = pageExporter({
   pageCanvas,
   call,
   documentInfo: () => ({ pages: doc?.pages || 0, title: doc?.title || "Note" }),
@@ -6272,8 +6272,9 @@ async function exportNoteOf(entry, kind) {
   await library.touch(entry.key);
   if (!(await openFromLibrary(file, entry))) return;
   if (kind === "pdf") {
-    const button = $(doc ? "exportPdf" : "exportMarkdownPdf");
-    if (button && !button.disabled) return button.click();
+    // Awaited, so a batch export finishes one file before it opens the next.
+    if (doc) return exportPagesPdf();
+    if (textView.hasDocument || htmlView?.hasDocument) return exportTextPdf({ keepSource: $("keepMarkdownSource")?.checked !== false });
     return status("This file has no PDF export.", true);
   }
   if (!doc) return;
