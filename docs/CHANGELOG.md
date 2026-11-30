@@ -1197,6 +1197,10 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 - **One Select button for Recent.** The separate Batch transcribe and Batch OCR buttons are replaced by a single **Select** mode. Tick any notes, PDFs, Markdown and other files and act on all of them at once: **Export…** (a dialog picks PDF, NoteComplete project, Noteful, Noteful + Markdown or the original file per type), **Transcribe…** (audio recordings) or **Recognize…** (OCR). Transcribe and Recognize hand the chosen notes straight to their own dialogs; web links and archive members are skipped.
 - **Global search hits open their files again.** A match in the "Search everywhere" bar called `.click()` on a child button the cards do not have, so nothing opened. It now clicks the card itself, which opens the Recent note or cloud file.
 
+## 2.0.59
+
+- **Spinner for long parses.** Find's whole-note indexing and big Markdown renders show a small spinner in the command bar only after three seconds of work, shared across overlapping parses and removed as soon as the last one ends (parse-spinner.js).
+
 ## 2.0.58
 
 - **HEIC pictures in exported PDFs.** iPhone photos in notes from an iPad are decoded for PDF export, thumbnails and recognition as well as on screen. Offscreen renders embed a JPEG data URL, since a browser will not fetch a blob: URL from inside an SVG drawn as an image.

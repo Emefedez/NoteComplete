@@ -4,6 +4,7 @@
 // Notes editor), a code editor for source code (code-highlight.js) or a plain editor for other
 // text; the app saves the result (onChange reports every edit).
 import { renderMarkdown } from './rich-text.js';
+import { parse } from './parse-spinner.js';
 import { highlight, langFromName, codeEditor } from './code-highlight.js';
 import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
@@ -554,7 +555,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     }
     if (isDiagram()) { sourceMap = null; clearPreviewMarks(); return renderDiagram(token); }
     const scratch = body.ownerDocument.createElement('div');
-    await renderMarkdown(scratch, text, toHtml, { document: true, imageUrl });
+    await parse.whileParsing(renderMarkdown(scratch, text, toHtml, { document: true, imageUrl }));
     if (token !== renders) return;
     clearPreviewMarks();
     body.replaceChildren(...scratch.childNodes);

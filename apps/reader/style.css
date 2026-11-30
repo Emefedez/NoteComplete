@@ -2022,6 +2022,12 @@ body.pages-dark #viewport, body.pages-dark #pages { background: #0f1012; }
 .pages-dark-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 /* Job chips follow the bar's compact height. */
 .job-chip, .job-ready { flex: 0 1 auto; min-width: 0; }
+/* A parse that runs longer than three seconds gets a small spinner in the command bar. */
+.parse-spinner { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: var(--control); color: var(--muted); }
+.parse-spinner[hidden] { display: none; }
+.parse-spinner svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; transform-origin: 50% 50%; animation: parse-spin .85s linear infinite; }
+@keyframes parse-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .parse-spinner svg { animation-duration: 2s; } }
 body.bar-compact .job-chip { min-height: 22px; padding: 2px 2px 2px 8px; font-size: 11px; }
 body.bar-compact .job-chip button { padding: 0 8px; font-size: 11px; }
 body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px; }

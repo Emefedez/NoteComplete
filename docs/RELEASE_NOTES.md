@@ -1,4 +1,8 @@
-## What's new in 2.0.58
+## What's new in 2.0.59
+
+- **A spinner for slow parses.** Find's first indexing pass and rendering a big Markdown note now show a small spinner in the command bar if they take more than three seconds, and it disappears when the work is done. Quick parses stay completely quiet.
+
+## 2.0.58
 
 - **iPhone photos in exported PDFs.** HEIC pictures from iPad notes are decoded for PDF export, thumbnails and recognition too, not just on screen; offscreen renders use an embedded JPEG because an SVG drawn as an image cannot fetch a blob: URL.
 - **HTML pages that use Tailwind look right.** The pinned Tailwind Play CDN script is vendored and inlined into pages that ask for it, so the offline HTML viewer renders them fully (e.g. the SOI Studio study page).

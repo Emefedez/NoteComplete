@@ -3,6 +3,7 @@
 // OCR runs only when the user starts it from the Recognize text dialog, then
 // continues in the background as a job chip in the bar.
 import { SearchIndex } from './search-index.js';
+import { parse } from './parse-spinner.js';
 import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePasses, pageHasInk, hasPdfText, OCR_LANGUAGES } from './ocr.js';
 import { loadDictionary, releaseDictionaries, correctWords, isWord as isLexiconWord, DICTIONARY_LANGUAGES } from './ocr-dictionary.js';
 import { textLayer } from './text-layer.js';
@@ -86,7 +87,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   function build() {
     if (building) return building;
     const token = generation;
-    building = (async () => {
+    building = parse.whileParsing((async () => {
       await load();
       if (token !== generation) return;
       const { pages } = documentInfo();
@@ -124,7 +125,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       pageTimes = timings;
       await addTranscripts(token);
       if (token === generation) { progress(''); refresh(); }
-    })();
+    })());
     return building;
   }
   // Audio hits open on the page whose ink was being written at that moment.
