@@ -84,7 +84,10 @@ export function normalizeMarkdown(markdown, { links = true } = {}) {
     if (resolved.localFile) return `[${label}](${encodeLocalAiHref(resolved.localFile, resolved.page)})`;
     return !resolved.external && !resolved.image ? `[${label}](${resolved.href})` : whole;
   };
-  const rewriteSegment = segment => segment
+  // A path written bare ("saved in /home/me/x.pdf") becomes a link, so it can be clicked.
+  const BARE_PATH = /(^|[\s:,;])(\/(?:(?:(?!\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)\b)[\w.~@+% -])+\/)*(?:(?!\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)\b)[\w.~@+%-])[\w.~@+% -]*?\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)(?![\w/]))/gi;
+  const linkBarePaths = segment => links ? segment.replace(BARE_PATH, (whole, lead, p) => `${lead}[${p.split('/').pop()}](<${p}>)`) : segment;
+  const rewriteSegment = segment0 => linkBarePaths(segment0)
     .replace(/(!?)\[([^\]]*)\]\(<([^>\n]+)>\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(((?:file:\/\/|\/|[A-Za-z]:[/\\])(?:[^()\n]|\([^()\n]*\))+?)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))

@@ -55,3 +55,10 @@ test('local file links in AI answers survive markdown_html sanitization', async 
   });
   assert.equal(resolveAiLink('Web', hrefs[2]).external, true);
 });
+test('a bare path in an answer becomes a clickable link, links already made are left alone', () => {
+  const out = normalizeMarkdown('Saved in /home/m1-max/Documents/NoteComplete/AI files/plantilla.pdf and [x](/tmp/a.noteful) see https://a.b/c/d.pdf');
+  assert.match(out, /\[plantilla\.pdf\]/);
+  assert.equal((out.match(/a\.noteful/g) || []).length, 1);
+  assert.match(out, /https:\/\/a\.b\/c\/d\.pdf/);
+  assert.equal(normalizeMarkdown('`/tmp/x.pdf`'), '`/tmp/x.pdf`');
+});

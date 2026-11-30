@@ -11,6 +11,7 @@ import { execFile, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { terminateProcess } from './terminate-process.js';
 
 export const PROVIDERS = {
@@ -415,7 +416,7 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null } = {}
         const parsed = await call.parse(output);
         // Files made in the keep folder are named in the answer, so they are not lost.
         const made = outDir ? (await readdir(outDir).catch(() => [])).filter(f => !before.has(f)) : [];
-        const text = typeof parsed === 'string' && made.length ? `${parsed.trim()}\n\nSaved: ${made.map(f => path.join(outDir, f)).join(', ')}` : parsed;
+        const text = typeof parsed === 'string' && made.length ? `${parsed.trim()}\n\nSaved: ${made.map(f => `[${f.replace(/[[\]]/g, '')}](${pathToFileURL(path.join(outDir, f)).href.replace(/[()]/g, c => (c === '(' ? '%28' : '%29'))})`).join(', ')}` : parsed;
         if (typeof text !== 'string' || !text.trim()) throw Error(`${PROVIDERS[provider].label} returned no answer.`);
         return { text };
       } finally {
