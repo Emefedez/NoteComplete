@@ -1,10 +1,7 @@
-// The candidate menu (docs/CHINESE-INPUT.md §5.3): one per document, at the caret, or docked
-// above the on-screen keyboard on phones. Focus never moves into it.
 import { caretRect, placeMenu, viewportBox, dockOffset } from './caret.js';
 import { marksToNumbers } from './pinyin.js';
 
 let el = null, owner = null, view = null, pressedAt = 0, raf = 0, expanded = false;
-// When the menu was last pressed (the text box's blur → commit ignores that press).
 export const imeMenuPressedAt = () => pressedAt;
 
 function build(doc) {
@@ -19,13 +16,11 @@ function build(doc) {
     + '<button type="button" class="zh-ime-page" data-page="1" aria-label="More candidates">›</button>'
     + '<button type="button" class="zh-ime-expand" aria-label="Show more candidates" title="More candidates">▾</button>'
     + '<button type="button" class="zh-ime-script" title="Simplified / traditional"></button></div>';
-  // Presses keep the focus in the field (and the text box open); a release on a candidate chooses it.
   m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pressedAt = Date.now(); m.__down = { x: e.clientX, y: e.clientY }; });
   m.addEventListener('pointerup', (e) => {
     pressedAt = Date.now();
     const d = m.__down; m.__down = null;
     if (!view) return;
-    // A horizontal swipe on the list pages it.
     if (d && Math.abs(e.clientX - d.x) > 40 && Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y) * 1.5 && !m.classList.contains('zh-ime-docked')) { view.onPage(e.clientX < d.x ? 1 : -1); return; }
     if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
     const li = e.target.closest('li[data-i]');
@@ -37,14 +32,12 @@ function build(doc) {
   });
   m.addEventListener('click', (e) => e.preventDefault());
   m.addEventListener('contextmenu', (e) => e.preventDefault());
-  // Pen and mouse hover highlight (the keyboard highlight stays the chosen one).
   return m;
 }
 
 export function showImeMenu(field, v) {
   const doc = field.ownerDocument;
   if (!el || el.ownerDocument !== doc) el = build(doc);
-  // Inside an open modal dialog when the field is in one (the rest is under the top layer).
   const host = field.closest('dialog[open]') || doc.body;
   if (el.parentElement !== host) host.append(el);
   if (owner !== field) { owner?.removeAttribute('aria-activedescendant'); owner = field; expanded = false; }
@@ -64,9 +57,6 @@ export function hideImeMenu(field) {
   listen(false);
 }
 
-// 2D vertical navigation across wrapped candidate rows: returns { index } for the closest visual
-// column in the next/previous row (with coherent top↔bottom wrap on a single page), or null when
-// the page is a single row or moving past the page boundary so the caller can step pages.
 export function verticalStep(dir) {
   if (!el || el.hidden || !view) return null;
   const nodes = [...el.querySelectorAll('.zh-ime-list li[data-i]')];
@@ -162,7 +152,6 @@ function render() {
   el.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
-// Phones (the 700 px media query app.js uses), or a touch screen with its keyboard up: docked.
 function docked(win) {
   const v = viewportBox(win);
   if (win.matchMedia('(max-width: 700px)').matches) return true;
@@ -191,7 +180,6 @@ function position() {
   const size = { width: el.offsetWidth, height: el.offsetHeight };
   const r = placeMenu(caret, size, vp, kTop);
   let top = r.top;
-  // Avoid overlapping the floating text-format bar (font/size/colour controls) when space permits.
   const fmt = doc.querySelector('.text-format:not([hidden])');
   if (fmt) {
     const fr = fmt.getBoundingClientRect();
@@ -227,7 +215,6 @@ function listen(on) {
   win.document[f]('input', schedule, true);
 }
 
-// A one-time note next to the field (the on-screen keyboard is composing Chinese itself).
 export function imeHint(field, text) {
   const doc = field.ownerDocument;
   const h = doc.createElement('div');

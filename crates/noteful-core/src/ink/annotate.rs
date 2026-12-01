@@ -1,7 +1,3 @@
-//! Marks on an existing page (the `write_on_page` items): handwriting,
-//! Markdown, native typed text boxes, lines, arrows, boxes, ellipses,
-//! underlines, ticks, crosses, stars, highlighter (under the page's ink),
-//! tape and SVG drawings. Coordinates are page units, origin top-left.
 use super::{
     compose::{Composer, Setup},
     font::FontName,
@@ -13,7 +9,6 @@ use super::{
 use crate::{Image, Line, TextBox};
 use serde::Deserialize;
 
-/// One mark. Fields not used by its `type` are ignored.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Item {
@@ -53,14 +48,10 @@ pub struct Item {
     pub italic: bool,
     pub underline: bool,
     pub strikethrough: bool,
-    /// A `textbox` whose text is LaTeX, typeset by readers (never drawn as ink).
-    /// When omitted (`None`), unescaped `$…$` / `$$…$$` LaTeX delimiters enable math mode automatically.
     pub math: Option<bool>,
     pub align: Option<String>,
 }
 
-/// What the items draw: strokes (under-ink ones have `under` set), native
-/// text boxes, and warnings.
 #[derive(Default)]
 pub struct Annotation {
     pub lines: Vec<Line>,
@@ -94,7 +85,6 @@ fn point(
     }
 }
 
-/// Build the marks. `seed` makes the same items write the same strokes.
 pub fn annotate(items: &[Item], seed: u64) -> Result<Annotation, String> {
     if items.len() > MAX_ITEMS {
         return Err(format!("At most {MAX_ITEMS} items per call"));
@@ -127,7 +117,6 @@ pub fn annotate(items: &[Item], seed: u64) -> Result<Annotation, String> {
         {
             pen.width = w;
         }
-        // A text box's font is a typeface name (Helvetica, …), not a hand.
         let font = match it.font.as_deref().filter(|_| kind != "textbox") {
             None => FontName::Patrick,
             Some(f) => FontName::parse(f)
@@ -181,8 +170,6 @@ pub fn annotate(items: &[Item], seed: u64) -> Result<Annotation, String> {
                 let rgba = pen_color("#1f2233")?;
                 let lines = text.lines().count().max(1) as f64;
                 let longest = text.lines().map(|l| l.chars().count()).max().unwrap_or(1) as f64;
-                // Typeset math is narrower than its source (commands, braces) and taller
-                // (fractions, powers); readers fit the formula into the box either way.
                 let (wide, tall) = if is_math { (0.45, 2.2) } else { (0.58, 1.3) };
                 let w = it.w.or(it.width).unwrap_or(longest * size * wide + 16.).max(size);
                 let h = it.h.or(it.height).unwrap_or(lines * size * tall + 12.).max(size);
@@ -341,7 +328,6 @@ mod tests {
         let image = &a.text_boxes[0];
         let tb = image.text.as_ref().unwrap();
         assert!(tb.math && tb.text.starts_with("x = \\frac"));
-        // Sized for a formula: taller than a line of text.
         assert!(image.bounds[3] >= 16. * 2.2, "{:?}", image.bounds);
         let plain = annotate(
             &items(r#"[{"type":"textbox","text":"Score $5","x":1,"y":1}]"#),

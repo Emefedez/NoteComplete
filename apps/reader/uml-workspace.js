@@ -1,9 +1,3 @@
-// Workspace tabs for the UML editor, as in Visual Paradigm's diagram windows: several diagrams
-// open at once, one tab each, switched with a click or Ctrl Page Up / Page Down. Each tab keeps
-// its own editor (undo, selection, zoom and view): only the active one is in the page, the
-// others are detached, so they draw nothing and take no keys. "+" starts a new diagram, the
-// list button opens any other diagram the workspace knows (the note's other UML diagrams, or
-// closed drafts on the editor's own page). Closing a tab keeps its changes; nothing is lost.
 import { mountUmlEditor } from './uml-editor.js';
 import { DIAGRAMS, normalizeModel, starterModel, umlName } from './uml.js';
 import { icon } from './icons.js';
@@ -17,11 +11,6 @@ const make = (tag, props = {}, ...children) => {
 const labelOf = (model) => (model?.name || '').trim() || (model?.title || '').trim() || umlName(model);
 let newCount = 0;
 
-// `tabs`: [{ key, spec, label?, isNew? }] open at the start; `active`: the key shown first.
-// `options(tab)`: mountUmlEditor's options for that tab (its own onApply, project…).
-// `catalog()`: diagrams that can be opened as tabs, [{ key, spec, label }].
-// `onChange(ws)`: after any edit, tab opened, closed or switched (the page saves its drafts).
-// Returns { tabs(), active(), open(entry), activate(key), editor(key), destroy() }.
 export function mountUmlWorkspace(root, { tabs: start = [], active: startKey = null, options = () => ({}), catalog = () => [], onChange = null, onSwitch = null } = {}) {
   root.classList.add('uml-ws');
   const strip = make('div', { className: 'uml-ws-strip', role: 'tablist', ariaLabel: 'Open diagrams' });
@@ -84,7 +73,6 @@ export function mountUmlWorkspace(root, { tabs: start = [], active: startKey = n
     onChange?.(api);
     return tab.editor;
   }
-  // Opens `entry` ({ key, spec, label?, where?, isNew? }) in a tab, or shows it when it is open.
   function open(entry, { show = true } = {}) {
     if (!entry) return null;
     let tab = find(entry.key);
@@ -105,12 +93,10 @@ export function mountUmlWorkspace(root, { tabs: start = [], active: startKey = n
     tab.host?.remove();
     tab.editor = tab.host = tab.button = null;
     tabs.splice(i, 1);
-    // A new diagram closed untouched is dropped; anything else stays, as left.
     if (!(tab.isNew && !tab.touched)) closedTabs.set(key, tab);
     if (tab === current) { current = null; activate(tabs[Math.min(i, tabs.length - 1)].key); } else render();
     onChange?.(api);
   }
-  // Tabs closed in this session: their edits still count (output()), and they reopen as left.
   const closedTabs = new Map();
 
   addBtn.onclick = () => {
@@ -137,7 +123,6 @@ export function mountUmlWorkspace(root, { tabs: start = [], active: startKey = n
     }));
     openMenu(r.left, r.bottom + 4, entries.length ? entries : [{ label: 'No other diagrams', disabled: true, run() {} }], { title: 'Diagrams', host: host() });
   };
-  // Ctrl Page Up / Page Down: the tab before or after (as in browsers and Visual Paradigm).
   const keys = (ev) => {
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || (ev.key !== 'PageUp' && ev.key !== 'PageDown') || tabs.length < 2) return;
     ev.preventDefault();
@@ -149,8 +134,6 @@ export function mountUmlWorkspace(root, { tabs: start = [], active: startKey = n
 
   const all = () => [...tabs, ...closedTabs.values()];
   const api = {
-    // Every diagram the workspace has touched: open tabs and the ones closed meanwhile, with
-    // what each is now (`output`) and whether it differs from how it opened (`changed`).
     tabs: () => all().map((t) => {
       const output = t.closed ? t.closed.output : t.editor ? t.editor.output() : t.spec;
       const touched = t.closed ? t.closed.touched : t.touched;

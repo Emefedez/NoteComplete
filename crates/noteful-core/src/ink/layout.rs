@@ -1,8 +1,3 @@
-//! Where things are on a page, for aiming marks: handwriting grouped into
-//! numbered items (words and phrases on one line) in reading order,
-//! highlighted regions, typed text boxes, images, shapes and tape, each
-//! with a bounding box [x0, y0, x1, y1] in page units. The grouping follows
-//! noteful-mcp's ink_items (MIT).
 use crate::{Editor, Result};
 use serde_json::{json, Value};
 
@@ -23,8 +18,6 @@ fn corners([x, y, w, h]: [f64; 4]) -> Bbox {
     [x, y, x + w, y + h]
 }
 
-/// Group handwriting boxes into items: strokes that share a text row and
-/// sit close together, with dots and accents folded into the word below.
 fn ink_items(boxes: &[Bbox]) -> Vec<(Bbox, usize)> {
     if boxes.is_empty() {
         return vec![];
@@ -89,7 +82,6 @@ fn ink_items(boxes: &[Bbox]) -> Vec<(Bbox, usize)> {
             None => groups.push((g, *b, 1)),
         }
     }
-    // Dots and accents float above their word: fold small marks into the item below.
     let tops: Vec<f64> = groups.iter().map(|g| g.1[1]).collect();
     let mut merged = vec![false; groups.len()];
     for k in 0..groups.len() {
@@ -135,7 +127,6 @@ fn ink_items(boxes: &[Bbox]) -> Vec<(Bbox, usize)> {
     items
 }
 
-/// Highlighter boxes of one colour that touch (within `gap`) become one region.
 fn regions(marks: Vec<(Bbox, String)>, gap: f64) -> Vec<(Bbox, String)> {
     let mut out: Vec<(Bbox, String)> = Vec::new();
     for (b, c) in marks {
@@ -157,7 +148,6 @@ fn regions(marks: Vec<(Bbox, String)>, gap: f64) -> Vec<(Bbox, String)> {
     out
 }
 
-/// The layout of the page shown at display position `display`.
 pub fn page_layout(editor: &Editor, display: usize) -> Result<Value> {
     let slot = editor.slot(display)?;
     let page = editor.page(slot)?;
@@ -251,8 +241,6 @@ pub fn page_layout(editor: &Editor, display: usize) -> Result<Value> {
     )
 }
 
-/// An SVG overlay that outlines each numbered item and labels it, for the
-/// image `page_layout` returns.
 pub fn layout_overlay(layout: &Value) -> String {
     let mut out = String::new();
     for it in layout["items"].as_array().into_iter().flatten() {
@@ -297,7 +285,6 @@ mod tests {
         }
         let l = page_layout(&editor, 0).unwrap();
         let items = l["items"].as_array().unwrap();
-        // "first", "line", "here" are one row; the second paragraph is lower.
         assert!(items.len() >= 2 && items.len() <= 7, "{items:?}");
         let y = |i: usize| items[i]["bbox"][1].as_f64().unwrap();
         assert!(y(items.len() - 1) > y(0));

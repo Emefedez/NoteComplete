@@ -8,17 +8,13 @@ const MAX_FULL_HASH_BYTES = 64 * 1024 * 1024;
 const MAX_NFEDIT_PARSE_BYTES = 48 * 1024 * 1024;
 
 const STRIP_EXT_RE = /\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|pdf|markdown|md|html?|txt|docx|docm|dotx|doc|rtf|odt|fodt|xlsx|xlsm|xlsb|xls|ods|fods|pptx|pptm|ppt|odp|epub|ipynb|png|jpe?g|webp|gif|bmp|avif|heic|heif|jfif|apng)$/i;
-// Copy markers: "(2)", "(copy)", and the id/hash tags older versions added: "(a1b2c3)", "(12oD0v)".
 const COPY_SUFFIX_RE = /(?:\s*(?:\((?:\d+|[a-f0-9]{5,8}(?:-\d+)?|copy|copia)\)|[-_ ]+(?:copy|copia)(?:\s*\d+)?))+$/gi;
 
-// A Drive id tag ("(12oD0v)"): six letters/digits with a digit and a lower→upper case change,
-// which words like "(Tema12)" do not have. Case-sensitive, unlike COPY_SUFFIX_RE.
 const ID_TAG_RE = /\s*\((?=[\w-]*\d)(?=[\w-]*[a-z][A-Z])[\w-]{6}\)$/;
 
 export function normalizeNoteName(raw) {
   let s = String(raw || '').trim();
   if (!s) return '';
-  // Strip known extensions twice cleanly in case of ".pdf.nfedit" or similar.
   s = s.replace(STRIP_EXT_RE, '').replace(STRIP_EXT_RE, '');
   let prev = '';
   while (s !== prev) {
@@ -56,7 +52,6 @@ async function notefulIdsFromBlob(blob) {
     const m = /^n:(.+)$/i.exec(key);
     if (!m) continue;
     const rawId = m[1].trim().toLowerCase();
-    // Legacy converted/created Noteful packages share "n:imported", which is NOT exclusive.
     if (!rawId || rawId === 'imported') continue;
     out.push(`noteful:${rawId}`);
   }
@@ -75,7 +70,6 @@ export async function extractExclusiveIds(entry, file) {
     for (const id of await notefulIdsFromBlob(file)) ids.add(id);
   } else if (/\.nfedit$/i.test(name) && file.size > 0 && file.size <= MAX_NFEDIT_PARSE_BYTES) {
     try {
-      // A v13 .nfedit is a tar: its note is the `note.noteful` member.
       const member = await tarMember(file, 'note.noteful');
       if (member) {
         for (const id of await notefulIdsFromBlob(member)) ids.add(id);
@@ -88,12 +82,11 @@ export async function extractExclusiveIds(entry, file) {
         const baseBlob = new Blob([baseBytes]);
         for (const id of await notefulIdsFromBlob(baseBlob)) ids.add(id);
       }
-    } catch { /* Ignore unreadable or malformed project text. */ }
+    } catch {   }
   }
   return [...ids];
 }
 
-// One member of a ustar archive, as a Blob slice (no copy), or null.
 async function tarMember(file, wanted) {
   let at = 0;
   while (at + 512 <= file.size) {
@@ -137,7 +130,7 @@ export async function inspectDuplicateEntry(entry, { library, readFile } = {}) {
   if (file) {
     try {
       fingerprint = await noteFingerprint(file);
-    } catch { /* Ignore fingerprint failure. */ }
+    } catch {   }
     if (file.size <= MAX_FULL_HASH_BYTES) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -147,7 +140,7 @@ export async function inspectDuplicateEntry(entry, { library, readFile } = {}) {
         }
         const sha = await sha256Hex(bytes);
         if (sha) hashes.push(`sha256:${sha}`);
-      } catch { /* Ignore read error. */ }
+      } catch {   }
     }
     if (!hashes.length && fingerprint) hashes.push(`fp:${fingerprint}`);
   }
@@ -315,7 +308,6 @@ export async function combineDuplicateGroup({
   const extraKeys = new Set(extras.map((e) => e.entry.key));
   const remainingEntries = allEntries.filter((e) => !extraKeys.has(e.key));
 
-  // 1. Carry study resources (decks, quizzes, notes, recordings, scratch) onto kept fingerprint.
   let mergedStudy = false;
   if (keep.fingerprint) {
     for (const extra of extras) {
@@ -336,14 +328,12 @@ export async function combineDuplicateGroup({
         }
         await store.delete('settings', `doc:${extra.fingerprint}`).catch(() => {});
       }
-      // Clean up orphaned study keys if no other library entry still uses extra.fingerprint.
       for (const kind of ALL_STUDY_KINDS) {
         await store.delete('settings', `${kind}:${extra.fingerprint}`).catch(() => {});
       }
     }
   }
 
-  // 2. Preserve cover thumbnail if the kept copy has none.
   const keepCoverKey = coverKeyFor(library, keep.entry);
   if (!(await library.cover(keepCoverKey))) {
     for (const extra of extras) {
@@ -355,7 +345,6 @@ export async function combineDuplicateGroup({
     }
   }
 
-  // 3. Preserve title and latest openedAt timestamp if missing on kept copy.
   let updatedKeep = { ...keep.entry };
   for (const extra of extras) {
     updatedKeep.openedAt = Math.max(Number(updatedKeep.openedAt || 0), Number(extra.entry.openedAt || 0));
@@ -363,7 +352,6 @@ export async function combineDuplicateGroup({
   }
   await store.set('entries', updatedKeep.key, updatedKeep);
 
-  // 4. Remap groups / folders / starred flags from extras -> kept copy.
   if (groups) {
     const keepMember = {
       key: updatedKeep.key,
@@ -402,14 +390,12 @@ export async function combineDuplicateGroup({
     }
   }
 
-  // 5. Remap saved exam links referencing removed entryKeys.
   const exams = await store.get('settings', 'exams').catch(() => null);
   if (Array.isArray(exams) && exams.some((ex) => ex && extraKeys.has(ex.entryKey))) {
     const nextExams = exams.map((ex) => (ex && extraKeys.has(ex.entryKey) ? { ...ex, entryKey: updatedKeep.key } : ex));
     await store.set('settings', 'exams', nextExams).catch(() => {});
   }
 
-  // 6. Remove extras cleanly from Recent / library cache (and Trash local files only if opted in).
   let removed = 0;
   for (const extra of extras) {
     if (extra.entry.source === 'local') {

@@ -3,7 +3,6 @@ import { strict as assert } from 'node:assert';
 import { fractionalScroller } from './smooth-scroll.js';
 import { momentum } from './momentum.js';
 
-// A scroller as Chromium has it: positions set from script round to whole pixels and stop at the edges.
 function scroller(max = 1000) {
   let left = 0, top = 0;
   const clamp = (v) => Math.max(0, Math.min(max, Math.round(v)));
@@ -13,7 +12,6 @@ function scroller(max = 1000) {
   };
 }
 const content = () => ({ style: { transform: '', willChange: '' } });
-// Where the content shows: the scroll position less the transform's shift.
 const shown = (s, c) => {
   const m = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(c.style.transform);
   return [s.scrollLeft - (m ? Number(m[1]) : 0), s.scrollTop - (m ? Number(m[2]) : 0)];

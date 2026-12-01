@@ -1,21 +1,3 @@
-// The setup wizard's Modules step: the one place for optional features, one card each with
-// its icon, a one-line summary, its state and one action. Two kinds share the registry:
-//   kind 'feature': built in, turned on or off (toggle): status() → { state: 'on' | 'off' },
-//     setEnabled(on) turns it on or off through the feature's own settings.
-//   kind 'install': installs separately: status() resolves to { state, version?, detail?, action? }:
-//     'installed'   ready (version when known); action 'Open' or 'Update' when it has one,
-//     'missing'     can be installed here; action 'Install' (or 'Connect'),
-//     'unavailable' not on this device (detail says why),
-//     'desktop'     needs the desktop app (the website),
-//     'soon'        not released yet,
-//     'error'       the check failed (detail).
-//     install(onProgress, status) runs the action; onProgress({ text, fraction? }) reports how
-//     it goes (fraction 0–1, or none while the length is unknown); it resolves to { ok, text }.
-// Every card may have `settings(el, ui)`: its few settings, drawn inside the card when it is
-// on or installed (or always, with `settingsAlways`), with the wizard's controls (`ui`), and
-// `children`: smaller cards inside it (R Commander Studio inside Math & R).
-// Later modules add one entry with registerModule(); Euro-Office (Sprint 6) fills in its
-// status() and install().
 import { mathSettings } from './math/settings.js';
 import { zhSettings, zhEverUsed, setZhEverUsed } from './chinese/settings.js';
 import { OFFICE_KINDS, openWithPrefs, rOpenWith, setOpenWith, setROpenWith } from './open-with-pref.js';
@@ -31,9 +13,7 @@ export function registerModule(module) {
 export const moduleList = () => [...registry.values()];
 export const NEEDS_DESKTOP = 'Needs the desktop app';
 
-// ---- R Commander Studio (desktop r-bridge.js through notecompleteRBridge) ----
 
-// The card's state from notecompleteRBridge.status(): see r-bridge.js status().
 export function rStudioState(status, { bridge = true } = {}) {
   if (!bridge) return { state: 'desktop', detail: NEEDS_DESKTOP };
   if (!status) return { state: 'error', detail: 'Could not check for R Commander Studio.' };
@@ -47,7 +27,6 @@ export function rStudioState(status, { bridge = true } = {}) {
   return { state: 'missing', detail: r, action: 'Install' };
 }
 
-// installStudio's progress ({ phase, received, total, name }) as the card shows it.
 export function rStudioProgress(p = {}) {
   const fraction = p.total > 0 ? Math.min(1, p.received / p.total) : undefined;
   if (p.phase === 'downloading') return { text: `Downloading ${p.name || 'R Commander Studio'}${fraction === undefined ? '' : ` ${Math.round(fraction * 100)}%`}`, fraction };
@@ -91,7 +70,6 @@ export function rStudioModule(bridge = globalThis.notecompleteRBridge, storage =
   };
 }
 
-// ---- Math & R (math/settings.js; R Commander Studio inside it) ----
 
 export function mathModule({ rBridge = globalThis.notecompleteRBridge } = {}) {
   return {
@@ -112,7 +90,6 @@ export function mathModule({ rBridge = globalThis.notecompleteRBridge } = {}) {
   };
 }
 
-// ---- Office suite (Euro-Office: desktop office-bridge.js through notecompleteOffice) ----
 
 export const OFFICE_NAMES = { documents: ['Documents', '.docx, .odt, .rtf'], spreadsheets: ['Spreadsheets', '.xlsx, .ods, .csv'], presentations: ['Presentations', '.pptx, .odp'] };
 
@@ -122,7 +99,6 @@ function formatSize(bytes) {
   return `~${Math.round(bytes / 1e6)} MB`;
 }
 
-// The card's state from notecompleteOffice.status(): see office-bridge.js status().
 export function euroOfficeState(status, { bridge = true } = {}) {
   if (!bridge) return { state: 'desktop', detail: NEEDS_DESKTOP };
   if (!status) return { state: 'error', detail: 'Could not check Euro-Office.' };
@@ -210,8 +186,6 @@ export function euroOfficeModule({ storage = globalThis.localStorage, bridge = g
       if (!res?.ok) throw Error(res?.error || 'Could not remove Euro-Office.');
       return { ok: true, text: 'Euro-Office removed' };
     },
-    // The default way to open each kind, wanted before Euro-Office is installed too (Text view or
-    // Ask each time): drawn always. Euro-Office is offered once it is installed.
     settingsAlways: true,
     settings(el, ui, status = {}) {
       const prefs = openWithPrefs(storage), installed = status.state === 'installed';
@@ -286,7 +260,6 @@ export function euroOfficeModule({ storage = globalThis.localStorage, bridge = g
   return module;
 }
 
-// ---- Chinese (chinese/settings.js) ----
 
 export function chineseModule() {
   return {
@@ -294,7 +267,6 @@ export function chineseModule() {
     icon: 'language',
     name: 'Chinese',
     summary: 'Type Chinese with pinyin, with Pinyin over characters and a dictionary',
-    // On: every text field gets its small 中 button to switch it to Chinese.
     status: async () => ({ state: zhEverUsed() || zhSettings().mode !== 'off' ? 'on' : 'off' }),
     setEnabled: (on) => { setZhEverUsed(on === true); if (!on) zhSettings({ mode: 'off' }); },
     settings(el, ui) {
@@ -307,14 +279,9 @@ export function chineseModule() {
   };
 }
 
-// ---- AI tools connection (desktop agent-setup.js through notecompleteAgents) ----
 
-// The tools that would be connected by one press: installed (OpenCode only needs its config
-// file), and not connected to this app's server yet.
 export const toolsToConnect = (tools = []) => tools.filter((t) => !t.connected && (t.installed || t.elsewhere));
 
-// The card's state from notecompleteAgents.status(): { server, tools: [{ id, label, installed,
-// connected, elsewhere }] } (agent-setup.js status()).
 export function agentsState(result, { bridge = true } = {}) {
   if (!bridge) return { state: 'desktop', detail: NEEDS_DESKTOP };
   if (!result) return { state: 'error', detail: 'Could not look for your AI tools.' };
@@ -376,8 +343,7 @@ export function agentsModule(api = globalThis.notecompleteAgents) {
           try { await api.connect(tool.id); } catch (e) { failed.push(`${tool.label}: ${e.message}`); }
         }
         if (failed.length) throw Error(failed.join('\n'));
-        // The dialog that offers this by itself (agents.js) need not ask again.
-        try { globalThis.localStorage?.setItem('notecomplete-agents-asked', '1'); } catch { /* Optional. */ }
+        try { globalThis.localStorage?.setItem('notecomplete-agents-asked', '1'); } catch {   }
         return { ok: true, text: 'Connected: restart the tools to see NoteComplete' };
       }
       const needsSkills = all.filter((t) => t.connected && t.bundledSkills?.length && t.skillsInstalled === false);
@@ -394,7 +360,6 @@ export function agentsModule(api = globalThis.notecompleteAgents) {
   };
 }
 
-// ---- Cloud providers (Google Drive, Dropbox, Moodle, GitHub, WebDAV) ----
 
 const CLOUD_KEYS = {
   drive: 'notecomplete-drive-config-v1',
@@ -409,7 +374,7 @@ function readJson(storage, key) {
   try { return JSON.parse(storage?.getItem(key) || '{}') || {}; } catch { return {}; }
 }
 function writeJson(storage, key, val) {
-  try { storage?.setItem(key, JSON.stringify(val)); } catch { /* Optional. */ }
+  try { storage?.setItem(key, JSON.stringify(val)); } catch {   }
 }
 function hasAnyCloudConfig(storage) {
   const d = readJson(storage, CLOUD_KEYS.drive);
@@ -426,7 +391,7 @@ export function cloudProvidersModule({ storage = globalThis.localStorage } = {})
       const flag = storage?.getItem(CLOUD_KEYS.wizardOn);
       if (flag === '0') return false;
       if (flag === '1') return true;
-    } catch { /* Optional. */ }
+    } catch {   }
     return hasAnyCloudConfig(storage);
   };
   return {
@@ -437,7 +402,7 @@ export function cloudProvidersModule({ storage = globalThis.localStorage } = {})
     summary: 'Optional keys, URLs & credentials for Drive, Dropbox, Moodle, GitHub and WebDAV',
     status: async () => ({ state: isEnabled() ? 'on' : 'off' }),
     setEnabled(on) {
-      try { storage?.setItem(CLOUD_KEYS.wizardOn, on ? '1' : '0'); } catch { /* Optional. */ }
+      try { storage?.setItem(CLOUD_KEYS.wizardOn, on ? '1' : '0'); } catch {   }
     },
     settings(el, ui) {
       const syncDom = (id, val) => {
@@ -570,9 +535,7 @@ export function cloudProvidersModule({ storage = globalThis.localStorage } = {})
   };
 }
 
-// ---- Browser extension (NoteComplete Send; desktop browser-send.js) ----
 
-// The card's state from notecompleteBrowserSend.status(): { browsers, version, installed }.
 export function browserSendState(status, { bridge = true } = {}) {
   if (!bridge) return { state: 'desktop', detail: NEEDS_DESKTOP };
   if (!status) return { state: 'error', detail: 'Could not check the browser extension.' };
@@ -630,7 +593,6 @@ export function browserSendModule(bridge = globalThis.notecompleteBrowserSend) {
   };
 }
 
-// The built-in cards, in the order the wizard shows them.
 export function registerBuiltInModules({ rBridge = globalThis.notecompleteRBridge, office = globalThis.notecompleteOffice, agents = globalThis.notecompleteAgents, browserSend = globalThis.notecompleteBrowserSend, storage = globalThis.localStorage } = {}) {
   registry.clear();
   registerModule(mathModule({ rBridge }));
@@ -642,10 +604,8 @@ export function registerBuiltInModules({ rBridge = globalThis.notecompleteRBridg
   return moduleList();
 }
 
-// Whether a card shows its settings now.
 export const showsSettings = (module, status) => !!module.settings && (module.settingsAlways || status?.state === 'on' || status?.state === 'installed');
 
-// What the card's button says and whether it can be pressed.
 export function moduleButton(status = {}) {
   if (status.state === 'on' || status.state === 'off') return null;
   if (status.state === 'soon') return { label: 'Coming soon', disabled: true };

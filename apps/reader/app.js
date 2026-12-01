@@ -135,12 +135,10 @@ import { buildProjectModel, extractPrefabsFromPages, planRename } from "./projec
 import { installMotion, motion, motionScales } from "./motion.js";
 const $ = (id) => document.getElementById(id),
   ns = "http://www.w3.org/2000/svg";
-// Colour choices shared by the pen, shapes and text.
 const SWATCHES = ["#1f2328", "#246bce", "#d13b2f", "#2a9d63", "#8a4fd0", "#ff9f1c", "#ffdf38", "#e3c6e6"];
 installMotion();
 enhanceSelects();
 decorateIcons();
-// View → Animations (motion.js): on or off, and Animation speed… with its two scale bars.
 {
   const mk = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids.filter(Boolean)); return el; };
   const show = (m) => { $("motionToggle").setAttribute("aria-checked", String(m.on)); $("motionOn").checked = m.on; };
@@ -154,7 +152,6 @@ decorateIcons();
   $("motionOpen").onclick = () => { closeMenus(); $("motionDialog").showModal(); };
 }
 const globalAudio = globalAudioController({ bar: $("globalAudioBar"), header: $("commandBar"), status });
-// Audio, video and R files opened from anywhere (media-open.js).
 const { isMp3Name, isMp4Name, openExternalVideo, openMediaFile, openRStudioTarget } = mediaOpener({
   globalAudio,
   status,
@@ -167,7 +164,6 @@ const { isMp3Name, isMp4Name, openExternalVideo, openMediaFile, openRStudioTarge
 if ($("helpGithub")) {
   $("helpGithub").onclick = () => window.open("https://github.com/Emefedez", "_blank", "noopener,noreferrer");
 }
-// Command bar menus close on outside clicks and after choosing an item.
 document.addEventListener("click", (event) => {
   for (const menu of document.querySelectorAll("details.menu[open]"))
     if (!menu.contains(event.target) || event.target.closest(".menu-content button"))
@@ -185,7 +181,6 @@ document.addEventListener("toggle", (event) => {
 }, true);
 document.addEventListener("pointerdown", (event) => {
   if (event.target.closest("#toolbar,.select-menu")) return;
-  // The settings opened as a panel from the inline strip go back into the strip.
   if (optionsPopped) { optionsPopped = false; toolOptions(); return; }
   if (!$("toolOptions").hidden && !$("toolOptions").classList.contains("inline"))
     setCompact(true);
@@ -194,7 +189,6 @@ let epoch = 0,
   revision = 0,
   ready = false,
   dirty = false,
-  // Changed since it was opened: a fresh PDF or image is unsaved (dirty) but has nothing to lose.
   changed = false,
   editing = false,
   doc = null,
@@ -209,11 +203,8 @@ let epoch = 0,
   gesture = null,
   backgrounds = null;
 let mutationPending = 0;
-// NoteComplete Send (send-in.js): set up once the library and page dialogs exist.
 let sendInbox = null;
 const busy = () => editing || mutationPending > 0;
-// A floppy disk beside the title: a dot while there are unsaved changes,
-// and a click saves like Ctrl S.
 function savedState() {
   const needsSave = !!(doc && dirty && changed);
   tabBar.update({ title: doc ? $("title").textContent : "Home", dirty: needsSave }); sendInbox?.publish();
@@ -225,21 +216,16 @@ function savedState() {
 }
 $("saveState").onclick = () => $("save").click();
 
-// A tab of the web app (tabs.html, tab-host.js): the host gives this frame the same tab
-// bridge the desktop app does.
 const tabParams = new URLSearchParams(location.search);
 if (!window.notecompleteTabs && tabParams.has("tab") && window.parent !== window) {
-  try { window.notecompleteTabs = window.parent.notecompleteTabHost?.bridge(tabParams.get("tab")) || undefined; } catch { /* Another origin. */ }
+  try { window.notecompleteTabs = window.parent.notecompleteTabHost?.bridge(tabParams.get("tab")) || undefined; } catch {   }
 }
-// Desktop tabs: the strip in the top bar; title and unsaved state go to the window.
 const navHistory = new NavHistory();
-// Dialogs leave the tabs usable and draw no grey backdrop (modal-dialogs.js).
 installModalDialogs();
 const tabBar = tabStrip(window.notecompleteTabs || null, {
   dirty: () => Boolean((doc || textView?.hasDocument || htmlView?.hasDocument || officeView?.hasDocument) && dirty && changed),
   beforeClose: () => collab?.beforeClose?.() ?? true,
   onCurrent: () => { if (home?.visible && (doc || sideView())) showDocument(); },
-  // This tab: save it, export it, share it (as on the Export menu); another: switch or close.
   onMenu: (tab, x, y) => {
     const bridge = window.notecompleteTabs, here = tab.current && doc;
     const click = (id) => () => { const b = $(id); if (b && !b.disabled) b.click(); };
@@ -273,7 +259,6 @@ let panels = [],
   scrollFrame = 0,
   zoom = "fit";
 let displayQuality, zoomDetail = true, zoomRaster = false;
-// View → Lag log…: freezes written down with what was going on (lag-log.js).
 lagLog.start();
 {
   const dialog = $("lagLogDialog");
@@ -301,14 +286,10 @@ function preloadCacheSize() {
   const count = Math.max(0, Math.min(20, Math.round(Number(displayQuality?.preloadPages ?? 2))));
   return Math.max(6, Math.min(48, count * 2 + 4));
 }
-// A page leaving the preload band stays drawn until it is this much further away, so that
-// scrolling back and forth over the band's edge does not take a heavy page apart and parse
-// its ink again each time.
 const KEEP_EXTRA_PX = 950;
 function keepMargin() {
   return `${preloadMarginPx() + KEEP_EXTRA_PX}px 0px`;
 }
-// A drawn page given back to its placeholder: off screen, or no longer showing the note as it is.
 function unmountPage(p) {
   p.token++;
   p.pdfMissed = false;
@@ -317,8 +298,6 @@ function unmountPage(p) {
   p.pdfReady = false;
   placeholder(p);
 }
-// Taking a heavy page apart is itself a long task (the browser lets go of every element), so
-// pages far off screen are taken down when the browser is idle, not in the middle of a scroll.
 const unmountDue = new Set();
 let unmountTimer = 0;
 const idle = globalThis.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 1000 }) : (fn) => setTimeout(fn, 200);
@@ -326,17 +305,11 @@ function unmountSoon(p) {
   unmountDue.add(p);
   if (!unmountTimer) unmountTimer = idle(unmountFar);
 }
-// Recently left pages kept parsed (Display quality → Recent pages kept ready): when a page is
-// taken down while the note is unchanged, its ink is parsed into a template in that idle moment,
-// and coming back to the same view clones it (about 3× faster than parsing again).
 const parsedPages = new Map();
 function keepParsed(p, deadline) {
   const limit = displayQuality?.keptPages ?? 0;
   const view = p.view;
-  // Only a view the cache would hand back as it is: an edited note has a new one.
   if (!limit || !view || typeof view.svg !== "string" || viewCache.views.get(p.index) !== view) return;
-  // Parsing a page with much ink is a long task: only in real idle time, never as an idle
-  // callback forced by its timeout in the middle of a jump or scroll.
   if (!deadline || deadline.didTimeout || !(deadline.timeRemaining?.() > 8)) return;
   if (parsedPages.get(p.index)?.view === view) return;
   const template = document.createElement("template");
@@ -359,7 +332,6 @@ function unmountFar(deadline) {
   unmountTimer = 0;
   let done = 0;
   for (const p of unmountDue) {
-    // At least one page per idle moment, more while the browser has time to spare.
     if (done++ && !deadline?.didTimeout && !(deadline?.timeRemaining?.() > 8)) break;
     unmountDue.delete(p);
     if (panels[p.index] !== p || p.kept || p.near || gesture?.panel === p) continue;
@@ -386,9 +358,6 @@ function attachPageObserver() {
         if (!p.near) renderQueue.delete(p);
         else if (p.view && p.pdfMissed && !p.loading) renderPage(p, p.view);
         else if (!p.view) {
-          // A page in the window now is drawn at once; one only near it waits its turn
-          // (pumpRenders), nearest first, so a jump shows the page asked for first.
-          // The window is the observer's root less its margin: no layout read here.
           const box = entry.boundingClientRect, root = entry.rootBounds, margin = preloadMarginPx();
           if (!root || (box.bottom > root.top + margin && box.top < root.bottom - margin)) renderPage(p);
           else queueRender(p);
@@ -413,14 +382,8 @@ function attachPageObserver() {
     keepObserver.observe(p.el);
   }
 }
-// Pages near the window wait here to be drawn, one at a time: the nearest to the page in view
-// first, and one off screen only once the pages stop moving (or it is about to come in), with a
-// frame between two, so that parsing a heavy page's ink never lands in the middle of a scroll
-// or several in one long task. A page that leaves the band meanwhile is never asked for, so a
-// fast scroll no longer leaves the engine a queue of pages already flown past.
 const renderQueue = new Set();
 let renderPumping = false;
-// Page views as the engine gave them, while the note has not changed (view-cache.js, pageView).
 const viewCache = new ViewCache();
 const OFFSCREEN_WAIT_MAX_MS = 600;
 function queueRender(p) {
@@ -431,7 +394,6 @@ const wantsRender = (p) => panels[p.index] === p && p.near && !p.view && !p.load
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
-// Until the pages have stopped moving, the page is close to the window's edge, or long enough.
 async function offscreenPause(p) {
   const start = performance.now();
   for (;;) {
@@ -457,14 +419,11 @@ async function pumpRenders() {
       if (!next) break;
       renderQueue.delete(next);
       await offscreenPause(next);
-      // Another document opened meanwhile: its pages (queued since, reset() emptied the
-      // rest) are drawn on, not left waiting for a scroll to queue them again.
       if (note !== epoch) continue;
       if (!wantsRender(next)) continue;
-      // The view first (from the cache, or the engine), then the page drawn from it in one go.
       const version = revision;
       let view = null;
-      try { view = await pageView(next.index); } catch { /* renderPage asks again and shows why. */ }
+      try { view = await pageView(next.index); } catch {   }
       if (note !== epoch) continue;
       if (!wantsRender(next)) continue;
       renderPage(next, view && version === revision ? view : undefined);
@@ -472,7 +431,6 @@ async function pumpRenders() {
     }
   } finally {
     renderPumping = false;
-    // Pages queued while the last one was drawn (queueRender found the pump busy).
     if (renderQueue.size) queueMicrotask(pumpRenders);
   }
 }
@@ -480,9 +438,6 @@ const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, r
   displayQuality = value;
   zoomDetail = detail;
   zoomRaster = rasterOnZoom;
-  // A filter list (never "none"): dark pages append invert() to it, and "none invert()" is
-  // invalid CSS. At 100 % there is none at all (dark pages fall back to contrast(100%)): an
-  // identity filter still makes every page a filtered layer, redrawn whole on each change.
   if (value.contrast === 100 && value.brightness === 100) document.documentElement.style.removeProperty("--page-filter");
   else document.documentElement.style.setProperty("--page-filter", `contrast(${value.contrast}%) brightness(${value.brightness}%)`);
   if (preloadChanged) {
@@ -493,8 +448,6 @@ const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, r
   }
   if (rasterChanged) redrawPdfPages();
 });
-// PDF pages drawn again: another quality, or a screen with another pixel density (the window
-// moved to another screen, or the browser zoom changed; see rasterTarget).
 function redrawPdfPages() {
   backgrounds?.clear();
   for (const panel of panels) {
@@ -508,7 +461,6 @@ function redrawPdfPages() {
   let timer;
   matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
     clearTimeout(timer);
-    // Interface zoom changes the ratio several times in a row: redraw once, at the last one.
     timer = setTimeout(() => { if (doc && zoomRaster) redrawPdfPages(); watchPixelRatio(); }, 300);
   }, { once: true });
 })();
@@ -522,13 +474,11 @@ const audio = new AudioController(
 );
 audio.transcript = new TranscriptController(audio);
 audio.processing = new AudioProcessing(audio.audio);
-let addedStore = null; // recordings added in NoteComplete, set up with the library below
+let addedStore = null;
 let markdownAudioKey = "", markdownAudioOpen = 0;
 const markdownAudio = markdownAudioFollow();
 const selection = new SelectionController({
-  // A part of a graph or table selects all of it (pickWhole, with the object's editor).
   call: (op, args) => (op === "pick" ? pickWhole(args) : call(op, args)),
-  // A graph or table is removed in one step.
   removeWhole: (item) => action("drawMany", { page: item.page, replace: item.compound.items, lines: [], images: [] }),
   patch: patchItem,
   remove: (item) => action("remove", { page: item.page, itemId: item.id }),
@@ -536,19 +486,12 @@ const selection = new SelectionController({
   editable: () => !!doc && !busy(),
   changed: toolOptions,
   status,
-  // The ⋯ circle of a selection: the item's menu.
   menu: (item, x, y) => itemMenu(item, x, y),
-  // A graph, table or prefab resized: drawn again at the new size (redrawResized).
   redraw: (item, adjustment) => redrawResized(item, adjustment),
-  // Let go over another page: moved there.
   dropTo: (item, target, start, client) => moveToPage(item, target, start, client),
-  // Double-clicking a selected prefab, graph or table opens its editor.
   edit: (item) => editCompound(item),
 });
-// Status is a transient toast, not a permanent strip; errors stay up longer.
 let statusTimer = 0;
-// Never over the tool bars: above the lowest bar that sits at the bottom (phones, a
-// tablet's dock held upright), also after the screen turns.
 function uiZoom() {
   const z = parseFloat(document.documentElement.style.zoom);
   return Number.isFinite(z) && z > 0 ? z : 1;
@@ -556,8 +499,6 @@ function uiZoom() {
 function placeStatus() {
   const z = uiZoom(), vh = innerHeight / z;
   let bottom = 0;
-  // Looked up one by one: a selector list with a class searched every element of the drawn
-  // pages (thousands on a page with much ink) each time a message showed, on every jump.
   for (const bar of [$("toolbar"), document.querySelector(".navigation"), document.getElementById("tabletDock")]) {
     if (!bar) continue;
     const r = bar.getBoundingClientRect();
@@ -573,8 +514,6 @@ function status(text, error = false) {
   clearTimeout(statusTimer);
   if (text) statusTimer = setTimeout(() => $("status").classList.remove("show"), error ? 8000 : 2800);
 }
-// A click on the message copies its text (an error to report, a path, a link), and it stays a
-// moment longer to say so; the pointer over it keeps it shown.
 $("status").addEventListener("click", () => {
   const box = $("status"), text = box.textContent.trim();
   if (!text || !box.classList.contains("show")) return;
@@ -594,7 +533,6 @@ $("status").addEventListener("pointerenter", () => clearTimeout(statusTimer));
 $("status").addEventListener("pointerleave", () => {
   if ($("status").classList.contains("show")) statusTimer = setTimeout(() => $("status").classList.remove("show", "copied"), 1500);
 });
-// The app's own links (notecomplete:install) and local file links (file://...) on notebook pages.
 document.addEventListener("click", async (event) => {
   const link = event.target.closest?.("a.ink-link, a[href^='notecomplete:']");
   const href = link?.getAttribute("href") || "";
@@ -631,14 +569,12 @@ document.addEventListener("click", async (event) => {
     }
   }
 }, true);
-// Add this site to the Home Screen / install it as an app. Browsers that offer an install
-// prompt (Chrome, Edge, Android) show it; elsewhere (Safari on iPhone and iPad) the steps.
 async function installApp() {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (standalone || window.notecompleteUpdates || window.ReactNativeWebView) return status("NoteComplete is already installed here.");
   let host = null, offered = null;
-  try { host = window.parent !== window ? window.parent.notecompleteTabHost : null; } catch { /* Another origin. */ }
-  try { offered = await (host?.install ? host.install() : installPrompt()); } catch { /* Steps instead. */ }
+  try { host = window.parent !== window ? window.parent.notecompleteTabHost : null; } catch {   }
+  try { offered = await (host?.install ? host.install() : installPrompt()); } catch {   }
   if (offered === "accepted") return status("Installed. NoteComplete is on your Home Screen and in your apps.");
   if (offered === "dismissed") return;
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -650,7 +586,6 @@ async function installApp() {
   $("installDialog").showModal();
 }
 $("installOk").onclick = () => $("installDialog").close();
-// Help → Add this site as an app…, in browsers only (the desktop and Android apps are installed).
 if ($("installApp")) {
   $("installApp").hidden = !!(window.notecompleteUpdates || window.ReactNativeWebView);
   $("installApp").onclick = () => installApp();
@@ -663,8 +598,6 @@ function installPrompt() {
   deferredInstall = null;
   return event.prompt().then(() => event.userChoice).then((choice) => choice.outcome);
 }
-// ?open=<file on this site> opens it at start (the website's welcome notebook), and
-// notes=1 shows its Notes panel. Only files of this site, never another address.
 let openedFromAddress = false;
 async function openFromAddress() {
   const wanted = tabParams.get("open");
@@ -676,18 +609,12 @@ async function openFromAddress() {
     const response = await fetch(url);
     if (!response.ok) throw Error(`Could not open ${url.pathname.split("/").pop()} (${response.status}).`);
     await load(new File([await response.blob()], decodeURIComponent(url.pathname.split("/").pop())));
-    // notes=1: the Notes panel open, formatted, so its links can be followed.
     if (tabParams.get("notes") === "1") {
-      // Once the panel is open (its notes loaded), not after a guessed delay.
       if ($("notesToggle").getAttribute("aria-expanded") !== "true") await $("notesToggle").onclick();
       if ($("notesPreview")?.getAttribute("aria-pressed") === "false") $("notesPreview").click();
     }
   } catch (e) { status(e.message, true); }
 }
-// Files the system hands over ("Open with…", double-click, Share): the desktop app's tab asks
-// for its file; the installed web app gets them from launchQueue (file_handlers in the
-// manifest) or the share target, possibly before the engine is ready, so they wait in launchedFiles. One document per tab:
-// the first file opens, the others are named in the status.
 const launchedFiles = [];
 const launchedHandles = new WeakMap();
 let saveFileHandle = null;
@@ -700,13 +627,12 @@ window.launchQueue?.setConsumer(async (params) => {
         launchedHandles.set(file, handle);
         files.push(file);
       }
-    } catch { /* Gone or not allowed. */ }
+    } catch {   }
   }
   if (!files.length) return;
   launchedFiles.splice(0, launchedFiles.length, ...files);
   openLaunched();
 });
-// Files shared to the installed web app (share_target): sw.js keeps them for this page.
 async function sharedFiles() {
   history.replaceState(null, "", location.pathname);
   if (!window.caches) return [];
@@ -731,10 +657,8 @@ async function openLaunched() {
       await openedLocal(desktop.path, desktop.name, file);
       sendInbox?.publish();
       sendInbox?.publishRecent();
-      // Files sent from the browser to the notebook this tab was opened for.
       return await sendInbox?.take();
     }
-    // A window opened to choose where sent files go (no notebook was open).
     await sendInbox?.take();
     if (tabParams.get("shared") === "1" && !launchedFiles.length) launchedFiles.push(...await sharedFiles());
     const [file, ...rest] = launchedFiles.splice(0);
@@ -758,28 +682,17 @@ function call(op, args = {}, transfer = null) {
   reply.then(answered, answered);
   return reply;
 }
-// A sharing session (collab.js, loaded only when one starts). While it holds the open
-// note, edits go into the session's shared order and come back to be applied here
-// (applyShared), so every copy applies the same edits in the same order.
 let collab = null, sharedText = false;
 function mutate(op, args = {}) {
   if (collab?.readOnly) return Promise.reject(Error("This note is shared view-only: you can read it and follow along."));
   if (collab?.ink) return collab.submit(op, args);
   return op === "draw" ? call(op, args).then(viewAfter) : call(op, args);
 }
-// The engine answers a drawn line with the new item alone (worker.js `draw`), not with the
-// page as it answers every other edit. Here that becomes the page's view again: the item
-// put into the view the page holds, when that view shows the note just before the line
-// (draw-patch.js), and otherwise the view asked from the engine, as before. `drawnItems`
-// keeps, by the view made, the line's id, and the item with the view it was put into, so
-// the page can add that one element instead of drawing everything again (addDrawn).
 const drawnItems = new WeakMap();
 async function viewAfter(reply) {
   const drawn = reply?.drawn;
   if (!drawn) return reply;
   const p = panels[drawn.page];
-  // The page's newest view: the one waiting for the pen to pause (laterRender), or the
-  // one on screen.
   for (const base of [p?.pendingView, p?.view]) {
     const next = base && applyDrawPatch(base, drawn);
     if (next) {
@@ -799,7 +712,6 @@ async function pageView(index) {
   viewCache.put(index, view, generation);
   return view;
 }
-// Notes of 32 MB and more replace the engine's worker when they close (engine.js).
 const engine = new Engine({
   create: () => new Worker("./worker.js", { type: "module" }),
   onReady() {
@@ -808,7 +720,6 @@ const engine = new Engine({
     $("open").disabled = $("emptyOpen").disabled = false;
     status("Ready. Everything is processed on your device.");
     openFromAddress();
-    // Back from a restart for an update: this tab's document again; otherwise files handed over.
     restoreAfterUpdate().then((restored) => { if (!restored) openLaunched(); });
     window.ReactNativeWebView?.postMessage(
       JSON.stringify({ type: "noteful-ready" }),
@@ -827,7 +738,6 @@ function canReplace() {
     confirm("You have unsaved changes. Open another document and discard them?")
   );
 }
-// While a document opens (`opening`), Home stays hidden so switching never flashes it.
 function reset({ opening = false, keepSession = false } = {}) {
   resizeMode = null;
   if (notes?.visible) {
@@ -903,33 +813,33 @@ function reset({ opening = false, keepSession = false } = {}) {
     collab?.documentChanged();
   }
 }
-// The format Save writes for a document made with New document; null saves a project.
 let saveAs = null;
-// A Word, OpenDocument, Excel or CSV file shown as Markdown: read-only, Save writes a .md.
 let converted = false;
-// That file itself, for "Open in Euro-Office" in the text view's bar.
 let officeFile = null;
-// The pictures of a converted document (files the Markdown links to, "<name>_files/…"), their
-// folder name, and the copy this session already saved (a later Save updates it).
 let convertedImages = [], convertedFolder = "", copyTarget = null;
-const imageUrls = new Map();
+let imageUrls = new Map(), imageDocumentPath = "";
 const PICTURE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", svg: "image/svg+xml" };
-// A picture a text document links to: kept in memory for a converted document, read from beside
-// the file for a Markdown file on this device (the desktop app), otherwise not available.
-async function textImageUrl(path) {
-  if (imageUrls.has(path)) return imageUrls.get(path);
+function textImageUrl(path) {
+  const cache = imageUrls;
+  const documentPath = imageDocumentPath, cacheKey = `${documentPath}\0${path}`;
+  if (cache.has(cacheKey)) return cache.get(cacheKey);
   const type = PICTURE_TYPES[path.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1]];
   if (!type) return null;
-  let bytes = convertedImages.find((image) => image.path === path)?.bytes || null;
-  if (!bytes && !converted && docMember?.source === "local" && window.notecompleteFiles?.readSibling) bytes = await window.notecompleteFiles.readSibling(docMember.path, path).catch(() => null);
-  if (!bytes) return null;
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  imageUrls.set(path, url);
-  return url;
+  const pending = (async () => {
+    let bytes = convertedImages.find((image) => image.path === path)?.bytes || null;
+    if (!bytes && !converted && documentPath) bytes = await window.notecompleteFiles?.readSibling?.(documentPath, path);
+    return bytes && cache === imageUrls && documentPath === imageDocumentPath ? URL.createObjectURL(new Blob([bytes], { type })) : null;
+  })().catch(() => null).then((url) => {
+    if (!url) cache.delete(cacheKey);
+    return url;
+  });
+  cache.set(cacheKey, pending);
+  return pending;
 }
 function releaseImages() {
-  for (const url of imageUrls.values()) URL.revokeObjectURL(url);
-  imageUrls.clear();
+  for (const pending of imageUrls.values()) pending.then((url) => { if (url) URL.revokeObjectURL(url); });
+  imageUrls = new Map();
+  imageDocumentPath = "";
   convertedImages = []; convertedFolder = ""; copyTarget = null;
 }
 const SAVE_TEXT_TITLE = $("textSave").title;
@@ -946,8 +856,6 @@ async function load(file, preparedDocument = null) {
     status("Wait for the current operation to finish.", true);
     return;
   }
-  // Office files open in the text view or in Euro-Office: the kind's default, a choice made in an
-  // "Open with" menu, or the chooser when the default is "Ask each time" (open-with-ui.js).
   if (!preparedDocument && file?.name) {
     const way = await chooseOpener(file.name);
     if (way.cancelled) {
@@ -973,13 +881,11 @@ async function load(file, preparedDocument = null) {
   editing = true;
   status("Opening document…");
   try {
-    // A recovered automatic save keeps the note it belongs to (its notes, recordings, slots).
     const recovering = autosave.takeRecoveringKey();
     const fingerprint = recovering ? Promise.resolve(recovering) : noteFingerprint(file).catch(() => "");
     const prepared = preparedDocument || await prepareDocument(file);
     const nextFileName = file?.name || prepared.title || "";
     const nextDocKind = prepared.kind || "";
-    // HTML pages and text/Markdown files have their own views instead of the page editor.
     if (prepared.kind === "html" || prepared.kind === "text") {
       reset({ opening: true });
       activeFileName = nextFileName;
@@ -995,11 +901,9 @@ async function load(file, preparedDocument = null) {
         await textView.open({ text: prepared.text, name: sideTitle, markdown: prepared.markdown ?? (isMarkdownName(file.name) || isDiagramName(file.name)), key: file.name });
         if (!textView.diagram && (isMarkdownName(file.name) || prepared.markdown || textView.markdown)) await openMarkdownAudio();
         textSource.forget();
-        // Its notes (a guest keeps the shared ones, bound by the session).
         if (collab?.role !== "guest") notes?.load(sideFp, { core: false });
       }
       if (prepared.converted) {
-        // Editable as Markdown: Save writes a copy beside the file, never over it.
         $("textSave").hidden = false;
         $("textSave").title = "Save a Markdown copy (Ctrl S): the original file is never changed";
       }
@@ -1010,7 +914,6 @@ async function load(file, preparedDocument = null) {
       collab?.documentChanged();
       return;
     }
-    // The bytes are transferred to the worker, so their size is read first.
     const openedBytes = prepared.bytes?.byteLength || 0;
     const result = await call("open", {
       ...prepared,
@@ -1020,7 +923,6 @@ async function load(file, preparedDocument = null) {
       name: file?.name || "",
       page: 0,
     });
-    // Both worker and UI retain the previous document until the replacement validates.
     reset({ opening: true, keepSession: true });
     if (launchedHandles.has(file)) saveFileHandle = launchedHandles.get(file);
     activeFileName = nextFileName;
@@ -1029,7 +931,6 @@ async function load(file, preparedDocument = null) {
     tapeMode = "note";
     tapeTaps.clear();
     find.reset(await fingerprint);
-    // A guest keeps the session's shared notes (collab.js binds them), not the note's own.
     if (collab?.role !== "guest") notes?.load(find.fingerprint);
     const token = ++epoch;
     revision++;
@@ -1058,7 +959,6 @@ async function load(file, preparedDocument = null) {
     buildPages(result.page_sizes);
     updateTools(result);
     layerPanel(result.layers);
-    // Recordings that came inside a .nfedit or legacy .notecomp join the ones kept for this note.
     const incoming = (result.added_audio || []).map((a) => ({ id: a.id, name: a.name, mime: a.mime, created: a.created, blob: new Blob([a.bytes], { type: a.mime }) }));
     audio.open(result.audio || [], result.recordings || [], await addedStore.load(find.fingerprint, incoming));
     if (prepared.kind === "project" && result.study && find.fingerprint) {
@@ -1074,7 +974,6 @@ async function load(file, preparedDocument = null) {
     rememberDocument();
     await renderPage(panels[0], result);
     void ensureDocumentCover({ skipExisting: true });
-    // A Goodnotes or Notability notebook is now a note: it is saved as a .nfedit that keeps it.
     if (prepared.kind === "notebook") {
       const left = result.import_warnings || [];
       status(`${({ notability: "Notability notebook", rnote: "Rnote note" })[result.origin?.format] || "Goodnotes notebook"} opened as a note. Save keeps it as a .nfedit project with the notebook inside.${left.length ? ` Not brought over: ${left.join("; ")}.` : ""}`, false);
@@ -1088,11 +987,8 @@ async function load(file, preparedDocument = null) {
     editing = false;
   }
 }
-// `at`: { page, point } where a pasted picture goes (its centre); `any`: any image the browser
-// reads (the clipboard's).
 async function importImages(files, { at = null, any = false } = {}) {
   if (!doc || busy()) return;
-  // Pictures copied from NoteComplete carry their items (png-clip.js): those come back editable.
   const plain = [];
   for (const file of files) {
     const c = await pictureClip(file);
@@ -1142,9 +1038,6 @@ async function importImages(files, { at = null, any = false } = {}) {
     editing = false;
   }
 }
-// A blank page after page `after`, the size of that page (one undoable edit). In a note of
-// infinite canvases it is a new canvas, at a canvas's starting size (it grows as you write).
-// Used by the button below the last page and by a drawing tablet's dock (collab.js).
 async function addBlankPage(after, before = false) {
   if (!doc || busy()) return;
   const size = doc.canvas ? CANVAS_START : panels[after]?.size;
@@ -1152,14 +1045,10 @@ async function addBlankPage(after, before = false) {
   const at = before ? after : after + 1;
   await action("insertPages", { at, pages: [{ size: [...size] }], focus: at });
 }
-// The right-click entries for a blank page before or after page `index`.
 function blankPageEntries(index, { scroll = false } = {}) {
-  // The page's size, as Pages → Page size does it, for this page: only where pages can change
-  // size (not a canvas, which grows by itself; not a view-only note or a read-only guest).
   const resizable = !doc?.canvas && !$("resizePage").disabled;
   const onThisPage = (run) => () => { if (scroll) jump(index); else setPage(index); run(); };
   const what = doc?.canvas ? "canvas" : "blank page";
-  // Before | after on one line, and Page size | Resize by dragging on the next (context-menu.js pair).
   const short = doc?.canvas ? "Canvas" : "Page";
   return [
     { pair: [
@@ -1173,7 +1062,6 @@ function blankPageEntries(index, { scroll = false } = {}) {
     ] },
   ].filter(Boolean);
 }
-// Below the last page: scrolling past the end offers a new blank page of the same size.
 function addPageButton() {
   const button = document.createElement("button");
   button.type = "button";
@@ -1214,8 +1102,6 @@ function buildPages(sizes) {
     el.onpointerdown = (e) => {
       if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame")) return;
       p.audioTap = tool === "pan" && e.button === 0 ? [e.clientX, e.clientY] : null;
-      // A second press close by, soon after the first: a double-click (the page is redrawn
-      // between the two when the first selects, so the browser's dblclick may never come).
       const last = lastPress;
       lastPress = e.button === 0 ? { p, t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
       p.doublePress = last && last.p === p && e.timeStamp - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8 ? [e.clientX, e.clientY] : null;
@@ -1243,10 +1129,7 @@ function buildPages(sizes) {
       if (e.button === 2 && e.target.matches?.(".text-editor")) e.target.selectionBeforeRightClick = [e.target.selectionStart, e.target.selectionEnd];
     }, true);
     el.oncontextmenu = async (event) => {
-      // Inside the text box being typed nothing is removed: right-click (Shift too) on Chinese
-      // opens its panel (the selected Chinese when there is some); elsewhere the field's own menu.
       if (textBox.active && event.target.closest?.(".text-editor")) {
-        // The selection from before this click (the browser may have just selected the word under it).
         const area = event.target.closest(".text-editor"), [a, b] = area.selectionBeforeRightClick || [0, 0];
         const chosen = area.value.slice(a, b).trim();
         area.setSelectionRange(a, b);
@@ -1258,14 +1141,9 @@ function buildPages(sizes) {
         }
         return;
       }
-      // Right-click: a menu for what is under the pointer (or the page). Shift + right-click
-      // removes it at once, as right-click did before; Ctrl+Z brings it back. On Chinese printed
-      // in the PDF (its text layer), Shift + right-click opens that character's panel instead.
       event.preventDefault();
       if (!doc || editing || busy() || !p.view) return;
-      // Not while text is selected: a right-click there means copy, not delete.
       const chosen = selectedText(window.getSelection());
-      // Text selected in the page text layer: Translate (with favorites/search), Chinese lookup, and Copy.
       if (chosen) return pageZhSelection(chosen, event.clientX, event.clientY);
       if (!event.shiftKey) return pageMenu(p, point(event, p), event.clientX, event.clientY);
       const zh = hasHan(p.el.textContent) && svgHit(p.el, event.clientX, event.clientY);
@@ -1282,7 +1160,6 @@ function buildPages(sizes) {
     };
     el.onclick = async (event) => {
       if (!p.audioTap || tool !== "pan") return;
-      // Tapping tape uncovers or covers what is under it, as in Noteful.
       const [tx, ty] = point(event, p);
       const tape = [...(p.view?.tapes || [])].reverse().find(({ bounds: [bx, by, bw, bh] }) => tx >= bx && tx <= bx + bw && ty >= by && ty <= by + bh);
       if (tape) {
@@ -1290,7 +1167,6 @@ function buildPages(sizes) {
         toggleTape(p, tape);
         return;
       }
-      // Tapping a sticky note makes it (and the ink and text on it) see-through, or solid again.
       const sticky = stickyAt(p.render, tx, ty);
       if (sticky) {
         p.audioTap = null;
@@ -1438,7 +1314,6 @@ function buildPageList() {
   for (const panel of panels) thumbnailObserver.observe(panel.pageButton);
   markPage();
 }
-// Drag a page card vertically in #pageList (by its grip on touch/pen, or anywhere on mouse) to reorder pages.
 $("pageList").addEventListener("pointerdown", (down) => {
   if (!doc || panels.length < 2 || editing || busy()) return;
   const item = down.target.closest(".page-item");
@@ -1457,7 +1332,7 @@ $("pageList").addEventListener("pointerdown", (down) => {
       dragging = true;
       grab = startY - item.getBoundingClientRect().top;
       item.classList.add("dragging");
-      try { item.setPointerCapture(pointer); } catch { /* Released already. */ }
+      try { item.setPointerCapture(pointer); } catch {   }
     }
     item.style.transform = "";
     const others = siblings().filter((el) => el !== item);
@@ -1491,7 +1366,6 @@ $("pageList").addEventListener("pointerdown", (down) => {
   addEventListener("pointerup", finish);
   addEventListener("pointercancel", finish);
 });
-// Paper stays underneath so widened pages show blank paper beside the PDF.
 const textBox = textBoxController({
   call,
   action: (...a) => action(...a),
@@ -1517,10 +1391,8 @@ const textBox = textBoxController({
   noteKey: () => { try { return find.fingerprint || ""; } catch { return ""; } },
   $,
 });
-// Chinese input (chinese/ime.js) in the other places text is typed; Settings → Chinese in View.
 for (const id of ["chatInput", "findInput", "quizCheckText", "practiceFixFront", "practiceFixBack", "practiceExplainedArea", "practiceAskInput"]) if ($(id)) chineseField($(id));
 if ($("zhSettingsOpen")) $("zhSettingsOpen").onclick = openZhSettings;
-// Math Mode toolbar & R Statistics Bridge (math/math-bar.js).
 const mathBar = createMathBar({
   container: $("mathModeBar"),
   canShow: () => Boolean(doc) && !home?.visible,
@@ -1558,7 +1430,6 @@ const mathBar = createMathBar({
 if ($("mathModePill")) $("mathModePill").onclick = () => mathBar.toggle();
 if ($("viewMathMode")) $("viewMathMode").onclick = () => { closeMenus?.(); mathBar.toggle(); };
 if ($("mathSettingsOpen")) $("mathSettingsOpen").onclick = () => { closeMenus?.(); mathBar.openSettings("math"); };
-// Edit PDF (pdf-edit.js): a PDF's printed text turned into text boxes, block by block.
 const pdfEdit = pdfEditController({
   call,
   action: (...a) => action(...a),
@@ -1569,14 +1440,12 @@ const pdfEdit = pdfEditController({
   backgrounds: () => backgrounds,
   point: (e, p) => point(e, p),
   openText: (p, at) => textBox.open(p, at),
-  // An object taken out of the PDF: selected with Select, to drag it.
   selectNew: (p) => {
     document.querySelector('#toolbar [data-tool="select"]')?.click();
     selection.selectId(p.index, `image:${doc.edit_count - 1}`);
   },
   isBusy: () => busy(),
 });
-// Locked items: a dashed outline with a padlock, shown while the Lock tool is chosen.
 function lockMarks(view) {
   const svg = document.createElementNS(ns, "svg");
   svg.classList.add("lock-layer");
@@ -1593,15 +1462,12 @@ function lockMarks(view) {
   }
   return svg;
 }
-// A PDF page's raster is a canvas under the page's SVG, or a picture inside it on pages with
-// much ink (pdf-background.js explains why). Past this many ink elements, a picture.
 const INK_HEAVY = 100;
 function inkCount(svg) {
   let count = 0;
   for (let at = svg.indexOf('data-item="'); at >= 0; at = svg.indexOf('data-item="', at + 1)) count++;
   return count;
 }
-// The canvas over the PDF's rectangle on the page.
 function placeRaster(canvas, place, size) {
   canvas.className = "pdf-raster";
   Object.assign(canvas.style, {
@@ -1612,8 +1478,6 @@ function placeRaster(canvas, place, size) {
   });
   return canvas;
 }
-// With the PDF as a canvas beneath the SVG, the paper colour moves from the SVG to the render
-// behind both, and blending (highlighter) happens in the render (style.css), not the SVG alone.
 function underPaper(render) {
   const svg = render.firstElementChild, paper = svg?.querySelector("[data-background] > rect");
   if (!paper || render.dataset.paper) return;
@@ -1622,11 +1486,8 @@ function underPaper(render) {
   paper.setAttribute("fill", "none");
   svg.style.isolation = "auto";
 }
-// The raster a page shows (a canvas, or a picture's URL), to release.
 const shownRaster = (render) => render?.querySelector(":scope > canvas.pdf-raster") || render?.querySelector("[data-background] > image:not(.pdf-detail)")?.getAttribute("href");
-// When the pages last scrolled or zoomed (scrollPause: PDF rasters wait for a pause).
 let lastScrollAt = 0;
-// Fast zoom sharpening of PDF pages (pdf-detail.js).
 const { ZOOM_DETAIL_PAUSE_MS, dropDetail, pdfImage, rasterWidthFor, scheduleDetail } = pdfDetail({
   $,
   INK_HEAVY,
@@ -1641,7 +1502,6 @@ const { ZOOM_DETAIL_PAUSE_MS, dropDetail, pdfImage, rasterWidthFor, scheduleDeta
     get zoomDetail() { return zoomDetail; },
   },
 });
-// Tape state is a view choice: a mode for the whole note plus per-tape taps.
 let tapeMode = "note";
 const tapeTaps = new Map();
 function tapeOpen(p, tape) {
@@ -1649,14 +1509,7 @@ function tapeOpen(p, tape) {
   if (tapeTaps.has(key)) return tapeTaps.get(key);
   return tapeMode === "note" ? tape.revealed : tapeMode === "revealed";
 }
-// The tape's stripes (the core's TAPE_DEFS) come as one pattern per page SVG, id ncTape,
-// painted onto each tape's copy by a CSS rule. Safari on iOS draws them unreliably that way:
-// every page has the same id, and the paint is a url() in a style sheet. Here each page gets
-// its own pattern id and the copies get it as plain attributes, which every browser
-// resolves; the style rule goes, so no page's copy depends on another page's pattern.
 function paintTapes(render, key) {
-  // A strip of tape gets its stripes as shapes (tape-stripes.js): Safari on iPad painted the
-  // pattern as a solid white box. The pattern stays for anything else striped.
   if (render) stripeTapes(render);
   const pattern = render?.querySelector('pattern[id^="ncTape"]');
   if (!pattern) return;
@@ -1688,7 +1541,6 @@ function setTapeMode(mode) {
   for (const p of panels) applyTapes(p);
   status(mode === "revealed" ? "All tape lifted." : mode === "covered" ? "All tape covering." : "Tape as saved in the note.");
 }
-// Thumbnails in the page list, and its current page (page-thumbnails.js).
 const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview } = pageThumbnails({
   call,
   paintTapes,
@@ -1704,9 +1556,6 @@ const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, 
     get panels() { return panels; },
   },
 });
-// Phones held upright (narrow) and phones held sideways (short) both get the compact
-// layout: the page list is a drawer over the pages and undo, redo and the panel toggles
-// share the page row, so the chrome does not eat a short screen.
 const COMPACT = "(max-width:700px), (orientation: landscape) and (max-height:500px)";
 const phoneLayout = matchMedia(COMPACT);
 const pagesDrawer = $("pagesDrawer");
@@ -1732,9 +1581,6 @@ phoneLayout.addEventListener("change", () => {
   pagesDrawer.classList.remove("closed");
   syncPagePanel();
 });
-// Narrow windows: undo, redo and the panel toggles join the page row, so phones get two
-// bars (pages, tools) instead of three. Wider windows drop the tool labels before the
-// toolbar would wrap or push tools out of sight.
 function placeToolbarActions() {
   const actions = document.querySelector(".toolbar-actions");
   if (phoneLayout.matches) document.querySelector(".navigation .spacer").after(actions);
@@ -1742,8 +1588,6 @@ function placeToolbarActions() {
   fitTools();
 }
 let fitFrame = 0;
-// The bar is fitted again whenever its width changes: a note opening (the bar was hidden on
-// Home and measured nothing), the side panels, the window. Height changes are its own doing.
 {
   let fittedWidth = -1;
   new ResizeObserver(([entry]) => {
@@ -1768,16 +1612,13 @@ function fitTools() {
     toolOptions();
   });
 }
-// View → Hide the menu bar: the bar with File, Edit, View… slides up out of sight and peeks
-// out again while the pointer is at the top edge (or a menu in it is open). Remembered here.
 function setMenuBarAutoHide(on) {
   document.body.classList.toggle("menubar-autohide", on);
   $("menuBarAutoHide").setAttribute("aria-checked", String(on));
-  try { localStorage.setItem("notecomplete-menubar-autohide", on ? "1" : "0"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-menubar-autohide", on ? "1" : "0"); } catch {   }
   if (doc) requestAnimationFrame(resize);
 }
-try { setMenuBarAutoHide(localStorage.getItem("notecomplete-menubar-autohide") === "1"); } catch { /* Optional. */ }
-// Escape out of one of its menus lets a hidden bar slide away again (focus would hold it out).
+try { setMenuBarAutoHide(localStorage.getItem("notecomplete-menubar-autohide") === "1"); } catch {   }
 addEventListener("keyup", (e) => {
   if (e.key === "Escape" && document.body.classList.contains("menubar-autohide") && $("commandBar").contains(document.activeElement) && !$("commandBar").querySelector("details[open]")) document.activeElement.blur();
 });
@@ -1786,29 +1627,24 @@ $("menuBarAutoHide").onclick = () => {
   setMenuBarAutoHide(on);
   status(on ? "Menu bar hidden: move the pointer to the top edge to see it." : "Menu bar shown.");
 };
-// View → Tool names in the tool bar: off, the tools show only their icons (names in tooltips).
 const toolNamesOn = () => $("toolNames").getAttribute("aria-checked") !== "false";
-try { if (localStorage.getItem("notecomplete-tool-names") === "0") $("toolNames").setAttribute("aria-checked", "false"); } catch { /* Optional. */ }
+try { if (localStorage.getItem("notecomplete-tool-names") === "0") $("toolNames").setAttribute("aria-checked", "false"); } catch {   }
 $("toolNames").onclick = () => {
   const on = !toolNamesOn();
   $("toolNames").setAttribute("aria-checked", String(on));
-  try { localStorage.setItem("notecomplete-tool-names", on ? "1" : "0"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-tool-names", on ? "1" : "0"); } catch {   }
   fitTools();
   status(on ? "Tool names shown when they fit." : "Tool bar: icons only.");
 };
-// View → Tool bar (or the page row's button): the page row and the tools at the top (default)
-// or the bottom, or as columns on the left or right, like the drawing tablet's dock. Every layout but a
-// phone held upright uses it (style.css); remembered on this device.
 function setLandscapeDock(side) {
   if (!["top", "bottom", "left", "right"].includes(side)) side = "top";
   document.body.dataset.landscapeDock = side;
   for (const b of document.querySelectorAll("[data-dock-menu]")) b.setAttribute("aria-pressed", String(b.dataset.dockMenu === side));
-  // The page row's own button shows where the bar is now and moves it on: top → bottom → left → right.
   const next = DOCK_NEXT[side];
   $("dockCycle").querySelector("svg").innerHTML = document.querySelector(`[data-dock-menu="${side}"] svg`).innerHTML;
   $("dockCycle").title = `Tool bar: ${side}. Move it to the ${next} (also View → Tool bar)`;
   $("dockCycle").setAttribute("aria-label", `Move the tool bar to the ${next}`);
-  try { localStorage.setItem("notecomplete-landscape-dock", side); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-landscape-dock", side); } catch {   }
   if (doc) requestAnimationFrame(() => { resize(); toolOptions(); });
 }
 const DOCK_NEXT = { top: "bottom", bottom: "left", left: "right", right: "top" };
@@ -1825,7 +1661,6 @@ function placeholder(p) {
   p.render = null;
   p.overlay = null;
   p.ink = null;
-  // Its text and search layers go with it (find.js makes them again when it is back).
   p.textLayer = null;
   p.findLayer = null;
   const span = document.createElement("span");
@@ -1844,8 +1679,6 @@ function resize() {
   const fit = zoom === "fit",
     pages = $("pages"),
     styles = getComputedStyle(pages);
-  // Free position pads the sides by half a window so pages can move anywhere; Fit uses the
-  // normal margin (the top padding) instead, or the pages would fit into almost nothing.
   const gutter = pages.dataset.align === "free"
     ? 2 * parseFloat(styles.paddingTop)
     : parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
@@ -1854,35 +1687,22 @@ function resize() {
   const colGap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 24;
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
   const reraster = [];
-  // Every width first, then every read: a read right after each write laid out the whole
-  // document once per page (a long note took 100 ms and more for each zoom step).
   for (const p of panels) p.el.style.width = (fit ? fitWidth : p.size[0] * zoom) + "px";
   for (const p of panels) {
-    // Only a page with a PDF raster can need another one. Reading clientWidth for every
-    // sheet forced a layout of the whole note on each zoom step. A .sheet has no border
-    // or padding, so the width just assigned is the width clientWidth would report.
-    // Setting off (the faster default): scale the raster we have; drawDetail sharpens what
-    // is on screen, so a whole-page re-render on every zoom step is unnecessary.
     if (!zoomRaster) break;
     if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
     const width = rasterWidthFor(Math.round(fit ? fitWidth : p.size[0] * zoom), viewportWidth);
     if (Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.08) {
-      // One kept drawn outside the band (keepObserver) is drawn afresh when it comes back.
       if (!p.near && p.index !== page && gesture?.panel !== p) unmountPage(p);
       else reraster.push(p);
     }
   }
   updateZoom();
   selection.render(panels[selection.item?.page]);
-  // A zoom step counts as motion: rasters for it wait for the zooming to pause
-  // (scrollPause), and so does the sharp part on screen, so steps passed through are
-  // never drawn.
   lastScrollAt = performance.now();
   for (const p of reraster) renderPage(p, p.view);
   scheduleDetail(ZOOM_DETAIL_PAUSE_MS);
 }
-// Decodes a page's embedded pictures (Image.decode, off the main thread) before the page goes
-// in; at most a moment, so a slow picture never holds the page back. True when there were some.
 async function decodePictures(render) {
   const hrefs = [...render.querySelectorAll('image[href^="data:image/"]')].map((el) => el.getAttribute("href"));
   if (!hrefs.length) return false;
@@ -1892,7 +1712,6 @@ async function decodePictures(render) {
 }
 async function renderPage(p, provided) {
   clearTimeout(p.renderTimer);
-  // A page from before the pages were rebuilt (restructure) draws nothing more.
   if (panels[p.index] !== p) return;
   if (gesture?.panel === p) {
     p.stale = true;
@@ -1915,7 +1734,6 @@ async function renderPage(p, provided) {
       p.stale = true;
       return;
     }
-    // A view kept from before (a zoom, a new raster) has only the edits it had then.
     const shows = provided && provided === p.view ? p.viewRevision : version;
     p.view = result;
     p.viewRevision = shows;
@@ -1924,41 +1742,27 @@ async function renderPage(p, provided) {
     const parsed = parsedPages.get(p.index);
     if (parsed?.view === result) {
       render.append(document.importNode(parsed.content, true));
-      // Most recently used last.
       parsedPages.delete(p.index);
       parsedPages.set(p.index, parsed);
     } else render.innerHTML = result.svg;
     paintTapes(render, p.index);
-    // Pictures on the page (prefabs, photos) are decoded before it is shown, off the main
-    // thread: Safari decoded them while painting the page coming into view, and a page with
-    // a prefab held the scrolling for a third of a second each time it came back.
     if (await decodePictures(render) && (note !== epoch || token !== p.token || version !== revision || gesture?.panel === p)) {
       if (gesture?.panel === p) p.stale = true;
       return;
     }
-    // An edit redraws the page's ink; the PDF raster under it stays the same,
-    // so the existing image moves over at once instead of blinking out while
-    // the background cache answers.
-    // With fast zoom sharpening the page raster stays at most window-wide (drawDetail).
-    // style.width is the width resize() just assigned; reading it avoids a layout flush.
     const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
-    // At another width the old raster (placed in page units) stays as a
-    // placeholder until the sharper one arrives.
     const inkItems = result.pdf_background ? inkCount(result.svg) : null;
     const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
     const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
     const pdfKey = result.pdf_background && JSON.stringify([result.pdf_background, p.size, displayWidth, rasterQual, globalThis.devicePixelRatio || 1, kind]);
     const previous = result.pdf_background && p.pdfKey && JSON.stringify(JSON.parse(p.pdfKey).slice(0, 2)) === JSON.stringify([result.pdf_background, p.size])
       ? p.render?.querySelector(":scope > canvas.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
-    // A canvas (this page's, or the previous one kept until the new raster is ready) lies
-    // beneath the SVG, so the SVG's paper must let it through.
     if (kind === "canvas" || previous?.localName === "canvas") underPaper(render);
     let kept = pdfKey === p.pdfKey ? previous : null;
     if (kept) {
       if (kept.localName === "canvas") render.prepend(kept);
       else render.querySelector("[data-background]")?.append(kept);
     } else if (result.pdf_background) {
-      // Synchronous cache hit: attach preloaded PDF raster immediately with zero scrollPause flicker.
       const place = backgroundPlacement(result.pdf_background, p.size);
       const cached = backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind);
       if (cached) {
@@ -1981,8 +1785,6 @@ async function renderPage(p, provided) {
     const overlay = document.createElementNS(ns, "svg");
     overlay.classList.add("overlay");
     overlay.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
-    // The new page goes in at once with what is still drawn over the old one: others' live
-    // lines, and strokes waiting for a render with their edit. Nothing blinks out between.
     if (p.overlay) overlay.append(...p.overlay.querySelectorAll(":scope > .remote-ink"));
     dropDetail(p);
     p.render = render;
@@ -1990,20 +1792,15 @@ async function renderPage(p, provided) {
     keepHeld(p, shows, true);
     const typing = textBox.isTypingOn(p);
     p.el.replaceChildren(render, overlay, lockMarks(result));
-    // The lag log names the page that just came in, with what it holds.
     if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems ?? inkCount(result.svg)} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
     showHeic(render, result.svg);
-    // What the page now shows, for a line added to it without a redraw (addDrawn).
     p.shown = result;
     p.inkItems = inkItems;
     if (resizeMode?.page === p.index) p.el.append(resizeFrame(p));
     textBox.restoreOnRender(p, shows, typing);
-    // Text boxes made from a PDF are drawn in its own font (pdf-edit.js), also in a later session.
     pdfEdit.fontsFor(p);
     typesetMath(render, result.texts);
     syncStickyNotes({ ...p, view: result }, render, `${epoch}`);
-    // Pinyin over the Chinese in text boxes, when on (chinese/ruby.js).
-    // Math and Chinese pinyin overlays on page text boxes, drawn on the SVG after render.
     const svgEl = render.querySelector(":scope > svg");
     if (svgEl && /\p{Script=Han}/u.test(result.svg)) rubySvg(svgEl).catch(() => {});
     find.paint(p);
@@ -2025,10 +1822,6 @@ async function renderPage(p, provided) {
     updatePagePreview(p);
     if (result.pdf_background && !kept) {
       const place = backgroundPlacement(result.pdf_background, p.size);
-      // Drawing a PDF page holds the main thread for a moment (pdf.js paints on it), so
-      // while the pages scroll the ones flying past wait: those in view for a pause or
-      // 400 ms at most, those just outside it for the scrolling to stop. One that leaves
-      // meanwhile is never drawn.
       await scrollPause(p);
       if (note !== epoch || token !== p.token || version !== revision) return;
       let raster = await backgrounds.raster(
@@ -2040,14 +1833,11 @@ async function renderPage(p, provided) {
         () => note === epoch && token === p.token && version === revision && p.near,
       );
       if (note !== epoch || token !== p.token || version !== revision) return;
-      // A URL also for a canvas too large for some screens (pdf-background.js rasterKind).
       if (typeof raster === "string") render.querySelector("[data-background]").append(pdfImage(raster, place));
       else {
-        // The same PDF page on two pages of the note: each shows its own copy.
         if (raster.isConnected && raster.parentNode !== render) raster = copyCanvas(raster);
         render.prepend(placeRaster(raster, place, p.size));
       }
-      // Unless another page has taken it from the cache meanwhile: then it is that page's.
       if (previous && previous !== raster && render.contains(previous)) {
         previous.remove();
         backgrounds.release(previous.localName === "canvas" ? previous : previous.getAttribute("href"));
@@ -2058,16 +1848,12 @@ async function renderPage(p, provided) {
       updatePagePreview(p);
     }
   } catch (e) {
-    // A raster skipped because the page left the screen while it waited is no error.
-    // Its PDF page skipped because it left the band while it waited: drawn when it is back
-    // (below, or the page observer), not left blank until the page is taken down and redrawn.
     if (e?.message === "No longer shown") p.pdfMissed = true;
     else if (note === epoch && token === p.token) {
       const error = document.createElement("p");
       error.className = "page-error";
       error.textContent = "Could not display this page: " + e.message;
       p.el.append(error);
-      // No text or ink left waiting over a page that could not be drawn.
       for (const h of p.held || []) if (h.revision <= version) for (const el of h.els) el.remove();
       p.held = (p.held || []).filter((h) => h.revision > version);
     }
@@ -2088,7 +1874,6 @@ function updateTools(result) {
   $("redo").disabled = !doc.can_redo;
   $("pageNumber").value = page + 1;
   $("pageLabel").textContent = `of ${doc.pages}`;
-  // The box fits the longest page number (no clipped digits in narrow and compact bars).
   $("pageNumber").style.setProperty("--digits", String(Math.max(2, String(doc.pages).length)));
   if (result && result.visible_imported != null) {
     $("counts").textContent =
@@ -2110,7 +1895,6 @@ function setPage(index) {
   updateZoom();
   notes?.pageChanged(index);
 }
-// With a box (page units) the page scrolls so that box sits in the upper third.
 function jump(index, box) {
   if (!doc || !Number.isInteger(index) || index < 0 || index >= doc.pages)
     return;
@@ -2123,7 +1907,6 @@ function jump(index, box) {
   viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + Math.max(-24, within);
   status(`Page ${index + 1}.`);
 }
-// Shift scrolls three times as far (fast scrolling with the keyboard).
 function scrollViewport(key, fast = false) {
   if ($("editor").hidden) return false;
   const viewport = $("viewport"), times = fast ? 3 : 1,
@@ -2149,7 +1932,6 @@ function scrollViewport(key, fast = false) {
   return true;
 }
 const barState = new ChromeState();
-// A wait for the pages to stop scrolling or zooming (renderPage's PDF rasters).
 const SCROLL_SETTLE_MS = 150, SCROLL_WAIT_MAX_MS = 400;
 async function scrollPause(p) {
   const start = performance.now();
@@ -2179,7 +1961,6 @@ $("viewport").onscroll = () => {
       const b = panels[start + 1]?.el.getBoundingClientRect().bottom ?? -Infinity;
       return Math.max(a, b);
     };
-    // Usually still on the same page (or its neighbour): two reads instead of a search.
     const here = panels[page]?.el.getBoundingClientRect();
     if (spread === 2) {
       const prevRowStart = (page & ~1) - 2;
@@ -2197,15 +1978,8 @@ $("viewport").onscroll = () => {
     setPage(low);
   });
 };
-// Tool settings open when a tool is chosen (View menu can turn that off), and
-// pressing the selected tool again toggles them.
 let toolSettingsAuto = true, optionsOpen = true;
-// A wide tool bar shows the tool's settings inline; pressing the selected tool opens them as
-// the full panel under it too (bigger swatches and every option), until a press elsewhere.
 let optionsPopped = false;
-// While the full panel is open from the strip, the strip stays in the tool bar as a copy of
-// the panel: what is pressed or changed in it is done on the panel's own control (by its
-// place in the tree), and the copy is made again whenever the panel changes.
 const toolMirror = (() => {
   let el = null, on = false, row = false, frame = 0, observer = null;
   const pathOf = (node) => { const path = []; for (let n = node; n && n !== el; n = n.parentElement) path.unshift([...n.parentElement.children].indexOf(n)); return path; };
@@ -2219,10 +1993,7 @@ const toolMirror = (() => {
     copy.removeAttribute("style");
     copy.className = `tool-options inline${row ? " inline-row" : ""}`;
     copy.setAttribute("aria-hidden", "false");
-    // Its ids go (kept as data-mirror-id): the panel's own controls stay the ones found by id
-    // (the View menu's "Pinyin over characters" clicks #zhRubyToggle, which the copy was).
     for (const n of copy.querySelectorAll("[id]")) { n.dataset.mirrorId = n.id; n.removeAttribute("id"); }
-    // Values typed or picked are properties, not attributes: carried across by hand.
     const from = $("toolOptions").querySelectorAll("input, select"), to = copy.querySelectorAll("input, select");
     from.forEach((f, i) => { if (to[i]) { to[i].value = f.value; if ("checked" in f) to[i].checked = f.checked; } });
     if (el) el.replaceWith(copy); else $("toolOptions").after(copy);
@@ -2255,12 +2026,12 @@ const toolMirror = (() => {
     },
   };
 })();
-try { toolSettingsAuto = localStorage.getItem("notecomplete-tool-settings-auto") !== "0"; } catch { /* Optional. */ }
+try { toolSettingsAuto = localStorage.getItem("notecomplete-tool-settings-auto") !== "0"; } catch {   }
 $("toolSettingsAuto").setAttribute("aria-checked", String(toolSettingsAuto));
 $("toolSettingsAuto").onclick = () => {
   toolSettingsAuto = !toolSettingsAuto;
   $("toolSettingsAuto").setAttribute("aria-checked", String(toolSettingsAuto));
-  try { localStorage.setItem("notecomplete-tool-settings-auto", toolSettingsAuto ? "1" : "0"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-tool-settings-auto", toolSettingsAuto ? "1" : "0"); } catch {   }
   status(toolSettingsAuto ? "Tool settings open when you choose a tool." : "Press the selected tool again to see its settings.");
 };
 function hasToolSettings() {
@@ -2283,17 +2054,13 @@ function toolOptions() {
   $("pressureOptions").hidden = tool !== "draw";
   $("snapOptions").hidden = tool !== "draw";
   $("drawingOptions").hidden = tool === "select" || tool === "text";
-  // The eraser shows only its size; color and width do not apply to it.
   $("drawingOptions").classList.toggle("erasing", tool === "erase");
   $("drawingOptions").dataset.forTool = tool;
   $("eraseOptions").hidden = tool !== "erase";
   $("selectionOptions").hidden = tool !== "select" || !selection.item;
   textBox.syncFormat({ quiet: true });
-  // The text format bar, when docked here, shows for Text tool and while a text box is typed or selected.
   const canOpen = hasToolSettings();
   const textDock = !$("textFormat").hidden && $("textFormat").parentElement === $("toolOptions");
-  // Inline beside the tools when they leave room; otherwise inline too, as a row of its own
-  // under them (on any screen, not only wide ones), unless the bar is docked at a side.
   const space = inlineToolOptionsSpace(), side = ["left", "right"].includes(document.body.dataset.landscapeDock);
   const ownRow = space < 220 && !chromeState.compact && !side;
   const fits = space >= 220 || ownRow;
@@ -2321,23 +2088,19 @@ function toolOptions() {
     }
   }
   toolMirror.show(optionsPopped && fits && !opts.hidden && !chromeState.compact, ownRow);
-  // The panel opens under the strip's own row, not over it.
   const mirror = $("toolOptionsMirror");
   opts.style.top = !opts.classList.contains("placed") && !useInline && mirror && !mirror.hidden && ownRow ? `calc(100% + ${mirror.offsetHeight + 4}px)` : opts.classList.contains("placed") ? opts.style.top : "";
   const settingsLabel = opts.hidden ? "Show tool settings" : "Hide tool settings";
   $("toolbarToggle").setAttribute("aria-label", settingsLabel);
   $("toolbarToggle").title = settingsLabel;
 }
-// Where the tool settings were dragged ({ x, y } in the window), kept on this device; none:
-// under their tool.
 const TOOL_PLACE_KEY = "notecomplete-tool-options-place";
 let toolOptionsPlace = null;
-try { const v = JSON.parse(localStorage.getItem(TOOL_PLACE_KEY) || "null"); if (Number.isFinite(v?.x) && Number.isFinite(v?.y)) toolOptionsPlace = v; } catch { /* Optional. */ }
+try { const v = JSON.parse(localStorage.getItem(TOOL_PLACE_KEY) || "null"); if (Number.isFinite(v?.x) && Number.isFinite(v?.y)) toolOptionsPlace = v; } catch {   }
 function placeToolOptions() {
   const opts = $("toolOptions"), placed = !!toolOptionsPlace && !opts.classList.contains("inline");
   opts.classList.toggle("placed", placed);
   if (!placed) { opts.style.top = ""; if (opts.style.position) opts.style.position = ""; return; }
-  // Kept inside the window, however it was resized or zoomed since.
   const z = uiZoom(), vw = innerWidth / z, vh = innerHeight / z;
   const w = opts.offsetWidth || 200, h = opts.offsetHeight || 40;
   opts.style.left = `${Math.max(4, Math.min(vw - w - 4, toolOptionsPlace.x))}px`;
@@ -2345,7 +2108,7 @@ function placeToolOptions() {
 }
 function resetToolOptionsPlace() {
   toolOptionsPlace = null;
-  try { localStorage.removeItem(TOOL_PLACE_KEY); } catch { /* Optional. */ }
+  try { localStorage.removeItem(TOOL_PLACE_KEY); } catch {   }
   $("toolOptions").style.left = "";
   toolOptions();
 }
@@ -2355,13 +2118,13 @@ $("toolOptionsGrip").addEventListener("pointerdown", (down) => {
   const z0 = uiZoom();
   const opts = $("toolOptions"), r = opts.getBoundingClientRect(), dx = down.clientX / z0 - r.left / z0, dy = down.clientY / z0 - r.top / z0;
   const grip = $("toolOptionsGrip");
-  try { grip.setPointerCapture(down.pointerId); } catch { /* Released already. */ }
+  try { grip.setPointerCapture(down.pointerId); } catch {   }
   opts.classList.add("dragging");
   const move = (e) => { const z = uiZoom(); toolOptionsPlace = { x: Math.round(e.clientX / z - dx), y: Math.round(e.clientY / z - dy) }; placeToolOptions(); };
   const up = () => {
     grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
     opts.classList.remove("dragging");
-    if (toolOptionsPlace) { try { localStorage.setItem(TOOL_PLACE_KEY, JSON.stringify(toolOptionsPlace)); } catch { /* Optional. */ } status("Tool settings stay here. Double-click their grip (or View → Reset tool settings position) to put them back."); }
+    if (toolOptionsPlace) { try { localStorage.setItem(TOOL_PLACE_KEY, JSON.stringify(toolOptionsPlace)); } catch {   } status("Tool settings stay here. Double-click their grip (or View → Reset tool settings position) to put them back."); }
   };
   grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
 });
@@ -2389,8 +2152,6 @@ $("toolbarToggle").onclick = () => {
   if (optionsOpen && chromeState.compact) setCompact(false);
   else toolOptions();
 };
-// `hold`: typed text or a stroke kept on screen until the page's render with this edit
-// (holdText, holdInk).
 async function action(op, args = {}, hold = null) {
   if (!doc || editing) return letGo(hold);
   mutationPending++;
@@ -2410,7 +2171,6 @@ async function action(op, args = {}, hold = null) {
       }
     }
     if (edited(op, args, result)) return;
-    // A new shape is selected to adjust it, except on a drawing tablet (it keeps drawing shapes).
     if (op === "draw" && args.line.shape && !args.recognized && !gesture && collab?.role !== "tablet") {
       document.querySelector("[data-tool=select]").click();
       selection.selectId(args.page ?? page, drawnItems.get(result)?.id ?? `new:${result.edit_count - 1}`);
@@ -2419,20 +2179,16 @@ async function action(op, args = {}, hold = null) {
     }
     if (hold) hold.revision = revision;
     showEdit(op, args, result);
-    // Ordinary edits say nothing: the save icon in the bar shows there are unsaved changes.
     if (collab?.role !== "tablet" && op === "restack") status(`${RESTACKED[args.to] || "Moved."} You can undo this change.`);
     if (collab?.role !== "tablet" && op === "lock") status(args.locked ? "Locked in place: it cannot be selected, moved or erased. Click it again to unlock." : "Unlocked.");
   } catch (e) {
     if (token === epoch) status(e.message, true);
   } finally {
     mutationPending--;
-    // A stroke or text that was not saved (refused, or the note changed) does not stay.
     letGo(hold);
     if (token === epoch) {
       for (const p of panels) {
         if (gesture?.panel !== p) {
-          // Finished strokes waiting for the page to be redrawn stay (holdInk), and so do
-          // others' live lines.
           for (const child of [...(p.overlay?.children || [])]) if (!kept(child)) child.remove();
           shapeHandles(p);
         }
@@ -2440,15 +2196,11 @@ async function action(op, args = {}, hold = null) {
     }
   }
 }
-// The note changed by `op` (here, or in a sharing session on another screen). Returns
-// true when the pages were rebuilt (inserted pages, or a page size changed).
 function edited(op, args, result) {
   const prevDoc = doc;
-  // A tablet's copy is the computer's note: the computer saves it, not the tablet.
   if (collab?.role !== "tablet") dirty = changed = true;
   revision++;
   projectModelController?.invalidate?.();
-  // Item-level patches (adjust/crop) only carry delta metadata, not a full document summary.
   if (!Array.isArray(result?.page_sizes)) {
     if (prevDoc && result) {
       Object.assign(prevDoc, {
@@ -2468,8 +2220,6 @@ function edited(op, args, result) {
     audio.setNative(result.audio || [], result.recordings || []);
     recordingState();
   }
-  // An infinite canvas that grew (or shrank on undo) keeps its place on screen: the
-  // page is resized where it is and redrawn, not rebuilt (any of a note's canvases).
   const sameOrder = !Array.isArray(result.page_order) || result.page_order.every((slot, i) => slot === panels[i]?.slot);
   if (result.canvas && result.pages === panels.length && sameOrder) {
     let grew = false;
@@ -2502,7 +2252,6 @@ function edited(op, args, result) {
 function showEdit(op, args, result) {
   updateTools(result);
   if (Array.isArray(result.layers)) layerPanel(result.layers);
-  // Ink edits change one page; undo, redo and layers may change any.
   const only = ["draw", "drawMany", "erase", "remove", "lock", "restack", "image", "editText", "adjust", "crop", "resize"].includes(op) ? args.page : null;
   const fullView = Boolean(result?.size && Array.isArray(result?.layers));
   const newBackground = op === "setPageBackgrounds" || op === "replacePdfText";
@@ -2514,20 +2263,15 @@ function showEdit(op, args, result) {
     p.edits = pageEdits(p) + 1;
     p.token++;
     if (bgDirty) {
-      // Edit PDF's outlines were of the PDF page shown before; the next hover reads the new one.
       p.el.querySelector(":scope > .pdf-edit-layer")?.remove();
       if (!(p.near || p.index === page)) p.view = null;
       p.thumbnailReady = false;
       updatePagePreview(p, true);
     }
     if (!(p.near || p.index === page)) {
-      // Kept drawn just outside the band (keepObserver): drawn again when it comes back.
       if (p.render && gesture?.panel !== p) unmountPage(p);
       continue;
     }
-    // Strokes in quick succession: the page is redrawn once the pen pauses. Until then the
-    // strokes stay on screen as drawn, and the next one starts at once instead of waiting
-    // for the whole page to be rebuilt.
     if (op === "draw" && p.index === result.page && addDrawn(p, result)) continue;
     if (op === "draw" && !args.line?.shape && p.index === result.page) laterRender(p, result);
     else renderPage(p, fullView && p.index === result.page ? result : undefined);
@@ -2535,13 +2279,6 @@ function showEdit(op, args, result) {
   if (op === "setPageBackgrounds" && Array.isArray(args.pages))
     status(`Updated background on ${args.pages.length} page${args.pages.length === 1 ? "" : "s"}. One undo restores it.`);
 }
-// A drawn line joins the page on screen as one element, and the page is not drawn again,
-// when the page shows exactly the view the line was put into (viewAfter). False, with
-// nothing changed, in every other case, and the page is then drawn from the whole view as
-// before: no such view, the page being drawn or not on screen, a stroke in progress on it
-// (its render waits for the pen, renderPage), the element's place not found (a layer's
-// first tape, a page with no tape stripes yet), or a PDF page that with this line passes
-// INK_HEAVY and changes how its PDF is shown.
 function addDrawn(p, view) {
   const made = drawnItems.get(view);
   if (!made?.drawn || made.base !== p.view || p.shown !== p.view || p.loading || gesture?.panel === p) return false;
@@ -2550,8 +2287,6 @@ function addDrawn(p, view) {
   const holder = document.createElementNS(ns, "g");
   holder.innerHTML = made.drawn.item;
   if (holder.childElementCount !== 1 || !placeDrawnItem(svg, made.drawn, holder.firstElementChild)) return false;
-  // The view on screen becomes the new one in place: what is working from it (find.js
-  // checks the page still has the view it started with) goes on.
   Object.assign(p.view, view);
   p.viewRevision = revision;
   clearTimeout(p.renderTimer);
@@ -2561,7 +2296,6 @@ function addDrawn(p, view) {
     paintTapes(p.render, p.index);
     applyTapes(p);
   }
-  // The stroke kept on screen as drawn gives way to the element, as after a render.
   keepHeld(p, revision, true);
   shapeHandles(p);
   updatePagePreview(p);
@@ -2573,7 +2307,7 @@ function laterRender(p, result) {
   p.pendingView = result;
   p.pendingRevision = revision;
   const due = () => {
-    if (p.pendingRevision !== revision) return; // A later edit draws it.
+    if (p.pendingRevision !== revision) return;
     if (gesture?.panel === p) { p.renderTimer = setTimeout(due, RENDER_PAUSE); return; }
     const view = p.pendingView;
     p.pendingView = null;
@@ -2581,10 +2315,6 @@ function laterRender(p, result) {
   };
   p.renderTimer = setTimeout(due, RENDER_PAUSE);
 }
-// An edit in the session's shared order. This reader's own edits finish where they
-// were made (action, patchItem…); others' are shown here.
-// `live`: another person's line for this stroke (collab.js), kept until the page's render
-// has the stroke.
 async function applyShared({ op, args }, mine, live = null) {
   let held = false;
   try {
@@ -2601,7 +2331,6 @@ async function applyShared({ op, args }, mine, live = null) {
     if (!held) live?.remove();
   }
 }
-// Layers: the panel, the layer edits go to, and ink dimmed to the audio (layer-panel.js).
 const { ensureEditableLayer, layerPanel, syncInk } = layerPanelController({
   $,
   action,
@@ -2622,7 +2351,6 @@ function cancelGesture() {
   if (g.tool === "pan") pagesScroll.end();
   clearTimeout(g.holdTimer);
   collab?.drawn(g, true);
-  // A cancelled grab takes only its own box away: a region grabbed before keeps its menu.
   if (g.tool === "grab") {
     g.el.remove();
     if (g.hidMenu && grabbed) $("grabMenu").hidden = false;
@@ -2636,9 +2364,7 @@ function cancelGesture() {
     renderPage(g.panel);
   }
 }
-// Overlay lines that outlast a gesture or an edit: finished strokes and others' live lines.
 const kept = (el) => el.classList.contains("pending-ink") || el.classList.contains("remote-ink");
-// `r`: the page's box, when the caller already has it (one read for a run of samples).
 function point(e, p, r = p.el.getBoundingClientRect()) {
   return [
     Math.max(
@@ -2651,21 +2377,15 @@ function point(e, p, r = p.el.getBoundingClientRect()) {
     ),
   ];
 }
-// A stylus counts as in use for ten minutes after it last touched or hovered the page, so
-// putting it down for a moment (to read, or to think) does not turn fingers into pens.
 const PEN_ACTIVE_MS = 10 * 60_000;
 installNativeHoverBridge();
 let lastPen = -Infinity, lastPenWrote = -Infinity;
 const notePen = (e) => {
   if (e.pointerType === "pen") {
     lastPen = performance.now();
-    // Touching the page, not hovering: a stylus held near the screen sends hover moves/over
-    // so fingers can still pan while the stylus hovers above the page.
     const hoverEvent = !e.buttons && (e.type === "pointermove" || e.type === "pointerover");
     if (!hoverEvent) lastPenWrote = lastPen;
   }
-  // Fingers and pens never select the text over the pages (it would pick words while
-  // scrolling or drawing); the mouse still does.
   if (e.type === "pointerdown") {
     const touchy = e.pointerType !== "mouse";
     document.body.classList.toggle("touch-pointer", touchy);
@@ -2673,9 +2393,8 @@ const notePen = (e) => {
   }
 };
 for (const type of ["pointerdown", "pointermove", "pointerover", "pointerup"]) window.addEventListener(type, notePen, { capture: true, passive: true });
-// Pen smoothing on or off (View menu), per device: off, the line follows the pen exactly.
 let smoothingOn = true;
-try { smoothingOn = localStorage.getItem("notecomplete-pen-smoothing") !== "0"; } catch { /* Optional. */ }
+try { smoothingOn = localStorage.getItem("notecomplete-pen-smoothing") !== "0"; } catch {   }
 const smoothingSwitch = () => {
   $("penSmoothToggle").setAttribute("aria-checked", String(smoothingOn));
   $("smoothToolToggle").setAttribute("aria-pressed", String(smoothingOn));
@@ -2684,11 +2403,10 @@ $("smoothToolToggle").onclick = () => $("penSmoothToggle").click();
 smoothingSwitch();
 $("penSmoothToggle").onclick = () => {
   smoothingOn = !smoothingOn;
-  try { localStorage.setItem("notecomplete-pen-smoothing", smoothingOn ? "1" : "0"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-pen-smoothing", smoothingOn ? "1" : "0"); } catch {   }
   smoothingSwitch();
   status(smoothingOn ? "Pen smoothing on." : "Pen smoothing off: strokes follow the pen exactly.");
 };
-// Pen hover preview and touch tooltips (pen-hover.js).
 const { penHoverEnabled } = penHoverAndTips({
   $,
   closeMenus,
@@ -2702,11 +2420,9 @@ const { penHoverEnabled } = penHoverAndTips({
   },
 });
 const penActive = () => performance.now() - lastPen < PEN_ACTIVE_MS;
-// Select and Grab text too: with a stylus in hand, a finger drag moves the page, as in drawing apps.
 const FINGER_PANS = new Set(["draw", "highlight", "erase", "tape", "shape", "select", "grab"]);
 let viewOnlyToldAt = -Infinity;
 function pointerDown(e, p) {
-  // A view-only guest: say why nothing is drawn (at most every few seconds), and keep Pan.
   if (collab?.readOnly && (e.pointerType === "pen" || tool !== "pan")) {
     if (e.timeStamp - viewOnlyToldAt > 4000) {
       viewOnlyToldAt = e.timeStamp;
@@ -2717,10 +2433,6 @@ function pointerDown(e, p) {
   if (thumbsDue.size) refreshThumbnailsSoon();
   if (gesture) {
     if (e.pointerId === gesture.id) return;
-    // A stylus has one tip: a new pen-down means the last stroke's lift never arrived
-    // (iPadOS can swallow it). That stroke is kept and the new one starts at once.
-    // A finger while the stylus has sent nothing for a moment means the same: the pen is up
-    // (hovering or away), so its stroke is kept and the finger moves the page.
     const penQuiet = e.pointerType === "touch" && e.timeStamp - (gesture.lastAt ?? -Infinity) > 250;
     if (gesture.pen && gesture.lastClient && (e.pointerType === "pen" || penQuiet)) {
       const [clientX, clientY] = gesture.lastClient;
@@ -2731,17 +2443,10 @@ function pointerDown(e, p) {
     }
   }
   if (!doc || editing || !p.view || e.button !== 0) return;
-  // A resting palm neither draws nor moves the page.
   if (palmPointer(e)) return;
-  // A link written in the handwriting opens on click (Pan and Select); no drag starts.
   if (e.target.closest?.(".ink-link") && (tool === "pan" || tool === "select")) return;
   setPage(p.index);
-  // While a stylus is in use, fingers move the page instead of drawing (palm and finger
-  // rejection, as in drawing apps); with the stylus put away, a finger draws again. With Pan
-  // a finger always moves the page, in script, so a second finger can pinch (touch.js).
   const touchPan = collab?.touchPans(e) || (e.pointerType === "touch" && (tool === "pan" || (penActive() && FINGER_PANS.has(tool))));
-  // Text with a finger or stylus: the box opens when the tap lifts, since phones open the
-  // keyboard only for a focus made then (not when the tap starts); a drag moves the page.
   const textTap = tool === "text" && e.pointerType !== "mouse" && !textBox.active;
   if (tool === "pdfedit" && !touchPan) {
     if (!e.target.closest?.(".text-editor, .text-discard")) pdfEdit.down(e, p);
@@ -2749,9 +2454,6 @@ function pointerDown(e, p) {
   }
   if (!touchPan && selection.down(e, p, tool)) return;
   if (tool === "pan" || touchPan || textTap) {
-    // On PDF or recognized words the mouse selects text instead of panning. A stylus pans in
-    // script too: the page lets the browser scroll nothing with Pan (touch-action: none, so a
-    // second finger reaches the pinch), so leaving it to the browser left a pen stuck.
     if (!touchPan && !textTap && e.pointerType === "mouse" && e.target.closest?.(".text-layer tspan")) return;
     window.getSelection()?.removeAllRanges();
     e.preventDefault();
@@ -2759,7 +2461,6 @@ function pointerDown(e, p) {
       id: e.pointerId,
       tool: "pan",
       panel: p,
-      // A finger or stylus drag glides on when it lifts; a mouse drag stops where it is.
       speed: e.pointerType === "mouse" ? null : new VelocityTracker(),
       x: e.clientX,
       y: e.clientY,
@@ -2778,8 +2479,6 @@ function pointerDown(e, p) {
       textBox.open(p, at);
       return;
     }
-    // In Text mode: holding left click (≥ 220ms) or dragging (> 5px) on an existing text box moves
-    // it directly without switching to Select or entering edit mode; a quick click edits it.
     const startX = e.clientX, startY = e.clientY, pointerId = e.pointerId, noteToken = epoch;
     let lastEv = e, finished = false, picked = null, startedDrag = false, holdTimer = 0;
     const cleanup = () => {
@@ -2852,9 +2551,6 @@ function pointerDown(e, p) {
     e.preventDefault();
     const start = point(e, p), el = document.createElementNS(ns, "rect");
     el.setAttribute("class", "grab-rect");
-    // The box shows once the pointer moves (appendPoint). The first finger of a two-finger
-    // hold, or a pen held still, opens the quick menu instead: that cancels this before
-    // anything is drawn or the last grab's menu is hidden.
     const slop = e.pointerType === "touch" ? 12 : e.pointerType === "pen" ? 4 : 0;
     gesture = { id: e.pointerId, tool, panel: p, start, points: [start], el, dot: document.createElementNS(ns, "g"), from: [e.clientX, e.clientY], slop };
     p.el.setPointerCapture(e.pointerId);
@@ -2878,13 +2574,10 @@ function pointerDown(e, p) {
     opacity: tool === "erase" ? 0.3 : tool === "highlight" ? 0.5 : tool === "tape" ? 0.85 : 1,
   }))
     el.setAttribute(k, v);
-  // Tape and highlighter rectangles are bands with square ends.
   const box = (tool === "tape" && $("tapeMode").value === "box") || (tool === "highlight" && $("highlightMode").value === "box");
   if (tool === "tape" || box) el.setAttribute("stroke-linecap", "butt");
   dot.setAttribute("r", width / 2);
   dot.setAttribute("fill", tool === "erase" ? "#ed6b55" : color);
-  // The highlighter blends with what is under it (multiply) as it is drawn, as the page's own
-  // render of it does, so nothing changes in how it looks when that render arrives.
   if (tool === "highlight") for (const part of [el, dot]) part.style.mixBlendMode = "multiply";
   dot.setAttribute(
     "opacity",
@@ -2904,24 +2597,18 @@ function pointerDown(e, p) {
     layer: activeLayer,
     el,
     dot,
-    // A stylus reports pressure (0–1); a mouse or finger does not.
     pen: e.pointerType === "pen",
-    // Strokes are smoothed: most for a stylus or a finger, a little for a mouse.
     smooth: smoothingOn && (tool === "draw" || (tool === "highlight" && $("highlightMode").value === "free")) ? (e.pointerType === "mouse" ? 0.6 : 0.35) : 0,
     pressures: [e.pressure],
     sampledAt: e.timeStamp,
-    // The Shapes tool's kind when the drag started (a graph or table opens its editor at the end).
     kind: tool === "shape" ? $("shape").value : null,
   };
-  // A stylus stroke with pressure is drawn meanwhile as the page will draw it (runOutline):
-  // the same widths along it, so nothing changes shape when the pen lifts.
   if (gesture.pen && tool === "draw" && pressureOn()) {
     gesture.ink = document.createElementNS(ns, "path");
     gesture.ink.setAttribute("fill", color);
     el.style.display = "none";
     p.overlay.append(gesture.ink);
   }
-  // Tape shows its stripes while it is laid, as it will on the page.
   if (tool === "tape" && !box) {
     gesture.stripes = document.createElementNS(ns, "path");
     gesture.stripes.setAttribute("fill", "#fff");
@@ -2932,8 +2619,6 @@ function pointerDown(e, p) {
   p.el.setPointerCapture(e.pointerId);
   preview();
 }
-// The highlighter's Text mode (text-highlight.js): the words under the drag, as bands. A page
-// with no text to pick (a scan, a drawn page) gets a straight highlight instead.
 function startTextHighlight(g) {
   const layer = g.panel.textLayer;
   const words = readingOrder(textLines({ pdf: layer?.pdf || [], ocr: layer?.ocr || [] }));
@@ -2949,7 +2634,6 @@ function startTextHighlight(g) {
   g.panel.overlay.append(g.textMode.preview);
   showTextBands(g);
 }
-// The bands for the words from where the drag started to where it is now.
 function showTextBands(g) {
   const t = g.textMode;
   t.bands = bandsFor(t.words, t.anchor, t.at);
@@ -2965,8 +2649,6 @@ function showTextBands(g) {
     return rect;
   }));
 }
-// The line drawn meanwhile is updated once a frame (a stylus reports up to 240 moves a
-// second), and a freehand line only gets its new points rather than all of them again.
 let previewFrame = 0;
 function previewSoon() {
   if (!previewFrame) previewFrame = requestAnimationFrame(() => { previewFrame = 0; preview(); });
@@ -2990,7 +2672,6 @@ function showPoints(g) {
   }
   g.shown = { of: g.points, count: g.points.length };
 }
-// The pressure stroke's outline; false when there is none to show (the plain line shows).
 function showInk(g) {
   const { pressure } = stylusPressure(g);
   if (!pressure?.length) {
@@ -3014,7 +2695,6 @@ function preview() {
   showPoints(g);
   if (g.stripes) g.stripes.setAttribute("d", tapeStripes(g.points, g.width));
   if (g.ink && showInk(g)) return;
-  // A filled shape shows its inside while it is drawn.
   if (g.tool === "shape") {
     const { fill } = fillFor($("shape").value, g.color);
     g.el.setAttribute("fill", fill ? g.color : "none");
@@ -3055,14 +2735,10 @@ function appendPoint(e) {
     const samples = e.getCoalescedEvents?.() || [];
     const box = g.panel.el.getBoundingClientRect();
     for (const sample of samples.length ? samples : [e]) {
-      // A stylus sample with no pressure is the pen off the glass: the lift (pointerup and the
-      // last coalesced samples) or hovering. Drawing it left a tail where the pen came away.
       if (g.pen && !(sample.pressure > 0)) continue;
       const raw = point(sample, g.panel, box),
         last = g.points.at(-1);
       g.raw = raw;
-      // An Apple Pencil's first touch often reports no pressure yet: the stroke would start as
-      // a needle. It takes the first pressure the pen reports instead.
       if (g.pen && !(g.pressures[0] > 0) && sample.pressure > 0) g.pressures[0] = sample.pressure;
       const dt = g.sampledAt === undefined ? undefined : sample.timeStamp - g.sampledAt;
       g.sampledAt = sample.timeStamp;
@@ -3076,8 +2752,6 @@ function appendPoint(e) {
         if (g.extent) grow(g.extent, p);
       }
     }
-    // A stylus stroke is saved with its pressure: the line drawn meanwhile takes the
-    // same average width, so it does not get thinner when it is finished.
     if (g.pen && g.tool === "draw" && !g.ink) {
       const { pressure } = stylusPressure(g);
       if (pressure?.length) g.el.setAttribute("stroke-width", (2 * pressure.reduce((s, r) => s + r, 0)) / pressure.length);
@@ -3088,7 +2762,6 @@ function appendPoint(e) {
   previewSoon();
   collab?.drawing(g);
 }
-// The size of the line so far, kept as it grows instead of measured again for every point.
 function extentSoFar(g) {
   if (g.extent?.of !== g.points) {
     g.extent = { of: g.points, box: [Infinity, Infinity, -Infinity, -Infinity] };
@@ -3104,14 +2777,10 @@ function grow(extent, [x, y]) {
   if (x > b[2]) b[2] = x;
   if (y > b[3]) b[3] = y;
 }
-// Shape recognition (shape-recognize.js; docs/SHAPES-TABLES-MATH.md): with the Pen, a stroke
-// held still for a moment becomes the shape it looks like (or, opt-in, on every lift).
 const shapeSnap = () => $("shapeSnap").value;
 const SNAP_HOLD_MS = 550;
-// View → Shapes from the pen: on (hold, or on lift when chosen in the Pen's settings) or off.
 function syncShapeSnapMenu() { $("shapeSnapMenu").setAttribute("aria-checked", String(shapeSnap() !== "off")); }
 $("shapeSnap").addEventListener("change", syncShapeSnapMenu);
-// Turning it back on brings the mode that was chosen before (Hold or On lift), not always Hold.
 let shapeSnapLastOn = shapeSnap() === "off" ? "hold" : shapeSnap();
 $("shapeSnap").addEventListener("change", () => { if (shapeSnap() !== "off") shapeSnapLastOn = shapeSnap(); });
 $("shapeSnapMenu").onclick = () => {
@@ -3120,9 +2789,7 @@ $("shapeSnapMenu").onclick = () => {
   syncChoices();
   status(shapeSnap() === "off" ? "Shapes from the pen off: strokes stay as drawn." : shapeSnap() === "lift" ? "Shapes from the pen: clean shapes snap as you lift the pen." : "Shapes from the pen: hold the pen still at the end of a stroke to make it a shape.");
 };
-// The timer restarts whenever the pen moves more than a few pixels.
 function watchHold(g, e) {
-  // Holding still works in both modes: "On lift" adds shapes made as the pen lifts.
   if (g.tool !== "draw" || shapeSnap() === "off") return;
   if (g.still && Math.hypot(e.clientX - g.still[0], e.clientY - g.still[1]) <= 4) return;
   g.still = [e.clientX, e.clientY];
@@ -3134,26 +2801,22 @@ function watchHold(g, e) {
   }, SNAP_HOLD_MS);
 }
 const SHAPE_NAMES = { line: "Line", arrow: "Arrow", rectangle: "Rectangle", ellipse: "Ellipse", triangle: "Triangle", star: "Star" };
-// The stroke on screen becomes the shape; moving on before lifting resizes it.
 function snapTo(g, shape, lifted = false) {
   const [x0, y0] = shape.start, [x1, y1] = shape.end;
   const square = ["rectangle", "ellipse"].includes(shape.kind) && Math.abs(Math.abs(x1 - x0) - Math.abs(y1 - y0)) < 1e-6;
   g.snapped = { ...shape, from: g.raw || g.points.at(-1), end0: shape.end };
   if (g.ink) { g.ink.remove(); g.ink = null; g.el.style.display = ""; }
-  // A stylus stroke drawn meanwhile took its pressure's average width; the shape has the pen's.
   g.el.setAttribute("stroke-width", g.width);
   showSnapped(g);
   const name = square ? (shape.kind === "ellipse" ? "Circle" : "Square") : SHAPE_NAMES[shape.kind];
   status(lifted ? `${name} made from your stroke. Undo removes it; Shapes from the pen is in the Pen's settings.` : `${name}: lift to keep it, or move to resize it.`);
 }
-// The far corner follows the pen, in the shape's own frame when it is turned.
 function resizeSnapped(g, at) {
   const s = g.snapped, t = -(s.rotation || 0) * Math.PI / 180, dx = at[0] - s.from[0], dy = at[1] - s.from[1];
   const [ux, uy] = s.kind === "line" || s.kind === "arrow" ? [dx, dy] : [dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t)];
   s.end = [s.end0[0] + ux, s.end0[1] + uy];
   showSnapped(g);
 }
-// The shape's points as drawn: turned about its box's centre, as the core will turn it.
 function snappedPoints(s) {
   const points = shapePoints(s.kind, s.start, s.end);
   if (!s.rotation) return points;
@@ -3165,8 +2828,6 @@ function showSnapped(g) {
   g.el.setAttribute("points", g.points.map((p) => p.join(",")).join(" "));
   g.dot.style.display = "none";
 }
-// A recognised shape is an ordinary shape (Select, corners, turning, fill all apply), in the
-// pen's colour and width, and the pen stays the tool. One edit, turned in the same step.
 function commitSnapped(g) {
   const s = g.snapped, rgba = [1, 3, 5].map((i) => parseInt(g.color.slice(i, i + 2), 16) / 255);
   const hold = holdInk(g.panel, g.el, g.dot);
@@ -3186,28 +2847,20 @@ function trimLiftTail(g) {
   g.points.length = g.pressures.length = end;
   g.raw = g.points.at(-1);
 }
-// Pen pressure from a stylus, as the core stores it: the drawn radius at each point
-// (editor.rs). Light pressure draws about a third of the width, a firm press about 1.7×.
-// The pressure this pen usually writes with is drawn at the pen's width (remembered on this
-// device); harder is wider, lighter thinner. The same for the whole stroke, so its width
-// follows the pressure only, not how long it has been going.
 let penPressureBase = (() => { try { const v = Number(localStorage.getItem("notecomplete-pen-pressure-base")); return v > 0 ? v : NaN; } catch { return NaN; } })();
 function learnPenPressure(g) {
   if (!g.pen || g.tool !== "draw") return;
   const next = nextPressureBase(penPressureBase, g.pressures);
   if (next === penPressureBase || !Number.isFinite(next)) return;
   penPressureBase = next;
-  try { localStorage.setItem("notecomplete-pen-pressure-base", String(Math.round(next * 1000) / 1000)); } catch { /* Kept for this session only. */ }
+  try { localStorage.setItem("notecomplete-pen-pressure-base", String(Math.round(next * 1000) / 1000)); } catch {   }
 }
 function stylusPressure(g) {
   if (!g.pen || !pressureOn() || g.pressures.length !== g.points.length) return {};
-  // A pen not learnt yet takes this stroke's own first pressures as its usual one.
   g.base ??= Number.isFinite(penPressureBase) ? penPressureBase : (g.pressures.length >= 5 ? nextPressureBase(NaN, g.pressures) : undefined);
   const radii = pressureRadii(g.pressures, g.points, g.width / 2, g.base ?? 0.5);
   return { pressure: radii.map((r) => Math.round(r * 1000) / 1000) };
 }
-// Mouse wheel click (middle button) drags the pages with any tool, as Pan does; text
-// documents scroll the same way. It never auto-scrolls or pastes the primary selection.
 let middleMouseAt = -Infinity;
 for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick"]) {
   document.addEventListener(type, (e) => {
@@ -3222,7 +2875,6 @@ function middlePan(el, fraction = null) {
   let drag = null;
   el.addEventListener("pointerdown", (e) => {
     if (e.button !== 1 || e.pointerType !== "mouse") return;
-    // Editors with their own canvas (UML: a .puml file, a prefab on the page) pan it themselves.
     if (e.target.closest?.(".uml-editor")) return;
     middleMouseAt = performance.now();
     e.preventDefault();
@@ -3232,7 +2884,6 @@ function middlePan(el, fraction = null) {
     el.setPointerCapture(e.pointerId);
     el.classList.add("middle-panning");
   }, true);
-  // Pointer events can outnumber frames: only the latest position is written, once a frame.
   let frame = 0, latest = null;
   const apply = () => {
     frame = 0;
@@ -3262,11 +2913,8 @@ function middlePan(el, fraction = null) {
   for (const type of ["mousedown", "mouseup", "auxclick"]) el.addEventListener(type, (e) => { if (e.button === 1) { middleMouseAt = performance.now(); e.preventDefault(); } }, true);
   el.addEventListener("paste", (e) => { if (performance.now() - middleMouseAt < 400) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 }
-// The pages scroll by fractions of a pixel while dragged or gliding (smooth-scroll.js).
 const pagesScroll = fractionalScroller($("viewport"), $("pages"));
 middlePan($("viewport"), pagesScroll);
-// Rows that scroll sideways when the window is narrow (the menubar, the tools): a mouse
-// wheel scrolls them too, and a faded edge shows there is more on that side.
 function sideScroll(el) {
   const mark = () => {
     el.classList.toggle("more-left", el.scrollLeft > 1);
@@ -3274,7 +2922,6 @@ function sideScroll(el) {
   };
   el.addEventListener("wheel", (e) => {
     if (el.scrollWidth <= el.clientWidth || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    // An open menu scrolls itself: its wheel must not be taken for the row's.
     if (e.target.closest?.(".menu-content, [role=menu]")) return;
     el.scrollLeft += e.deltaY;
     e.preventDefault();
@@ -3285,14 +2932,12 @@ function sideScroll(el) {
 }
 sideScroll(document.querySelector(".bar-actions"));
 sideScroll(document.querySelector("#toolbar .segmented"));
-// On phones the page row holds undo, redo and the panel toggles (they move there in fitTools).
 for (const row of document.querySelectorAll(".toolbar-actions")) sideScroll(row);
 middlePan($("textBody"));
 function pointerMove(e) {
   if (selection.move(e)) return;
   if (!gesture || gesture.id !== e.pointerId) return;
   if (gesture.pen && e.isTrusted && e.pointerType === "pen" && !e.buttons && !e.pressure && gesture.lastClient) {
-    // The stylus is hovering again, so its lift never arrived: the stroke ends where it last touched.
     const [clientX, clientY] = gesture.lastClient;
     return pointerUp({ pointerId: gesture.id, clientX, clientY, timeStamp: e.timeStamp });
   }
@@ -3301,7 +2946,6 @@ function pointerMove(e) {
   e.preventDefault();
   if (gesture.tool === "pan") {
     gesture.speed?.add(e.clientX, e.clientY, e.timeStamp);
-    // One write per frame, with the latest position.
     gesture.at = [e.clientX, e.clientY];
     if (!gesture.frame) gesture.frame = requestAnimationFrame(() => {
       const g = gesture;
@@ -3321,7 +2965,6 @@ function pointerUp(e) {
     cancelGesture();
     if (exact && v) pagesScroll.to(...exact);
     if (g.text && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 10) { pagesScroll.end(); return textBox.typeAt(g.panel, g.text); }
-    // A fling glides on from the exact place the drag left (fractions included).
     if (!(v && glide.fling(-v.vx, -v.vy))) pagesScroll.end();
     return;
   }
@@ -3329,20 +2972,17 @@ function pointerUp(e) {
   flushPreview();
   const g = gesture;
   gesture = null;
-  // A tap with tape lifts or covers it here only: the others drop the line drawn meanwhile.
   const lift = point(e, g.panel), tapeTap = g.tool === "tape" && Math.hypot(lift[0] - g.start[0], lift[1] - g.start[1]) < 8;
   collab?.drawn(g, tapeTap);
   g.panel.stale = false;
   if (g.panel.el.hasPointerCapture(e.pointerId)) g.panel.el.releasePointerCapture(e.pointerId);
   if (g.tool === "grab") {
     const rect = grabRect(g);
-    // A tap with Grab hides the last grab's menu, as a press always did.
     if (rect[2] < 8 || rect[3] < 8) { g.el.remove(); $("grabMenu").hidden = true; return; }
     showGrabMenu(g.panel, rect, g.el);
     return;
   }
   if (g.textMode) return commitTextHighlight(g);
-  // Tape tool: a tap lifts or covers the tape under it; a drag lays new tape.
   if (g.tool === "tape") {
     const a = g.start;
     if (tapeTap) {
@@ -3355,11 +2995,8 @@ function pointerUp(e) {
       return;
     }
   }
-  // As an Apple Pencil comes away its pressure fades and its tip slides: a stroke written
-  // with some force loses those last feather-light samples, which drew a hook at its end.
   if (g.pen && g.tool === "draw") trimLiftTail(g);
   learnPenPressure(g);
-  // A smoothed stroke ends where the pen lifted, and its corners are rounded once.
   if (g.smooth && g.raw) {
     const last = g.points.at(-1);
     if (Math.hypot(g.raw[0] - last[0], g.raw[1] - last[1]) >= 0.3 && g.points.length < 8192) {
@@ -3369,13 +3006,11 @@ function pointerUp(e) {
     ({ points: g.points, pressures: g.pressures } = smoothStroke(g.points, g.pressures));
   }
   clearTimeout(g.holdTimer);
-  // On lift (opt-in): a stroke that is clearly a shape becomes one.
   if (!g.snapped && g.tool === "draw" && shapeSnap() === "lift") {
     const shape = recognizeShape(g.points, { strict: true });
     if (shape) snapTo(g, shape, true);
   }
   if (g.snapped) return commitSnapped(g);
-  // The Shapes tool's Prefab and Table: the box dragged is where the object goes, after its editor.
   if (g.tool === "shape" && (g.kind === "graph" || g.kind === "table")) {
     g.el.remove();
     g.dot.remove();
@@ -3390,8 +3025,6 @@ function pointerUp(e) {
     const rgba = [1, 3, 5].map(
       (i) => parseInt(g.color.slice(i, i + 2), 16) / 255,
     );
-    // The stroke stays on screen as drawn until the page's render has it (holdInk); the
-    // smoothed line replaces the one drawn meanwhile.
     if (g.tool !== "shape") g.el.setAttribute("points", g.points.map((q) => q.join(",")).join(" "));
     if (g.ink) showInk(g);
     const hold = holdInk(g.panel, g.el, g.dot, ...[g.ink, g.stripes].filter(Boolean));
@@ -3419,30 +3052,22 @@ function pointerUp(e) {
     }, hold);
   }
 }
-// A drag that ends: the bands become the highlighter's own lines, one undo step for them all.
-// A click on a word highlights that word; a click away from any text does nothing.
 async function commitTextHighlight(g) {
   const t = g.textMode;
   g.el.remove();
   g.dot.remove();
-  // A click (no drag) counts only on or right beside a word, not anywhere on the page.
   const click = !t.end || Math.hypot(t.end[0] - g.start[0], t.end[1] - g.start[1]) < 4, word = t.words[t.anchor];
   if (!t.bands.length || (click && (!word || distanceTo(word, g.start) > word.h * 1.2))) { t.preview.remove(); return status("Drag across the text to highlight it, or click a word."); }
   const rgba = [1, 3, 5].map((i) => parseInt(g.color.slice(i, i + 2), 16) / 255);
   const hold = holdInk(g.panel, t.preview);
   for (const [i, band] of t.bands.entries()) {
-    // The last line's render clears the preview; the lines before it are in that render too.
     await action("draw", { page: g.panel.index, line: bandLine(band, rgba, g.layer, i > 0) }, i === t.bands.length - 1 ? hold : null);
   }
   if (!t.bands.length) letGo(hold);
 }
-// Switches tool. The tool bar's buttons and the quick menu both come here; only a press in
-// the tool bar opens (or toggles) the tool's settings there, since the menu shows its own.
 function selectTool(name, { fromMenu = false } = {}) {
   if (fromMenu && tool === name) return;
   cancelGesture();
-  // Pressing the selected tool again shows or hides its settings: with them inline in a wide
-  // bar, as the full panel under the tool.
   if (tool === name && !fromMenu && (optionsPopped || $("toolOptions").classList.contains("inline"))) {
     optionsPopped = !optionsPopped;
     toolOptions();
@@ -3459,19 +3084,15 @@ function selectTool(name, { fromMenu = false } = {}) {
   tool = name;
   if (tool === "pdfedit") pdfEdit.enter();
   endResizeDrag();
-  // From the menu the bar's settings stay closed: the menu shows them. Select's panel
-  // belongs to what is selected, so it still opens as usual.
   optionsOpen = fromMenu && tool !== "select" ? false : toolSettingsAuto;
   if (tool !== "select") selection.clear();
   if (tool !== "grab") {
-    // A grabbed region becomes the selection, as its Select button does.
     if (tool === "select" && prevGrab) {
       selectGrab(prevGrab);
     } else {
       clearGrab();
     }
   }
-  // The menu leaves the tool bar as it was (collapsed stays collapsed).
   if (!fromMenu) {
     chromeState.reset($("viewport").scrollTop);
     setCompact(false);
@@ -3480,8 +3101,7 @@ function selectTool(name, { fromMenu = false } = {}) {
   for (const b of document.querySelectorAll("button[data-tool]"))
     b.setAttribute("aria-pressed", String(b.dataset.tool === tool));
   for (const p of panels) shapeHandles(p);
-  // Each tool comes back with the colour and width it was last used with.
-  try { localStorage.setItem("notecomplete-last-tool", tool); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-last-tool", tool); } catch {   }
   restoreToolPrefs();
   toolOptions();
   refreshSelects();
@@ -3514,12 +3134,9 @@ $("highlightMode").onchange = () => {
 };
 $("shape").onchange = () =>
   document.querySelector('[data-tool="shape"]').click();
-// Tool settings are rows of visual choices, like the shapes; hidden selects and
-// the color input stay the data source the drawing code reads.
 const CHOICE_ICONS = {
   highlightMode: { straight: '<path d="M4 12h16"/>', free: '<path d="M3 14c3-6 5 4 8-2s5 5 10-3"/>', box: '<rect x="4" y="7" width="16" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35"/>', text: '<rect x="3" y="9.5" width="18" height="5" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"/><path d="M4 7h10M4 12h16M4 17h12"/>' },
   tapeMode: { band: '<rect x="3" y="9" width="18" height="6" rx="0.5"/>', box: '<rect x="5" y="5" width="14" height="14" rx="0.5"/>' },
-  // A wobbly loop that becomes a clean box: when the pen is held, on every lift, or never.
   shapeSnap: { hold: '<path d="M5 8c3-3 10-3 13 0" stroke-dasharray="2 2"/><rect x="5" y="11" width="14" height="8" rx="0.5"/><circle cx="19" cy="6" r="2.2" fill="currentColor"/>', lift: '<path d="M4 9c2-4 6 1 8-3s5 2 8-1" stroke-dasharray="2 2"/><rect x="5" y="12" width="14" height="7" rx="0.5"/>', off: '<path d="M4 14c3-6 5 4 8-2s5 5 9-3"/>' },
 };
 function buildChoices() {
@@ -3553,8 +3170,6 @@ function buildChoices() {
     if (id === "color") numberSwatches(row.children);
   }
 }
-// The first nine colour swatches carry their number key (1–9) inside the circle, in dark or
-// light ink to stand out from the colour.
 function numberSwatches(buttons) {
   [...buttons].slice(0, 9).forEach((b, i) => {
     const hex = (b.dataset.value || b.dataset.color || "").replace("#", "");
@@ -3566,8 +3181,6 @@ function numberSwatches(buttons) {
     b.title = `${b.title} (${i + 1})`;
   });
 }
-// The swatches the number keys choose from: a selected text box's colours when its format
-// bar shows, else the drawing tool's (pen, highlighter, shapes, tape); none for other tools.
 function colourKeySwatches() {
   if (!$("textFormat").hidden) return [...$("textSwatches").children];
   if (!["draw", "highlight", "shape", "tape"].includes(tool)) return [];
@@ -3580,12 +3193,10 @@ function syncChoices() {
   }
   if ($("pressureToggle")) $("pressureToggle").setAttribute("aria-pressed", String(pressureOn()));
 }
-// Eraser size (page units around the pointer); remembered on this device.
 const eraserRadius = () => Number($("eraserSize").value) || 10;
-// Whether a stylus's pressure changes the pen's width; remembered on this device.
 const pressureOn = () => $("pressure").value !== "off";
-try { if (localStorage.getItem("notecomplete-pressure") === "off") $("pressure").value = "off"; } catch { /* Optional. */ }
-$("pressure").addEventListener("change", () => { try { localStorage.setItem("notecomplete-pressure", $("pressure").value); } catch { /* Optional. */ } });
+try { if (localStorage.getItem("notecomplete-pressure") === "off") $("pressure").value = "off"; } catch {   }
+$("pressure").addEventListener("change", () => { try { localStorage.setItem("notecomplete-pressure", $("pressure").value); } catch {   } });
 if ($("pressureToggle")) {
   $("pressureToggle").onclick = () => {
     $("pressure").value = pressureOn() ? "off" : "on";
@@ -3594,13 +3205,11 @@ if ($("pressureToggle")) {
     status(pressureOn() ? "Pen pressure on: width varies with pressure." : "Pen pressure off: even width.");
   };
 }
-try { const saved = localStorage.getItem("notecomplete-eraser-size"); if (saved && $("eraserSize").querySelector(`option[value="${saved}"]`)) $("eraserSize").value = saved; } catch { /* Optional. */ }
-$("eraserSize").addEventListener("change", () => { try { localStorage.setItem("notecomplete-eraser-size", $("eraserSize").value); } catch { /* Optional. */ } });
+try { const saved = localStorage.getItem("notecomplete-eraser-size"); if (saved && $("eraserSize").querySelector(`option[value="${saved}"]`)) $("eraserSize").value = saved; } catch {   }
+$("eraserSize").addEventListener("change", () => { try { localStorage.setItem("notecomplete-eraser-size", $("eraserSize").value); } catch {   } });
 buildChoices();
 numberSwatches($("textSwatches").children);
 $("color").addEventListener("input", syncChoices);
-// Each drawing tool keeps its own colour and width (remembered on this device), and the
-// highlighter, tape and shape kinds keep theirs.
 const TOOL_DEFAULTS = {
   draw: { color: "#246bce", width: "4" },
   highlight: { color: "#ffdf38", width: "16" },
@@ -3608,14 +3217,13 @@ const TOOL_DEFAULTS = {
   shape: { color: "#246bce", width: "2" },
 };
 let toolPrefs = {};
-try { toolPrefs = JSON.parse(localStorage.getItem("notecomplete-tool-prefs") || "{}") || {}; } catch { /* Optional. */ }
+try { toolPrefs = JSON.parse(localStorage.getItem("notecomplete-tool-prefs") || "{}") || {}; } catch {   }
 function restoreToolPrefs() {
   const pref = { ...TOOL_DEFAULTS[tool], ...toolPrefs[tool] };
   if (pref.color) $("color").value = pref.color;
   if (pref.width) setWidthValue(pref.width);
   buildWidthRow();
 }
-// Each tool's widths: the tool bar's width row and its editor (tool-widths.js).
 const { WIDTH_LADDER, buildWidthRow, editWidth, lineIcon, saveWidths, setWidthValue, widthLabel, widthPresetsNow } = toolWidths({
   $,
   ns,
@@ -3628,27 +3236,25 @@ const { WIDTH_LADDER, buildWidthRow, editWidth, lineIcon, saveWidths, setWidthVa
 function saveToolPrefs() {
   if (!TOOL_DEFAULTS[tool]) return;
   toolPrefs[tool] = { color: $("color").value, width: $("width").value };
-  try { localStorage.setItem("notecomplete-tool-prefs", JSON.stringify(toolPrefs)); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-tool-prefs", JSON.stringify(toolPrefs)); } catch {   }
 }
 for (const id of ["color", "width"]) $(id).addEventListener("change", saveToolPrefs);
 $("color").addEventListener("input", saveToolPrefs);
 for (const id of ["highlightMode", "tapeMode", "shape", "shapeSnap"]) {
-  try { const saved = localStorage.getItem(`notecomplete-${id}`); if (saved && $(id).querySelector(`option[value="${saved}"]`)) $(id).value = saved; } catch { /* Optional. */ }
-  $(id).addEventListener("change", () => { try { localStorage.setItem(`notecomplete-${id}`, $(id).value); } catch { /* Optional. */ } });
+  try { const saved = localStorage.getItem(`notecomplete-${id}`); if (saved && $(id).querySelector(`option[value="${saved}"]`)) $(id).value = saved; } catch {   }
+  $(id).addEventListener("change", () => { try { localStorage.setItem(`notecomplete-${id}`, $(id).value); } catch {   } });
 }
 syncShapeSnapMenu();
 syncChoices();
-// The visible shape row drives the (hidden) select that the drawing code reads.
 function syncShapePicker() {
   for (const b of document.querySelectorAll("#shapePicker [data-shape]"))
     b.setAttribute("aria-checked", String(b.dataset.shape === $("shape").value));
 }
 for (const b of document.querySelectorAll("#shapePicker [data-shape]"))
   b.onclick = () => {
-    // Prefab (in the quick menu): its picker, at once.
     if (b.dataset.shape === "graph") return doc && insertPrefab(panels[page]);
     $("shape").value = b.dataset.shape;
-    try { localStorage.setItem("notecomplete-shape", b.dataset.shape); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-shape", b.dataset.shape); } catch {   }
     syncShapePicker();
     if (tool !== "shape") document.querySelector('[data-tool="shape"]').click();
   };
@@ -3658,29 +3264,25 @@ try {
   if (lastTool && lastTool !== tool && document.querySelector(`button[data-tool="${lastTool}"]`)) {
     selectTool(lastTool, { fromMenu: !toolSettingsAuto });
   }
-} catch { /* Optional. */ }
-// Fill of closed shapes: none, a tint of the pen colour, or solid. Remembered; F cycles it.
+} catch {   }
 let shapeFill = "none";
-try { shapeFill = ["none", "tint", "solid"].includes(localStorage.getItem("notecomplete-shape-fill")) ? localStorage.getItem("notecomplete-shape-fill") : "none"; } catch { /* Optional. */ }
+try { shapeFill = ["none", "tint", "solid"].includes(localStorage.getItem("notecomplete-shape-fill")) ? localStorage.getItem("notecomplete-shape-fill") : "none"; } catch {   }
 function setShapeFill(value) {
   shapeFill = value;
-  try { localStorage.setItem("notecomplete-shape-fill", value); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-shape-fill", value); } catch {   }
   for (const b of document.querySelectorAll("#shapeFill [data-fill]")) b.setAttribute("aria-checked", String(b.dataset.fill === value));
 }
 for (const b of document.querySelectorAll("#shapeFill [data-fill]")) b.onclick = () => setShapeFill(b.dataset.fill);
 setShapeFill(shapeFill);
-// The fill for a new shape of `kind` in pen colour `hex`, or nothing.
 function fillFor(kind, hex) {
   if (shapeFill === "none" || !CLOSED_SHAPES.has(kind)) return {};
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   return { fill: [...rgb, shapeFill === "tint" ? 0.25 : 1] };
 }
-// Once on the page, the keys are the pages' again (N, the tools, Ctrl Z), not the box's.
 $("pageNumber").onchange = () => {
   jump(Number($("pageNumber").value) - 1);
   if (document.activeElement === $("pageNumber")) $("viewport").focus({ preventScroll: true });
 };
-// Enter (also on the page already shown, which changes nothing) and Esc leave the box too.
 $("pageNumber").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== "Escape") return;
   if (e.key === "Enter") jump(Number($("pageNumber").value) - 1);
@@ -3689,7 +3291,6 @@ $("pageNumber").addEventListener("keydown", (e) => {
 $("zoomFit").onclick = () => setZoom("fit");
 $("zoomOut").onclick = () => stepZoom(-1);
 $("zoomIn").onclick = () => stepZoom(1);
-// Type a percentage (or "fit") in the zoom box.
 $("zoomValue").onkeydown = (e) => {
   if (e.key === "Escape") { e.preventDefault(); $("zoomValue").blur(); updateZoom(); }
   if (e.key !== "Enter") return;
@@ -3703,12 +3304,8 @@ $("zoomValue").onkeydown = (e) => {
 $("zoomValue").onfocus = () => $("zoomValue").select();
 $("zoomValue").onblur = () => updateZoom();
 new ResizeObserver(resize).observe($("viewport"));
-// Trackpad pinch (and Ctrl+wheel) zooms towards the pointer. During the gesture
-// only a CSS transform scales the pages; the real zoom, with one re-raster of
-// the visible PDFs, is applied when the gesture pauses.
 let pinch = null;
 $("viewport").addEventListener("wheel", (e) => {
-  // Shift + wheel: fast scrolling down the pages (four times a normal step).
   if (e.shiftKey && !e.ctrlKey && !e.metaKey && doc) {
     const delta = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? $("viewport").clientHeight : 1);
     if (!delta) return;
@@ -3718,18 +3315,15 @@ $("viewport").addEventListener("wheel", (e) => {
   }
   if (!e.ctrlKey || !doc) return;
   e.preventDefault();
-  // Trackpads send small deltas; a wheel notch is ~100 px, so each event is capped to about ×1.2.
   const delta = Math.max(-20, Math.min(20, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
   pinchBy(e.clientX, e.clientY, Math.exp(-delta * 0.009));
 }, { passive: false });
-// Scales the pages by `step` around a screen point; also used by two-finger pinch (collab.js).
 function pinchBy(clientX, clientY, step) {
   const e = { clientX, clientY };
   const viewport = $("viewport"), box = viewport.getBoundingClientRect();
   if (!pinch) {
     const base = currentZoom();
     pinch = { base, scale: 1, x: e.clientX - box.left, y: e.clientY - box.top, clientX: e.clientX, clientY: e.clientY };
-    // Anchor: the page point under the pointer, as fractions of that page.
     const sheet = document.elementFromPoint(e.clientX, e.clientY)?.closest(".sheet");
     const panel = sheet && panels.find((p) => p.el === sheet);
     if (panel) {
@@ -3752,7 +3346,6 @@ function pinchBy(clientX, clientY, step) {
     $("pages").style.transform = $("pages").style.transformOrigin = $("pages").style.willChange = "";
     setZoom(Math.round(base * scale * 1000) / 1000);
     if (anchor) {
-      // Put the same page point back under the pointer; gaps and centring do not scale.
       const r = anchor.panel.el.getBoundingClientRect();
       viewport.scrollLeft += r.left + anchor.fx * r.width - clientX;
       viewport.scrollTop += r.top + anchor.fy * r.height - clientY;
@@ -3760,19 +3353,14 @@ function pinchBy(clientX, clientY, step) {
       viewport.scrollLeft = cx * scale - x;
       viewport.scrollTop = cy * scale - y;
     }
-  // A burst of wheel notches or key steps becomes one layout and one raster pass, not one
-  // per tick. The transform already shows the new scale while we wait.
   }, 300);
 }
-// Keyboard and toolbar zoom use the same compositor-only transform as wheel/pinch.
 function keyZoom(direction) {
   const box = $("viewport").getBoundingClientRect();
   const base = currentZoom();
   const target = Math.max(0.1, Math.min(4, base + direction * 0.1));
   pinchBy(box.left + box.width / 2, box.top + box.height / 3, target / base);
 }
-// Fingers on the pages: two move and pinch-zoom, a two-finger tap undoes, three redo.
-// Scrolls that keep going after the fingers lift (momentum.js); a touch, wheel or key stops them.
 const glide = momentum({
   whole: false,
   apply: (dx, dy) => pagesScroll.by(dx, dy),
@@ -3780,9 +3368,6 @@ const glide = momentum({
 });
 for (const type of ["wheel", "pointerdown"]) $("viewport").addEventListener(type, () => glide.stop(), { passive: true, capture: true });
 addEventListener("keydown", () => glide.stop(), true);
-// An Apple Pencil on the pages draws: iPadOS would otherwise take it for Scribble (writing
-// into a text box), hold each stroke while it decides, and cancel it. Stopping its touch
-// keeps the pointer events coming; nothing else uses a stylus's touches.
 const PENCIL_DRAWS = new Set(["draw", "highlight", "erase", "shape", "tape", "grab"]);
 $("viewport").addEventListener("touchstart", (e) => {
   if (!doc || ![...e.changedTouches].some((t) => t.touchType === "stylus")) return;
@@ -3804,26 +3389,15 @@ touchGestures({
   undo: () => { if (!$("undo").disabled) $("undo").click(); },
   redo: () => { if (!$("redo").disabled) $("redo").click(); },
   menu: (x, y) => quick.open(x, y),
-  // Not while a stylus was just writing: a palm resting beside it is not a gesture.
   penBusy: () => performance.now() - lastPenWrote < 1500,
   enabled: () => !!doc,
 });
-// Quick menu (quick-menu.js): tools on a ring around the pen, colours and actions around
-// them. Shift + S (hold, point, let go; or tap and click), Shift + pen, a pen's side
-// button, or two fingers held still on the page open it.
-// Grab is last, so the other tools keep their number keys.
-// Lock (as in the tool bar) comes after it, hidden at first: ten tools crowd the ring.
 const QUICK_TOOLS = [["draw", "Pen"], ["highlight", "Highlighter"], ["erase", "Eraser"], ["select", "Select"], ["shape", "Shapes"], ["text", "Text"], ["tape", "Tape"], ["pan", "Pan"], ["grab", "Grab"], ["lock", "Lock in place"]];
 const chooseTool = (name) => selectTool(name, { fromMenu: true });
-// The tools' order on the ring (held and dragged in the menu), remembered on this device.
-// Tools missing from a saved order (added since) go at the end.
 let quickOrder = QUICK_TOOLS.map(([name]) => name);
-try { const saved = JSON.parse(localStorage.getItem("notecomplete-quick-order") || "null"); if (Array.isArray(saved)) quickOrder = [...saved.filter((k) => quickOrder.includes(k)), ...quickOrder.filter((k) => !saved.includes(k))]; } catch { /* Optional. */ }
-// Remembered on this device: JSON in localStorage, defaults when missing or unreadable.
+try { const saved = JSON.parse(localStorage.getItem("notecomplete-quick-order") || "null"); if (Array.isArray(saved)) quickOrder = [...saved.filter((k) => quickOrder.includes(k)), ...quickOrder.filter((k) => !saved.includes(k))]; } catch {   }
 const remembered = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; } };
-const remember = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Optional. */ } };
-// Each tool's colours in the quick menu: editable (hold a colour, or right-click it) and
-// in the order the user dragged them.
+const remember = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {   } };
 const DEFAULT_PALETTES = {
   draw: SWATCHES.slice(0, 5),
   highlight: ["#ffdf38", "#ff9f1c", "#2a9d63", "#246bce", "#e3c6e6"],
@@ -3832,7 +3406,6 @@ const DEFAULT_PALETTES = {
   text: SWATCHES.slice(0, 5),
 };
 const palettes = { ...DEFAULT_PALETTES, ...remembered("notecomplete-palettes", {}) };
-// The order of each tool's other settings (sizes, modes, undo/redo), as dragged.
 const sectionOrder = remembered("notecomplete-quick-sections", {});
 const ordered = (name, section, entries) => {
   const order = sectionOrder[name]?.[section];
@@ -3845,7 +3418,6 @@ function setColor(value) {
   $("color").dispatchEvent(new Event("input", { bubbles: true }));
   $("color").dispatchEvent(new Event("change", { bubbles: true }));
 }
-// The system's colour picker, starting at `value`; `chosen(colour)` as it changes.
 function pickColor(value, chosen) {
   const input = Object.assign(document.createElement("input"), { type: "color", value });
   input.style.cssText = "position:fixed;opacity:0;pointer-events:none;left:50%;top:50%";
@@ -3855,7 +3427,6 @@ function pickColor(value, chosen) {
   input.addEventListener("blur", () => setTimeout(() => input.remove(), 1000));
   input.click();
 }
-// A colour of the palette, chosen again with the system's colour picker.
 function editPaletteColor(name, index) {
   pickColor(palettes[name][index], (value) => {
     palettes[name] = palettes[name].map((c, i) => (i === index ? value : c));
@@ -3864,7 +3435,6 @@ function editPaletteColor(name, index) {
     quick.redraw();
   });
 }
-// Any colour, as the tool bar's custom colour: the palette stays as it is.
 const customColorEntry = (name) => ({
   key: "custom",
   label: "Any colour…",
@@ -3882,7 +3452,6 @@ const paletteEntries = (name) => [...palettes[name].map((value, i) => ({
   edit: () => editPaletteColor(name, i),
   stay: () => true,
 })), customColorEntry(name)];
-// A tool's other settings, from its own option rows, so the menu and the tool bar agree.
 const fromRow = (id, values) => [...document.querySelectorAll(`.choice-row[data-for="${id}"] button`)]
   .filter((b) => !values || values.includes(b.dataset.value))
   .map((b) => ({
@@ -3896,7 +3465,6 @@ const fromRow = (id, values) => [...document.querySelectorAll(`.choice-row[data-
 const fromButtons = (selector, attr) => [...document.querySelectorAll(selector)].map((b) => ({
   key: b.dataset[attr], label: b.title, icon: b.querySelector("svg"), active: () => b.getAttribute("aria-checked") === "true", run: () => b.click(), stay: () => true,
 }));
-// A tool's width presets in the quick menu: each held (or right-clicked) to change it.
 const widthEntries = (name) => widthPresetsNow()[name].map((value, i) => ({
   key: `w${i}`,
   label: `${widthLabel(value)} (hold or right-click to change it)`,
@@ -3906,7 +3474,6 @@ const widthEntries = (name) => widthPresetsNow()[name].map((value, i) => ({
   edit: () => editWidth(name, i),
   stay: () => true,
 }));
-// Shapes from the pen (the tool bar's three choices) as one item: tapped, the next one.
 const SNAP_NEXT = { hold: "lift", lift: "off", off: "hold" };
 const SNAP_SAID = { hold: "Shapes from the pen: hold the pen still at the end of a stroke.", lift: "Shapes from the pen: large, clean shapes become shapes as the pen lifts; holding still works too.", off: "Shapes from the pen off: strokes stay as drawn." };
 const snapEntry = {
@@ -3982,34 +3549,17 @@ const textModeEntries = () => {
     ] : []),
   ];
 };
-// Every tool's settings in the same places: colours on top, sizes along the bottom (small
-// to large, left to right), modes on the left, undo and redo on the right.
 const QUICK_SETTINGS = {
   draw: () => ({ top: paletteEntries("draw"), bottom: widthEntries("draw"), left: [pressureEntry, snapEntry, smoothEntry, hoverEntry] }),
   highlight: () => ({ top: paletteEntries("highlight"), bottom: widthEntries("highlight"), left: fromRow("highlightMode") }),
   erase: () => ({ bottom: fromRow("eraserSize") }),
-  // The shapes' widths beside undo and redo, as the bottom holds the kinds of shape.
   shape: () => ({ top: paletteEntries("shape"), bottom: fromButtons("#shapePicker [data-shape]", "shape"), left: fromButtons("#shapeFill [data-fill]", "fill"), right: widthEntries("shape") }),
   tape: () => ({ top: paletteEntries("tape"), bottom: widthEntries("tape"), left: fromRow("tapeMode") }),
   text: () => ({ top: textPaletteEntries(), bottom: textSizeEntries(), left: textModeEntries() }),
 };
-// Items hidden from the quick menu (held, or right-clicked: Hide from this menu), per ring:
-// 'inner' for the tools, '<tool>:<section>' for a tool's settings. Graph and Table start
-// hidden among the shapes, so the Shapes ring stays small; they can be shown again there.
-// Lock starts hidden among the tools, and the thinnest and thickest shape widths beside
-// undo and redo; a place the user has changed keeps what they chose.
 const QUICK_HIDDEN_DEFAULTS = { inner: ["lock"], "shape:right": ["w0", "w3"] };
 let quickHidden = { ...QUICK_HIDDEN_DEFAULTS, ...remembered("notecomplete-quick-hidden", {}) };
-// Graph and Table are behind the Shapes ring's + now, no longer hidden by default.
 if (quickHidden["shape:bottom"]) quickHidden["shape:bottom"] = quickHidden["shape:bottom"].filter((k) => k !== "graph" && k !== "table");
-// A ring section shows a few items and keeps the rest behind a tinted +, which expands it in
-// place (and − folds it back): the rings stay small, and every choice is still there. The
-// chosen item always shows. Per section, by "<tool>:<section>".
-// The same rule in every ring: colours are the first three, Any colour and the +; the shape
-// kinds start with the three basic ones; the pen's modes with pressure and shapes from the pen.
-// The + is always last, and what unfolds comes after the items already shown, in the same
-// places, so nothing jumps when it opens. Measured with layoutSections: the pen's and tape's
-// rings stay at the base radius (94), the highlighter's and shapes' go from 112 to 101.
 const COLOUR_BASE = ["0", "1", "2", "custom"];
 const QUICK_BASE = {
   "draw:top": COLOUR_BASE, "highlight:top": COLOUR_BASE, "shape:top": COLOUR_BASE, "tape:top": COLOUR_BASE, "text:top": COLOUR_BASE,
@@ -4020,12 +3570,10 @@ function withMore(section, entries) {
   const k = `${tool}:${section}`, base = QUICK_BASE[k];
   if (!base || entries.length <= base.length) return entries;
   const open = !!quickOpen[k];
-  // The basic items first, in their own order, then the rest in theirs (unless the user dragged
-  // this section into an order of their own).
   const first = sectionOrder[tool]?.[section] || section === "top" ? entries : [...base.map((key) => entries.find((e) => String(e.key) === key)).filter(Boolean), ...entries.filter((e) => !base.includes(String(e.key)))];
   const list = open ? first : first.filter((e) => base.includes(String(e.key)) || e.active?.());
   if (list.length === entries.length && !open) return first;
-  return [...list, { key: "__more", fixed: true, more: true, label: open ? "Fewer choices" : `More choices (${entries.length - list.length})`, icon: icon(open ? "minus" : "plus"), run: () => { quickOpen[k] = !open; try { localStorage.setItem("notecomplete-quick-open", JSON.stringify(quickOpen)); } catch { /* Optional. */ } }, stay: () => true }];
+  return [...list, { key: "__more", fixed: true, more: true, label: open ? "Fewer choices" : `More choices (${entries.length - list.length})`, icon: icon(open ? "minus" : "plus"), run: () => { quickOpen[k] = !open; try { localStorage.setItem("notecomplete-quick-open", JSON.stringify(quickOpen)); } catch {   } }, stay: () => true }];
 }
 const hiddenKey = (section) => (section === "inner" ? "inner" : `${tool}:${section}`);
 const hiddenIn = (section) => new Set((quickHidden[hiddenKey(section)] || []).map(String));
@@ -4044,14 +3592,9 @@ function quickSettings() {
 }
 const shown = (section, entries) => { const hidden = hiddenIn(section); return entries.filter((e) => !hidden.has(String(e.key))); };
 const quick = quickMenu({
-  // Holding the × shows or hides the tool bar (View → Tool bar, Shift + T).
   onCentreHold: () => setToolsHidden(!document.body.classList.contains("tools-hidden")),
-  // Tapping a tool chooses it and shows its settings around it; one without settings closes.
   inner: () => shown("inner", quickTools()),
-  // The outer ring only for a tool with settings (with undo and redo beside them); Pan,
-  // Select and the like get the small menu.
   outer: () => Object.fromEntries(Object.entries(quickSettings()).map(([section, entries]) => [section, withMore(section, shown(section, entries))])),
-  // Held (or right-clicked), any item can leave its ring or section, and come back from there.
   items: {
     hide(section, key) {
       const k = hiddenKey(section);
@@ -4069,8 +3612,6 @@ const quick = quickMenu({
       return all.filter((e) => hidden.has(String(e.key)));
     },
   },
-  // A tool, a colour or a setting dragged to another place: remembered. The items hidden
-  // from that place keep theirs, after the shown ones.
   onReorder: (section, visibleOrder) => {
     const order = [...visibleOrder, ...[...hiddenIn(section)].filter((k) => !visibleOrder.map(String).includes(k))];
     if (section === "inner") {
@@ -4080,7 +3621,6 @@ const quick = quickMenu({
       widthPresetsNow()[tool] = order.map((k) => widthPresetsNow()[tool][Number(k.slice(1))]);
       saveWidths();
     } else if (section === "top" && palettes[tool]) {
-      // Colours folded behind the + are not in the dragged order: they keep their places after it.
       const shownColours = order.filter((k) => /^\d+$/.test(k)).map(Number);
       const folded = palettes[tool].map((_, i) => i).filter((i) => !shownColours.includes(i));
       palettes[tool] = [...shownColours, ...folded].map((i) => palettes[tool][i]).filter((c) => c != null);
@@ -4092,34 +3632,22 @@ const quick = quickMenu({
     status("Quick menu order saved.");
   },
   onOpen: () => cancelGesture(),
-  // The pen's button counts as released once the menu closes, so the next press opens it
-  // again even if its release was never reported (it happened over the menu, or not at all).
   onClose: () => { if (!penClosing) penBtn.reset(); },
 });
-// Where the pointer last was over the pages: Shift + S opens the menu there.
 let lastPointer = null, lastPointerType = "mouse";
-// The last touch, pen or key input: auto-save waits for a pause after it (autosave.js).
 let lastInputAt = 0, penSeen = false;
-try { penSeen = localStorage.getItem("notecomplete-pen-seen") === "1"; } catch { /* Optional. */ }
+try { penSeen = localStorage.getItem("notecomplete-pen-seen") === "1"; } catch {   }
 for (const type of ["pointerdown", "keydown", "wheel"]) document.addEventListener(type, () => { lastInputAt = performance.now(); }, { passive: true, capture: true });
-// A pen used on this device, kept: the chart editors then leave scrolling and zooming to
-// fingers (chart-editor.js reads the same key).
 document.addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "pen" || penSeen) return;
   penSeen = true;
-  try { localStorage.setItem("notecomplete-pen-seen", "1"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-pen-seen", "1"); } catch {   }
 }, { passive: true, capture: true });
-// A pen's side button (pen-button.js, docs/S-PEN-BUTTON.md): on Android the S Pen button
-// only shows while the pen hovers (pointermove buttons 0 → nonzero) or as a contextmenu
-// with no pointer type when the user holds it and taps; desktop pens report button 2 or 5.
-// The "Pen button" dialog can calibrate it on this device.
 let penProfile = loadPenProfile();
 const penBtn = penButtonDetector(() => penProfile);
 let penHover = null, penMenuAt = 0, penHold = null;
 const onPages = (e) => doc && $("viewport").contains(e.target);
 const fields = (e) => ({ type: e.type, pointerType: e.pointerType, button: e.button, buttons: e.buttons, pressure: e.pressure, time: e.timeStamp });
-// `toggle`: a press of the button while the pen hovers (or its key) also closes an open
-// menu, the way it opened it; a press right after opening is the same press seen twice.
 function penMenu(e, toggle = false) {
   const last = penMenuAt;
   penMenuAt = Date.now();
@@ -4127,8 +3655,6 @@ function penMenu(e, toggle = false) {
   penHold = null;
   if (!quick.isOpen) quick.open(e.clientX, e.clientY);
   else if (toggle && penMenuAt - last > 300) {
-    // The button is still down: the detector keeps it as pressed, so the next move is not a
-    // new press that opens the menu again (closing otherwise resets it).
     penClosing = true;
     quick.close();
     penClosing = false;
@@ -4140,8 +3666,6 @@ document.addEventListener("pointermove", (e) => {
   if (e.buttons) lastInputAt = performance.now();
   if (e.pointerType !== "pen") return;
   if (!e.buttons && onPages(e)) {
-    // A pen hovering over the pages: Shift opens the menu where it points, and the pages
-    // stop selecting text (the button's hold-and-tap would otherwise pick a word).
     penHover = { x: e.clientX, y: e.clientY, at: Date.now() };
     document.body.classList.add("touch-pointer");
   }
@@ -4153,15 +3677,12 @@ document.addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "pen") return;
   const button = penBtn.pointer(fields(e)) === "menu";
   if (!onPages(e)) return;
-  // The pen's button as it touches the page (never the right-click that removes what is
-  // under it), or Shift + pen for pens without a button.
   if (button || e.shiftKey) {
     e.preventDefault();
     e.stopPropagation();
     penMenu(e);
     return;
   }
-  // Opt-in: the pen held still on the page opens the menu.
   if (penProfile?.longPress) {
     const at = { x: e.clientX, y: e.clientY, clientX: e.clientX, clientY: e.clientY };
     penHold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { penHold = null; cancelGesture(); penMenu(at); }, 550) };
@@ -4172,8 +3693,6 @@ for (const type of ["pointerup", "pointercancel"]) document.addEventListener(typ
   penBtn.pointer(fields(e));
   if (penHold) { clearTimeout(penHold.timer); penHold = null; }
 }, true);
-// The pen coming into hover range (with the button held, in Brave and Chrome on Android the
-// only way the press shows) and leaving it (the next entry counts again).
 document.addEventListener("pointerover", (e) => {
   if (e.pointerType !== "pen" || e.relatedTarget) return;
   if (penBtn.pointer(fields(e)) === "menu" && (onPages(e) || quick.isOpen)) penMenu(e, true);
@@ -4188,17 +3707,12 @@ document.addEventListener("contextmenu", (e) => {
   const button = penBtn.contextmenu({ pointerType: type, time: e.timeStamp, android, last: lastPointerType }) === "menu";
   const mouse = type === "mouse" || (!type && lastPointerType === "mouse");
   if (button || Date.now() - penMenuAt <= 800) {
-    // The pen's button: the quick menu. Our menu just opened from the
-    // pen: the browser's own menu must not follow it.
     e.preventDefault();
     e.stopPropagation();
-    // The button held and a tap: Chromium also selected a word there.
     window.getSelection()?.removeAllRanges();
     if (button || mouse) penMenu(e);
     return;
   }
-  // Only a mouse right-click opens the item menu (Shift: removes it); a long press of a finger
-  // has its own timer (longPress), and a pen's (Samsung's button + touch included) never does.
   if (!mouse) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 function uiZoomStepForEvent(e) {
@@ -4209,8 +3723,6 @@ function uiZoomStepForEvent(e) {
   if (k === "+" || (k === "=" && c !== "Digit0") || (k === "*" && c !== "Digit8") || c === "Equal" || c === "NumpadAdd") return 1;
   return null;
 }
-// Ctrl/Cmd + 1–9: to that tab (9: the last), in the desktop app and the web's tabs page.
-// Typing in a field is left alone; a browser tab may keep these keys for itself.
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !/^Digit[1-9]$/.test(e.code)) return;
   const tabs = window.notecompleteTabs;
@@ -4220,7 +3732,7 @@ document.addEventListener("keydown", (e) => {
   tabs.list().then((list) => {
     const id = tabForDigit(list, digit);
     if (id != null) return tabs.activate(id);
-  }).catch(() => { /* No tabs here. */ });
+  }).catch(() => {   });
 }, true);
 document.addEventListener("keydown", (e) => {
   const uiStep = uiZoomStepForEvent(e);
@@ -4239,18 +3751,15 @@ let quickKeyAt = 0;
 const quickKeyAllowed = (e) => doc && !$("editor").hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target) && !document.querySelector("dialog[open]") && !imeMenuOpen();
 document.addEventListener("keydown", (e) => {
   if (quick.isOpen && quick.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  // Shift pressed while a pen hovers over the pages: the menu at the pen.
   if (e.key === "Shift" && !e.repeat && penHover && Date.now() - penHover.at < 1500 && !quick.isOpen && quickKeyAllowed(e)) {
     quick.open(penHover.x, penHover.y);
     quickKeyAt = Date.now();
     return;
   }
-  // Shift + S (S being Select): the menu where the pointer is.
   if (e.key.toLowerCase() !== "s" || !e.shiftKey || !quickKeyAllowed(e)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.repeat) return;
-  // Just opened by the Shift of this same Shift + S (a pen hovering): it stays open.
   if (quick.isOpen) { if (Date.now() - quickKeyAt > 400) quick.close(); return; }
   quickKeyAt = Date.now();
   const box = $("viewport").getBoundingClientRect();
@@ -4258,7 +3767,6 @@ document.addEventListener("keydown", (e) => {
   quick.open(x, y);
 }, true);
 document.addEventListener("keyup", (e) => {
-  // Held, then let go over an item: that item. A quick tap leaves the menu open to click.
   if (e.key.toLowerCase() === "s" && quick.isOpen && Date.now() - quickKeyAt > 150) quick.release();
 }, true);
 $("undo").onclick = () => {
@@ -4269,7 +3777,6 @@ $("redo").onclick = () => {
   cancelGesture();
   action("redo");
 };
-// Auto-save, recovery dialog and history compaction (autosave.js).
 const autosaveCall = (op, args = {}) => (op === "save" ? syncProjectStudy().then(() => call(op, args)) : call(op, args));
 const autosave = autosaveController({
   state: {
@@ -4308,18 +3815,15 @@ const autosave = autosaveController({
     restructure(view, page, message);
   },
 });
-// View → Tool bar (Shift + T): hides the row of tools and their settings, for more room
-// when the quick menu is used instead. Undo, redo and the panel buttons stay. Remembered.
 function setToolsHidden(hidden, announce = true) {
   document.body.classList.toggle("tools-hidden", hidden);
   $("toolsToggle").setAttribute("aria-checked", String(!hidden));
-  try { localStorage.setItem("notecomplete-tools-hidden", hidden ? "1" : "0"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-tools-hidden", hidden ? "1" : "0"); } catch {   }
   if (doc) resize();
   if (announce) status(hidden ? "Tool bar hidden: Shift + S, a pen's button or two fingers held still open the tools. Shift + T shows the bar." : "Tool bar shown.");
 }
 $("toolsToggle").onclick = () => { closeMenus(); setToolsHidden(!document.body.classList.contains("tools-hidden")); };
-try { if (localStorage.getItem("notecomplete-tools-hidden") === "1") setToolsHidden(true, false); } catch { /* Optional. */ }
-// Single-key shortcuts (no modifier, outside text fields). Listed in Help → Keyboard shortcuts.
+try { if (localStorage.getItem("notecomplete-tools-hidden") === "1") setToolsHidden(true, false); } catch {   }
 const SHORTCUTS = [
   ["V", "Pan tool"], ["S", "Select tool"], ["P", "Pen"], ["H", "Highlighter"], ["E", "Eraser"], ["T", "Tape"], ["R", "Shapes"], ["F", "Shapes: fill none / tint / solid"], ["G", "Grab: copy text or ask AI about a region"], ["W", "Text: click to type a text box, or click a text box to edit it (Esc keeps it, Shift Esc or × discards)"], ["O", "Lock: click an item to lock or unlock it in place"], ["1–9", "Pen, highlighter, shapes, tape or a selected text box: the colour with that number on its swatch (Ctrl 1–9 change tabs)"],
   ["/", "Find in note"], ["D", "Dark pages"], ["Shift L", "Layers"], ["Shift P", "Page list"], ["Shift G", "Go to page"], ["Shift I", "Insert image"], ["Shift B", "Insert blank page"], ["Shift X", "Insert prefab: a function graph, histogram, bar chart, process states, CPU timeline, table, tree or node graph, or UML diagram (use case, class, state machine, activity, sequence)"], ["Right-click", "Menu for what is under the pointer: edit it (prefab, graph, table, text), crop, move, lock or delete; on the page, insert here. A finger held still, or a selection's ⋯, opens it too"], ["Shift + right-click", "Delete what is under the pointer at once"], ["Shift Y", "Insert table"], ["Shift O", "Recognize text (OCR)"], ["Shift E", "Export flashcards and quizzes to Anki"], ["Shift U", "Lift all tape / cover it again"], ["Shift T", "Show or hide the tool bar (the quick menu has the tools; holding its × does the same)"], ["N", "Notes (Markdown beside the pages)"], ["A", "Audio and transcript"], ["Shift A", "Go to the page where the recording starts"], ["Shift R", "Record audio into this note / stop and keep it"], ["I", "Dim ink not yet written at this point of the recording"], ["K", "Play / pause recording"], ["Shift K", "Text from part of the recording: choose a segment (scissors in the audio panel)"], ["J / L", "Back / forward 10 s"], ["[ / ]", "Audio slower / faster (0.5× to 3×)"], ["Q", "Resume quiz"], ["Shift Q", "New quiz"], ["Shift C", "New flashcards"], ["Shift F", "Fact check pages with AI (findings go into the notes)"], ["Shift D", "Saved decks and quizzes"], ["Shift S", "Quick menu: tools, and the chosen tool's colours, widths and modes (hold, point and let go, or tap and click; 1–9 choose a tool; hold a tool to move it). Also a pen's side button, or two fingers held still"], ["Shift + pen", "Quick menu at the pen: Shift held as the pen touches the page, or pressed while the pen hovers over it (a pen's button pressed again while hovering closes it)"], ["?", "Show keys on buttons (again to hide)"],
@@ -4327,7 +3831,6 @@ const SHORTCUTS = [
   ["Space", "Flashcards: show answer"], ["1 / 2", "Flashcards: not yet / I knew it"], ["E / V", "Flashcards: edit / double check the card"], ["X (twice)", "Flashcards: discard the card"], ["C", "Flashcards: ask AI to explain the card (the last answer is kept)"], ["M", "Flashcards: minimize the practice window"],
   ["Shift W", "Retake wrong answers"], ["1–4", "Quiz: answer"], ["H", "Quiz: hint (1 point instead of 2)"], ["C", "Quiz: clarify with AI"], ["X (twice)", "Quiz: dispute a wrong question"], ["V", "Quiz: double check and correct"], ["Enter", "Quiz: next question"], ["M / Esc", "Quiz: minimize"],
 ];
-// The tool row can be put in any order by dragging its buttons; remembered here.
 const toolGroup = document.querySelector("#toolbar .segmented");
 const toolKey = (el) => el.dataset.tool || el.id;
 const toolItems = 'button[data-tool], #importImage, #mathModePill';
@@ -4336,24 +3839,22 @@ function arrangeTools(order) {
   const rank = (key) => { const i = order.indexOf(key); return i < 0 ? order.length + defaultToolOrder.indexOf(key) : i; };
   for (const el of [...toolGroup.querySelectorAll(toolItems)].sort((a, b) => rank(toolKey(a)) - rank(toolKey(b)))) toolGroup.append(el);
 }
-try { const saved = JSON.parse(localStorage.getItem("notecomplete-tool-order") || "null"); if (Array.isArray(saved)) arrangeTools(saved); } catch { /* Optional. */ }
+try { const saved = JSON.parse(localStorage.getItem("notecomplete-tool-order") || "null"); if (Array.isArray(saved)) arrangeTools(saved); } catch {   }
 sortable(toolGroup, {
   items: toolItems,
   key: toolKey,
   onReorder: (order) => {
-    try { localStorage.setItem("notecomplete-tool-order", JSON.stringify(order)); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-tool-order", JSON.stringify(order)); } catch {   }
     if (!$("toolOptions").hidden) toolOptions();
     status("Tool order saved. View → Reset tool order puts it back.");
   },
 });
 $("resetToolOrder").onclick = () => {
   arrangeTools(defaultToolOrder);
-  try { localStorage.removeItem("notecomplete-tool-order"); } catch { /* Optional. */ }
+  try { localStorage.removeItem("notecomplete-tool-order"); } catch {   }
   if (!$("toolOptions").hidden) toolOptions();
 };
-// B (borrar) erases; E edits a PDF's text and objects (Edit PDF).
 const TOOL_KEYS = { v: "pan", s: "select", p: "draw", h: "highlight", b: "erase", e: "pdfedit", t: "tape", r: "shape", g: "grab", w: "text", o: "lock" };
-// "?" toggles a key badge on every button with a single-key shortcut (menus already show theirs, Ctrl ones included).
 const KEY_HINTS = {
   ...Object.fromEntries(Object.entries(TOOL_KEYS).map(([key, tool]) => [`button[data-tool="${tool}"]`, key.toUpperCase()])),
   "#notesToggle": "N", "#audioToggle": "A", "#audioPage": "⇧A", "#recordAudio": "⇧R", "#stopRecording": "⇧R", ".icon-toggle:has(#syncEnabled)": "I", "#layersToggle": "⇧L", "#pagesToggle": "⇧P", "#findToggle": "/", "#importImage": "⇧I", "#pagesDark": "D", "#htmlDark": "D", "#textDark": "D", "#webDark": "D", "#backAudio": "J", "#playAudio": "K", "#forwardAudio": "L",
@@ -4363,7 +3864,6 @@ const KEY_HINTS = {
 for (const [selector, key] of Object.entries(KEY_HINTS))
   for (const el of document.querySelectorAll(selector)) {
     el.dataset.key = key;
-    // Icon buttons (no visible label) get a corner badge; labelled ones show the key after the label.
     const label = [...el.childNodes].some((n) => (n.nodeType === 3 ? n.textContent.trim().length > 1 : !n.matches?.("svg, input, .sr-only")));
     if (!label && key.length <= 2) el.dataset.keyIcon = "";
   }
@@ -4376,7 +3876,6 @@ const studyWindowUp = () => (!$("quizPanel").hidden && !$("quizPanel").classList
 function shortcut(e) {
   if (home?.visible) return false;
   const k = e.key;
-  // Text documents have the study keys too (flashcards, quizzes, saved decks).
   const studyKey = !doc && textView.visible && { q: resumeQuiz, Q: () => study.quiz(), C: () => study.cards(), F: () => study.check(), D: () => quizIndex.open(), W: () => quizzes.retakeWrong(), "/": () => textFinder.open() }[k];
   if (studyKey) return studyKey(), true;
   if (!doc && (htmlView.visible || textView.visible) && k === "n") return notesButton().click(), true;
@@ -4385,8 +3884,6 @@ function shortcut(e) {
     return sideView()?.visible && k === "d" ? ($("htmlDark").click(), true) : false;
   }
   if (k === "f" && tool === "shape" && !$("editor").hidden) return setShapeFill({ none: "tint", tint: "solid", solid: "none" }[shapeFill]), status(`Shape fill: ${shapeFill === "none" ? "outline only" : shapeFill}.`), true;
-  // 1–9: the colour with that number on the tool's swatches, as a click on it. Not while a
-  // quiz or flashcards window is in front (their own number keys) or the focus is in a window.
   if (/^[1-9]$/.test(k) && !$("editor").hidden && !studyWindowUp() && !e.target.closest?.("dialog, #chatPanel, #audioBar, #quizPanel")) {
     const swatch = colourKeySwatches()[Number(k) - 1];
     if (!swatch) return false;
@@ -4406,7 +3903,6 @@ function shortcut(e) {
   if (k === "Y") return $("insertTable").click(), true;
   if (k === "O") return $("ocrOpen").click(), true;
   if (k === "E") return $("exportStudy").click(), true;
-  // Lifts all tape, or covers it all again when it is all lifted.
   if (k === "U") return (tapeAllLifted ? $("tapeCover") : $("tapeReveal")).click(), true;
   if (k === "T") return $("toolsToggle").click(), true;
   if (k === "n") return notesButton().click(), true;
@@ -4426,8 +3922,6 @@ document.addEventListener("keydown", (e) => {
     void toggleFullscreen();
     return;
   }
-  // Ctrl B: the right side panel (notes); Ctrl Alt B: the left one (pages). In a text field
-  // Ctrl B stays bold.
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.code === "KeyB" && !typingIn(e.target)) {
     e.preventDefault();
     toggleSide(e.altKey ? "left" : "right");
@@ -4439,8 +3933,6 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if ($("qualityDialog").open || $("paletteDialog").open) return;
-  // Ctrl A in any text input, textarea, or contenteditable selects its text reliably
-  // (including inside graph/table/prefab dialogs and Electron WebContentsView on Linux).
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyA") {
     const t = e.target;
     if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "range", "color", "button", "submit", "reset", "file", "hidden"].includes(t.type))) {
@@ -4459,8 +3951,6 @@ document.addEventListener("keydown", (e) => {
       return;
     }
   }
-  // Ctrl A in a text document selects its text, not the whole window (toolbars, tabs…).
-  // Inside a field or the editor the field's own select-all applies.
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyA" && !typingIn(e.target)
     && textView?.visible && textView.hasDocument && !document.querySelector("dialog[open]")) {
     e.preventDefault();
@@ -4481,7 +3971,6 @@ document.addEventListener("keydown", (e) => {
     toggleKeyHints();
     return;
   }
-  // Flashcard practice floats over the pages: its keys come first.
   if (study.key(e)) {
     e.preventDefault();
     return;
@@ -4492,7 +3981,6 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    // Escape lets go of what is selected first.
     if (selection.item && !typingIn(e.target)) {
       e.preventDefault();
       selection.clear();
@@ -4539,7 +4027,6 @@ document.addEventListener("keydown", (e) => {
     chat.toggle();
     return;
   }
-  // Text documents have their own find bar (text-find.js).
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f" && !doc && textView.visible) {
     e.preventDefault();
     textFinder.toggle();
@@ -4547,7 +4034,6 @@ document.addEventListener("keydown", (e) => {
   }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f" && doc && $("editor").hidden === false) {
     e.preventDefault();
-    // Ctrl+F toggles: a second press closes the find bar, from the box or anywhere else.
     if (!$("findBar").hidden) $("findClose").click();
     else find.open();
     return;
@@ -4562,7 +4048,6 @@ document.addEventListener("keydown", (e) => {
     saveText();
     return;
   }
-  // Ctrl +/−/0 on a text document or HTML page: its own zoom (notes zoom their pages below).
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && sideView()?.visible && ["+", "=", "-", "_", "0"].includes(e.key)) {
     e.preventDefault();
     const dir = e.key === "0" ? 0 : e.key === "-" || e.key === "_" ? -1 : 1;
@@ -4575,8 +4060,6 @@ document.addEventListener("keydown", (e) => {
     else save(false, "project", null, { inPlace: true });
     return;
   }
-  // Typing (also in a field inside a shadow root, the notes' TinyMDE, or a UML name being
-  // typed): the letters are words, not shortcuts.
   if (typingIn(e.composedPath?.()[0] || e.target) || typingIn(document.activeElement) || e.target.closest?.(".TinyMDE, .uml-rename"))
     return;
   const navDir = keyNavDirection(e);
@@ -4602,7 +4085,6 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     action(e.shiftKey ? "redo" : "undo");
   }
-  // Ctrl+Y redoes too, as in most Windows and Linux apps.
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "y") {
     e.preventDefault();
     action("redo");
@@ -4651,7 +4133,6 @@ if ($("emptyOpen")) {
       if (e.detail === 0) menu.querySelector("button:not([hidden])")?.focus();
     }
   };
-  // Esc closes it (back on the File button), ↑ ↓ move between its items.
   $("homeFileMenu")?.addEventListener("keydown", (e) => {
     const items = [...$("homeFileMenu").querySelectorAll("button:not([hidden])")];
     const at = items.indexOf(document.activeElement);
@@ -4745,8 +4226,6 @@ async function exportNoteBytes(as = "project", projectOptions = null) {
   const name = filename() + SAVE_EXT[as];
   return { name, mime: "application/octet-stream", bytes, ext: SAVE_EXT[as] };
 }
-// Save the project (Ctrl+S saves full .nfedit in place over the current file), or export:
-// .nfedit with resource checkboxes, Noteful alone, or Noteful plus notes as Markdown.
 async function save(native, as = native ? "noteful" : "project", projectOptions = null, { inPlace = false } = {}) {
   if (!doc || busy()) return;
   cancelGesture();
@@ -4820,8 +4299,6 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
         home.renderRecent?.();
       }
     } else if (delivery.kind === "imported" && delivery.entry) {
-      // Kept in the library (web, phone, or an imported note): this note is now that entry,
-      // so Recent reopens what was saved and the next save updates it.
       const entry = delivery.entry, boundChanged = noteEntryKey !== entry.key || docMember?.name !== entry.name;
       notePath = await library.pathOf(entry).catch(() => "");
       sendInbox?.publish();
@@ -4879,15 +4356,10 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
   }
 }
 $("save").onclick = () => (saveAs ? save(saveAs === "noteful", saveAs, null, { inPlace: true }) : save(false, "project", null, { inPlace: true }));
-// New document: blank pages of a chosen size, saved in the chosen format, or an
-// infinite canvas: one page (two sheets wide, two tall) that grows as ink nears its edge.
 const CANVAS_START = [3087, 2182.8];
 for (const [value, { label }] of Object.entries(PRESETS)) if (value !== "current") $("newPreset").add(new Option(label, value));
 $("newPreset").onchange = () => { $("newCustom").hidden = newKind() === "canvas" || $("newPreset").value !== "custom"; };
 const newKind = () => document.querySelector('[name="newKind"]:checked')?.value || "pages";
-// A new note is saved as a NoteComplete project (.nfedit) or a Noteful file; .notecomp
-// and Noteful + Markdown are exports (File → Export). Noteful has no infinite page: a
-// canvas is a project.
 const NEW_FORMATS = ["project", "noteful"];
 const newFormat = (value) => (NEW_FORMATS.includes(value) ? value : "project");
 function newKindChanged() {
@@ -4901,14 +4373,14 @@ function newKindChanged() {
 for (const box of document.querySelectorAll('[name="newKind"]')) box.onchange = newKindChanged;
 $("newDocument").onclick = () => {
   for (const m of document.querySelectorAll("details.menu")) m.open = false;
-  try { const f = newFormat(localStorage.getItem("notecomplete-new-format")); document.querySelector(`[name="newFormat"][value="${f}"]`).checked = true; } catch { /* Optional. */ }
+  try { const f = newFormat(localStorage.getItem("notecomplete-new-format")); document.querySelector(`[name="newFormat"][value="${f}"]`).checked = true; } catch {   }
   newKindChanged();
   $("newDialog").showModal();
   $("newName").select();
 };
 async function openBlankNoteForPrefab(title = "Prefab") {
   let format = "project";
-  try { format = newFormat(localStorage.getItem("notecomplete-new-format")); } catch { /* Optional. */ }
+  try { format = newFormat(localStorage.getItem("notecomplete-new-format")); } catch {   }
   const seed = crypto.getRandomValues(new Uint8Array(16));
   notePath = noteEntryKey = ""; setDocMember(null);
   await load(new File([seed], `${title}${SAVE_EXT[format]}`), { kind: "blank", title, sizes: [[595, 842]], bytes: new ArrayBuffer(0), saveAs: format, canvas: false });
@@ -4947,8 +4419,6 @@ if ($("newNoteOpen")) {
     numberChoices($("newNoteMenuDialog"));
   };
 }
-// A menu dialog of .export-item choices (New note…): the first nine shown carry keys 1–9 on
-// them, as in Import, export and share; the key chooses, the arrows move between them.
 function numberChoices(dialog) {
   const items = () => [...dialog.querySelectorAll(".export-item")].filter((b) => !b.closest("[hidden]") && !b.hidden);
   for (const b of dialog.querySelectorAll(".export-item[data-num]")) { delete b.dataset.num; b.removeAttribute("aria-keyshortcuts"); }
@@ -5022,9 +4492,6 @@ const launchNewRDialog = () => {
 };
 if ($("newRStudioDoc")) $("newRStudioDoc").onclick = launchNewRDialog;
 if ($("homeMenuRStudio")) $("homeMenuRStudio").onclick = launchNewRDialog;
-// "Open in Euro-Office" in the bar of an office file shown as text: dimmed, with how to install
-// it, while the module is not installed. The way back ("Open as text") belongs to the Euro-Office
-// tab (Sprint 6), which calls reopenWith(file, "text") (open-with-ui.js).
 function officeButton() {
   const b = $("textOpenOffice");
   if (!b) return;
@@ -5064,7 +4531,6 @@ async function markdownOfficeFile(mdName, { includeNotes = false } = {}) {
   const name = mdName.replace(/\.[^.]+$/, ".odt").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
   return new File([bytes], name, { type: ODT_MIME });
 }
-// Euro-Office receives the same native equations as the downloaded OpenDocument.
 async function openTextInOffice(anchor = $("textOpenOffice")) {
   if (!(await moduleState()).installed) return anchor && notInstalledMenu(anchor);
   if (officeFile && euroOfficeMode(officeFile.name)) return reopenWith(officeFile, "euro-office");
@@ -5088,10 +4554,7 @@ async function openTextInOffice(anchor = $("textOpenOffice")) {
     return false;
   } catch (error) { status(error.message, true); }
 }
-// The Markdown the open Euro-Office document was made from (openTextInOffice), or null.
 let markdownOrigin = null;
-// Open as text from Euro-Office: an office file in the text view; a document made from Markdown
-// goes back to that Markdown, where it was, edits and all.
 async function openOfficeAsText(file) {
   const origin = markdownOrigin && file?.name === markdownOrigin.officeName ? markdownOrigin : null;
   markdownOrigin = null;
@@ -5103,8 +4566,6 @@ async function openOfficeAsText(file) {
   if (origin.unsaved) { dirty = changed = true; savedState(); }
   return opened;
 }
-// The .md name the text view's document goes to Euro-Office under, or "" when it is not Markdown.
-// A new Markdown note not saved yet is "Untitled" (no extension): it is Markdown all the same.
 function markdownOfficeName() {
   if (!textView.hasDocument || textView.diagram) return "";
   const name = textView.name || activeFileName || "";
@@ -5112,15 +4573,12 @@ function markdownOfficeName() {
   if (isMarkdownName(activeFileName || "")) return activeFileName;
   return textView.markdown && !/\.[a-z0-9]{1,6}$/i.test(name) ? `${name || "Untitled"}.md` : "";
 }
-// Opening the same file again another way (the bar button above, and Sprint 6's "Open as text").
 setReopenWith(async (file, opener) => {
   if (!file || busy() || !canReplace()) return false;
   openOnceWith(file.name, opener);
   await load(file).catch(() => {});
   return true;
 });
-// Euro-Office editor tab (office-view.js): hosts DocsAPI.DocEditor and routes saves back
-// through NoteComplete's existing save paths (local, Library, Drive, or new OOXML copy).
 const officeView = officeViewer({
   root: $("officeView"),
   host: $("officeHost"),
@@ -5174,7 +4632,6 @@ const officeView = officeViewer({
       await download(bytes, plan.name, "application/octet-stream");
       return { savedName: plan.name, message: `Downloaded new copy ${plan.name}.` };
     }
-    // In-place save (edit or confirmed lossy-edit).
     if (docMember?.source === "local" && docMember.path && bridge?.writeOpened) {
       await bridge.writeOpened(docMember.path, bytes);
       await library.rememberLocal(docMember.path, docMember.name || file.name, bytes.byteLength).catch(() => {});
@@ -5233,10 +4690,6 @@ if ($("textOpenRStudio")) {
     await openRStudioTarget({ filePath, title: name, code: filePath ? "" : textView.text, kind });
   };
 }
-// When an R script or text file opened from disk is edited externally in R Commander Studio,
-// focusing NoteComplete reloads the updated file cleanly if there are no unsaved in-app edits.
-// Only plain text files: a converted document (.docx, .doc, .odt, .pdf…) shows Markdown made
-// from a binary file, so its bytes read as text would replace the document with garbage.
 window.addEventListener("focus", async () => {
   if (!textView?.visible || !textView?.hasDocument || converted || changed) return;
   if (docMember?.source !== "local" || !docMember?.path || !window.notecompleteFiles?.readRecent) return;
@@ -5245,9 +4698,7 @@ window.addEventListener("focus", async () => {
     const bytes = await window.notecompleteFiles.readRecent(member.path);
     if (!bytes) return;
     const data = new Uint8Array(bytes);
-    // Binary content (a NUL byte) is never a text file's update.
     if (data.subarray(0, 4096).includes(0)) return;
-    // Another document opened, or edits began, while the file was being read.
     if (docMember !== member || converted || changed || !textView.hasDocument) return;
     const diskText = decodeText(data);
     if (diskText && diskText !== textView.text) {
@@ -5259,7 +4710,7 @@ window.addEventListener("focus", async () => {
       });
       status(`Synced ${docMember.name} from disk.`);
     }
-  } catch { /* File moved or unreadable. */ }
+  } catch {   }
 });
 if ($("homeCreatePrefab")) $("homeCreatePrefab").onclick = () => insertPrefab(panels[page]);
 if ($("homeMenuNewHub")) $("homeMenuNewHub").onclick = () => { closeHomeFileMenu(); $("newNoteOpen")?.click(); };
@@ -5275,18 +4726,14 @@ $("newCreate").onclick = async () => {
   const size = canvas ? CANVAS_START : preset === "custom" ? [Number($("newWidth").value), Number($("newHeight").value)].map(mmToUnits) : PRESETS[preset].mm.map(mmToUnits);
   if (!size.every((n) => Number.isFinite(n) && n > 0)) return status("Choose a page size.", true);
   const format = newFormat(document.querySelector('[name="newFormat"]:checked')?.value);
-  try { localStorage.setItem("notecomplete-new-format", format); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-new-format", format); } catch {   }
   const title = $("newName").value.trim() || "Untitled";
   $("newDialog").close();
-  // A unique stand-in file, so this document's notes and study material get their own key.
   const seed = crypto.getRandomValues(new Uint8Array(16));
-  // A new note is no file yet: its first save must not go to the note that was open before.
   notePath = noteEntryKey = ""; setDocMember(null);
   await load(new File([seed], `${title}${SAVE_EXT[format]}`), { kind: "blank", title, sizes: Array.from({ length: count }, () => size), bytes: new ArrayBuffer(0), saveAs: format, canvas });
 };
-// Markdown written as handwriting ink (the MCP ink engine): a new note, or pages in this one.
 const jobs = jobChip({ status });
-// The desktop AI tools and/or the model in this app (WebLLM, where WebGPU exists).
 const ai = jobs.watchAi(sharedAI());
 const converter = handwritingConverter({
   call,
@@ -5297,7 +4744,7 @@ const converter = handwritingConverter({
   onCreate: async ({ title, markdown, options }) => {
     if (!canReplace()) return;
     let format = "project";
-    try { format = newFormat(localStorage.getItem("notecomplete-new-format")); } catch { /* Optional. */ }
+    try { format = newFormat(localStorage.getItem("notecomplete-new-format")); } catch {   }
     const seed = crypto.getRandomValues(new Uint8Array(16));
     notePath = noteEntryKey = ""; setDocMember(null);
     await load(new File([seed], `${title}${SAVE_EXT[format]}`), { kind: "handwritten", title, markdown, options, bytes: new ArrayBuffer(0), saveAs: format });
@@ -5307,7 +4754,6 @@ const converter = handwritingConverter({
     const at = insertAt(where, page, doc.pages);
     await action("insertHandwritten", { at, markdown, options, focus: at });
   },
-  // Documents to base a new note on and saving to a folder, as in Create exam with AI.
   context: () => ({
     openPdf,
     library,
@@ -5411,7 +4857,6 @@ $("exportOdt").onclick = async () => {
     job.finish(`Exported ${file.name}.`);
   } catch (error) { job.fail(error.message); }
 };
-// Chinese settings kept in the note, and pinyin over characters (chinese/ruby.js).
 configureRuby({
   getNote: () => (doc ? call("getChinese") : Promise.resolve({})),
   setNote: (chinese) => doc && call("setChinese", { chinese }),
@@ -5419,7 +4864,6 @@ configureRuby({
   roots: () => panels.map((p) => p.render).filter(Boolean),
 });
 wireRubyControls();
-// Notes panel: Markdown beside the pages (notes.js, loaded on first use).
 let notes = null, notesLoading = null;
 function notesApi() {
   return notesLoading ||= import("./notes.js").then(({ notesController }) => {
@@ -5438,7 +4882,6 @@ function notesApi() {
   });
 }
 $("notesToggle").onclick = async () => {
-  // A guest with no note open has only the notes: they stay.
   if (document.body.classList.contains("guest-mode")) return;
   const api = await notesApi();
   if (api.visible) await api.close();
@@ -5446,7 +4889,6 @@ $("notesToggle").onclick = async () => {
   $("notesToggle").setAttribute("aria-expanded", String(api.visible));
   resize();
 };
-// HTML pages and text documents have the same Notes, from their bar (N); kept on this device per file.
 const notesButton = () => (!doc && htmlView.visible ? $("htmlNotes") : !doc && textView.visible ? $("textNotes") : $("notesToggle"));
 for (const id of ["htmlNotes", "textNotes"]) $(id).onclick = async () => {
   const api = await notesApi();
@@ -5455,8 +4897,6 @@ for (const id of ["htmlNotes", "textNotes"]) $(id).onclick = async () => {
   for (const button of ["htmlNotes", "textNotes", "notesToggle"]) $(button).setAttribute("aria-expanded", String(api.visible));
 };
 $("closeNotes").onclick = () => notesButton().click();
-// The side panels hidden and shown directly: Ctrl Alt B and Ctrl B, and a tab on the window's
-// edge while one is hidden (the page list on the left, the notes on the right).
 function toggleSide(side) {
   if (side === "left") { if (doc) $("pagesToggle").click(); }
   else if (doc || htmlView.visible || textView.visible) notesButton().click();
@@ -5477,17 +4917,13 @@ function syncSideTabs() {
 const sideWatch = new MutationObserver(syncSideTabs);
 for (const id of ["pagesDrawer", "notesPanel", "editor"]) sideWatch.observe($(id), { attributes: true, attributeFilter: ["hidden", "class", "inert"] });
 for (const id of ["closePages", "closeNotes"]) $(id).title = id === "closePages" ? "Hide the pages (Ctrl Alt B)" : "Hide the notes (Ctrl B)";
-// The pages panel and the documents list beside HTML, text and web documents: their inner edge
-// resizes them (panel-resize.js); the width is remembered.
 resizablePanels(document.querySelector("#editor .workspace"), [{ panel: pagesDrawer, variable: "--pages-width", side: "left", key: "pages", min: 132, max: 560 }]);
 for (const slot of ["htmlGroupSlot", "textGroupSlot", "webGroupSlot"]) {
   const body = $(slot)?.closest(".side-body");
   if (body) resizablePanels(body, [{ panel: $("groupPanel"), variable: "--group-width", side: "left", key: "group", min: 150, max: 560 }]);
 }
-// Names cut short slide to show their end while hovered (marquee.js).
 installMarquee();
-// The panel's left edge resizes it; the width is remembered.
-try { const w = Number(localStorage.getItem("notecomplete-notes-width")); if (w >= 240) $("notesPanel").style.width = `${w}px`; } catch { /* Optional. */ }
+try { const w = Number(localStorage.getItem("notecomplete-notes-width")); if (w >= 240) $("notesPanel").style.width = `${w}px`; } catch {   }
 $("notesResize").onpointerdown = (down) => {
   down.preventDefault();
   const start = down.clientX, width = $("notesPanel").offsetWidth;
@@ -5495,7 +4931,7 @@ $("notesResize").onpointerdown = (down) => {
   $("notesResize").onpointermove = (e) => { const z = uiZoom(); $("notesPanel").style.width = `${Math.max(240, Math.min((innerWidth / z) * 0.7, width + (start - e.clientX) / z))}px`; };
   $("notesResize").onpointerup = () => {
     $("notesResize").onpointermove = $("notesResize").onpointerup = null;
-    try { localStorage.setItem("notecomplete-notes-width", String($("notesPanel").offsetWidth)); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-notes-width", String($("notesPanel").offsetWidth)); } catch {   }
     resize();
   };
 };
@@ -5505,10 +4941,8 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = "";
   }
 });
-// A device opening an invite (/join, /tablet) loads the shared note first: the offline copy of
-// the app (sw.js) is made once the note is open, or after a minute, not while it downloads.
 if ("serviceWorker" in navigator) {
-  const register = () => navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => import("./prefab-packs.js").then((m) => m.topUp())).catch(() => { /* Optional. */ });
+  const register = () => navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => import("./prefab-packs.js").then((m) => m.topUp())).catch(() => {   });
   if (/^\/(join|tablet|send)$/.test(location.pathname)) {
     const later = setTimeout(register, 60000);
     addEventListener("notecomplete:joined", () => { clearTimeout(later); setTimeout(register, 2000); }, { once: true });
@@ -5518,11 +4952,8 @@ if ("serviceWorker" in navigator) {
 function shapeHandles(p) {
   selection.render(p);
 }
-// An iPhone photo (HEIC) in what was just put in `root` (a page, or one item drawn again):
-// decoded into a picture Chromium shows (heic.js); Safari shows it as it is (heic.js finds that
-// out with the first photo and then leaves them alone).
 function showHeic(root, svg) {
-  if (typeof svg === "string" && svg.includes('data-format="heic"')) import("./heic.js").then((m) => m.showHeicPictures(root)).catch(() => { /* The labelled box stays. */ });
+  if (typeof svg === "string" && svg.includes('data-format="heic"')) import("./heic.js").then((m) => m.showHeicPictures(root)).catch(() => {   });
 }
 async function patchItem(item, adjustment, crop = null) {
   if (busy() || !doc) return null;
@@ -5545,7 +4976,6 @@ async function patchItem(item, adjustment, crop = null) {
     if (el) {
       el.innerHTML = result.svg;
       el.removeAttribute("transform");
-      // A moved or resized photo comes back as the engine draws it: HEIC again, converted anew.
       showHeic(el, result.svg);
       paintTapes(p.render, p.index);
       typesetMath(p.render, p.view?.texts);
@@ -5570,8 +5000,6 @@ async function patchItem(item, adjustment, crop = null) {
     if (token === epoch) editing = false;
   }
 }
-// The Shapes bar's Prefab: a click opens the picker; resting on it shows the ones used
-// last, to insert one straight away.
 prefabFlyout($("shapePrefab"), () => panels[page]);
 function prefabFlyout(button, panel) {
   let timer = 0, menu = null;
@@ -5590,7 +5018,6 @@ function prefabFlyout(button, panel) {
         "-",
         { label: "All prefabs…", icon: "search", key: "⇧X", run: () => insertPrefab(panel()) },
       ], { title: "Recently used" });
-      // It goes when the pointer has left both the button and it.
       menu?.addEventListener("pointerleave", () => { timer = setTimeout(close, 350); });
       menu?.addEventListener("pointerenter", () => clearTimeout(timer));
     }, 300);
@@ -5663,8 +5090,6 @@ $("insertShape").onclick = () => {
   const cy = (((Math.max(r.top, v.top) + Math.min(r.bottom, v.bottom)) / 2 - r.top) / r.height) * p.size[1];
   insertShapeAt(p, [p.size[0] / 2, cy], $("shape").value);
 };
-// A shape of `kind` centred on page point `at` (kept on the page), in the Shapes tool's
-// colour and thickness; the Shapes tool is chosen so it can be dragged out to size.
 function insertShapeAt(p, at, kind) {
   if (!doc || editing || !p) return;
   document.querySelector('[data-tool="shape"]').click();
@@ -5693,10 +5118,7 @@ $("audioDownload").onclick = async (event) => {
 function currentZoom() {
   const p = panels[page];
   if (!p) return 1;
-  // The width resize() set, read without laying the pages out (this runs on every page
-  // change while scrolling, often right after a page was drawn).
   const set = parseFloat(p.el.style.width);
-  // A pinch in progress scales the pages with a transform (pinchBy), which the rectangle had.
   return set > 0 ? (set * (pinch?.scale || 1)) / p.size[0] : p.el.getBoundingClientRect().width / p.size[0];
 }
 function updateZoom() {
@@ -5717,9 +5139,6 @@ function stepZoom(direction) {
 
 receiveNativeFiles({ open: openImportedFile, canReplace, isBusy: busy, status });
 
-// Audio and transcript live in a floating panel opened from the toolbar (A).
-// Closing it docks active note audio to the top global audio bar; Shift+click × (or Shift+X inside
-// the Audio window, or clicking × on the top bar) stops and closes it completely.
 function dockNoteAudioToGlobalBar() {
   const hasAudio = audio.entries?.length > 0 && (!audio.paused || audio.time > 0);
   if (!hasAudio) return;
@@ -5752,7 +5171,6 @@ function audioShortcut(e) {
   if (!button) return false;
   if (k === "a") return button.click(), true;
   if (k === "A" && doc) return $("audioPage").click(), true;
-  // Text from part of the recording (audio-trim.js): the scissors, with the audio panel open.
   if (k === "K" && !$("audioBar").hidden) return $("trimAudio")?.click(), true;
   if (k === "R") return (addedStore.recording ? stopRecording() : (toggleAudio(true), startRecording())), true;
   if (k === "i") return $(markdownAudioKey ? "markdownAudioSync" : "syncEnabled").click(), true;
@@ -5761,7 +5179,6 @@ function audioShortcut(e) {
     else audio.skip(k === "j" ? -1 : 1, e.repeat);
     return true;
   }
-  // Playback speed one step slower / faster.
   if ((k === "[" || k === "]")) return status(`Playback speed ${audio.stepRate(k === "]" ? 1 : -1)}×.`), true;
   return false;
 }
@@ -5781,18 +5198,14 @@ function toggleAudio(open = $("audioBar").hidden, { forceStop = false } = {}) {
     dockNoteAudioToGlobalBar();
   }
 }
-// Dark pages: inverts the document and its page previews (presentation only, never exported).
-// HTML documents follow the same switch (Dark Reader inside the page, see htmlDarkApply).
 function setDarkPages(on) {
   document.body.classList.toggle("pages-dark", on);
   $("pagesDark").setAttribute("aria-pressed", String(on));
-  try { localStorage.setItem("notecomplete-dark-pages", on ? "1" : ""); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-dark-pages", on ? "1" : ""); } catch {   }
   if (htmlViewReady) htmlDarkApply();
 }
 $("pagesDark").onclick = () => setDarkPages(!document.body.classList.contains("pages-dark"));
-// Page position (left, middle, right) when pages are narrower than the window; remembered.
 function setPageAlign(align) {
-  // Keep the current page where it is on screen while the layout changes.
   const sheet = panels[page]?.el, before = sheet?.getBoundingClientRect().left;
   $("pages").dataset.align = align;
   if (zoom === "fit") resize();
@@ -5800,20 +5213,19 @@ function setPageAlign(align) {
   for (const b of document.querySelectorAll("#pageAlign [data-align]")) b.setAttribute("aria-checked", String(b.dataset.align === align));
   $("pageAlignFree").setAttribute("aria-pressed", String(align === "free"));
   for (const b of document.querySelectorAll("[data-align-menu]")) b.setAttribute("aria-pressed", String(b.dataset.alignMenu === align));
-  try { localStorage.setItem("notecomplete-page-align", align); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-page-align", align); } catch {   }
 }
 for (const b of document.querySelectorAll("#pageAlign [data-align]")) b.onclick = () => setPageAlign(b.dataset.align);
 $("pageAlignFree").onclick = () => setPageAlign($("pages").dataset.align === "free" ? "center" : "free");
 for (const b of document.querySelectorAll("[data-align-menu]")) b.onclick = () => { setPageAlign(b.dataset.alignMenu); for (const m of document.querySelectorAll("details.menu")) m.open = false; };
 try { setPageAlign(["left", "right", "free"].includes(localStorage.getItem("notecomplete-page-align")) ? localStorage.getItem("notecomplete-page-align") : "center"); } catch { setPageAlign("center"); }
-// Markdown / text viewer & editor side spacing (width) and snap alignment (left, center, right); remembered.
 const TEXT_WIDTHS = new Set(["480", "640", "760", "1000", "1280", "full"]);
 function setTextAlign(align) {
   const next = ["left", "right"].includes(align) ? align : "center";
   const view = $("textView");
   if (view) view.dataset.textAlign = next;
   for (const b of document.querySelectorAll("#textAlign [data-align]")) b.setAttribute("aria-checked", String(b.dataset.align === next));
-  try { localStorage.setItem("notecomplete-text-align", next); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-text-align", next); } catch {   }
 }
 function setTextWidth(width) {
   const next = TEXT_WIDTHS.has(String(width)) ? String(width) : "760";
@@ -5824,13 +5236,12 @@ function setTextWidth(width) {
   }
   const sel = $("textWidth");
   if (sel) sel.value = next;
-  try { localStorage.setItem("notecomplete-text-width", next); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-text-width", next); } catch {   }
 }
 for (const b of document.querySelectorAll("#textAlign [data-align]")) b.onclick = () => setTextAlign(b.dataset.align);
 if ($("textWidth")) $("textWidth").onchange = (e) => setTextWidth(e.target.value);
 try { setTextAlign(localStorage.getItem("notecomplete-text-align") || "center"); } catch { setTextAlign("center"); }
 try { setTextWidth(localStorage.getItem("notecomplete-text-width") || "760"); } catch { setTextWidth("760"); }
-// Side-by-side 2-up page spread toggle; remembered on this device.
 function setPageSpread(value) {
   const next = Number(value) === 2 ? 2 : 1;
   const sheet = panels[page]?.el, before = sheet?.getBoundingClientRect().top;
@@ -5840,17 +5251,16 @@ function setPageSpread(value) {
   if ($("viewSpread")) $("viewSpread").setAttribute("aria-checked", String(next === 2));
   if (doc) resize();
   if (sheet && before !== undefined) $("viewport").scrollTop += sheet.getBoundingClientRect().top - before;
-  try { localStorage.setItem("notecomplete-page-spread", String(next)); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-page-spread", String(next)); } catch {   }
 }
 if ($("pagesSpread")) $("pagesSpread").onclick = () => setPageSpread(spread === 2 ? 1 : 2);
 if ($("viewSpread")) $("viewSpread").onclick = () => { setPageSpread(spread === 2 ? 1 : 2); closeMenus(); };
-// Full screen on web (tabs.html iframe hosts app.html, so target top same-origin document when available).
 function fullscreenDoc() {
   try {
     if (window.top && window.top !== window && window.top.document?.documentElement?.requestFullscreen) {
       return window.top.document;
     }
-  } catch { /* Cross-origin frame: stay inside document. */ }
+  } catch {   }
   return document;
 }
 function isFullscreen() {
@@ -5884,17 +5294,14 @@ if ($("viewFullscreen")) {
   if (topDoc !== document) topDoc.addEventListener?.("fullscreenchange", syncFullscreen);
 }
 try { setPageSpread(localStorage.getItem("notecomplete-page-spread") === "2" ? 2 : 1); } catch { setPageSpread(1); }
-// Audio for transcription: a small popover under the transport row.
 $("speechSettingsToggle").onclick = () => {
   const open = $("speechSettings").hidden;
   $("speechSettings").hidden = !open;
   $("speechSettingsToggle").setAttribute("aria-expanded", String(open));
 };
-try { setDarkPages(localStorage.getItem("notecomplete-dark-pages") === "1"); } catch { /* Optional. */ }
+try { setDarkPages(localStorage.getItem("notecomplete-dark-pages") === "1"); } catch {   }
 $("audioToggle").onclick = () => toggleAudio();
 $("textAudioToggle").onclick = () => toggleAudio();
-// Floating windows may cover the whole screen below the top bar (menus stay reachable).
-// Floating windows may go anywhere on the screen, over the top bar too (floating.js `.over-bar`).
 const screenArea = () => { const z = uiZoom(); return { left: 0, top: 0, width: Math.round(innerWidth / z), height: Math.round(innerHeight / z) }; };
 floatingWindow($("audioBar"), { screen: screenArea, key: "notecomplete-audio-window", head: $("audioBar").querySelector(".audio-head"), close: $("audioClose"), label: "Audio", compact: { cls: "compact" }, scroll: true });
 floatingWindow($("chatPanel"), { screen: screenArea, key: "notecomplete-chat-window", head: $("chatPanel").querySelector(".chat-head"), close: $("chatClose"), label: "Ask AI", compact: { cls: "compact" }, minHeight: 220 });
@@ -5909,7 +5316,6 @@ $("audioBar").addEventListener("keydown", (e) => {
 });
 $("transcriptEdit").onclick = () => audio.transcript.toggleEdit();
 
-// Opening from Drive or Recent goes through the same unsaved-changes check as local files.
 async function openChosen(file, entry = null) {
   if (!ready || busy()) throw Error("Wait for the current operation to finish, then choose the file again.");
   const localPath = entry?.source === "local" ? (entry.path || "") : "";
@@ -5920,9 +5326,7 @@ async function openChosen(file, entry = null) {
   return true;
 }
 const library = new Library();
-// Groups and folders (groups.js), shared by Home's Folders and the document side list.
 const groups = groupStore({ store: library.store });
-// Audio added here: Record (Shift R) and Import in the audio panel, kept per note (recorder.js).
 addedStore = addedAudio({ store: library.store });
 let addedList = addedStore.list, clockTimer = 0;
 addedStore.onchange = (list) => {
@@ -5959,8 +5363,6 @@ let startingRecording = false;
 async function startRecording() {
   if (addedStore.recording || startingRecording) return;
   startingRecording = true;
-  // A browser asks for the microphone in its own prompt, and until it is answered nothing shows:
-  // say so, and what to do when no prompt appears (Safari on an iPad, a home screen app).
   status("Waiting for the microphone: allow it when the browser asks.");
   const slow = setTimeout(() => status("Still waiting for the microphone. If no question appeared, allow it for this site in the browser's settings (Safari: aA → Website Settings → Microphone), then try again.", true), 6000);
   try {
@@ -6043,8 +5445,6 @@ $("removeAudio").onclick = async () => {
   status("Removed from this note. Ctrl Z restores it.");
 };
 window.addEventListener("beforeunload", (e) => { if (addedStore.recording) { e.preventDefault(); e.returnValue = ""; } });
-// The open note's file on disk (desktop), so AI tools can read other pages via MCP,
-// and its Recent entry, so removing it can first upload unsaved changes to Drive.
 let notePath = "", noteEntryKey = "";
 
 const queueView = queueWindow({ queue: () => downloadQueue, $ });
@@ -6061,9 +5461,6 @@ const downloadQueue = createDownloadQueue({
   onUpdate: (stats) => {
     queueView.update(stats);
     moodle?.onQueueUpdate?.(stats);
-    // Desktop: a tab with downloads running is not throttled while another tab is shown. Only
-    // while one is actually downloading: a paused or finished queue gives the throttling back,
-    // so hidden tabs cost no more than before.
     const running = !!stats.activeItem || (stats.pending > 0 && !stats.isPaused);
     if (running !== downloadsBusy) {
       downloadsBusy = running;
@@ -6115,7 +5512,6 @@ const dropbox = dropboxBrowser({
     return opened;
   },
 });
-// The kept copy's MD5 (the core computes it), to match Drive's md5Checksum.
 library.md5 = (bytes) => call("md5", { bytes: bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer });
 function activeCoverKey() {
   return activeCoverKeyOverride || noteEntryKey || "";
@@ -6131,7 +5527,6 @@ async function coverImageDimensions(url) {
   }
   return { width: img.naturalWidth || 0, height: img.naturalHeight || 0 };
 }
-// Whether a drawn page is one flat colour (nothing on it), sampled on a coarse grid.
 function blankCanvas(canvas) {
   try {
     const { width, height } = canvas, data = canvas.getContext("2d").getImageData(0, 0, width, height).data;
@@ -6147,7 +5542,6 @@ function blankCanvas(canvas) {
     return false;
   }
 }
-/** Screengrab page 0 as a JPEG thumbnail when a non-text document's cover is missing or a tiny placeholder. */
 async function ensureDocumentCover({ skipExisting = true } = {}) {
   try {
     if (!doc || !panels.length) return;
@@ -6159,8 +5553,6 @@ async function ensureDocumentCover({ skipExisting = true } = {}) {
     if (skipExisting) {
       const existing = await library.cover(key).catch(() => null);
       if (token !== epoch || !doc) return;
-      // A notebook's own picture (home.js) stands in until its first page is drawn here; so
-      // does a box drawn for a zip that turned out to be a notebook.
       keepIfBlank = isNotebookCover(existing);
       if (existing && !isNotebookCover(existing) && !(activeDocKind === "notebook" && existing.startsWith("data:image/svg+xml"))) {
         if (existing.startsWith("data:image/svg+xml")) return;
@@ -6171,18 +5563,14 @@ async function ensureDocumentCover({ skipExisting = true } = {}) {
     }
     const rendered = await pageCanvas(0, 320);
     if (token !== epoch || !doc || !rendered?.canvas) return;
-    // A notebook whose first page is a blank sheet keeps its own picture (its cover in Goodnotes).
     if (keepIfBlank && blankCanvas(rendered.canvas)) return;
     const dataUrl = rendered.canvas.toDataURL("image/jpeg", 0.82);
     rendered.canvas.width = rendered.canvas.height = 0;
     if (!dataUrl) return;
     await library.saveCover(key, dataUrl);
     if (home?.visible) home.renderRecent?.();
-  } catch { /* Optional cover fallback. */ }
+  } catch {   }
 }
-// A restart for an update (desktop session.js): before it, what this tab shows, for it to
-// open again after: its Recent entry and page, and an automatic save of unsaved changes (or
-// of a note never saved), made now even with auto-save off. Null on Home.
 window.notecompleteSession = async () => {
   if (!doc && !sideView()) return null;
   const state = { entryKey: noteEntryKey || "", page: doc ? page : 0, title: $("title").textContent || "" };
@@ -6192,10 +5580,7 @@ window.notecompleteSession = async () => {
   }
   return state;
 };
-// After it: the entry opened as from Recent, then its automatic save over it (the same file
-// to save to, unsaved), then the page it was on. True when there was something to restore.
 async function restoreAfterUpdate() {
-  // Prefab modules from the folder in use (desktop), before anything asks for a prefab.
   if (window.notecompletePrefabs) await import("./prefab-modules-ui.js").then((m) => m.loadFolderModules()).catch((e) => console.warn(e));
   const state = await window.notecompleteRestore?.take?.().catch(() => null);
   if (!state) return false;
@@ -6268,7 +5653,6 @@ async function openFromLibrary(file, entry) {
   const opened = await openChosen(file, entry);
   if (opened) {
     notePath = await library.pathOf(entry).catch(() => ""); noteEntryKey = entry?.key || ""; rememberDocument(noteEntryKey);
-    // Search inside notes from Recent finds this note's kept text without reading it again.
     if (entry && find.fingerprint) rememberFingerprint(library, entry, find.fingerprint);
     activeCoverKeyOverride = entry?.source === "drive"
       ? library.coverKey({ id: entry.driveId, modifiedTime: entry.modifiedTime })
@@ -6281,16 +5665,13 @@ async function openFromLibrary(file, entry) {
   }
   return opened;
 }
-// Which file a fingerprint belongs to, for All quizzes (`doc:<fingerprint>`).
 async function rememberDocument(entryKey = "") {
   if (collab?.role === "tablet") return;
   const fp = (doc && find.fingerprint) || (sideView() && sideFp);
   if (!fp) return;
   const before = await library.store.get("settings", `doc:${fp}`).catch(() => null);
-  await library.store.set("settings", `doc:${fp}`, { title: doc?.title || sideView()?.name || $("title").textContent, entryKey: entryKey || before?.entryKey || "", at: Date.now() }).catch(() => { /* Optional. */ });
+  await library.store.set("settings", `doc:${fp}`, { title: doc?.title || sideView()?.name || $("title").textContent, entryKey: entryKey || before?.entryKey || "", at: Date.now() }).catch(() => {   });
 }
-// ⋯ on a Recent note: opens it and deletes its whole edit history (asking first, saying how
-// much space that frees); the note stays unsaved until the user saves.
 async function cutHistoryOf(entry) {
   const file = await library.open(entry);
   if (!file) throw Error(`${entry.name} is no longer kept on this device.`);
@@ -6300,14 +5681,12 @@ async function cutHistoryOf(entry) {
   if (!(doc.edit_count > (doc.history_floor || 0) || doc.can_redo)) return status("This note has no edit history to delete.");
   await autosave.compact(doc.edit_count || 0, "up to now");
 }
-// ⋯ on a Recent note: opens it and exports it as chosen (the File menu's Export row).
 async function exportNoteOf(entry, kind) {
   const file = await library.open(entry);
   if (!file) throw Error(`${entry.name} is no longer kept on this device.`);
   await library.touch(entry.key);
   if (!(await openFromLibrary(file, entry))) return;
   if (kind === "pdf") {
-    // Awaited, so a batch export finishes one file before it opens the next.
     if (doc) return exportPagesPdf();
     if (textView.hasDocument || htmlView?.hasDocument) return exportTextPdf({ keepSource: $("keepMarkdownSource")?.checked !== false });
     return status("This file has no PDF export.", true);
@@ -6315,7 +5694,6 @@ async function exportNoteOf(entry, kind) {
   if (!doc) return;
   await save(true, kind);
 }
-// ⋯ on a Recent note: its decks and quizzes to Anki, without opening it.
 async function exportStudyOf(entry) {
   const file = await library.open(entry);
   if (!file) throw Error(`${entry.name} is no longer kept on this device.`);
@@ -6326,17 +5704,12 @@ async function exportStudyOf(entry) {
   await download(ankiDecks(groups), `${title.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")} · study.txt`, "text/plain");
   status(`Exported ${groups.length} deck${groups.length === 1 ? "" : "s"} to Anki. In Anki: File → Import.`);
 }
-// Recent asks Drive for newer versions before opening a Drive note (versions.js).
 const versions = versionChooser({ library, drive, dropbox, open: openFromLibrary, status, fingerprint: (file) => noteFingerprint(file).catch(() => "") });
-// Dark pages (moon, D) darken HTML documents too; pages already dark are left alone.
 let darkReader = null;
-// Dark Reader's script, fetched once (vendor/darkreader), for HTML pages and web links.
 const loadDarkReader = () => (darkReader ||= fetch("vendor/darkreader/darkreader.js").then((r) => {
   if (!r.ok) throw Error("Dark Reader is missing from this build.");
   return r.text();
 }).catch((error) => { darkReader = null; status(error.message, true); throw error; }));
-// Tailwind's Play CDN, vendored at build time: HTML documents that ask for it get an inline
-// copy, since the sandboxed frame has no network. Fetched once, only when such a page opens.
 let tailwindScript = null;
 const loadTailwind = () => (tailwindScript ||= fetch("vendor/tailwind/tailwind.js").then((r) => {
   if (!r.ok) throw Error("Tailwind is missing from this build.");
@@ -6350,7 +5723,6 @@ const htmlView = htmlViewer({
   reload: $("htmlReload"),
   clear: $("htmlClear"),
   status,
-  // Edit: the HTML source in the plain editor; Save / Ctrl S writes it like a text file (or back into .nfedit).
   editorHost: $("htmlEditor"), edit: $("htmlEdit"),
   onChange: () => {
     dirty = changed = true;
@@ -6366,13 +5738,11 @@ const htmlView = htmlViewer({
   },
   darkScript: loadDarkReader,
   tailwindScript: loadTailwind,
-  // The dark theme's --canvas and --ink, also when the app itself is light.
   darkColors: () => ({ mode: 1, brightness: 100, contrast: 100, sepia: 0, darkSchemeBackgroundColor: "#15171b", darkSchemeTextColor: "#e5e8ed" }),
   onOwnDark: (own) => {
     $("htmlDark").title = own ? "Dark pages (D): this page already has a dark design, so it is left as it is" : "Dark pages: darken this page (D)";
   },
 });
-// Web links (web-view.js): a page in a sandboxed <webview> on the desktop, the browser elsewhere.
 const webView = webViewer({
   root: $("webView"), host: $("webHost"), title: $("webTitle"), address: $("webAddress"), back: $("webBack"), forward: $("webForward"), reload: $("webReload"), clearCache: $("webClearCache"),
   external: $("webExternal"), fallback: $("webFallback"), status,
@@ -6392,7 +5762,6 @@ function htmlDarkApply() {
 }
 $("htmlDark").onclick = $("textDark").onclick = $("webDark").onclick = () => setDarkPages(!document.body.classList.contains("pages-dark"));
 var htmlViewReady = true;
-// PlantUML's own drawing of a diagram (desktop: the PlantUML installed there; elsewhere none).
 function drawPlantuml(text) {
   return window.notecompleteDiagrams?.plantuml
     ? window.notecompleteDiagrams.plantuml(text, !converted && docMember?.source === "local" ? docMember.path : "")
@@ -6404,12 +5773,9 @@ const textView = textViewer({
   editorZoom: { out: $("textEditorZoomOut"), into: $("textEditorZoomIn"), value: $("textEditorZoomValue") },
   toHtml: (value) => call("markdownHtml", { text: value }),
   imageUrl: textImageUrl,
-  // PlantUML files are drawn by the desktop app's PlantUML; includes come from the file's folder.
   diagram: {
     is: isDiagramName,
     draw: drawPlantuml,
-    // Class, package and use case diagrams open in the UML editor of the prefabs; N stays the
-    // document's Notes (the editor's own notes have their button).
     mount: (host, text, { onText }) => import("./diagram-doc.js").then(({ mountDiagramDoc }) => mountDiagramDoc(host, {
       text, onText, draw: drawPlantuml,
       ignoreKey: (ev) => !ev.ctrlKey && !ev.metaKey && !ev.altKey && ["n", "N", "?"].includes(ev.key),
@@ -6417,7 +5783,6 @@ const textView = textViewer({
       onError: (message) => status(message, true),
     })),
   },
-  // The Notes panel's TinyMDE, for Markdown files.
   loadEditor: () => import("./notes.js").then((m) => m.loadEditor()),
   editPrefab: (spec) => figureEditor(spec, { editing: true }),
   choosePrefab: () => chooseFigureSpec(),
@@ -6439,7 +5804,6 @@ const textView = textViewer({
     } else status("This recording is unavailable on this device.", true);
     return true;
   },
-  // A relative link to another file opens it here, from this file's folder.
   openLink: (href) => {
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return status(`NoteComplete cannot open ${href.split(":")[0]}: links.`, true);
     if (docMember?.source !== "local") return status("Links to other files work in documents opened from this computer.", true);
@@ -6494,10 +5858,9 @@ async function linkMarkdownAudio(name, text, filePath = "") {
 function updateMarkdownAudio(playback = false) {
   const enabled = markdownAudioKey && $("markdownAudioSync").checked;
   markdownAudio.update(enabled ? audio.selected?.added?.id : null, audio.time,
-    enabled && playback && !audio.paused && !$("textView").hidden && !$("textBody").hidden);
+    enabled && playback && !audio.paused && !$("textView").hidden && !$("textBody").hidden, audio.duration);
 }
 $("markdownAudioSync").onchange = () => updateMarkdownAudio(true);
-// The pointer should leave the editor selection where the timestamp belongs.
 $("textAudioMark").onmousedown = (event) => event.preventDefault();
 $("textAudioMark").onclick = async () => {
   const take = addedStore.recording;
@@ -6508,7 +5871,6 @@ $("textAudioMark").onclick = async () => {
     status("Timestamp inserted. Click it in the formatted Markdown to seek.");
   } else status("Turn on MD to insert an audio timestamp.");
 };
-// Ctrl F in a text document: the formatted text, the Markdown editor or the plain editor.
 const textFinder = textFind({
   bar: $("textFindBar"), input: $("textFindInput"), count: $("textFindCount"), prev: $("textFindPrev"), next: $("textFindNext"), close: $("textFindClose"),
   root: () => (textView.editing ? $("textEditor") : $("textBody")),
@@ -6516,10 +5878,6 @@ const textFinder = textFind({
 });
 for (const id of ["textEdit", "textMarkdown"]) $(id).addEventListener("click", () => textFinder.refresh());
 const htmlZoom = zoomControl({ key: "notecomplete-html-zoom", out: $("htmlZoomOut"), into: $("htmlZoomIn"), value: $("htmlZoomValue"), apply: (z) => htmlView.setZoom(z) });
-// Save (Ctrl S) for a converted document (.docx, .odt, .xlsx, .csv…): a Markdown copy, never over
-// the file it came from. The desktop app writes it beside the original (a taken name gets " (2)")
-// with the pictures in "<name>_files", and the next Save in the same session updates that copy;
-// the browser downloads the .md, or a .zip with the pictures folder.
 async function saveConvertedCopy() {
   const name = `${textView.name}.md`, text = textView.text;
   try {
@@ -6549,8 +5907,6 @@ async function saveConvertedCopy() {
     status(message);
   } catch (error) { status(error.message, true); }
 }
-// Save (Ctrl S) for an edited text document: back to its file on this device, else a download.
-// Saves the edited text or HTML document over its file (a download when it has none here).
 async function saveText() {
   const view = textView.hasDocument ? textView : htmlView.hasDocument ? htmlView : null;
   if (view === textView && converted) return saveConvertedCopy();
@@ -6570,7 +5926,6 @@ async function saveText() {
     dirty = changed = false;
     $(html ? "htmlSave" : "textSave").hidden = true;
     tabBar.update({ title: view.name, dirty: false }); sendInbox?.publish();
-    // Study material and notes are kept per content fingerprint: they follow the saved text.
     const before = sideFp, after = await noteFingerprint(new File([content], name)).catch(() => "");
     if (before && after && after !== before) {
       await notes?.flush();
@@ -6596,7 +5951,6 @@ async function insertOpenDiagramIntoNote(openTargetNote) {
     }
     if (svg) payload = { kind: "image", file: await svgToPngFile(svg, name) };
     else {
-      // Fallback: try parsing PlantUML in case diagramDoc wasn't mounted (e.g. text mode off).
       try { payload = { kind: "uml", spec: await importDiagramSpec(textView.text, name) }; }
       catch (e) { status(e.message, true); return; }
     }
@@ -6610,8 +5964,6 @@ async function insertOpenDiagramIntoNote(openTargetNote) {
     await importImages([payload.file]);
   }
 }
-// The notes something from the open document can go into: the last note, recent ones, a new
-// blank note or a file to choose. insert(openTargetNote) opens the one picked and puts it there.
 async function noteTargetEntries(insert, blankTitle) {
   const recent = (await library.recent(12).catch(() => [])).filter((e) => e && e.source !== "web" && /\.(noteful|nfedit|notecomp(lete)?|notepart)$/i.test(e.name || ""));
   const entries = [];
@@ -6630,7 +5982,7 @@ async function noteTargetEntries(insert, blankTitle) {
     run: () => insert(async () => {
       if (!canReplace()) return;
       let format = "project";
-      try { format = newFormat(localStorage.getItem("notecomplete-new-format")); } catch { /* Optional. */ }
+      try { format = newFormat(localStorage.getItem("notecomplete-new-format")); } catch {   }
       const title = (textView.name || blankTitle).replace(/\.[^.]+$/, "");
       const seed = crypto.getRandomValues(new Uint8Array(16));
       notePath = noteEntryKey = ""; setDocMember(null);
@@ -6649,12 +6001,8 @@ $("textIntoNote").onclick = async () => {
   const rect = $("textIntoNote").getBoundingClientRect();
   openContextMenu(rect.left, rect.bottom + 4, await noteTargetEntries(insertOpenDiagramIntoNote, "Diagram"), { title: "Insert diagram into note" });
 };
-// A table of the open document on a page of a note (table-filter.js: the rows shown, in their
-// order, cut to what a page table holds). The table editor opens with it, to check and insert.
-// Gives the menu's title and entries (the table's bar and its right-click menu show them).
 async function tablePageMenu({ value, total, kept, head = 1, filtered, filter }) {
   const cut = kept.rows < total.rows || kept.columns < total.columns;
-  // Rows counted without the header, as the table's bar counts them.
   const rows = (n) => `${n} ${filtered ? "rows shown" : "rows"}`;
   const title = cut
     ? `A page table holds up to ${TABLE_MAX_ROWS} rows and ${TABLE_MAX_COLUMNS} columns. Put the header and the first ${rows(kept.rows - head)} of ${total.rows - head}${kept.columns < total.columns ? `, the first ${kept.columns} of ${total.columns} columns,` : ""} on a page of:`
@@ -6709,12 +6057,9 @@ $("htmlExportCopy").onclick = async () => {
   const base = (doc?.title || "Exam").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim() || "Exam";
   await download(html, `${base}.html`, "text/html");
 };
-// A text document open instead of a note: studied by sections.
 function studyText() { return !doc && textView.hasDocument; }
-// The open HTML or text document, when one is open instead of a note.
 function sideView() { return htmlView.hasDocument ? htmlView : textView.hasDocument ? textView : webView.hasDocument ? webView : officeView?.hasDocument ? officeView : null; }
 const webZoom = zoomControl({ key: "notecomplete-web-zoom", out: $("webZoomOut"), into: $("webZoomIn"), value: $("webZoomValue"), apply: (z) => webView.setZoom(z) });
-// Opens a link as a document: Recent keeps it, its group (if any) is listed beside it.
 async function openWeb(member) {
   if (busy() || !canReplace()) return;
   reset({ opening: true });
@@ -6730,7 +6075,7 @@ async function openWeb(member) {
   const host = linkTitle(member.url).split("/")[0], esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   if (!(await library.cover(entry.key))) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" width="240" height="320"><rect width="240" height="320" fill="#ffffff"/><g font-family="system-ui, sans-serif"><text x="22" y="150" font-size="13" font-weight="700" fill="#1d2433">${esc(member.name.slice(0, 30))}</text><text x="22" y="172" font-size="11" fill="#5b6478">${esc(host)}</text></g></svg>`;
-    await library.saveCover(entry.key, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`).catch(() => { /* Optional. */ });
+    await library.saveCover(entry.key, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`).catch(() => {   });
   }
   setDocMember(member);
   status(window.notecompleteFiles ? `Opened ${host}.` : "Web pages open inside the desktop app; here, use Open in browser.");
@@ -6750,8 +6095,6 @@ function chosenLink() {
 $("linkCancel").onclick = () => $("linkDialog").close();
 $("linkOpen").onclick = () => { const m = chosenLink(); if (!m) return; $("linkDialog").close(); openWeb(m).catch((e) => status(e.message, true)); };
 $("linkUrl").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("linkOpen").click(); } };
-// New → Hyperlink: keep a website in Recent from Home (or the New menu) and open it in the
-// included browser. The webview's partition keeps its cache and sign-ins between visits.
 function openNewLinkDialog() {
   $("linkNewUrl").value = "";
   $("linkNewName").value = "";
@@ -6800,7 +6143,6 @@ $("linkAdd").onclick = async () => {
   status(`${m.name} added to ${g.name}.`);
 };
 htmlDarkApply();
-// Internet Archive items as a notes source: documents open from the download, with no Recent entry.
 const archive = archiveBrowser({
   library,
   queue: downloadQueue,
@@ -6814,7 +6156,6 @@ const archive = archiveBrowser({
 });
 async function exportOpenNoteFile() {
   if (doc) {
-    // The .nfedit archive, as File → Save writes it.
     const { bytes } = await exportNoteBytes("project");
     const rawTitle = ($("title")?.textContent || "Note").trim().replace(/[^\w.\- ]+/g, "_") || "Note";
     const fileName = /\.(nfedit|noteful)$/i.test(rawTitle) ? rawTitle : `${rawTitle}.nfedit`;
@@ -6838,11 +6179,9 @@ const webdav = webdavBrowser({
   status,
   exportOpenNote: exportOpenNoteFile,
 });
-// Saving to cloud: reuse the connections the user already set up in Home. The browser button
-// covers a provider whose site can upload but whose API this app cannot write to.
 const webdavClient = async () => {
   let config = {};
-  try { config = JSON.parse(localStorage.getItem("notecomplete-webdav-config-v1") || "{}") || {}; } catch { /* Optional. */ }
+  try { config = JSON.parse(localStorage.getItem("notecomplete-webdav-config-v1") || "{}") || {}; } catch {   }
   const { WebDavCloudClient } = await import("./chunked-note.js");
   return new WebDavCloudClient().configure(config);
 };
@@ -6908,11 +6247,9 @@ var home = homeScreen({
   exportStudy: exportStudyOf,
   cutHistory: cutHistoryOf,
   exportNote: exportNoteOf,
-  // Batch OCR and the search inside notes read other notes' pages like the open one's.
   pageCanvas,
   findIn: (query) => { if (doc && !$("editor").hidden) find.find(query); },
   onContentKept: (fingerprint, data) => find.adopt(fingerprint, data),
-  // Home → Recent → Share: several notes in one .zip, sent like one note (collab.js).
   shareZip: async (file) => {
     try {
       const { openShareNoteQr } = await (collabLoading ||= import("./collab.js"));
@@ -6942,7 +6279,6 @@ setupCloudGuideDialog({
     home.showCloudProvider?.(provider);
   },
 });
-// The desktop bridge opens files itself so Recent can reopen them by path.
 async function openLocal() {
   const bridge = window.notecompleteFiles;
   if (!bridge?.openFile) return $("file").click();
@@ -6976,12 +6312,6 @@ async function openedLocal(path, name, file) {
   sendInbox?.publish();
   sendInbox?.publishRecent();
 }
-// Archives (.zip, .tar, .tar.gz/.tgz, .gz; archive.js): opened, they show what they hold in
-// the archive window (archive-view.js), checked entry by entry, and each entry NoteComplete
-// reads opens from there as a document. Nothing is extracted to disk. A zipped Goodnotes
-// notebook opens as the notebook; a zip of several notebooks (a Goodnotes folder export) as a
-// group of documents beside the open one, each unpacked and converted when it is opened.
-// The last archive read stays in memory for its notebooks (one at a time: they can be large).
 let archiveCache = { key: "", name: "", bytes: null };
 const zipWin = archiveView({ open: (file, title) => openFromArchive(file, title), save: saveFromArchive, status });
 function showArchiveTitle(title) {
@@ -7009,9 +6339,6 @@ async function saveFromArchive(bytes, name) {
   await download(bytes, name, "application/octet-stream");
   status(`${name} downloaded.`);
 }
-// Returns true when `file` is an archive (shown, or reported when it cannot be read here).
-// `path`: its place on this computer (desktop); `origin`: kept in the library as imported;
-// `key`: its Recent entry when it already has one.
 async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) {
   if (!file) return false;
   const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
@@ -7020,7 +6347,6 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
   if (format === "7z" || format === "rar") { status(unsupportedMessage(format), true); return true; }
   status(`Reading ${file.name}…`);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  // Recent keeps the archive: reopened from there, it shows again.
   if (!key && path) key = (await library.rememberLocal(path, file.name, file.size).catch(() => null))?.key || "";
   else if (!key && origin) key = (await library.rememberImported(file, { origin }).catch(() => null))?.key || "";
   else if (key) await library.touch(key).catch(() => {});
@@ -7036,7 +6362,6 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
       else if (key) {
         noteEntryKey = key; activeCoverKeyOverride = key; rememberDocument(key);
         await setDocMember({ key, name: file.name, source: "imported" });
-        // Its Recent card: the notebook's own picture, then its first page.
         void Promise.resolve(home.rememberCover(key, notebook)).then(() => ensureDocumentCover({ skipExisting: true }));
       }
       return true;
@@ -7049,8 +6374,6 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
   if (checked) status(`${file.name}: ${checked.text}.`, checked.broken);
   return true;
 }
-// The notebooks in an archive and in the zips inside it (three levels at most), with their
-// folders. Two or more: a group of documents, the first one opened.
 async function openNotebookPack(archive, key, name) {
   const found = [];
   const walk = async (arch, trail, depth) => {
@@ -7074,8 +6397,6 @@ async function openNotebookPack(archive, key, name) {
   status(`${name}: ${members.length} notebooks, listed beside the document. Each one is converted when you open it.`);
   return true;
 }
-// A notebook of a pack: unpacked from its archive (read again from Recent when it is not the
-// one in memory), through the zips it is inside, and opened.
 async function openArchiveMember(member) {
   if (!ready || busy()) return;
   if (!canReplace()) return;
@@ -7106,17 +6427,12 @@ async function openArchiveMember(member) {
   await setDocMember(member);
   showArchiveTitle(`${member.archiveName} › ${member.trail.join(" › ")}`);
 }
-// Groups (groups.js): the open document's group is listed beside it, in the pages panel or
-// at the left of HTML and text documents. Only documents reopenable by key can be grouped.
 const groupList = groupPanel({
   root: $("groupPanel"), name: $("groupName"), list: $("groupList"), add: $("groupAdd"), toggle: $("groupToggle"), groups, open: openMember, status, onChange: () => syncSideButtons(),
-  // The pen on a file of this computer renames it on disk.
   rename: (member, name) => renameLocal(member, name),
   canRename: (member) => member.source === "local" && !!window.notecompleteFiles?.renameOpened,
-  // × (after the row asks): the file goes to the system trash.
   trash: (member) => trashLocal(member),
 });
-// The file goes to the trash; it leaves Recent, its groups and stars. The open one closes.
 async function trashLocal(member) {
   await window.notecompleteFiles.trashOpened(member.path);
   await library.forget(member.key);
@@ -7128,14 +6444,12 @@ async function trashLocal(member) {
   } else await groupList.render();
   status(`${member.name} moved to the trash.`);
 }
-// Renames the file on disk; Recent, its folder, its star and the open document follow.
 async function renameLocal(member, name) {
   const path = await window.notecompleteFiles.renameOpened(member.path, name);
   const newName = path.split(/[\\/]/).pop(), moved = localMember(path, newName);
   await library.moveLocal(member.path, path, newName);
   await groups.renamed(member.key, moved);
-  // MD on/off is remembered per file name.
-  try { const md = localStorage.getItem(`notecomplete-text-md:${member.name}`); if (md !== null) localStorage.setItem(`notecomplete-text-md:${newName}`, md); } catch { /* Optional. */ }
+  try { const md = localStorage.getItem(`notecomplete-text-md:${member.name}`); if (md !== null) localStorage.setItem(`notecomplete-text-md:${newName}`, md); } catch {   }
   if (docMember?.key === member.key) {
     if (notePath === member.path) notePath = path;
     if (textView.hasDocument) {
@@ -7149,9 +6463,8 @@ async function renameLocal(member, name) {
   } else await groupList.render();
   status(`Renamed to ${newName}.`);
 }
-// The sidebar button of HTML and text documents shows or hides the group list, like Pages in notes.
 let sideListOpen = true;
-try { sideListOpen = localStorage.getItem("notecomplete-group-list") !== "hidden"; } catch { /* Optional. */ }
+try { sideListOpen = localStorage.getItem("notecomplete-group-list") !== "hidden"; } catch {   }
 function syncSideButtons() {
   const grouped = Boolean(groupList.group);
   for (const id of ["htmlSide", "textSide", "webSide"]) {
@@ -7163,7 +6476,7 @@ function syncSideButtons() {
 }
 $("htmlSide").onclick = $("textSide").onclick = $("webSide").onclick = () => {
   sideListOpen = !sideListOpen;
-  try { localStorage.setItem("notecomplete-group-list", sideListOpen ? "" : "hidden"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-group-list", sideListOpen ? "" : "hidden"); } catch {   }
   syncSideButtons();
 };
 let docMember = null, lastNoteMember = null;
@@ -7180,15 +6493,13 @@ function syncShowInFolder() {
 }
 function setDocMember(member) {
   docMember = member;
+  imageDocumentPath = member?.source === "local" ? member.path : "";
   if (doc && member && isNoteMemberName(member.name)) lastNoteMember = member;
-  // A Markdown file's pictures sit beside it: show them now that its place is known.
   if (textView.hasDocument && !converted && /!\[[^\]]*\]\(/.test(textView.text)) textView.rerender();
-  // A diagram's !include files sit beside it too.
   else if (textView.hasDocument && textView.diagram && textView.markdown && /^\s*!include/m.test(textView.text)) textView.rerender();
   groupList.mount(htmlView.hasDocument ? $("htmlGroupSlot") : textView.hasDocument ? $("textGroupSlot") : webView.hasDocument ? $("webGroupSlot") : $("pagesGroupSlot"));
   $("addDocuments").disabled = !member;
   syncShowInFolder();
-  // Opening a document of a folder brings that folder to the front of Home's Folders.
   return groupList.set(member).then(() => groupList.group && groups.touch(groupList.group)).catch((e) => console.warn("Group panel:", e));
 }
 async function openMember(member) {
@@ -7249,8 +6560,6 @@ if (window.notecompleteFiles?.showInFolder && $("showInFolder")) {
   };
   syncShowInFolder();
 }
-// The quiz and Ask AI windows live in the page editor; a text document, which can be
-// studied too, takes them while it is shown (text-study.js).
 function studyPanelsTo(text) {
   document.body.classList.toggle("study-text", text);
   const pageWorkspace = $("grabMenu").parentElement;
@@ -7272,7 +6581,6 @@ function studyPanelsTo(text) {
   $("practiceAskPage").title = text ? "The card's section of the document, as text" : "The card's page as an image, with its text";
   for (const chip of document.querySelectorAll('.practice-ask-material [data-material="page"]:not(#practiceAskPage)')) chip.textContent = text ? "Section" : "Region";
 }
-// The Notes panel sits beside the pages, or beside an HTML page or a text document while one is shown.
 function notesPanelTo(side) {
   const view = side === htmlView ? $("htmlView") : side === textView ? $("textView") : null;
   const panel = $("notesPanel"), host = view ? view.querySelector(".side-body") : $("layersPanel").parentElement;
@@ -7425,23 +6733,18 @@ function documentControls() {
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
   $("exportOdt").querySelector("small").textContent = markdownOdtName ? "Editable Markdown and equations" : "PDF Move Tool text blocks or visual pages";
-  // Markdown and the notes can be printed even when the open file has no pages.
   const canStylePdf = open || textView.hasDocument || htmlView.hasDocument;
   $("exportPdf").hidden = $("pdfWithMdOption").hidden = !open;
   $("exportMarkdownPdf").hidden = $("exportMarkdownPdf").disabled = $("pdfKeepSourceOption").hidden = !canStylePdf;
   $("exportPdfMenu").disabled = !canStylePdf;
-  // Noteful has no infinite page: a canvas exports to .nfedit only.
   for (const id of ["native", "nativeMarkdown"]) {
     $(id).dataset.title ??= $(id).title;
     $(id).disabled ||= !!doc?.canvas;
     $(id).title = doc?.canvas ? "An infinite canvas cannot be a .noteful file; export it as NoteComplete (.nfedit)" : $(id).dataset.title;
   }
-  // A canvas is one page that grows: no inserted pages.
   for (const id of ["insertPdf", "insertHandwritten", "studyExpandAi", "changePageBg", "pagesChangeBg"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
-  // Insert blank page… is Insert canvas in a note of infinite canvases.
   const insertLabel = [...$("insertBlank").childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
   if (insertLabel) insertLabel.textContent = doc?.canvas ? "Insert canvas" : "Insert blank page…";
-  // Study works on notes and on text documents.
   for (const id of ["studyCards", "studyQuiz", "studyCheck", "studyResume", "studyRetake", "studyExportQuiz", "exportStudy", "chatOpen", "chatToggle"])
     if ($(id)) $(id).disabled = !open && !studyText();
   const canViewHtml = open && !!doc?.has_exam;
@@ -7459,7 +6762,6 @@ function documentControls() {
   syncPageMoveMenus();
   syncShowInFolder();
 }
-// Menu items that mirror toolbar controls share their handler and state.
 const proxies = [...document.querySelectorAll("#commandBar [data-proxy], #commandBar [data-proxy-tool]")];
 function proxyTarget(item) {
   return item.dataset.proxy
@@ -7480,13 +6782,11 @@ for (const item of proxies) item.onclick = () => proxyTarget(item)?.click();
 $("exportOpen").addEventListener("click", () => syncMenus());
 for (const menu of document.querySelectorAll("details.bar-menu")) {
   menu.addEventListener("toggle", () => menu.open && syncMenus());
-  // Like a native menubar: once one menu is open, hovering another switches to it.
   menu.querySelector("summary").addEventListener("pointerenter", () => {
     if (!menu.open && document.querySelector("details.bar-menu[open]")) menu.open = true;
   });
 }
 $("gotoPage").onclick = () => palette.open("page ");
-// Text selected on a page copies as lines in reading order.
 document.addEventListener("copy", (event) => {
   const text = selectedText(window.getSelection());
   if (!text) return;
@@ -7494,7 +6794,6 @@ document.addEventListener("copy", (event) => {
   event.clipboardData.setData("text/plain", text);
   status(`Copied ${text.split(/\s+/).length} words.`);
 });
-// Grab tool: a region of a page for the AI chat, or its text for the clipboard.
 function grabRect(g) {
   const [a, b] = [g.start, g.points.at(-1)];
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
@@ -7508,7 +6807,6 @@ function showGrabMenu(p, rect, el) {
   menu.hidden = false;
   menu.style.left = `${Math.max(8, Math.min(work.width - menu.offsetWidth - 8, box.left - work.left + rect[0] * k))}px`;
   menu.style.top = `${Math.max(8, Math.min(work.height - 44, box.top - work.top + (rect[1] + rect[3]) * k + 8))}px`;
-  // 中 when the region holds Chinese (text layer, text boxes or recognized text).
   $("grabZh").hidden = true;
   const asked = grabbed;
   find.wordsIn(p.index, rect).then((text) => { if (grabbed === asked && hasHan(text)) { $("grabZh").hidden = false; grabbed.text = text; } }).catch(() => {});
@@ -7531,15 +6829,12 @@ async function grabImage() {
 async function findItemsInGrab(p, rect) {
   if (!p?.render || !p.el) return [];
   const [gx, gy, gw, gh] = rect;
-  // Boxes on screen, mapped to page units: getBBox() ignores the transforms of the page's
-  // own groups (imported ink sits in scaled groups), so most items looked elsewhere.
   const pr = p.el.getBoundingClientRect();
   if (!pr.width || !pr.height) return [];
   const sx = p.size[0] / pr.width, sy = p.size[1] / pr.height;
   const seen = new Set(), found = [];
   for (const el of p.render.querySelectorAll("[data-item]")) {
     const id = el.getAttribute("data-item");
-    // Nested items belong to the outermost one.
     if (!id || seen.has(id) || el.parentElement?.closest("[data-item]")) continue;
     const er = el.getBoundingClientRect();
     if (!er.width && !er.height) continue;
@@ -7627,14 +6922,12 @@ async function selectGrab(targetGrab = grabbed) {
   }
 }
 $("grabSelect").onclick = () => selectGrab();
-// Erase: the eraser swept through the whole region (regionSweep), in one undo step.
 $("grabErase").onclick = async () => {
   if (!grabbed) return;
   const { page, rect } = grabbed;
   clearGrab();
   await action("erase", { page, ...regionSweep(rect) });
 };
-// The items in the region to the front or the back, keeping their own order: one undo step.
 for (const [id, to] of [["grabFront", "front"], ["grabBack", "back"]]) $(id).onclick = async () => {
   if (!grabbed) return;
   const { page, rect } = grabbed;
@@ -7666,7 +6959,6 @@ $("grabAsk").onclick = async () => {
   clearGrab();
 };
 $("grabCancel").onclick = clearGrab;
-// The Chinese in the region: its own bar (translate, look up, stroke order, listen).
 $("grabZh").onclick = () => {
   if (!grabbed?.text) return;
   const text = grabbed.text.replace(/\s+/g, hasHan(grabbed.text) ? "" : " ").trim();
@@ -7693,7 +6985,6 @@ $("textFindToggle").onclick = () => { if (!textView.hasDocument) return; if ($("
 $("movePageUp").onclick = () => movePage(page, page - 1);
 $("movePageDown").onclick = () => movePage(page, page + 1);
 $("ocrOpen").onclick = () => find.openOcr(page);
-// Inserted pages (or undoing them) change the page list: rebuild it and stay on `focus`.
 function restructure(result, focus, message) {
   observer?.disconnect();
   keepObserver?.disconnect();
@@ -7701,8 +6992,6 @@ function restructure(result, focus, message) {
   unmountDue.clear();
   thumbnailObserver?.disconnect();
   selection.clear();
-  // The old pages go as pages leaving the view do: their PDF rasters back to the cache, for the
-  // new pages to take, and no drawing of theirs still on its way.
   for (const p of panels) {
     p.token++;
     p.near = false;
@@ -7719,8 +7008,6 @@ function restructure(result, focus, message) {
     status(message || `${result.pages} pages. You can undo this change.`);
   });
 }
-// Pages → Page size: presets, extra writing space or a custom size; the PDF
-// keeps its place unless it is scaled to the new size.
 const RESIZE_PRESETS = {
   right50: "Add space on the right (half width)", right100: "Add space on the right (full width)", below50: "Add space below (half height)",
   a4: PRESETS.a4.label, a4l: PRESETS.a4l.label, letter: PRESETS.letter.label, slide43: PRESETS.slide43.label, slide169: PRESETS.slide169.label,
@@ -7729,8 +7016,6 @@ const RESIZE_PRESETS = {
 for (const [value, label] of Object.entries(RESIZE_PRESETS)) $("resizePreset").add(new Option(label, value));
 $("resizePreset").onchange = () => { $("resizeCustom").hidden = $("resizePreset").value !== "custom"; };
 const mm = (units) => Math.round(unitsToMm(units));
-// The chosen size for a page (its view): presets that add space, and Original, are
-// relative to that page's own original size.
 function resizeTarget(view = panels[page]?.view) {
   const base = view?.base_size || view?.size;
   const preset = $("resizePreset").value;
@@ -7751,8 +7036,6 @@ $("resizePage").onclick = () => {
   $("resizeDialog").showModal();
 };
 $("resizeCancel").onclick = () => $("resizeDialog").close();
-// Resize by dragging: handles on the current page's right edge, bottom edge
-// and corner (content is anchored top left, so those are the edges that move).
 let resizeMode = null;
 function resizeFrame(p) {
   const frame = document.createElement("div");
@@ -7763,7 +7046,6 @@ function resizeFrame(p) {
   done.type = "button";
   done.textContent = "Done";
   done.onclick = () => endResizeDrag();
-  // × puts the page back as it was before resizing by dragging: each drag is one undo step.
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "page-resize-cancel";
@@ -7825,9 +7107,6 @@ function endResizeDrag() {
   resizeMode = null;
   for (const frame of document.querySelectorAll(".page-resize-frame")) frame.remove();
 }
-// Undoes the resizes made since resizing by dragging began, then leaves it.
-// If something else was edited meanwhile, undoing would take that back too, so the
-// page is resized back to its old size instead.
 async function cancelResizeDrag() {
   const mode = resizeMode;
   endResizeDrag();
@@ -7841,14 +7120,11 @@ async function cancelResizeDrag() {
 }
 $("resizeDrag").onclick = startResizeDrag;
 $("resizeDragInstead").onclick = () => { $("resizeDialog").close(); startResizeDrag(); };
-// The new size of a page (its view) and, with "Scale the PDF", where its PDF goes; null if invalid.
 function resizeChoice(view) {
-  // Whole units (exact in the project file); the original size is kept as it was.
   const size = $("resizePreset").value === "original" ? resizeTarget(view) : resizeTarget(view).map((v) => Math.round(v));
   if (!view || size.some((v) => !Number.isFinite(v) || v < 10)) return null;
   let pdfRect;
   if (view.pdf_background && $("resizeFit").checked) {
-    // The PDF fills the page as far as its own proportions allow, centred.
     const [, , w, h] = view.pdf_background.rect, scale = Math.min(size[0] / w, size[1] / h);
     pdfRect = [(size[0] - w * scale) / 2, (size[1] - h * scale) / 2, w * scale, h * scale];
   }
@@ -7860,8 +7136,6 @@ $("resizeConfirm").onclick = () => {
   $("resizeDialog").close();
   action("resizePage", { page, ...choice, focus: page });
 };
-// The same choice for every page, as one undo step. Space added and Original follow each
-// page's own original size; a PDF is scaled to fill only if that is ticked.
 $("resizeAll").onclick = async () => {
   if (!doc || busy()) return;
   const count = doc.pages;
@@ -7877,7 +7151,6 @@ $("resizeAll").onclick = async () => {
   if (!pages.length) return status("Every page already has that size.");
   action("resizePages", { pages, focus: page });
 };
-// Pages → Insert and Pages → Change PDF background (page-dialogs.js).
 const { openPageBackground, appendPdf } = pageDialogs({
   $,
   action,
@@ -7891,7 +7164,6 @@ const { openPageBackground, appendPdf } = pageDialogs({
     get panels() { return panels; },
   },
 });
-// Files sent from the browser extension (send-in.js; desktop send-main.js).
 sendInbox = sendIn({
   getDoc: () => doc,
   getTitle: () => $("title").textContent,
@@ -7905,7 +7177,6 @@ sendInbox = sendIn({
 });
 sendInbox.publish();
 sendInbox.publishRecent();
-// In a note of infinite canvases, Pages → Insert adds another canvas after this one.
 {
   const insertBlankPages = $("insertBlank").onclick;
   $("insertBlank").onclick = async () => {
@@ -7914,7 +7185,6 @@ sendInbox.publishRecent();
     status("Canvas added after this one. You can undo this change.");
   };
 }
-// Model Explorer & cross-diagram project model (project-model.js, model-explorer.js).
 let projectModelPrefabs = [];
 let projectModelCache = buildProjectModel([]);
 let projectModelRev = -1;
@@ -8025,7 +7295,6 @@ const projectModelController = {
   jumpTo: (occ) => jumpToProjectOccurrence(occ),
   applyRename: (modelId, newName, opts) => applyProjectRename(modelId, newName, opts),
 };
-// Graphs, tables, prefabs, UML and the figure editors on the page (figures.js).
 const { chooseFigureSpec, editCompound, editPrefabByPart, exerciseRefs, figureEditor, figureIsOpen, importDiagramSpec, insertCompound, insertPrefab, insertUml, pickWhole, placePrefab, placeTableDirect, redrawResized, replacePrefabSpec, svgToPngFile, syncKeptRefsUi } = figureInserts({
   $,
   TOOL_DEFAULTS,
@@ -8056,15 +7325,11 @@ const { chooseFigureSpec, editCompound, editPrefabByPart, exerciseRefs, figureEd
 });
 editPrefabByPartRef = editPrefabByPart;
 replacePrefabSpecRef = replacePrefabSpec;
-// The menu at the pointer (context-menu.js): right-click on a page, a finger held still, or a
-// selection's ⋯ circle. What is under it can be edited without changing tools first.
 const ITEM_NAMES = { ink: "Ink", shape: "Shape", image: "Image", text: "Text box", group: "Group" };
 function compoundLabel(c) {
   if (c.kind === "prefab") { try { return prefabName(JSON.parse(c.spec || "{}")); } catch { return "Prefab"; } }
   return c.kind === "graph" ? "Graph" : "Table";
 }
-// Double-clicking a prefab, graph or table edits it; double-clicking a typed text box (with
-// Select or Pan) types into it, where it is now, and finishing it goes back to the tool it came from.
 let lastPress = null;
 async function editTextAt(p, event) {
   if (!["select", "pan", "pdfedit", "shape", "text"].includes(tool) || !doc || editing || !p.view) return;
@@ -8084,10 +7349,8 @@ function editTextItem(item, at = null) {
   if (!existing) return status("This text box cannot be edited here.", true);
   const back = tool;
   document.querySelector('#toolbar [data-tool="text"]').click();
-  // The box where the item is drawn now: its bounds are where it was typed, and a move
-  // since is an adjustment on top.
   let box = existing.bounds;
-  try { if (item.adjustment) box = mapPoint(itemMatrix(item), [item.bounds[0], item.bounds[1]]); } catch { /* As typed. */ }
+  try { if (item.adjustment) box = mapPoint(itemMatrix(item), [item.bounds[0], item.bounds[1]]); } catch {   }
   const here = { ...existing, bounds: [box[0], box[1], existing.bounds[2], existing.bounds[3]] };
   textBox.open(p, at || [box[0] + 2, box[1] + 2], here, {
     after: () => { if (back !== "text" && tool === "text") document.querySelector(`#toolbar [data-tool="${back}"]`)?.click(); },
@@ -8100,8 +7363,6 @@ async function removeItem(item) {
   else await action("remove", { page: item.page, itemId: item.id });
   status("Removed. Press Ctrl+Z to bring it back.");
 }
-// Bring to front, Send to back (a group or graph as a whole, keeping its own order), or one
-// item one step past the next item it overlaps: one undo step, the page drawn again.
 const RESTACKED = { front: "Brought to front.", back: "Sent to back.", forward: "Brought forward.", backward: "Sent backward." };
 async function restackItem(item, to) {
   if (!item || !doc || busy()) return;
@@ -8109,11 +7370,8 @@ async function restackItem(item, to) {
   if (ids.length > 1 && !(to === "front" || to === "back")) return status("A group moves to the front or the back; one item at a time moves a step.", true);
   const group = item.kind === "group" && selection.item?.id === item.id;
   await action("restack", { page: item.page, ids, to });
-  // A group is not an item the engine knows: it stays selected as it was.
   if (group) selection.show(item);
 }
-// Ctrl ] / Ctrl [ one step forward or backward, with Shift to the front or the back, for what
-// is selected (by key code: Shift turns the keys into braces).
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || !["BracketRight", "BracketLeft"].includes(e.code)) return;
   if (!selection.item || !doc || typingIn(e.target) || editing) return;
@@ -8121,9 +7379,7 @@ document.addEventListener("keydown", (e) => {
   const up = e.code === "BracketRight";
   restackItem(selection.item, e.shiftKey ? (up ? "front" : "back") : (up ? "forward" : "backward"));
 });
-// The pointer's last place over a page (set by the pointer handlers; paste puts things there).
 let pagePointer = null;
-// Copy, cut and paste of items (item-clipboard.js).
 const { copyItem, currentClip, moveToPage, pasteClip, pasteFromPicture, pasteUmlIntoPage, pictureClip, typingIn } = itemClipboard({
   $,
   action,
@@ -8149,7 +7405,6 @@ const { copyItem, currentClip, moveToPage, pasteClip, pasteFromPicture, pasteUml
     get panels() { return panels; },
   },
 });
-// The item and page menus at the pointer, and pictures of items (item-menus.js).
 const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
   $,
   ITEM_NAMES,
@@ -8196,18 +7451,12 @@ const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
     get widthPresets() { return widthPresetsNow(); },
   },
 });
-// Page pixels for OCR: the PDF at about 2200 px wide under the ink and images.
-// `inkOnly` keeps just the handwriting, in black on white: no PDF, images,
-// typed text or highlighter, so recognition sees the ink alone (null when there is none).
 async function pageCanvas(index, width = 2200, { liftTape = false, inkOnly = false, bold = false, exporting = false } = {}, source = null) {
   const view = source ? await source.view(index) : await call("view", { page: index });
   const holder = document.createElement("div");
   holder.innerHTML = view.svg;
-  // Offscreen renders (PDF export, thumbnails, OCR) never pass through showHeic() on the page:
-  // decode the iPhone photos here as well, into data URLs, because an SVG drawn as an image
-  // cannot fetch a blob: URL from inside itself. Without this the PDF shows an empty box.
   if (!inkOnly && view.svg.includes('data-format="heic"'))
-    await import("./heic.js").then((m) => m.showHeicPictures(holder, { dataUrl: true })).catch(() => { /* The labelled box stays. */ });
+    await import("./heic.js").then((m) => m.showHeicPictures(holder, { dataUrl: true })).catch(() => {   });
   if (liftTape) for (const tape of holder.querySelectorAll("[data-tape]")) tape.setAttribute("opacity", "0.18");
   if (inkOnly) {
     for (const item of holder.querySelectorAll("[data-item]"))
@@ -8216,7 +7465,6 @@ async function pageCanvas(index, width = 2200, { liftTape = false, inkOnly = fal
     if (!holder.querySelector("[data-item]")) return null;
     for (const mark of holder.querySelectorAll("[data-item] [stroke]")) if (mark.getAttribute("stroke") !== "none") mark.setAttribute("stroke", "#000");
     for (const mark of holder.querySelectorAll("[data-item] [fill]")) if (mark.getAttribute("fill") !== "none") mark.setAttribute("fill", "#000");
-    // Thicker strokes for one OCR pass: thin pen lines break into pieces the engine misreads.
     if (bold) for (const mark of holder.querySelectorAll("[data-item] :is(path, polyline, line, ellipse, rect, polygon)")) {
       if (mark.getAttribute("fill") && mark.getAttribute("fill") !== "none") {
         mark.setAttribute("stroke", "#000");
@@ -8228,12 +7476,10 @@ async function pageCanvas(index, width = 2200, { liftTape = false, inkOnly = fal
   const svg = holder.querySelector("svg"), [w, h] = view.size, scale = width / w;
   if (view.pdf_background && !inkOnly) {
     const place = backgroundPlacement(view.pdf_background, view.size);
-    // rasterTarget renders at twice the requested CSS width.
     const href = await (source ? source.backgrounds : backgrounds).image(view.pdf_background, view.size, (width * place.share) / 2);
     svg.querySelector("[data-background]").append(pdfImage(href, place));
   }
   const height = Math.round(h * scale);
-  // Chinese: pinyin over it in exports when chosen, and the font, which a picture cannot fetch.
   if (exporting && rubyForExport()) await rubySvg(svg, { force: true }).catch(() => {});
   const fonts = await embedChineseFont(svg);
   svg.setAttribute("width", width);
@@ -8242,8 +7488,6 @@ async function pageCanvas(index, width = 2200, { liftTape = false, inkOnly = fal
   try {
     let image = new Image();
     await imageReady(image, url);
-    // An SVG picture is ready before the fonts inside it the first time (Chromium): its text
-    // would be missing. Drawn once to start them, then loaded again once they are there.
     if (fonts) {
       document.createElement("canvas").getContext("2d").drawImage(image, 0, 0, 1, 1);
       await new Promise((r) => setTimeout(r, 150));
@@ -8274,7 +7518,6 @@ const find = findController({
   documentInfo: () => ({ pages: doc?.pages || 0 }),
   jobs: () => jobs,
 });
-// Scratchpad: AI conversations kept per note (Study → Scratchpad…).
 const scratch = scratchpad({
   store: library.store,
   key: () => (doc ? `scratch:${find.fingerprint || doc.title || "note"}` : studyText() && sideFp ? `scratch:${sideFp}` : ""),
@@ -8284,20 +7527,17 @@ const scratch = scratchpad({
   notes: async (text) => (await notesApi()).append(text),
 });
 if ($("scratchOpen")) $("scratchOpen").onclick = () => { for (const m of document.querySelectorAll("details.menu")) m.open = false; scratch.open(); };
-// Text documents are studied by sections (text-study.js): no page images, no PDF or MCP.
 const textSource = textStudy({ body: $("textBody"), text: () => textView.text });
 const studyFp = () => (studyText() ? sideFp : find.fingerprint);
 const studyDeps = {
   keep: (entry) => scratch.keep(entry),
   ai,
   pageCanvas: (p, width, options) => (studyText() ? Promise.resolve(null) : pageCanvas(p, width, options)),
-  // `options.recognize`: small-model mode reads a page's handwriting first (find.js).
   pageText: async (p, options) => (studyText() ? textSource.sectionText(p) : find.pageText(p, options)),
   pageWords: async (p) => (studyText() ? null : find.pageWords(p)),
   documentInfo: () => (studyText() ? { pages: textSource.count, title: textView.name || "Document", unit: "section" } : { pages: doc?.pages || 0, title: doc?.title || "Note", unit: "page" }),
   currentPage: () => (studyText() ? textSource.current() : page),
   notePath: () => (studyText() ? "" : notePath),
-  // The note's Markdown notes (loads the notes module on first use).
   notesText: async () => (doc ? (await notesApi()).text : ""),
   status,
 };
@@ -8377,10 +7617,8 @@ const chat = chatController({
 });
 audio.transcript.jobs = jobs;
 audio.transcript.ai = ai;
-// The scissors in the audio panel: only the text of a chosen segment (audio-trim.js).
 audioTrim({ audio, status, toNotes: async (text) => (await notesApi()).append(text), toTextBox: (text) => textBox.answerToTextBox(text) });
 audio.transcript.context = () => ({ title: doc?.title || "" });
-// Briefly outline the region of a page that answers a quiz question.
 function highlightRegion(index, box) {
   const p = panels[index];
   if (!p?.el || !box) return;
@@ -8390,7 +7628,6 @@ function highlightRegion(index, box) {
   p.el.append(rect);
   setTimeout(() => rect.remove(), 2600);
 }
-// The source PDF a page is drawn on, to attach to an AI request.
 async function pagePdfOf(index) {
   const view = panels[index]?.view || (await call("view", { page: index }));
   if (!view?.pdf_background || !backgrounds) return null;
@@ -8399,7 +7636,6 @@ async function pagePdfOf(index) {
   return { bytes: data, type: "application/pdf", label: "source", page: view.pdf_background.page_index + 1 };
 }
 const continueInChat = (thread) => { showDocument(); return chat.continueThread(thread); };
-// The quiz and flashcard windows grow to fit an answer being written (floating.js fit).
 let quizWindow = null, practiceWindow = null;
 const quizzes = quizController({
   ...studyDeps,
@@ -8413,11 +7649,10 @@ const quizzes = quizController({
   highlight: highlightRegion,
   clarify: ({ question, image }) => { showDocument(); chat.askAbout({ question, image, label: "the part of the notes that answers the quiz question" }); },
   status,
-  // Double check: the AI re-reads the region and says which option is right and why.
   factCheck: async (q, image) => {
     if (!ai) throw Error("Double check needs the desktop app and an AI tool.");
     let provider = "claude";
-    try { provider = localStorage.getItem("notecomplete-ai-provider") || provider; } catch { /* Optional. */ }
+    try { provider = localStorage.getItem("notecomplete-ai-provider") || provider; } catch {   }
     const images = [];
     if (image) { const blob = await (await fetch(image)).blob(); images.push({ bytes: new Uint8Array(await blob.arrayBuffer()), type: "image/jpeg", label: "notes-region" }); }
     const { text } = await runAI(ai, { provider, images, notePath, tag: "check", prompt: `A student disputes a quiz question about their notes${image ? " (the attached image is the region of the notes the quiz cites)" : ""}. Using the notes, decide which option is correct, or say that none is. Write in the question's language.\nQuestion: ${q.question}\n${q.options.map((o, i) => `${i}: ${o}`).join("\n")}\nReply with ONLY JSON: {"answer": <index of the correct option, or null>, "reason": "two or three sentences that cite the notes"}` }, null, { small: smallSetting(provider, { ai }), vision: ai.capabilities?.(provider, "")?.vision !== false });
@@ -8437,12 +7672,10 @@ const study = studyController({
   quizzes,
   markdown: (text) => call("markdownHtml", { text }),
   pagePdf: (index) => (studyText() ? Promise.resolve(null) : pagePdfOf(index)),
-  // Fact check: findings go into the Markdown notes; "Open notes" shows them.
   appendNotes: async (markdown) => (await notesApi()).append(markdown),
   showNotes: async () => { const api = await notesApi(); if (!api.visible) notesButton().click(); },
   openNotes: async () => { const api = await notesApi(); if (!api.visible) notesButton().click(); api.scrollToIndex?.(api.text.length); },
 });
-// The stroke order editor for `target`, put on the page (or in the Markdown being edited/viewed).
 async function openTracePrefab(target) {
   const inTextDoc = textView.visible && !textView.diagram;
   const chosen = await figureEditor({ type: "hanzi", text: target || "你好", show: "steps", grid: "mi", outline: true }, { editing: false });
@@ -8457,7 +7690,6 @@ async function openTracePrefab(target) {
   if (!p || !ensureEditableLayer()) return;
   if (await placePrefab(p, chosen)) status(`${prefabName(chosen)} inserted. Double-click or right-click it to edit; one undo removes it.`);
 }
-// Chinese: the character panel, conversion and vocabulary cards (chinese/zh-menu.js).
 configureZh({
   status,
   decks: () => study.decks(),
@@ -8476,7 +7708,6 @@ configureZh({
   openTracePrefab,
 });
 installZhContext();
-// Chinese selected anywhere: Translate, Look up, Stroke order and Listen beside it (chinese/zh-select.js).
 installZhSelection({ pageText: (sel) => selectedText(sel), openTracePrefab, status });
 const openGeneratedFile = async (file, entry) => {
   if (entry) return openFromLibrary(file, entry);
@@ -8540,7 +7771,6 @@ const expandMaker = expandController({
     await action("insertHandwritten", { at, markdown, options, focus });
   },
   insertPdfPagesWithTapes: async ({ at, pages, pdf, tapes }) => {
-    // action() skips silently while the note is busy; Expand must not then report pages it never added.
     const before = doc?.pages || 0;
     console.info(`[NC] insertPages at ${at}: ${pages.length} page(s) into "${doc?.title || "?"}" (${before} pages, editing=${editing}, pending=${mutationPending}, dirty=${dirty})`);
     await action("insertPages", { at, pages, pdf, focus: at });
@@ -8562,7 +7792,6 @@ const expandMaker = expandController({
       await action("drawMany", { page: targetPage, lines: pageLines });
     }
   },
-  // The merged exam lives in the note: mark it unsaved so it is written, and refresh an open HTML exam view.
   markEmbeddedExamUpdated: async () => {
     if (!doc) return;
     doc.has_exam = true;
@@ -8578,7 +7807,6 @@ const expandMaker = expandController({
 });
 if ($("viewExamHtml")) $("viewExamHtml").onclick = () => { closeMenus(); openEmbeddedExamHtml(); };
 if ($("navExamHtml")) $("navExamHtml").onclick = () => openEmbeddedExamHtml();
-// Help → Keep a diagnostic log / Open the log (desktop app only; apps/desktop/app-log.js).
 if (window.notecompleteLog && $("logItems")) {
   $("logItems").hidden = false;
   const showLog = (s) => $("logToggle").setAttribute("aria-checked", String(!!s?.on));
@@ -8599,19 +7827,15 @@ $("takeNotesAi").onclick = () => { closeMenus(); batchNotes.open({ preselectOpen
 $("studyCreateExam").onclick = () => { closeMenus(); examMaker.open({ preselectOpen: !!doc || studyText(), mode: "create" }); };
 $("studySolveExam").onclick = () => { closeMenus(); examMaker.open({ preselectOpen: !!doc || studyText(), mode: "solve" }); };
 if ($("studyExpandAi")) $("studyExpandAi").onclick = () => { closeMenus(); expandMaker.open({ mode: panels.some((p) => (p.view?.tapes || []).length > 0) ? "exam" : undefined }); };
-// The quiz and the flashcard practice are floating windows too.
 quizWindow = floatingWindow($("quizPanel"), { screen: screenArea, key: "notecomplete-quiz-window", head: $("quizPanel").querySelector(".quiz-panel-head"), close: $("quizPanelClose"), label: "Quiz", compact: { cls: "minimized", button: $("quizMinimize") }, minWidth: 300, minHeight: 200 });
-// Scratchpad, saved resources, shortcuts and pen hover settings stay open beside the note.
 for (const [id, x, key, label, w, h] of [["scratchDialog", "scratchX", "scratch", "Scratchpad", 380, 240], ["allQuizzesDialog", "allQuizzesX", "saved", "Saved resources", 520, 320], ["shortcutsDialog", "shortcutsX", "shortcuts", "Shortcuts", 320, 220], ["hoverToolsDialog", "hoverToolsX", "hover-tools", "Pen hover", 340, 220], ["zipWindow", "zipX", "zip", "Archive", 420, 260]]) {
   const dlg = $(id);
   $(x).onclick = () => dlg.close();
   floatingWindow(dlg, { screen: screenArea, key: `notecomplete-${key}-window`, head: dlg.querySelector(".float-head"), close: $(x), label, compact: { cls: "minimized" }, minWidth: w, minHeight: h, scroll: true });
 }
 practiceWindow = floatingWindow($("deckDialog"), { screen: screenArea, key: "notecomplete-practice-window", head: $("deckDialog").querySelector(".deck-head"), close: $("deckFloatClose"), label: "Flashcards", compact: { cls: "minimized", button: $("deckMinimize") }, enabled: () => $("deckDialog").classList.contains("floating"), minWidth: 380, minHeight: 240, buttonClass: "deck-float-only" });
-// Focus: the sun in the quiz and flashcard windows dims everything behind them
-// while one of them is open (the pages can still be scrolled underneath).
 let focusDim = false;
-try { focusDim = localStorage.getItem("notecomplete-focus-dim") === "1"; } catch { /* Optional. */ }
+try { focusDim = localStorage.getItem("notecomplete-focus-dim") === "1"; } catch {   }
 function syncDim() {
   const shown = (el) => !el.classList.contains("minimized") && !el.classList.contains("in-tray");
   const quiz = !$("quizPanel").hidden && shown($("quizPanel"));
@@ -8621,13 +7845,12 @@ function syncDim() {
 }
 for (const id of ["quizDim", "deckDim"]) $(id).onclick = () => {
   focusDim = !focusDim;
-  try { localStorage.setItem("notecomplete-focus-dim", focusDim ? "1" : "0"); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-focus-dim", focusDim ? "1" : "0"); } catch {   }
   syncDim();
 };
 new MutationObserver(syncDim).observe($("quizPanel"), { attributes: true, attributeFilter: ["hidden", "class"] });
 new MutationObserver(syncDim).observe($("deckDialog"), { attributes: true, attributeFilter: ["open", "class"] });
 syncDim();
-// Q resumes the latest unfinished quiz of this note.
 async function resumeQuiz() {
   if (quizzes.current && !$("quizPanel").hidden) return $("quizPanel").classList.remove("minimized", "in-tray");
   const open = (await quizzes.list()).find((q) => !q.done) || (await quizzes.list())[0];
@@ -8658,10 +7881,8 @@ function currentDocResource() {
   }
   return null;
 }
-// Study -> Saved resources...: unified hub for quizzes, flashcard decks, exams, and AI scratchpad conversations.
 const quizIndex = allQuizzes({
   library, status,
-  // The note on screen (not one left loaded behind Home).
   currentFingerprint: () => (doc && !$("editor").hidden ? find.fingerprint : studyText() && textView.visible ? sideFp : ""),
   currentResource: currentDocResource,
   openEntry: async (key) => {
@@ -8697,21 +7918,17 @@ const quizIndex = allQuizzes({
     return chat.openThread({ id: entry.id, title: entry.title, messages: entry.messages, text: entry.text, big: true });
   },
 });
-// The desktop app's updater, or the Android app's (it says its version: App.js).
 updateNotice({ status, bridge: globalThis.notecompleteUpdates || (globalThis.notecompleteApp?.platform === "android" ? androidUpdates({ app: globalThis.notecompleteApp }) : undefined) });
-// Mic buttons in the Ask AI fields: speak the question, edit it, send it.
 const dictate = dictation({ status });
 dictate.attach($("chatInput"), $("chatSend"));
 dictate.attach($("practiceAskInput"), $("practiceAskForm").querySelector('button[type="submit"]'));
 { const box = $("quizExplainBox").querySelector(".practice-ask-form"); if (box) dictate.attach(box.querySelector("input"), box.querySelector('button[type="submit"]')); }
 if ($("studyAllQuizzes")) $("studyAllQuizzes").onclick = () => { closeMenus(); quizIndex.open(); };
-// Help > Connect AI tools (desktop): the bundled note server for the user's own agents,
-// offered once by itself a few seconds after start.
 const agents = agentConnector({ status });
 if (agents) {
   $("agentsOpen").hidden = false;
   $("agentsOpen").onclick = () => { closeMenus(); agents.open(); };
-  setTimeout(() => { if (!document.querySelector("dialog[open]")) agents.offer().catch(() => { /* Optional. */ }); }, 4000);
+  setTimeout(() => { if (!document.querySelector("dialog[open]")) agents.offer().catch(() => {   }); }, 4000);
 }
 $("shortcutsOpen").onclick = () => {
   $("shortcutsList").replaceChildren(...SHORTCUTS.map(([keys, what]) => {
@@ -8724,7 +7941,6 @@ $("shortcutsOpen").onclick = () => {
   $("shortcutsDialog").showModal();
 };
 $("shortcutsClose").onclick = () => $("shortcutsDialog").close();
-// View → Pen button… and the pen test (pen-setup.js).
 penSetup({
   $,
   closeMenus,
@@ -8739,8 +7955,6 @@ $("studyQuiz").onclick = () => study.quiz();
 $("studyCheck").onclick = () => study.check();
 $("studyOpenDeck").onclick = () => { closeMenus(); quizIndex.open(); };
 $("chatOpen").onclick = $("chatToggle").onclick = () => { if (doc || studyText()) { showDocument(); chat.toggle(); } };
-// Bars above the pages may change height (menubar compaction, wrapping tool
-// row); scroll by the same amount in that frame so the pages never move.
 {
   let top = null;
   const keep = () => {
@@ -8791,7 +8005,6 @@ const palette = commandPalette({
     return items;
   },
 });
-// Other open windows (desktop) appear in the palette so any of them can be brought forward.
 const windows = window.notecompleteWindows || null;
 let otherWindows = [];
 async function openPalette(query = "") {
@@ -8800,21 +8013,17 @@ async function openPalette(query = "") {
 }
 $("paletteOpen").onclick = () => openPalette();
 $("newWindow").onclick = () => (windows ? windows.open() : window.open(location.href, "_blank"));
-// Interface size (desktop zoom IPC + browser zoom fallback so Ctrl+Shift+-/0/+ works everywhere).
 let webUiZoom = 1;
 try {
   const savedUiZoom = Number(localStorage.getItem("notecomplete-ui-zoom"));
   if (Number.isFinite(savedUiZoom) && savedUiZoom >= 0.7 && savedUiZoom <= 1.6) webUiZoom = savedUiZoom;
-} catch { /* Optional. */ }
+} catch {   }
 function syncWebUiZoom(z) {
   document.documentElement.style.zoom = z === 1 ? "" : String(z);
   if (z === 1) document.documentElement.style.removeProperty("--ui-zoom");
   else document.documentElement.style.setProperty("--ui-zoom", String(z));
   syncBarWidth();
 }
-// The bar's width steps with the web's interface size (style.css bar-le-*): media queries see
-// the window, but a zoomed page has the window's width over the zoom to lay the bar out in.
-// The desktop's interface size is the browser's own zoom, which media queries already follow.
 function syncBarWidth() {
   const root = document.documentElement, z = uiZoom(), zoomed = z !== 1, room = innerWidth / z;
   root.classList.toggle("ui-zoomed", zoomed);
@@ -8829,7 +8038,7 @@ function applyUiSize(step) {
   }
   webUiZoom = step === 0 ? 1 : Math.round(Math.min(1.6, Math.max(0.7, webUiZoom + step * 0.1)) * 100) / 100;
   syncWebUiZoom(webUiZoom);
-  try { localStorage.setItem("notecomplete-ui-zoom", String(webUiZoom)); } catch { /* Optional. */ }
+  try { localStorage.setItem("notecomplete-ui-zoom", String(webUiZoom)); } catch {   }
   status(`Interface size ${Math.round(webUiZoom * 100)}%`);
 }
 $("uiSizeItems").hidden = false;
@@ -8837,8 +8046,6 @@ $("uiSmaller").onclick = () => applyUiSize(-1);
 $("uiLarger").onclick = () => applyUiSize(1);
 $("uiReset").onclick = () => applyUiSize(0);
 
-// Help ▸ Setup wizard… (setup-wizard.js): each choice goes through the setter the menus use.
-// A switch kept by a menu item is turned by that item, so its status and side effects stay one.
 {
   const checked = (id) => $(id)?.getAttribute("aria-checked") === "true";
   const flip = (id, on) => { if (checked(id) !== on) $(id).click(); };
@@ -8867,7 +8074,7 @@ $("uiReset").onclick = () => applyUiSize(0);
       toolNames: { get: () => toolNamesOn(), set: (on) => { if (on !== toolNamesOn()) $("toolNames").click(); } },
       newFormat: {
         get: () => { try { return newFormat(localStorage.getItem("notecomplete-new-format")); } catch { return "project"; } },
-        set: (v) => { try { localStorage.setItem("notecomplete-new-format", newFormat(v)); } catch { /* Optional. */ } },
+        set: (v) => { try { localStorage.setItem("notecomplete-new-format", newFormat(v)); } catch {   } },
       },
       menuBarAutoHide: { get: () => checked("menuBarAutoHide"), set: (on) => setMenuBarAutoHide(on) },
       dock: { get: () => document.body.dataset.landscapeDock || "top", set: (side) => setLandscapeDock(side) },
@@ -8876,11 +8083,8 @@ $("uiReset").onclick = () => applyUiSize(0);
     },
   });
   $("setupWizardOpen").onclick = () => { closeMenus(); wizard.open(); };
-  // "Install from Setup ▸ Modules…" in the Open with menus and chooser.
   setOpenSetupModules(() => { closeMenus(); wizard.open("modules"); });
-  // The desktop app's own Help menu asks the tab in front.
   window.notecompleteWindows?.onSetupWizard?.(() => wizard.open());
-  // Start-menu "Euro-Office (NoteComplete)" entry: open a quick launcher for new or existing Office files.
   async function openEuroOfficeLauncher() {
     const bridge = window.notecompleteOffice;
     if (!bridge?.blankTemplate) return;
@@ -8930,14 +8134,11 @@ $("uiReset").onclick = () => applyUiSize(0);
     dlg.showModal();
   }
   window.notecompleteWindows?.onEuroOfficeLaunch?.(() => void openEuroOfficeLauncher());
-  // ?setup=1 (or =<step>) opens it at once: for checking it, and for links from the docs.
   const asked = new URLSearchParams(location.search).get("setup");
   if (asked) setTimeout(() => wizard.open(asked === "1" ? "" : asked), 300);
   else autoOpenSetup(wizard);
 }
 
-// Links in AI answers: page links jump to the page, attached images open large;
-// web links open through the desktop app's window handler (target=_blank).
 document.addEventListener("click", async (e) => {
   const a = e.target.closest?.(".chat-body a");
   if (!a) return;
@@ -8988,8 +8189,6 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// Sharing (docs/COLLABORATION.md): Markdown notes with guests, and phones or tablets as
-// drawing surfaces. Nothing of it loads until a session starts or an invite is opened.
 let collabLoading = null;
 const collabHost = {
   call: autosaveCall, applyShared, status, jump, cancelGesture, pinchBy, penActive, setZoom, notesApi, download, library,
@@ -9002,11 +8201,9 @@ const collabHost = {
   get fingerprint() { return (doc && find.fingerprint) || sideFp; },
   get kind() { return doc ? "note" : sideView() ? "side" : null; },
   title: () => $("title").textContent,
-  // The open note's study material (decks, quizzes, notes), and keeping a pack sent by another NoteComplete.
   async studyMaterial() {
     let fingerprint = (doc && find.fingerprint) || sideFp, title = $("title").textContent;
     const { studyOf } = await import("./study-pack.js");
-    // With no note open (a QR link opened this page): the newest note on this device that has study material.
     if (!fingerprint) {
       const docs = [];
       for (const key of (await library.store.keys("settings").catch(() => [])).filter((k) => String(k).startsWith("doc:"))) docs.push([key.slice(4), await library.store.get("settings", key).catch(() => null)]);
@@ -9020,10 +8217,8 @@ const collabHost = {
   },
   importStudyFile: () => $("studyPackFile").click(),
   async importStudyPack(pack) { return importStudyWithChoice(pack, { openAfter: true }); },
-  // The open text document (.txt, Markdown, a converted file), as shared with guests.
   textDocument: () => (!doc && textView.hasDocument ? { name: textView.key || textView.name, markdown: textView.markdown, content: textView.text } : null),
   get sharedText() { return sharedText; },
-  // A guest's copy of the host's text document: read-only, and it follows the host's edits.
   async openSharedText({ name, markdown, content }) {
     if (sharedText && textView.hasDocument && textView.key === name) return textView.setText(content);
     reset({ opening: true });
@@ -9034,11 +8229,8 @@ const collabHost = {
   },
   setCollab(value) { collab = value; },
   setTool(name) { document.querySelector(`[data-tool="${name}"]`)?.click(); },
-  // A drawing tablet's New page: a blank page after the one in view, the same size.
   addPage: () => addBlankPage(page),
-  // A tool's colours, as in its quick menu (the tablet's dock shows the tape's).
   palette: (name) => [...(palettes[name] || [])],
-  // A tablet's copy of the computer's note: opened like a project, never kept in Recent.
   async openProject(project, title) {
     cancelGesture();
     await load(new File([project], `${(title || "Shared note").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")}.nfedit`, { type: "application/json" }));
@@ -9047,9 +8239,7 @@ const collabHost = {
   },
   closeDocument: () => reset(),
   openFile: (file, meta) => openImportedFile(file, meta),
-  // Auto-save in a session: the host's switch, followed by everyone else.
   autosaveOn: () => autosave.pref(),
-  // Keeping the live notes and copy helper on the sharing host.
   async pickProjectOptions(currentOptions = null) {
     if (!doc || busy()) return null;
     await prepareProjectMetadata();
@@ -9059,9 +8249,7 @@ const collabHost = {
   },
   exportNote: (as = "project", options = null) => exportNoteBytes(as, options),
   exportAndDownload: (as = "project", options = null) => save(as === "noteful" || (as === "project" && !!options), as, options),
-  // Keeps any active collaboration autosave flag aligned.
   setSharedAutosave: (on) => autosave.setShared(on),
-  // A copy of the shared note before it closes (a guest or tablet losing the session).
   keepCopy: () => autosave.keepCopy(),
 };
 async function startCollab(mode) {
@@ -9111,15 +8299,13 @@ $("hubOpen").onclick = () => $("open").click();
     for (const t of tabs) t.setAttribute("aria-selected", String(t.dataset.exportTab === active));
     for (const p of panels) p.hidden = p.dataset.exportPanel !== active;
     if (name === "notes" || name === "resources") setExportSubTab(name);
-    try { localStorage.setItem("notecomplete-export-tab", active); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-export-tab", active); } catch {   }
     numberExportItems();
   };
-  // The view shown: Open & Import, or Export's Notes or Resources; Tab and Shift Tab go round them.
   const VIEWS = ["open", "notes", "resources"];
   const currentView = () => ($("exportTabOpen").getAttribute("aria-selected") === "true" ? "open"
     : subTabs.find((t) => t.getAttribute("aria-selected") === "true")?.dataset.exportSubtab || "notes");
   const viewTab = (view) => (view === "open" ? $("exportTabOpen") : subTabs.find((t) => t.dataset.exportSubtab === view));
-  // The items of the view on screen, in reading order; the first nine have keys 1–9.
   const exportItems = () => [...$("exportDialog").querySelectorAll(".export-item")].filter((b) => !b.closest("[hidden]"));
   function numberExportItems() {
     for (const b of $("exportDialog").querySelectorAll(".export-item[data-num]")) { delete b.dataset.num; b.removeAttribute("aria-keyshortcuts"); }
@@ -9129,7 +8315,6 @@ $("hubOpen").onclick = () => $("open").click();
   for (const id of ["pdfKinds", "imageTypes"]) submenus.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
   for (const t of tabs) t.onclick = () => setExportTab(t.dataset.exportTab);
   for (const t of subTabs) t.onclick = () => setExportSubTab(t.dataset.exportSubtab);
-  // Export opens on Notes; whether Open & Import or Export shows is remembered.
   setExportSubTab("notes");
   try { setExportTab(localStorage.getItem("notecomplete-export-tab") || "open"); } catch { setExportTab("open"); }
   $("exportOpen").addEventListener("click", () => {
@@ -9164,7 +8349,6 @@ $("hubOpen").onclick = () => $("open").click();
       item.click();
       return;
     }
-    // Arrows move between the items of the view (Enter or Space chooses).
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step && !e.target.closest?.("[role=menu]")) {
       const options = inPdf ? [...kinds.querySelectorAll("button, input")].filter((el) => !el.closest("[hidden]")) : [];
@@ -9180,9 +8364,7 @@ $("studyShare").onclick = async () => {
   closeMenus();
   try { const { openStudyShare } = await (collabLoading ||= import("./collab.js")); await openStudyShare(collabHost); } catch (e) { collabLoading = null; status(e.message, true); }
 };
-// The note on screen (the same one Study → All quizzes calls current).
 const quizIndexFp = () => (doc && !$("editor").hidden ? find.fingerprint : studyText() && textView.visible ? sideFp : "");
-// Importing study material into a note (study-import.js).
 const { importStudyFile, importStudyWithChoice } = studyImport({
   $,
   library,
@@ -9208,7 +8390,7 @@ async function openImportedFile(file, meta = {}) {
     if (kind === "study-pack" || kind === "quiz-markdown" || kind === "deck") {
       return importStudyFile(file, kind);
     }
-  } catch { /* Fall through to opening as a document. */ }
+  } catch {   }
   try {
     if (await openArchiveFile(file, { origin: meta?.origin || "Imported" })) return;
   } catch (error) { return status(error.message, true); }
@@ -9231,7 +8413,7 @@ async function openImportedFile(file, meta = {}) {
     } else {
       setDocMember(null);
     }
-  } catch { /* Reported by load(). */ }
+  } catch {   }
 }
 
 $("studyPackFile").onchange = () => {
@@ -9239,14 +8421,12 @@ $("studyPackFile").onchange = () => {
   $("studyPackFile").value = "";
   if (file) openImportedFile(file);
 };
-// File → Import…: whatever the file is, it goes where it belongs (import-route.js).
 $("importAny").onclick = () => { closeMenus(); $("importAnyFile").click(); };
 $("importAnyFile").onchange = async () => {
   const [file] = $("importAnyFile").files;
   $("importAnyFile").value = "";
   if (file) await openImportedFile(file);
 };
-// Apple Notes importer dialog (NoteStore.sqlite on desktop, .zip / .md / .html / .txt everywhere)
 (() => {
   const dlg = $("appleNotesDialog");
   const openBtn = $("importAppleNotes");
@@ -9383,10 +8563,8 @@ $("shareSession").hidden = !window.notecompleteCollab;
 $("shareSession").onclick = () => startCollab("host");
 $("joinTablet").onclick = () => startCollab("join-tablet");
 $("joinNotes").onclick = () => startCollab("join-notes");
-// Opened from an invite (/join#… or /tablet#…, served by the host's computer).
 if (/^\/(join|tablet|send)$/.test(location.pathname) && location.hash.length > 1) startCollab("link");
 
-// A tap on the grey around the pages lets go of the selection too.
 $("viewport").addEventListener("pointerdown", (e) => {
   if (selection.item && e.button === 0 && !e.target.closest?.(".sheet, [data-selection-handle], .selection-options, .context-menu")) selection.clear();
 });

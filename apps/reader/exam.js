@@ -1,7 +1,3 @@
-// File / Study -> Create exam (AI)...
-// Multi-source exam builder: generates an A4 HTML exam (MCQ, fill-in, calculations,
-// open-ended, tables, code), prints it to PDF, and pre-applies Noteful Tape over
-// every answer/theory box so it opens ready to study in NoteComplete or Noteful.
 import { icon } from './icons.js';
 import { optionsFrom } from './convert.js';
 import { jsonFrom, saveAiDraft, loadAiDraft, clearAiDraft, buildContinuationPrompt, mergePartialExamJson } from './ai-context.js';
@@ -48,13 +44,6 @@ export function safeFileBase(title = 'Exam') {
 
 const stripExamExt = (name) => String(name || '').replace(/\.(nfedit|noteful|notepart|notecomp|notecomplete|pdf|html?)$/i, '').trim();
 
-/**
- * Picks a unique exam title that will not collide with existing exam titles or
- * `.nfedit` filenames, appending ` (2)`, ` (3)`, ... when needed.
- * @param {string} baseTitle
- * @param {Iterable<string>} existingNames
- * @returns {string}
- */
 export function uniqueExamTitle(baseTitle, existingNames = []) {
   const clean = stripExamExt(baseTitle) || 'Exam';
   const taken = new Set();
@@ -77,14 +66,6 @@ export function uniqueExamTitle(baseTitle, existingNames = []) {
   return `${stem} (${n})`;
 }
 
-/**
- * Resolves a unique exam title against saved library entries, the exam index,
- * and files already present on disk in the library folder so a newly generated
- * or solved exam never overwrites an existing one.
- * @param {string} baseTitle
- * @param {{ library?: object }} [deps]
- * @returns {Promise<string>}
- */
 export async function resolveUniqueExamTitle(baseTitle, { library } = {}) {
   const used = [];
   if (library?.store) {
@@ -95,14 +76,14 @@ export async function resolveUniqueExamTitle(baseTitle, { library } = {}) {
         if (e?.name) used.push(e.name);
         if (e?.filename) used.push(e.filename);
       }
-    } catch { /* Optional library store lookup. */ }
+    } catch {   }
     try {
       const indexed = await listExams(library.store);
       for (const x of indexed || []) {
         if (x?.title) used.push(x.title);
         if (x?.fileName) used.push(x.fileName);
       }
-    } catch { /* Optional exam index lookup. */ }
+    } catch {   }
   }
   let candidate = uniqueExamTitle(baseTitle, used);
   if (library?.location) {
@@ -119,16 +100,11 @@ export async function resolveUniqueExamTitle(baseTitle, { library } = {}) {
           guard++;
         }
       }
-    } catch { /* Optional disk folder check. */ }
+    } catch {   }
   }
   return candidate;
 }
 
-/**
- * Collects canonical resource keys and human-readable labels for the selected sources
- * (open note, Recents, folders, local files, Drive files) so Saved resources can
- * link exams back to any resource or folder used to create them.
- */
 export async function collectSourceLinks(sources, resolved, { groups = null, openDocResource = null } = {}) {
   const keys = [];
   const labels = [];
@@ -197,7 +173,7 @@ export function examController({
 
   const el = (id) => dialog.querySelector(`#${id}`);
   const loadPrefs = () => { try { return JSON.parse(store?.getItem(STORE) || '{}'); } catch { return {}; } };
-  const savePrefs = (p) => { try { store?.setItem(STORE, JSON.stringify(p)); } catch { /* Optional. */ } };
+  const savePrefs = (p) => { try { store?.setItem(STORE, JSON.stringify(p)); } catch {   } };
 
   function build() {
     dialog = document.createElement('dialog');
@@ -362,7 +338,7 @@ export function examController({
     if (ai) {
       model = modelPicker(el('examModel'), el('examModelOther'), ai);
       el('examTool').onchange = () => {
-        try { store?.setItem('notecomplete-ai-provider', el('examTool').value); } catch { /* Optional. */ }
+        try { store?.setItem('notecomplete-ai-provider', el('examTool').value); } catch {   }
         model.load(el('examTool').value);
       };
     }
@@ -412,7 +388,7 @@ export function examController({
       select.add(opt);
     }
     let saved = '';
-    try { saved = store?.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
+    try { saved = store?.getItem('notecomplete-ai-provider') || ''; } catch {   }
     if (saved && select.querySelector(`option[value="${saved}"]:not([disabled])`)) select.value = saved;
     else select.value = select.querySelector('option:not([disabled])')?.value || '';
     if (select.value) await model.load(select.value);
@@ -587,7 +563,6 @@ export function examController({
           const defaultTitle = userTitle || `${resolved[0].title} — Solved`;
           const sourceLinks = await collectSourceLinks(sources, resolved, { groups, openDocResource });
 
-          // Stage 1: Splitter cuts fed exam verbatim into self-contained exercises.
           let splitStream = '';
           el('examStatus').textContent = 'Stage 1/3 · Splitting exam into logical exercises…';
           job?.progress?.('Stage 1/3 · Splitting exam');
@@ -639,7 +614,6 @@ export function examController({
           saveAiDraft(store, DRAFT_KEY, checkpoint);
         }
 
-        // Stage 2: Solve every exercise concurrently across up to PARALLEL_WORKERS subagents.
         const exercises = checkpoint.exercises;
         const initialSolved = [...(checkpoint.solved || Array(exercises.length).fill(null))];
         const initialDone = initialSolved.filter(Boolean).length;
@@ -691,7 +665,6 @@ export function examController({
         });
         if (ac.signal.aborted) throw Error('Cancelled.');
 
-        // Stage 3: Deterministic Composer (Exercise N + Steps -> NEW PAGE -> Solution N)
         const finalSolvedTitle = await resolveUniqueExamTitle(userTitle || checkpoint.title, { library });
         const solvedExam = {
           title: finalSolvedTitle,
@@ -796,7 +769,6 @@ export function examController({
         return;
       }
 
-      // ---- CREATE EXAM MODE (Stage 1 Planner -> Stage 2 Parallel Writers -> Stage 3 Composer) ----
       let exam = null;
       const totalChars = resolved.reduce((s, d) => s + String(d?.text || '').length, 0);
       const useParallelCreate = draft?.parallel
@@ -938,7 +910,6 @@ export function examController({
           subtitle: checkpoint.subtitle,
         });
       } else {
-        // Single short source path with streaming + resume support.
         let basePrompt = draft?.prompt || '';
         let images = [];
         let visImages = [];

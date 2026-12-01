@@ -11,7 +11,6 @@ function chunk(type, data) {
   out.writeUInt32BE((crc32(out.subarray(4, 8 + data.length)) ^ 0xffffffff) >>> 0, 8 + data.length);
   return out;
 }
-// A 2×2 RGBA picture.
 function tinyPng(extra = []) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4); ihdr[8] = 8; ihdr[9] = 6;
@@ -33,7 +32,6 @@ test("round trip: the copy comes back, the picture keeps its chunks and ends wit
   assert.ok(isPng(out));
   assert.deepEqual(types(out), ["IHDR", "IDAT", "iTXt", "IEND"]);
   assert.deepEqual(await readClipChunk(out), sample);
-  // The keyword and the compression flag, as iTXt has them.
   const i = Buffer.from(out).indexOf("iTXt") + 4;
   assert.equal(Buffer.from(out.subarray(i, i + CLIP_KEYWORD.length + 2)).toString("latin1"), "NoteComplete\0\x01");
 });
@@ -49,7 +47,6 @@ test("survives an unrelated chunk before and after it", async () => {
   const text = chunk("tEXt", Buffer.from("Software\0Other app"));
   const out = await addClipChunk(tinyPng([text]), sample);
   assert.deepEqual(types(out), ["IHDR", "tEXt", "IDAT", "iTXt", "IEND"]);
-  // Another app adding its own chunk after ours.
   const b = Buffer.from(out), iend = b.length - 12;
   const edited = new Uint8Array(Buffer.concat([b.subarray(0, iend), chunk("tIME", Buffer.alloc(7)), b.subarray(iend)]));
   assert.deepEqual(await readClipChunk(edited), sample);
@@ -70,7 +67,6 @@ test("no chunk, not a PNG, another keyword or a newer format: null", async () =>
   assert.equal(await readClipChunk(tinyPng([other])), null);
   const newer = chunk("iTXt", Buffer.concat([Buffer.from("NoteComplete\0\0\0\0\0"), Buffer.from(JSON.stringify({ format: "notecomplete-clip", version: 99, clip: sample }))]));
   assert.equal(await readClipChunk(tinyPng([newer])), null);
-  // Uncompressed text of the current version reads.
   const plain = chunk("iTXt", Buffer.concat([Buffer.from("NoteComplete\0\0\0\0\0"), Buffer.from(JSON.stringify({ format: "notecomplete-clip", version: 1, clip: sample }))]));
   assert.deepEqual(await readClipChunk(tinyPng([plain])), sample);
 });

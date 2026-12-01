@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalize, render, prepare, name, strokeCount, pinyinFor } from '../render.js';
 
-// The card's spec has no stroke data (Arphic-licensed data stays out of the app's code): added here.
 const card = await prepare(JSON.parse(readFileSync(new URL('../module.json', import.meta.url), 'utf8')).prefabs[0].spec);
-// Filled strokes and outlines (clip paths are not drawn).
 const paths = (svg) => (svg.match(/<path d=/g) || []).length - (svg.match(/<clipPath/g) || []).length;
 
 test('a hanzi spec is made whole', () => {
@@ -31,7 +29,6 @@ test('render at step n draws n strokes, all without a step', () => {
   assert.equal(paths(all.svg) - 13, 13, 'every stroke, over its outline');
   for (const n of [0, 1, 5, 7, 9, 13]) {
     const { svg } = render({ ...card, step: n, outline: false });
-    // Strokes before the last drawn one are filled paths; the last is a masked polyline.
     assert.equal(paths(svg), Math.max(0, n - 1), `step ${n}`);
     assert.equal((svg.match(/clip-path=/g) || []).length, n ? 1 : 0, `step ${n}: the last stroke marked`);
   }

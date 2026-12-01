@@ -1,7 +1,3 @@
-// The folder of prefab modules, on the reader's side (docs/PREFAB-MODULES.md): at start, the
-// modules in the folder in use (desktop: Prefab modules… in Insert prefab) join the registry;
-// the window lists them and lets the folder be copied, chosen, reset, opened and reloaded.
-// Added modules are trusted like the app's own (they run with its rights).
 import { addModule, listModules, manifestProblem, packById, API } from './prefab-registry.js';
 import { packList, installPack, removePack, packSizes, formatSize } from './prefab-packs.js';
 import { icon } from './icons.js';
@@ -11,8 +7,6 @@ const bridge = () => (typeof window !== 'undefined' ? window.notecompletePrefabs
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children.filter((c) => c != null && c !== false)); return el; };
 let problems = [];
 
-// The folder's modules, imported and added (a reload asks for fresh files). Returns what was
-// refused, with why.
 export async function loadFolderModules({ reload = false } = {}) {
   const b = bridge();
   if (!b?.list) return [];
@@ -35,7 +29,6 @@ export async function loadFolderModules({ reload = false } = {}) {
   return problems;
 }
 
-// Prefab packs and modules…: install/remove packs, see what is in use, and manage a custom folder.
 export async function openModulesDialog({ status = () => {} } = {}) {
   const b = bridge();
   loadKitStyles();

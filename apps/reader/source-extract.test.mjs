@@ -145,7 +145,6 @@ test('extractNoteArchive sends transferable ArrayBuffers without detaching sourc
     },
   );
   assert.ok(seenTransfers.includes('extractNoteSummary'));
-  // Expected unique resolved docs: 1 open doc + 1 unique a.noteful + 1 unique markdown body = 3 (all cross-source dupes dropped).
   assert.equal(resolved.length, 3);
 });
 

@@ -1,9 +1,3 @@
-// The hanzi module (docs/CHINESE-INPUT.md §7.3): stroke order of Chinese characters as a picture.
-// Pure (no DOM): the page, the picker, MCP add_prefab and exams draw it. The spec carries the
-// stroke data of its characters (`data`, hanzi-writer-data's shape, Arphic Public License), so
-// it draws anywhere without the stroke packs; `prepare(spec)` fills it in (editor, MCP).
-//   { type: "hanzi", text: "你好", pinyin: "ni3 hao3", show: "strokes" | "numbers" | "steps",
-//     step: null | n, grid: "mi" | "tian" | "none", outline: true, colour: "#1f2328", data }
 import { glyphSvg, gridSvg } from '../../chinese/stroke-svg.js';
 import { numbersToMarks } from '../../chinese/pinyin.js';
 import { escapeHtml } from '../kit/svg.js';
@@ -40,17 +34,13 @@ export function normalize(spec) {
   };
 }
 export const name = (spec) => { const t = normalize(spec).text; return t ? `Stroke order ${t}` : 'Stroke order'; };
-// Total strokes of the characters that have data.
 export const strokeCount = (spec) => { const m = normalize(spec); return [...m.text].reduce((n, c) => n + (m.data[c]?.strokes.length || 0), 0); };
-// One pinyin syllable per Han character when the counts match, else the whole reading.
 export function pinyinFor(m) {
   const han = [...m.text].filter(isHan).length, parts = m.pinyin.split(/[\s'’]+/).filter(Boolean);
   if (parts.length === han && han) { let k = 0; return [...m.text].map((c) => (isHan(c) ? parts[k++] : '')); }
   return null;
 }
 
-// Fills `data` for characters that have none (strokes.js: the shards, or jsDelivr). Async; not
-// part of drawing.
 export async function prepare(spec) {
   const m = normalize(spec);
   const missing = [...new Set(m.text)].filter((c) => isHan(c) && !m.data[c]);
@@ -59,14 +49,9 @@ export async function prepare(spec) {
   return { ...m, data: { ...m.data, ...(await strokesFor(missing.join('')).catch(() => ({}))) } };
 }
 
-// How many meanings go on the page by default (all of them are in the editor's "All meanings").
 export const PAGE_GLOSSES = 3;
-// The meanings a page shows: the first few, without repeats ("hello; hi; how are you").
 export const pageGloss = (glosses, n = PAGE_GLOSSES) => [...new Set(glosses.filter(Boolean))].slice(0, n).join('; ');
 
-// Enriches a hanzi spec with stroke data, pinyin, English equivalents (gloss) and variants from
-// the dictionary. `dictionaryFor` also gives back the look-up itself ({ entries, char }), for the
-// editor's list of every meaning; `prepareWithDict` only the spec.
 export async function dictionaryFor(spec) {
   let m = await prepare(spec);
   if (!m.text) return { spec: m, lookup: null };
@@ -78,7 +63,6 @@ export async function dictionaryFor(spec) {
       !m.pinyin ? client.annotate(m.text, { script: m.script }).catch(() => []) : Promise.resolve([]),
       client.lookup(m.text, { script: m.script }).catch(() => null),
     ]);
-    // Meanings in the language of the es | en toggle (chinese/translate.js), or spec.lang when set.
     const { localizeLookup, zhLang } = await import('../../chinese/translate.js');
     const lang = m.lang || zhLang();
     lk = await localizeLookup(found, lang).catch(() => found);
@@ -119,15 +103,13 @@ export async function dictionaryFor(spec) {
       if (glosses.length) gloss = glosses.join(' · ');
     }
     m = normalize({ ...m, pinyin, gloss, variants, lang: m.lang || lang });
-  } catch { /* Dictionary worker unavailable in headless/offline fallback */ }
+  } catch {   }
   return { spec: m, lookup: lk };
 }
 export async function prepareWithDict(spec) {
   return (await dictionaryFor(spec)).spec;
 }
 
-// The caption under the characters as lines of at most `chars` characters, broken between
-// words, at most `max` lines (the last one ends in … when there was more).
 export function wrapCaption(text, chars, max = 3) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const lines = [];
@@ -152,7 +134,6 @@ export function render(spec, { size: cellSize } = {}) {
   const each = pinyinFor(m), band = m.pinyin ? Math.round(S * 0.3) : 0;
   const fallback = (c, x, y, size) => `<text x="${x + size / 2}" y="${y + size * 0.8}" font-size="${Math.round(size * 0.78)}" text-anchor="middle" fill="#9aa1ab" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">${escapeHtml(c)}</text>`;
   const pin = (text, x, y, w) => `<text x="${x + w / 2}" y="${y}" font-size="${Math.round(S * 0.2)}" text-anchor="middle" fill="#3d444d" font-family="Arial, 'Noto Sans', sans-serif">${escapeHtml(text)}</text>`;
-  // Strokes shown in each character for the spec's step (null: all).
   let left = m.step === null ? Infinity : m.step;
   const shown = chars.map((c) => { const n = m.data[c]?.strokes.length || 0, k = Math.min(n, left); left -= k; return k; });
   const lastDrawn = m.step === null ? -1 : shown.reduce((last, k, i) => (k > 0 ? i : last), -1);
@@ -173,7 +154,6 @@ export function render(spec, { size: cellSize } = {}) {
       parts.push(gridSvg(x, y, S, m.grid), glyph(c, i, x, y, S, shown[i], i === lastDrawn && shown[i] > 0));
     });
   } else {
-    // A row per character: the character, then the classic sequence 1, 1–2, 1–3 … beside it.
     const s = Math.round(S * 0.42), sg = Math.max(2, Math.round(s / 12));
     const most = Math.max(1, ...chars.map((c) => m.data[c]?.strokes.length || 0));
     const cols = Math.min(PER_ROW, most);
@@ -195,8 +175,6 @@ export function render(spec, { size: cellSize } = {}) {
     height = y - gap + pad;
   }
   if (m.gloss || m.variants) {
-    // The meanings, then the other forms, wrapped to the picture's width (widened up to 680 for
-    // a short picture) in at most three lines each, so a long definition is never cut off.
     const fontSize = Math.max(12, Math.round(S * 0.14)), charW = fontSize * 0.56, lineH = Math.round(fontSize * 1.3);
     const longest = Math.max(m.gloss.length, m.variants.length);
     width = Math.max(width, Math.min(680, Math.round(longest * charW + pad * 2)));

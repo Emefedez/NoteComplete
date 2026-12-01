@@ -1,7 +1,3 @@
-; Windows "Open with" for common files NoteComplete can show (open-with.js OTHER_TYPES).
-; electron-builder's fileAssociations would make it their default handler, so they are
-; listed here instead: only under OpenWithProgids and the app's SupportedTypes, which add
-; NoteComplete to "Open with" and leave the user's default alone.
 !define NOTECOMPLETE_PROGID "NoteComplete.File"
 
 !macro noteCompleteOpenWith EXT

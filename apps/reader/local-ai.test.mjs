@@ -42,7 +42,6 @@ test('every catalogue model is in the engine’s list, in both precisions', () =
     assert.ok(!record.required_features?.includes('shader-f16') || id === m.f16, `${id} needs shader-f16`);
   }
   assert.ok(CATALOGUE.some(m => m.id === DEFAULT_MODEL));
-  // Pages are read with the app's OCR: the default is a text model; one model reads images.
   assert.ok(!CATALOGUE.find(m => m.id === DEFAULT_MODEL).vision);
   assert.ok(CATALOGUE.some(m => m.vision));
   for (const m of CATALOGUE) assert.equal(prebuilt.find(r => r.model_id === m.f16).model_type === 2, !!m.vision, m.id);
@@ -56,7 +55,6 @@ test('the desktop tools come first, then the model in this app; the web has only
   assert.equal(mergeProviders([...desktop, { id: LOCAL_ID }], localEntry()).filter(p => p.id === LOCAL_ID).length, 1);
 });
 
-// A fake runtime is enough to check the bridge's routing.
 const fakeRuntime = ({ adapter = true } = {}) => {
   const calls = [];
   return {
@@ -93,7 +91,6 @@ test('with WebGPU, requests go to the provider they name', async () => {
   assert.equal((await ai.models(LOCAL_ID))[0].id, 'qwen3-1.7b');
   assert.equal((await ai.run({ provider: 'claude', prompt: 'x' })).text, 'native');
   await ai.run({ provider: 'claude', prompt: 'x' }, () => {});
-  // The desktop preload streams only when it is given a callback, so none is invented.
   await ai.run({ provider: 'claude', prompt: 'x' }, () => {}, () => {});
   assert.deepEqual(native.calls, [['run', 1], ['run', 2], ['run', 3]]);
   assert.equal((await ai.run({ provider: LOCAL_ID, prompt: 'x' }, () => {})).text, 'local');
@@ -124,7 +121,6 @@ test('a choice resolves to the precision the GPU can run', () => {
   assert.equal(resolveModel('phi-3.5-vision', { f16: false, list: prebuilt }).id, 'Phi-3.5-vision-instruct-q4f32_1-MLC-6k');
   assert.equal(resolveModel('qwen3-1.7b', { f16: false, list: prebuilt }).id, 'Qwen3-1.7B-q4f32_1-MLC');
   assert.equal(resolveModel('qwen3-1.7b', { list: prebuilt }).vision, false);
-  // A typed prebuilt vision model is known to read images from its record.
   assert.equal(resolveModel('Phi-3.5-vision-instruct-q4f16_1-MLC', { list: prebuilt }).vision, true);
   assert.deepEqual(capabilitiesOf(''), { vision: false, contextTokens: 4096 });
   assert.deepEqual(capabilitiesOf('phi-3.5-vision'), { vision: true, contextTokens: 6144 });
@@ -133,7 +129,6 @@ test('a choice resolves to the precision the GPU can run', () => {
   assert.equal(llama.thinking, false);
   assert.equal(llama.context, 4096);
   assert.ok(resolveModel('qwen3-0.6b', { list: prebuilt }).thinking);
-  // Any prebuilt chat model can be typed under Other…
   assert.equal(resolveModel('Phi-3.5-mini-instruct-q4f16_1-MLC-1k', { list: prebuilt }).context, 1024);
   assert.throws(() => resolveModel('gpt-5', { list: prebuilt }), /not a model/);
   assert.throws(() => resolveModel('snowflake-arctic-embed-s-q0f32-MLC-b4', { list: prebuilt }), /not a model/);
@@ -201,7 +196,6 @@ test('loading messages become a short phase; engine errors read plainly', () => 
   assert.equal(friendlyError(Object.assign(Error('x'), { name: 'WebGPUNotFoundError' })).message, NO_WEBGPU);
 });
 
-// A runtime over a fake WebLLM: worker handshake, engine, streamed chunks.
 function fakeLibrary({ answer = () => ['Hel', 'lo'], failFirst = null } = {}) {
   const log = [];
   let failed = false;
@@ -249,7 +243,6 @@ test('the runtime loads the model once, streams, and records it as downloaded', 
   assert.deepEqual(json.extra_body, { enable_thinking: false });
   assert.equal(json.max_tokens, 1536);
   assert.match((await runtime.models()).find(m => m.id === 'qwen3-1.7b').label, /downloaded/);
-  // Another model replaces the loaded one (and its worker).
   await runtime.run({ provider: LOCAL_ID, prompt: 'x', model: 'llama-3.2-1b' });
   assert.deepEqual(log.filter(([k]) => k === 'reload').map(([, id]) => id), ['Qwen3-1.7B-q4f16_1-MLC', 'Llama-3.2-1B-Instruct-q4f16_1-MLC']);
   assert.ok(workers[0].terminated && !workers[1].terminated);
@@ -267,7 +260,6 @@ test('requests run one at a time; cancelling a tag stops its own only', async ()
   await assert.rejects(second, /stopped/);
   await assert.rejects(third, /stopped/);
   assert.equal(log.filter(([k]) => k === 'create').length, 1);
-  // A running answer is interrupted.
   const running = runtime.run({ prompt: 'four', tag: 'chat' });
   setTimeout(() => runtime.cancel('chat'), 2);
   await assert.rejects(running, /stopped/);
@@ -288,7 +280,6 @@ test('stopping a download ends the waiting request and frees the worker', async 
   await assert.rejects(request, /stopped/);
   assert.ok(workers[0].terminated);
   release();
-  // The next request starts again with a new worker.
   library.module.WebWorkerMLCEngine = original;
   assert.equal((await runtime.run({ prompt: 'y' })).text, 'Hello');
   assert.equal(workers.length, 2);
@@ -315,13 +306,11 @@ test('no adapter, unknown models and empty prompts fail with a message', async (
 });
 
 test('page images cost what WebLLM’s phi3_v resize says', () => {
-  // A portrait A4 page, a 4:3 slide and a long narrow page.
   assert.deepEqual(visionSize(1400, 1980), [1008, 1425]);
   assert.equal(visionTokens(1400, 1980), 2377);
   assert.deepEqual(visionSize(1400, 1050), [1344, 1008]);
   assert.equal(visionTokens(1400, 1050), 1921);
   assert.equal(visionTokens(700, 1400), 1357);
-  // Only the aspect ratio matters.
   assert.equal(visionTokens(1008, 1425), visionTokens(2800, 3960));
 });
 
@@ -334,10 +323,8 @@ test('a vision model gets the page as an image_url part, and the text what is le
   assert.equal(words.type, 'text');
   assert.match(words.text, /^\(Only the first image is attached; 1 other was left out/);
   assert.ok(words.text.length <= (6144 - 200 - 2377 - 1024) * 3, `${words.text.length}`);
-  // The reading step asks for a longer answer; a crowded window lowers it instead of the text.
   assert.equal(requestToMessages({ prompt: 'Read.', images: [page], maxTokens: 1600 }, { context: 6144, vision: true, image }).maxTokens, 1600);
   assert.ok(requestToMessages({ prompt: 'Read.', images: [page], maxTokens: 1600 }, { context: 4096, vision: true, image }).maxTokens < 1600);
-  // Without an image the content stays a string, also for a vision model.
   assert.equal(typeof requestToMessages({ prompt: 'Hi' }, { vision: true }).messages[0].content, 'string');
 });
 

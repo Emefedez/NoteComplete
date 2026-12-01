@@ -1,7 +1,3 @@
-// Help > Connect AI tools: lets the user's own AI tools (Claude Code, Codex,
-// Antigravity, OpenCode, Muse Code) read and write these notes through the note server the
-// desktop app ships, with one click per tool or with the command shown. Opened
-// once by itself when a tool is installed but not connected.
 import { renderSuccessionEditor, renderT3StatusCard } from "./ai-failover.js";
 
 const ASKED = "notecomplete-agents-asked";
@@ -35,10 +31,10 @@ export async function syncAiFormat({ api = globalThis.notecompleteAgents, store 
         try {
           store?.setItem(AI_FORMAT_KEY, fmt);
           store?.setItem(PREFER_MD_KEY, String(fmt === "markdown"));
-        } catch { /* Optional. */ }
+        } catch {   }
         return fmt;
       }
-    } catch { /* Fall back to local storage. */ }
+    } catch {   }
   }
   return readAiFormat(store);
 }
@@ -48,14 +44,14 @@ export async function writeAiFormat(format, { api = globalThis.notecompleteAgent
   try {
     store?.setItem(AI_FORMAT_KEY, fmt);
     store?.setItem(PREFER_MD_KEY, String(fmt === "markdown"));
-  } catch { /* Optional. */ }
+  } catch {   }
   if (typeof api?.setSettings === "function") {
     try {
       const saved = await api.setSettings({ aiFormat: fmt, preferMarkdown: fmt === "markdown" });
       if (saved && (typeof saved.aiFormat === "string" || typeof saved.preferMarkdown === "boolean")) {
         return normalizeAiFormat(saved.aiFormat, saved.preferMarkdown === true);
       }
-    } catch { /* Kept in local storage. */ }
+    } catch {   }
   }
   return fmt;
 }
@@ -72,7 +68,6 @@ export async function writePreferMarkdown(on, opts = {}) {
   return (await writeAiFormat(on === true ? "markdown" : "both", opts)) === "markdown";
 }
 
-// One line per tool: what it is now and what the button does.
 export function describe(tool) {
   if (tool.connected) {
     if (tool.bundledSkills?.length && tool.skillsInstalled === false) {
@@ -84,7 +79,6 @@ export function describe(tool) {
   if (tool.elsewhere) return { text: "Set up for an older copy of NoteComplete", action: "Update" };
   return { text: tool.installed ? "Not connected" : "Not installed; can be set up now", action: "Connect" };
 }
-// Whether to open the dialog by itself: a tool waits, and the user was not asked yet.
 export function shouldAsk(tools, asked) {
   return !asked && tools.some((t) => t.installed && !t.connected);
 }
@@ -223,14 +217,13 @@ export function agentConnector({ api = globalThis.notecompleteAgents, status = (
       dialog.showModal();
       await render();
     },
-    // Once, after start: when a tool is installed but not connected.
     async offer() {
       let asked = false;
-      try { asked = !!store?.getItem(ASKED); } catch { /* Optional. */ }
+      try { asked = !!store?.getItem(ASKED); } catch {   }
       if (asked) return false;
       const result = await api.status().catch(() => null);
       if (!result?.server || !shouldAsk(result.tools, asked)) return false;
-      try { store?.setItem(ASKED, "1"); } catch { /* Optional. */ }
+      try { store?.setItem(ASKED, "1"); } catch {   }
       await this.open();
       return true;
     },

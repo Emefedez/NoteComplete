@@ -1,7 +1,3 @@
-// Browser check of blank pages and moving between pages (Chromium, after a web build): the
-// page's right-click menu and the pages sidebar's insert a blank page before or after; an
-// item dragged off its page stays drawn over the next one until it is let go there.
-//   node tools/page_insert_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -25,7 +21,6 @@ try {
   await p.waitForFunction((n) => document.querySelectorAll('.sheet').length === n + 2, n0);
   console.log('· blank page after (page menu) and before (pages sidebar)');
 
-  // Draw a stroke near the bottom of page 1, select it and drag it onto page 2.
   for (let i = 0; i < 4; i++) {
     const r = await p.locator('.sheet[data-page="1"]').boundingBox();
     await p.mouse.move(600, 400); await p.mouse.wheel(0, r.y + r.height - 550); await sleep(400);
@@ -54,8 +49,6 @@ try {
   assert.equal(await p.locator('.sheet[data-page="1"] [data-item^="new:"]').count(), 0, 'gone from its page');
   assert.equal(await p.locator('.sheet.moving-items').count(), 0);
   console.log('· an item dragged onto the next page stays drawn until let go there');
-  // And back: dropped on the first page again (its selection box, moved along, no longer
-  // catches the drop, which left it off its own page and out of sight).
   {
     const el = await p.locator('.sheet[data-page="2"] [data-item^="new:"]').boundingBox();
     const [bx, by] = [el.x + el.width / 2, el.y + el.height / 2];

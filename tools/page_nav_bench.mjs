@@ -1,15 +1,3 @@
-// Page navigation benchmark: what a slow tablet feels when moving into pages with much ink or
-// many prefab parts. Opens a note at a tablet-like CPU (CDP CPU throttling, 4× by default) and
-// times, for each way of getting to a page, how long until the page in view shows its ink,
-// with the main-thread tasks over 50 ms and the frames over 50 ms meanwhile:
-//   jump      Go to page (the page box) to pages far apart
-//   scroll    a steady finger-speed scroll down through several pages
-//   fling     a fast scroll far down, then stopping
-//   back      jumping back to pages seen a moment before
-// Make a heavy note first (node tools/make_heavy_note.mjs heavy.nfedit) or pass any note.
-//   node tools/page_nav_bench.mjs <file> [--cpu 4] [--kept N] [--json out.json] [--profile]
-// --kept sets Display quality → Recent pages kept ready (0 turns it off; default: the app's).
-// --profile lists the functions that took the most main-thread time over all four.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium, startReader, openReader } from './e2e_common.mjs';
 
@@ -54,7 +42,6 @@ await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
 if (profile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
 
 const phase = (name) => p.evaluate((n) => { window.__phase = n; }, name);
-// Until the page whose top is nearest the viewport's top shows its ink.
 const shownAt = (index) => p.waitForFunction((i) => document.querySelector(`.sheet[data-page="${i}"] .render svg`), index, { timeout: 120000, polling: 16 });
 const goTo = async (index) => {
   const t = Date.now();
@@ -80,7 +67,6 @@ await settle();
 await phase('scroll');
 {
   const t = Date.now();
-  // About 1.2 pages a second, in 60 steps a second (a finger drag).
   const height = await p.evaluate(() => document.querySelector('.sheet').getBoundingClientRect().height);
   const steps = 300, step = (height * 1.2) / 60;
   await p.evaluate(async ([steps, step]) => {
@@ -99,7 +85,6 @@ await phase('fling');
   const t = Date.now();
   await p.evaluate(async () => {
     const v = document.getElementById('viewport'), h = document.querySelector('.sheet').getBoundingClientRect().height;
-    // Twelve pages in half a second, slowing down.
     for (let i = 0; i < 30; i++) { v.scrollTop += h * 0.8 * (1 - i / 30) * 0.9; await new Promise((r) => requestAnimationFrame(r)); }
   });
   const flung = Date.now();

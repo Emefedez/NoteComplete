@@ -1,7 +1,3 @@
-// Browser check of animated pictures (Chromium, after a web build): a GIF opened as a document
-// is drawn from its own GIF bytes (so it still moves), and the same GIF pasted into a Markdown
-// document goes in as a data:image/gif picture.
-//   node tools/gif_import_e2e.mjs path/to/animated.gif
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium, startReader, openReader } from './e2e_common.mjs';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from '@xmldom/xmldom';
-import { sourceStream, domStream, alignStreams, buildSourceMap, indexFromRowCol, rowColFromIndex } from './md-source-map.js';
+import { sourceStream, domStream, alignStreams, buildSourceMap } from './md-source-map.js';
 
 const parse = (html) => new DOMParser().parseFromString(`<div>${html}</div>`, 'text/xml').documentElement;
 const shown = (stream) => stream.map((t) => t.ch).join('');
@@ -53,19 +53,29 @@ test('the map converts source positions to DOM points and back', () => {
     const back = map.toSource(point.node, point.offset);
     assert.ok(back != null && Math.abs(back - token.at) <= 2, `${md.slice(token.at, token.at + 8)} → ${back}`);
   }
-  // A known word maps to where it is rendered.
   const bold = md.indexOf('bold');
   const point = map.fromSource(bold);
   assert.equal(point.node.data.slice(point.offset, point.offset + 4), 'bold');
 });
 
 test('row/column helpers agree with the source indices', () => {
-  const md = 'one\ntwo\nthree';
-  for (const index of [0, 2, 4, 8, 13]) {
-    assert.equal(indexFromRowCol(md, rowColFromIndex(md, index)), index);
+  const map = buildSourceMap(null, 'one\ntwo\nthree\n');
+  for (const index of [0, 2, 3, 4, 8, 13, 14]) {
+    assert.equal(map.indexFromRowCol(map.rowColFromIndex(index)), index);
   }
-  assert.equal(indexFromRowCol(md, { row: 0, col: 99 }), 3);
-  assert.equal(indexFromRowCol(md, { row: 20, col: 0 }), md.length);
+  assert.equal(map.indexFromRowCol({ row: 0, col: 99 }), 3);
+  assert.equal(map.indexFromRowCol({ row: 20, col: 0 }), 14);
+});
+
+test('preview numbers follow missing pictures and table cells back to the source', () => {
+  const md = '<!-- page 3 -->\n\n![Photo](fig.png)\n\n| A | B |\n| --- | --- |\n| one | two |\n\nDetail';
+  const body = parse('<div class="md-page">Page 3</div>\n<p><span class="md-image-missing">Photo</span></p>\n<table><tr><th>A</th><th>B</th></tr><tr><td>one</td><td>two</td></tr></table>\n<p>Detail</p>');
+  const map = buildSourceMap(body, md);
+  const sourceLine = node => map.lineAt(map.sourceForNode(node));
+  assert.equal(sourceLine(body.getElementsByTagName('div')[0]), 1);
+  assert.equal(sourceLine(body.getElementsByTagName('p')[0]), 3);
+  assert.deepEqual(Array.from(body.getElementsByTagName('tr'), sourceLine), [5, 7]);
+  assert.equal(sourceLine(body.getElementsByTagName('p')[1]), 9);
 });
 
 test('greedy alignment survives small edits in either stream', () => {
@@ -78,7 +88,6 @@ test('greedy alignment survives small edits in either stream', () => {
 
 test('alignment recovers from characters present on only one side', () => {
   const stream = (text) => [...text].map((ch) => ({ ch }));
-  // One side has extra characters: the other side must still be fully mapped.
   for (const [a, b] of [['aXb', 'ab'], ['tabla | con | celdas texto', 'tabla con celdas texto']]) {
     const map = alignStreams(stream(a), stream(b));
     assert.ok(map.d2s.every((i) => i >= 0), `every DOM char of ${b} maps back to ${a}`);
@@ -87,7 +96,6 @@ test('alignment recovers from characters present on only one side', () => {
     const map = alignStreams(stream(a), stream(b));
     assert.ok(map.s2d.every((j) => j >= 0), `every source char of ${a} maps to ${b}`);
   }
-  // Different extra characters: the unchanged tail after them is still aligned.
   const map = alignStreams(stream('aXXb'), stream('aYYb'));
   assert.equal(map.d2s[3], 3);
 });

@@ -1,7 +1,3 @@
-// The page dialogs: Pages → Insert (blank pages of a chosen size, or the pages of another
-// PDF at their own scale) and Pages → Change PDF background (swap, reuse or clear the PDF
-// behind chosen pages, extracting only the pages used when that saves space).
-// app.js wires them in with pageDialogs(); `app` gives the open note's current state.
 import { PRESETS, SPACE, UNITS_PER_POINT, blankSize, insertAt, pdfPages, unitsToMm } from "./insert-pages.js";
 import { backgroundPlacement, openPdf } from "./pdf-background.js";
 import { packPages } from "./page-export.js";
@@ -9,7 +5,6 @@ import { buildPageBackgroundChanges, bytesToBase64, formatBytes, parsePageSelect
 import { refreshSelects } from "./select.js";
 
 export function pageDialogs({ $, action, busy, call, status, app }) {
-  // Pages → Insert: blank pages of a chosen size, or pages of another PDF at native scale.
   let insertPdfSource = null;
   for (const [value, { label }] of Object.entries(PRESETS)) $("insertPreset").add(new Option(label, value));
   for (const [value, { label }] of Object.entries(SPACE)) $("insertSpace").add(new Option(label, value));
@@ -58,7 +53,6 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       status(`Could not read that PDF: ${error.message}`, true);
     }
   };
-  // Units per PDF point in this note: from the current page's PDF when it has one.
   async function noteUnitsPerPoint() {
     const view = app.panels[app.page]?.view;
     if (!view?.pdf_background || !app.backgrounds) return UNITS_PER_POINT;
@@ -100,7 +94,6 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     $("insertDialog").close();
     await action("insertPages", { at, pages, pdf, focus: at });
   };
-  // Pages -> Change PDF background: swap, reuse, or clear the PDF on selected pages while keeping size sane.
   let pageBgState = { existing: [], uploaded: null, sizesCache: new Map(), compactTouched: false };
   async function readPdfSizes(bytes) {
     const pdf = await openPdf(bytes.slice());
@@ -362,8 +355,6 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     $("pageBgDialog").close();
     await action("setPageBackgrounds", { pages, focus: noteIndices[0] });
   };
-  // A PDF's pages added after the last page, at its own scale (a file sent to this note from the
-  // browser extension, send-in.js): what Insert PDF pages does with its defaults.
   async function appendPdf(bytes, name = "PDF") {
     if (!app.doc) throw Error("No note is open.");
     const sizes = await readPdfSizes(bytes);

@@ -1,5 +1,3 @@
-//! Non-destructive edits over an immutable imported archive.
-//! `.nfedit` is our project format, not an interoperable Noteful export.
 use crate::{scene::line_svg, Error, Result, Scene};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
@@ -17,27 +15,18 @@ pub struct Line {
     pub layer: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<crate::Shape>,
-    /// Square ends (a highlighter rectangle): the band ends exactly at its points.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub square: bool,
-    /// Pen pressure per point (a ballpoint stroke), as Noteful stores it: the
-    /// drawn radius at each point, about 1.05 × pressure in the app. `width`
-    /// is then only the nominal width. Fineliners, highlighters and tape omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressure: Option<Vec<f64>>,
-    /// Drawn below the page's other ink (a highlighter under handwriting).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub under: bool,
-    /// Undone and redone with the edit before it: the lines of one gesture (a highlight over
-    /// several lines of text) are one step.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joined: bool,
-    /// One part of a graph or table (part.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<crate::Part>,
 }
 impl Line {
-    /// A plain stroke: the given points, full width and colour, on layer 0.
     pub fn new(points: Vec<[f64; 2]>, width: f64, rgba: [f64; 4]) -> Self {
         Self {
             points,
@@ -54,8 +43,6 @@ impl Line {
         }
     }
 }
-/// The place in the history of an added item, from its id (`new:12`, `image:7`): the order
-/// added ink, pictures and text boxes are drawn in. Ids without one come first.
 pub(crate) fn edit_index(id: &str) -> usize {
     id.rsplit(':')
         .next()
@@ -79,7 +66,6 @@ pub(crate) enum Edit {
         page: usize,
         id: String,
         adjustment: crate::Adjustment,
-        /// Undone and redone with the edit before it (a group moved as one).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         joined: bool,
     },
@@ -100,19 +86,14 @@ pub(crate) enum Edit {
     Erase {
         page: usize,
         ids: Vec<String>,
-        /// Undone and redone with the edit before it… or, first in a replacement, the edits
-        /// after it are joined to it (a graph or table drawn again).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         joined: bool,
     },
-    /// A page's new size; content keeps its page coordinates (anchored top
-    /// left). `pdf_rect` moves or scales its PDF; otherwise the PDF stays put.
     ResizePage {
         page: usize,
         size: [f64; 2],
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pdf_rect: Option<[f64; 4]>,
-        /// Undone and redone with the edit before it (every page resized at once).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         joined: bool,
     },
@@ -126,23 +107,19 @@ pub(crate) enum Edit {
         from: usize,
         to: usize,
     },
-    /// Replaces or clears the PDF background on specific page slots.
     SetPageBackground {
         pages: Vec<crate::PageBackground>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pdf: Option<crate::NewPdf>,
     },
-    /// Deletes an embedded native Noteful audio recording by asset ID.
     DeleteAudio {
         asset_id: String,
     },
-    /// Strips embedded native Noteful audio bytes while keeping its recording timeline as animation.
     StripAudioMedia {
         asset_id: String,
     },
 }
 
-/// Added recording bundled inside a `.nfedit` v11 project.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectAddedAudio {
@@ -154,7 +131,6 @@ pub struct ProjectAddedAudio {
     pub bytes_base64: String,
 }
 
-/// Options controlling which resources are kept when exporting a filtered `.nfedit`.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectExportOptions {
@@ -184,7 +160,6 @@ impl Default for ProjectExportOptions {
     }
 }
 
-/// Byte footprint of each resource category inside `.nfedit` (total matches full export).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ProjectBreakdown {
     pub base_bytes: usize,
@@ -207,57 +182,41 @@ pub struct ProjectBreakdown {
 pub(crate) struct Project {
     pub(crate) format: String,
     pub(crate) version: u32,
-    /// The Noteful archive the history applies to. Empty in a v13 archive, which keeps it as
-    /// its own member (project_archive.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) source_base64: String,
-    /// The file the note was imported from, when it was not a Noteful note (project version 13).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<ProjectOrigin>,
     pub(crate) history: Vec<Edit>,
     pub(crate) cursor: usize,
-    /// Markdown notes kept with the note (project version 5).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) markdown: String,
-    /// Words of handwriting written from Markdown on original pages (project version 6).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) ink_text: std::collections::BTreeMap<usize, Vec<crate::InkWord>>,
-    /// An infinite canvas (project version 7).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) canvas: bool,
-    /// Text recognized in the handwriting (OCR in the reader), by page slot (project version 8).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) recognized_text: std::collections::BTreeMap<usize, Vec<crate::InkWord>>,
-    /// Edits before this one were compacted and cannot be undone (project version 9).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) floor: usize,
-    /// Flashcard decks, quizzes, and scratchpad notes kept with the note (project version 10).
     #[serde(default, skip_serializing_if = "ProjectStudy::is_empty")]
     pub(crate) study: ProjectStudy,
-    /// Recordings added in NoteComplete bundled with the project (project version 11).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) added_audio: Vec<ProjectAddedAudio>,
-    /// Embedded interactive exam HTML and structured metadata kept with the project (project version 12).
     #[serde(default, skip_serializing_if = "ProjectExam::is_empty")]
     pub(crate) exam: ProjectExam,
-    /// Chinese mode settings for this note (project version 14).
     #[serde(default, skip_serializing_if = "ProjectChinese::is_empty")]
     pub(crate) chinese: ProjectChinese,
 }
 
-/// The file a note was imported from when it was not a Noteful note (Goodnotes, Notability…),
-/// kept unchanged beside the Noteful archive the importer made from it (project version 13).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProjectOrigin {
     pub format: String,
     pub name: String,
-    /// The file itself; empty in a v13 archive, which keeps it as a member.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub base64: String,
 }
 
-/// The original of an imported note: its format (`goodnotes`, `notability`…), file name and bytes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Origin {
     pub format: String,
@@ -265,13 +224,10 @@ pub struct Origin {
     pub bytes: Vec<u8>,
 }
 
-/// Upper bound for the study data serialized inside a project (bytes).
 pub const STUDY_LIMIT: usize = 8 << 20;
 
-/// Upper bound for embedded interactive exam HTML/source data serialized inside a project (bytes).
 pub const EXAM_LIMIT: usize = 16 << 20;
 
-/// Study sets kept alongside a note inside `.nfedit` projects (version 10).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ProjectStudy {
@@ -283,13 +239,11 @@ pub struct ProjectStudy {
     pub scratch: Vec<serde_json::Value>,
 }
 impl ProjectStudy {
-    /// True when no decks, quizzes, or scratchpad entries are stored.
     pub fn is_empty(&self) -> bool {
         self.decks.is_empty() && self.quizzes.is_empty() && self.scratch.is_empty()
     }
 }
 
-/// Interactive exam HTML and optional structured exam source kept inside `.nfedit` (version 12).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ProjectExam {
@@ -299,7 +253,6 @@ pub struct ProjectExam {
     pub source: Option<serde_json::Value>,
 }
 impl ProjectExam {
-    /// True when neither embedded exam HTML nor structured exam data is stored.
     pub fn is_empty(&self) -> bool {
         self.html.is_empty() && self.source.is_none()
     }
@@ -308,9 +261,6 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-/// Chinese mode for one note (version 14, docs/CHINESE-INPUT.md §9): the input mode and script
-/// it was last typed in, pinyin over characters on/off (empty: the global setting), the lowest
-/// HSK level that still gets pinyin, and readings chosen for single occurrences.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ProjectChinese {
@@ -325,8 +275,6 @@ pub struct ProjectChinese {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub readings: Vec<ChineseReading>,
 }
-/// A reading chosen for one character: in a text box (`item`) or the Markdown notes (`md`,
-/// the character offset where its run starts), `index` characters into that run.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ChineseReading {
@@ -390,37 +338,20 @@ pub struct Editor {
     pub scene: Scene,
     pub(crate) history: Vec<Edit>,
     pub(crate) cursor: usize,
-    /// Pages and PDFs added by InsertPages edits, rebuilt by `sync_inserted`.
     pub(crate) inserted: Vec<crate::Page>,
     pub(crate) added_pdfs: Vec<(String, Vec<u8>)>,
-    /// Markdown notes (see markdown.rs); not part of the edit history.
     pub(crate) markdown: String,
-    /// Words of handwriting written from Markdown: on original pages (by slot),
-    /// and on inserted pages (with their InsertPages edit, so undo keeps them in step).
     pub(crate) base_words: std::collections::BTreeMap<usize, Vec<crate::InkWord>>,
     pub(crate) inserted_words: Vec<Vec<crate::InkWord>>,
-    /// An infinite canvas (canvas.rs): one page that grows as you write.
     pub(crate) canvas: bool,
-    /// Text a host recognized in the handwriting (OCR), by page slot; not part of the
-    /// edit history, like the Markdown notes.
     pub(crate) recognized: std::collections::BTreeMap<usize, Vec<crate::InkWord>>,
-    /// Undo stops here: the edits before it were compacted (compact.rs).
     pub(crate) floor: usize,
-    /// Study sets (decks, quizzes, scratchpad) kept with the note; not part of edit history.
     pub(crate) study: ProjectStudy,
-    /// Recordings added in NoteComplete kept with the project; not part of edit history.
     pub(crate) added_audio: Vec<(crate::AddedAudio, Vec<u8>)>,
-    /// Embedded interactive exam HTML and structured metadata; not part of edit history.
     pub(crate) exam: ProjectExam,
-    /// Chinese mode settings kept with the note; not part of edit history.
     pub(crate) chinese: ProjectChinese,
-    /// The SVG of added lines, by the place of their `Add` edit in the history, so a view
-    /// does not format every line again (view.rs). Emptied from the cursor on by `commit`.
     pub(crate) added_svg: std::cell::RefCell<Vec<Option<Box<str>>>>,
-    /// The layers at a cursor (`layers`), so adding many lines does not go through the
-    /// whole history for each one. Emptied by any edit that can change them.
     pub(crate) layers_at: std::cell::RefCell<Option<(usize, Vec<crate::Layer>)>>,
-    /// The file an imported note came from (Goodnotes, Notability…), kept unchanged.
     pub(crate) origin: Option<Origin>,
 }
 
@@ -446,7 +377,6 @@ fn cross(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 fn segments_hit(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2], radius: f64) -> bool {
-    // Reject separated bounding boxes before the more expensive distance tests.
     if (0..2).any(|i| {
         a[i].max(b[i]) + radius < c[i].min(d[i]) || c[i].max(d[i]) + radius < a[i].min(b[i])
     }) {
@@ -500,7 +430,6 @@ impl Editor {
             origin: None,
         })
     }
-    /// A page by slot (see pages.rs); hosts map display positions with `slot`.
     pub(crate) fn page(&self, page: usize) -> Result<&crate::Page> {
         self.scene
             .pages
@@ -538,7 +467,6 @@ impl Editor {
             })
             .collect()
     }
-    /// Deletes an embedded native Noteful recording or animation (undoable until compacted).
     pub fn delete_audio(&mut self, asset_id: &str) -> Result<()> {
         let known = self.scene.audio.iter().any(|a| a.id == asset_id)
             || self.scene.recordings.iter().any(|r| r.asset_id == asset_id);
@@ -552,7 +480,6 @@ impl Editor {
             asset_id: asset_id.to_owned(),
         })
     }
-    /// Strips audio bytes from an embedded recording while preserving stroke timings as animation.
     pub fn strip_audio_media(&mut self, asset_id: &str) -> Result<()> {
         if !self.scene.audio.iter().any(|a| a.id == asset_id)
             || self.deleted_audio().contains(asset_id)
@@ -609,7 +536,6 @@ impl Editor {
             }
         }
         self.history.truncate(self.cursor);
-        // The edits from here on are replaced, and so is what was kept for them.
         self.added_svg.get_mut().truncate(self.cursor);
         self.history.push(edit);
         self.cursor += 1;
@@ -671,13 +597,10 @@ impl Editor {
     pub fn add_line(&mut self, page: usize, line: Line) -> Result<()> {
         self.add_lines(page, vec![line])
     }
-    /// Like `add_line`, under the page's other ink (a highlighter fill).
     pub fn add_line_under(&mut self, page: usize, mut line: Line) -> Result<()> {
         line.under = true;
         self.add_lines(page, vec![line])
     }
-    /// Many strokes on one page (written handwriting): checked once against
-    /// the layers, then added in order. Nothing is added when one is invalid.
     pub fn add_lines(&mut self, page: usize, mut lines: Vec<Line>) -> Result<()> {
         self.page(page)?;
         let layers = self.layers();
@@ -713,13 +636,16 @@ impl Editor {
                 && p.len() == line.points.len()
                 && p.iter().all(|v| v.is_finite() && (0.0..=50.).contains(v))
         });
-        // Tools: 0 pen, 1 highlighter, 2 tape (exported as native tape ink).
         if line.tool > 2
             || !pressure_ok
             || !points_valid(&line.points)
             || !line.width.is_finite()
-            // Tape strips can cover a whole block of text; ink stays thin.
-            || !(0.1..=if line.tool == 2 || line.square { 2000. } else { 100. }).contains(&line.width)
+            || !(0.1..=if line.tool == 2 || line.square {
+                2000.
+            } else {
+                100.
+            })
+                .contains(&line.width)
             || line
                 .rgba
                 .iter()
@@ -749,7 +675,6 @@ impl Editor {
         if !points_valid(&line.points) {
             return Err(Error::new(0, "Invalid shape coordinates"));
         }
-        // Resizing keeps the inside colour (the handles send only the geometry).
         let mut shape = shape;
         shape.fill = shape.fill.or(line.shape.as_ref().and_then(|s| s.fill));
         if !shape.fill_valid() {
@@ -762,8 +687,6 @@ impl Editor {
             line,
         })
     }
-    /// Sweep a round eraser; remove each touched whole stroke in one undo action.
-    /// Imported images and text boxes are not eraser targets; shapes are, by their outline.
     pub fn erase_path(&mut self, page: usize, path: &[[f64; 2]], radius: f64) -> Result<usize> {
         let p = self.page(page)?;
         if !points_valid(path) || !radius.is_finite() || !(0.1..=100.).contains(&radius) {
@@ -773,7 +696,6 @@ impl Editor {
         let adjustments = self.adjustments(page);
         let layers = self.layers();
         let editable = |id| layers.iter().any(|l| l.id == id && l.visible && !l.locked);
-        // Items locked in place are not eraser targets.
         let locked =
             |id: &str, native: bool| adjustments.get(id).and_then(|a| a.locked).unwrap_or(native);
         let mut ids = Vec::new();
@@ -829,7 +751,6 @@ impl Editor {
         }
         Ok(count)
     }
-    /// Undo the last edit, and the edits joined to it (a group moved as one).
     pub fn undo(&mut self) {
         while self.cursor > self.floor {
             self.cursor -= 1;
@@ -921,8 +842,6 @@ impl Editor {
     pub fn save_project(&self) -> Result<String> {
         Self::serialize_project(self.project(true))
     }
-    /// This note as a project; `inline` puts the source and other files in it as Base64
-    /// (the JSON form) instead of leaving them to the archive (project_archive.rs).
     pub(crate) fn project(&self, inline: bool) -> Project {
         Project {
             format: String::new(),
@@ -957,14 +876,11 @@ impl Editor {
             },
         })
     }
-    /// Serializes the project keeping only the resource categories chosen in `options`.
-    /// Stripping PDFs or native audio flattens edit history onto a compacted `.noteful` base.
     pub fn export_filtered_project(&self, options: ProjectExportOptions) -> Result<String> {
         let (mut project, source) = self.filtered_project(options, true)?;
         project.source_base64 = STANDARD.encode(&source);
         Self::serialize_project(project)
     }
-    /// The project an export keeps with `options`, and the Noteful archive it applies to.
     pub(crate) fn filtered_project(
         &self,
         options: ProjectExportOptions,
@@ -1076,10 +992,7 @@ impl Editor {
         };
         Ok((project, source_bytes))
     }
-    /// Size breakdown of each optional resource category inside a full `.nfedit` export.
     pub fn project_breakdown(&self) -> Result<ProjectBreakdown> {
-        // What a .nfedit file holds (a v13 archive): the source and recordings as raw members,
-        // PDFs added later still Base64 inside the history.
         let full_bytes = self.save_project_archive()?.len();
         let orig_pdf_raw: usize = self.scene.pdf_assets.iter().map(|a| a.bytes).sum();
         let mut added_pdf_ids: HashSet<String> = HashSet::new();
@@ -1199,10 +1112,6 @@ impl Editor {
             total_bytes,
         })
     }
-    /// A short digest of the edit history and its undo position (not the source
-    /// or the notes). Replicas that applied the same edits in the same order (a
-    /// shared drawing session) have the same digest, so a copy that diverged can
-    /// be noticed and reloaded.
     pub fn history_digest(&self) -> Result<String> {
         let history =
             serde_json::to_vec(&self.history).map_err(|e| Error::new(0, e.to_string()))?;
@@ -1211,8 +1120,6 @@ impl Editor {
         data.extend(history);
         Ok(crate::md5_hex(&data))
     }
-    /// The words of handwriting written from Markdown on page `slot` (empty for
-    /// other pages): hosts index them like recognized text.
     pub fn ink_words(&self, slot: usize) -> &[crate::InkWord] {
         let base = self.scene.pages.len();
         if slot < base {
@@ -1223,12 +1130,9 @@ impl Editor {
                 .map_or(&[], Vec::as_slice)
         }
     }
-    /// Text recognized in the handwriting of page `slot` (OCR in the reader).
     pub fn recognized_words(&self, slot: usize) -> &[crate::InkWord] {
         self.recognized.get(&slot).map_or(&[], Vec::as_slice)
     }
-    /// Keeps the text recognized on page `slot`, so it travels with the note (projects
-    /// and `.notecomp`) and tools that read the note (the MCP server) see it. Empty clears it.
     pub fn set_recognized_words(&mut self, slot: usize, words: Vec<crate::InkWord>) -> Result<()> {
         if !self.page_order().contains(&slot) || !crate::pages::words_valid(&words) {
             return Err(Error::new(0, "Invalid page text"));
@@ -1240,11 +1144,9 @@ impl Editor {
         }
         Ok(())
     }
-    /// Recordings added in NoteComplete kept with the `.nfedit` project.
     pub fn added_audio(&self) -> &[(crate::AddedAudio, Vec<u8>)] {
         &self.added_audio
     }
-    /// Replaces the added recordings bundled inside `.nfedit` projects.
     pub fn set_added_audio(&mut self, audio: Vec<(crate::AddedAudio, Vec<u8>)>) -> Result<()> {
         if audio.iter().any(|(meta, _)| meta.id.is_empty()) {
             return Err(Error::new(0, "Audio entry is missing an id"));
@@ -1252,11 +1154,9 @@ impl Editor {
         self.added_audio = audio;
         Ok(())
     }
-    /// Study sets (flashcard decks, quizzes, and scratchpad) kept with the note.
     pub fn study(&self) -> &ProjectStudy {
         &self.study
     }
-    /// Replaces the study sets kept with the note so `.nfedit` projects carry them.
     pub fn set_study(&mut self, study: ProjectStudy) -> Result<()> {
         if study
             .decks
@@ -1276,21 +1176,15 @@ impl Editor {
         self.study = study;
         Ok(())
     }
-    /// Interactive exam HTML and optional structured exam data kept inside the project.
-    /// The file this note was imported from, when it was not a Noteful note.
     pub fn origin(&self) -> Option<&Origin> {
         self.origin.as_ref()
     }
-    /// Keeps `origin` with the project (an importer sets it on the note it made from it).
     pub fn set_origin(&mut self, origin: Option<Origin>) {
         self.origin = origin;
     }
-    /// Locks the current history position as the undo floor (used by importers whose
-    /// preserved shapes and prefabs are part of the initial note state).
     pub fn lock_history_floor(&mut self) {
         self.floor = self.cursor;
     }
-    /// Chinese mode settings kept with the note (§9 of docs/CHINESE-INPUT.md).
     pub fn chinese(&self) -> &ProjectChinese {
         &self.chinese
     }
@@ -1304,7 +1198,6 @@ impl Editor {
     pub fn exam(&self) -> &ProjectExam {
         &self.exam
     }
-    /// Replaces the interactive exam HTML and structured metadata kept with the project.
     pub fn set_exam(&mut self, exam: ProjectExam) -> Result<()> {
         let encoded_len = serde_json::to_string(&exam)
             .map_err(|e| Error::new(0, e.to_string()))?
@@ -1315,7 +1208,6 @@ impl Editor {
         self.exam = exam;
         Ok(())
     }
-    /// Keeps the words written on an original page (a notebook made from Markdown).
     pub fn set_ink_words(&mut self, slot: usize, words: Vec<crate::InkWord>) -> Result<()> {
         if slot >= self.scene.pages.len() || !crate::pages::words_valid(&words) {
             return Err(Error::new(0, "Invalid page text"));
@@ -1381,7 +1273,6 @@ impl Editor {
             .collect::<Result<Vec<_>>>()?;
         Self::from_project(project, &source, origin, audio)
     }
-    /// Either form of a project: a v13 archive, or the JSON of versions 1–13.
     pub fn open_project_bytes(data: &[u8]) -> Result<Self> {
         if crate::project_archive::is_project_archive(data) {
             return Self::open_project_archive(data);
@@ -1389,8 +1280,6 @@ impl Editor {
         let text = std::str::from_utf8(data).map_err(|e| Error::new(0, e.to_string()))?;
         Self::open_project(text)
     }
-    /// A project whose files are already decoded: the Noteful `source`, the imported
-    /// `origin`, and the bytes of each added recording in the order the project lists them.
     pub(crate) fn from_project(
         project: Project,
         source: &[u8],
@@ -1412,9 +1301,6 @@ impl Editor {
         }
         let mut editor = Self::open(source)?;
         editor.origin = origin;
-        // What replaying needs to check each edit without going through the history again:
-        // per page, the added items still shown (by id, with the edit holding their current
-        // line or picture) and the imported ones erased.
         let mut live: HashMap<usize, HashMap<String, usize>> = HashMap::new();
         let mut erased: HashMap<usize, HashSet<String>> = HashMap::new();
         for edit in project.history {
@@ -1567,7 +1453,6 @@ impl Editor {
 }
 
 pub(crate) fn added_svg(line: &Line) -> String {
-    // A filled shape: its inside first, then the outline over it.
     if let Some(fill) = line
         .shape
         .as_ref()
@@ -1594,7 +1479,6 @@ pub(crate) fn added_svg(line: &Line) -> String {
             added_svg(&outline)
         );
     }
-    // A ballpoint stroke draws its stored pressure as the radius, as decoded ink does.
     if let Some(pressure) = line.pressure.as_ref().filter(|_| line.tool == 0) {
         let mut rgba = line.rgba;
         rgba[3] = 1.;
@@ -1605,8 +1489,6 @@ pub(crate) fn added_svg(line: &Line) -> String {
         );
     }
     let mut svg = line_svg(&line.points, line.width / 2., &line.rgba);
-    // Tape is a strip, and a highlighter rectangle a band: square ends, so a
-    // drag can lay a rectangle.
     if (line.tool == 2 || line.square) && line.points.len() > 1 {
         svg = svg.replacen(
             "stroke-linecap=\"round\" stroke-linejoin=\"round\"",

@@ -1,6 +1,3 @@
-// Markdown from AI answers and notes: HTML from the Rust core (raw HTML shown
-// as text, but for a document's tables with merged cells: html-table.js), formulas typeset by KaTeX, which loads only when there is math, and
-// fenced code coloured by its language (code-highlight.js).
 import { decorateCodeBlocks } from './code-highlight.js';
 import { htmlTablesToPipes, applyTableMerges } from './html-table.js';
 import { highlightElement, stripHighlights } from './md-highlight.js';
@@ -25,7 +22,6 @@ function encodeLocalAiHref(filePath, page = 0) {
   return `#ai-local:${encoded}${page > 0 ? `#page=${page}` : ''}`;
 }
 
-// Links to pages, attached images or external web pages in AI answers.
 export function resolveAiLink(label = '', url = '') {
   const raw = String(url || '').trim(), text = String(label || '').trim();
   if (/^(https?:|mailto:)/i.test(raw)) return { href: raw, external: true };
@@ -38,7 +34,7 @@ export function resolveAiLink(label = '', url = '') {
     try {
       const filePath = decodeURIComponent(encodedPath);
       if (filePath) return { href: raw, localFile: filePath, ...(page ? { page } : {}) };
-    } catch { /* Invalid encoded path. */ }
+    } catch {   }
   }
   if (/^file:\/\//i.test(raw)) {
     try {
@@ -47,14 +43,14 @@ export function resolveAiLink(label = '', url = '') {
       if (/^\/[A-Za-z]:\//.test(filePath)) filePath = filePath.slice(1);
       const page = parseLocalPageHash(u.hash);
       if (filePath) return { href: raw, localFile: filePath, ...(page ? { page } : {}) };
-    } catch { /* Invalid file URL. */ }
+    } catch {   }
   }
   if ((raw.startsWith('/') && !raw.startsWith('//')) || /^[A-Za-z]:[/\\]/.test(raw)) {
     const hashAt = raw.indexOf('#');
     const pathPart = hashAt >= 0 ? raw.slice(0, hashAt) : raw;
     const page = hashAt >= 0 ? parseLocalPageHash(raw.slice(hashAt)) : 0;
     let filePath = pathPart;
-    try { filePath = decodeURIComponent(pathPart); } catch { /* Keep raw path if not percent-encoded. */ }
+    try { filePath = decodeURIComponent(pathPart); } catch {   }
     if (filePath) return { href: raw, localFile: filePath, ...(page ? { page } : {}) };
   }
   const combined = `${raw} ${text}`;
@@ -69,9 +65,6 @@ export function resolveAiLink(label = '', url = '') {
   return null;
 }
 
-// Normalises LaTeX delimiters (\[…\], \(…\), multi-line $$…$$, spaced $ … $)
-// and local/page/image links outside code blocks before CommonMark parsing.
-// A document's own links (`links: false`) are left as written.
 export function normalizeMarkdown(markdown, { links = true } = {}) {
   const rewriteLink = (whole, bang, label, url) => {
     const resolved = links && resolveAiLink(label, url);
@@ -84,7 +77,6 @@ export function normalizeMarkdown(markdown, { links = true } = {}) {
     if (resolved.localFile) return `[${label}](${encodeLocalAiHref(resolved.localFile, resolved.page)})`;
     return !resolved.external && !resolved.image ? `[${label}](${resolved.href})` : whole;
   };
-  // A path written bare ("saved in /home/me/x.pdf") becomes a link, so it can be clicked.
   const BARE_PATH = /(^|[\s:,;])(\/(?:(?:(?!\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)\b)[\w.~@+% -])+\/)*(?:(?!\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)\b)[\w.~@+%-])[\w.~@+% -]*?\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)(?![\w/]))/gi;
   const linkBarePaths = segment => links ? segment.replace(BARE_PATH, (whole, lead, p) => `${lead}[${p.split('/').pop()}](<${p}>)`) : segment;
   const rewriteSegment = segment0 => linkBarePaths(segment0)
@@ -125,18 +117,11 @@ export function loadKatex() {
   }).catch(error => { katex = null; throw error; });
 }
 
-// `document`: a text document's own Markdown, whose links are not AI page or image
-// references (text-view.js follows them); web links still open in the browser.
-export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true, current = () => true } = {}) {
-  // A document's HTML tables with merged cells (office.js writes them) are the one piece of
-  // raw HTML read as markup: rebuilt from their cells, spans only (html-table.js).
+export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true, decorateRuby = decorateCodeAndRuby, current = () => true } = {}) {
   const marker = `NCTABLE${Math.random().toString(36).slice(2, 10)}`;
   const tables = own ? htmlTablesToPipes(text, marker) : { text, tables: [] };
   const html = await toHtml(normalizeMarkdown(tables.text, { links: !own }));
   if (!current()) return;
-  // Parsed apart from the page, so no picture is fetched before it is settled: a picture
-  // beside the document is shown through `imageUrl(path)` (a URL, or null) in a document, and
-  // is only its description elsewhere (AI answers, notes), where no file sits beside the text.
   const inert = element.ownerDocument.implementation.createHTMLDocument('').createElement('div');
   inert.innerHTML = html;
   applyTableMerges(inert, marker, tables.tables);
@@ -144,7 +129,7 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
     const src = img.getAttribute('src') || '';
     if (/^(https:|data:image\/)/i.test(src)) return;
     let path = src;
-    try { path = decodeURIComponent(src); } catch { /* Kept as written. */ }
+    try { path = decodeURIComponent(src); } catch {   }
     const url = own && src && imageUrl ? await Promise.resolve(imageUrl(path)).catch(() => null) : null;
     if (url) { img.setAttribute('src', url); img.dataset.file = path; return; }
     const note = element.ownerDocument.createElement('span');
@@ -154,7 +139,6 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
     img.replaceWith(note);
   }));
   if (!current()) return;
-  // ==highlights== (md-highlight.js): the core leaves them as text; marked here.
   highlightElement(inert);
   element.replaceChildren(...inert.childNodes);
   for (const a of element.querySelectorAll('a')) {
@@ -180,15 +164,11 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
       a.dataset.aiImage = resolved.image;
       a.title ||= 'Show image';
     } else if (!own && !(a.getAttribute('href') || '').startsWith('#')) {
-      // Relative links mean something only in a document (a file beside it).
       a.setAttribute('href', '#');
     }
   }
-  if (decorateCodeAndRuby) {
-    decorateCodeBlocks(element);
-    // Pinyin over the Chinese, when on (chinese/ruby.js); loaded only for text with Chinese.
-    if (/[\u3400-\u9fff]/.test(element.textContent)) import('./chinese/ruby.js').then(m => m.rubyElement(element)).catch(() => {});
-  }
+  if (decorateCodeAndRuby) decorateCodeBlocks(element);
+  if (decorateRuby && /[\u3400-\u9fff]/.test(element.textContent)) import('./chinese/ruby.js').then(m => m.rubyElement(element)).catch(() => {});
   const maths = element.querySelectorAll('.math');
   if (!maths.length) return;
   const tex = await loadKatex().catch(() => null);
@@ -200,7 +180,6 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   }
 }
 
-// Common LaTeX commands as characters, for plain text (text boxes, copying).
 const SYMBOLS = {
   rightarrow: '→', to: '→', leftarrow: '←', gets: '←', Rightarrow: '⇒', Leftarrow: '⇐', leftrightarrow: '↔', Leftrightarrow: '⇔', implies: '⇒', iff: '⇔', mapsto: '↦',
   times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', equiv: '≡', sim: '∼', propto: '∝',
@@ -219,8 +198,6 @@ export function texToText(tex) {
     .trim();
 }
 
-// Markdown as plain text for a text box: list bullets kept, emphasis marks,
-// headings and code fences dropped, math turned into characters.
 export function plainText(markdown) {
   return stripHighlights(normalizeMarkdown(markdown))
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => texToText(tex))

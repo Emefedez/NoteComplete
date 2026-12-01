@@ -141,7 +141,6 @@ test('groupPanel collapses and expands via its arrow toggle and persists state',
     assert.equal(attrs['aria-expanded'], 'false');
     assert.equal(store.get('notecomplete-group-collapsed'), '1');
 
-    // A new instance restores the saved collapsed state.
     const classes2 = new Set();
     const attrs2 = {};
     const panel2 = groupPanel({

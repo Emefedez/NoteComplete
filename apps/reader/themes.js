@@ -1,8 +1,3 @@
-// Colour themes on top of Light, Dark and Follows the system, lifted from R Commander Studio
-// (shared/themes.js there): the same presets with the same token names, so a theme made for
-// one app drops into the other. A theme is plain data; `themeVars` turns it into the app's CSS
-// variables (style.css's --ink, --surface… and code-highlight.css's --tk-*), which theme.js
-// sets on <html> over the light or dark colours. Nothing is loaded or drawn until one is chosen.
 
 export const PRESETS = [
   { id: 'dracula', name: 'Dracula', isLight: false,
@@ -31,15 +26,12 @@ export const PRESETS = [
 const BY_ID = new Map(PRESETS.map((p) => [p.id, p]));
 export const getPreset = (id) => BY_ID.get(id) || null;
 
-// `a` moved toward `b` by t (0…1), as #rrggbb.
 export function mix(a, b, t) {
   const n = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const [x, y] = [n(a), n(b)];
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// The CSS variables a theme sets. Variables it leaves out (--ok, shadows) keep the light or
-// dark value underneath, which the theme picks with `isLight`.
 export function themeVars(preset) {
   const t = preset.tokens, s = preset.syntax, light = preset.isLight;
   return {
@@ -68,8 +60,6 @@ export function themeVars(preset) {
   };
 }
 
-// ---- Theme editor (View ▸ More themes… ▸ Edit colours), as in R Commander Studio ----
-// The colours it edits, by the app's own variable; each change lies over the chosen theme.
 export const EDITABLE = [
   { name: '--surface', label: 'Panels and dialogs' },
   { name: '--chrome', label: 'Bars' },
@@ -86,7 +76,6 @@ export const EDITABLE = [
 const EDITABLE_NAMES = new Set(EDITABLE.map((e) => e.name));
 const HEX = /^#[0-9a-f]{6}$/i;
 
-// Any CSS colour this app writes (#rgb, #rrggbb, #rrggbbaa, rgb()) as #rrggbb, else ''.
 export function toHex(value) {
   const v = String(value || '').trim().toLowerCase();
   if (/^#[0-9a-f]{3,4}$/.test(v)) return `#${[1, 2, 3].map((i) => v[i] + v[i]).join('')}`;
@@ -94,18 +83,14 @@ export function toHex(value) {
   const m = v.match(/^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/);
   return m ? `#${m.slice(1, 4).map((n) => Math.min(255, +n).toString(16).padStart(2, '0')).join('')}` : '';
 }
-// Only editable variables with a #rrggbb value are kept.
 export function cleanColors(colors) {
   const out = {};
   if (colors && typeof colors === 'object') for (const [k, v] of Object.entries(colors)) if (EDITABLE_NAMES.has(k) && HEX.test(v)) out[k] = v.toLowerCase();
   return out;
 }
 
-// R Commander Studio's token for each variable, for its exported JSON ({ preset, overrides }).
 const FROM_STUDIO = { bgEditor: '--surface', bgSidebar: '--chrome', fg: '--ink', fgMuted: '--muted', accent: '--accent', border: '--line', selection: '--accent-hover' };
 
-// A theme file: NoteComplete's own ({ theme, colors }) or R Commander Studio's ({ preset,
-// overrides }). Returns { theme, colors } or null. `known(id)` says whether a theme id exists.
 export function parseThemeJson(text, known = (id) => !!getPreset(id) || ['light', 'dark', 'system'].includes(id)) {
   let data; try { data = JSON.parse(text); } catch { return null; }
   if (!data || typeof data !== 'object') return null;
@@ -117,7 +102,6 @@ export function parseThemeJson(text, known = (id) => !!getPreset(id) || ['light'
     const overrides = data.overrides && typeof data.overrides === 'object' ? data.overrides : {};
     const preset = getPreset(data.preset);
     if (preset) {
-      // The theme's own colours with the overrides in, kept where they differ from the theme.
       const tokens = { ...preset.tokens };
       for (const [k, v] of Object.entries(overrides)) if (k in tokens && HEX.test(v)) tokens[k] = v.toLowerCase();
       const before = themeVars(preset), after = themeVars({ ...preset, tokens });
@@ -125,7 +109,6 @@ export function parseThemeJson(text, known = (id) => !!getPreset(id) || ['light'
       for (const name of EDITABLE_NAMES) if (after[name] !== before[name]) colors[name] = after[name];
       return { theme: preset.id, colors };
     }
-    // A theme NoteComplete does not have (R Commander Studio's NoteComplete Light is Light).
     const light = /light/i.test(data.preset);
     const colors = {};
     for (const [k, v] of Object.entries(overrides)) if (FROM_STUDIO[k] && HEX.test(v)) colors[FROM_STUDIO[k]] = v.toLowerCase();

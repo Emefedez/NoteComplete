@@ -1,6 +1,3 @@
-// File -> Take notes with AI...
-// Batch AI note-taking across multiple Recents, folders, local files, Drive notes,
-// open document, or topic lists; generates real handwritten .nfedit notebooks.
 import { icon } from './icons.js';
 import { LOOK_FIELDS, aiPrompt, titleOf, optionsFrom } from './convert.js';
 import { modelPicker } from './model-picker.js';
@@ -57,7 +54,7 @@ export function batchNotesController({
 
   const el = (id) => dialog.querySelector(`#${id}`);
   const loadPrefs = () => { try { return JSON.parse(store?.getItem(STORE) || '{}'); } catch { return {}; } };
-  const savePrefs = (p) => { try { store?.setItem(STORE, JSON.stringify(p)); } catch { /* Optional. */ } };
+  const savePrefs = (p) => { try { store?.setItem(STORE, JSON.stringify(p)); } catch {   } };
 
   function build() {
     dialog = document.createElement('dialog');
@@ -154,7 +151,7 @@ export function batchNotesController({
     if (ai) {
       model = modelPicker(el('bnModel'), el('bnModelOther'), ai);
       el('bnTool').onchange = () => {
-        try { store?.setItem('notecomplete-ai-provider', el('bnTool').value); } catch { /* Optional. */ }
+        try { store?.setItem('notecomplete-ai-provider', el('bnTool').value); } catch {   }
         model.load(el('bnTool').value);
       };
     }
@@ -181,7 +178,7 @@ export function batchNotesController({
       select.add(opt);
     }
     let saved = '';
-    try { saved = store?.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
+    try { saved = store?.getItem('notecomplete-ai-provider') || ''; } catch {   }
     if (saved && select.querySelector(`option[value="${saved}"]:not([disabled])`)) select.value = saved;
     else select.value = select.querySelector('option:not([disabled])')?.value || '';
     if (select.value) await model.load(select.value);

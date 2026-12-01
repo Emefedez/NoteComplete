@@ -1,4 +1,3 @@
-// Keep model timestamps on the recording's clock; never invent word timings.
 export function timedWords(chunks, duration) {
   return (chunks || []).flatMap(({ text, timestamp }) => {
     const [start, end] = timestamp || [];

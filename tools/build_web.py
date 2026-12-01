@@ -17,12 +17,10 @@ except ModuleNotFoundError:
 ROOT=Path(__file__).resolve().parents[1]
 
 def main():
-    # prefabs/index.js from the module folders (tools/prefab_index.mjs).
     subprocess.run(['node',str(ROOT/'tools/prefab_index.mjs')],check=True)
     env=dict(os.environ)
     cargo=shutil.which('cargo')
     if shutil.which('rustup') and 'RUSTC' not in env:
-        # Homebrew cargo/rustc and rustup may use different sysroots.
         env['RUSTC']=subprocess.check_output(['rustup','which','rustc'],text=True).strip()
         cargo=subprocess.check_output(['rustup','which','cargo'],text=True).strip()
     suffix='.exe' if os.name=='nt' else ''
@@ -40,7 +38,6 @@ def main():
     if pkg.exists(): shutil.rmtree(pkg)
     pkg.mkdir(parents=True,exist_ok=True)
     subprocess.run([str(bindgen),'--target','web','--out-dir',str(pkg),str(ROOT/'target/wasm32-unknown-unknown/release/noteful_wasm.wasm')],check=True)
-    # The Goodnotes/Notability importer: its own module, loaded only when a notebook is opened.
     subprocess.run([str(bindgen),'--target','web','--out-dir',str(pkg/'import'),str(ROOT/'target/wasm32-unknown-unknown/release/noteful_import_wasm.wasm')],check=True)
     npm='npm.cmd' if os.name=='nt' else 'npm'
     subprocess.run([npm,'ci','--ignore-scripts'],cwd=ROOT/'apps/reader',check=True)
@@ -48,14 +45,10 @@ def main():
     vendor=ROOT/'apps/reader/vendor/pdfjs'
     if vendor.exists(): shutil.rmtree(vendor)
     (vendor/'build').mkdir(parents=True,exist_ok=True)
-    # The minified builds (1.7 MB instead of 3.1 MB), under the names the reader loads
-    # (pdf-background.js imports pdf.mjs and names pdf.worker.mjs as its worker).
     for name in ['pdf.mjs','pdf.worker.mjs']: shutil.copy2(pdfjs/'build'/name.replace('.mjs','.min.mjs'),vendor/'build'/name)
     for folder in ['cmaps','standard_fonts','wasm']:
         shutil.copytree(pdfjs/folder,vendor/folder,dirs_exist_ok=True)
     shutil.copy2(pdfjs/'LICENSE',vendor/'LICENSE')
-    # Comic Neue (SIL OFL 1.1): what Comic Sans and Handwriting text falls back to where those
-    # fonts are not installed (Linux, Android), so it never ends as a generic cursive.
     comic=ROOT/'apps/reader/node_modules/@fontsource/comic-neue'
     fonts=ROOT/'apps/reader/vendor/fonts'
     if fonts.exists(): shutil.rmtree(fonts)
@@ -65,9 +58,8 @@ def main():
             shutil.copy2(comic/'files'/f'comic-neue-latin-{weight}-{style}.woff2',fonts/f'comic-neue-{weight}-{style}.woff2')
     shutil.copy2(comic/'LICENSE',fonts/'LICENSE-comic-neue')
     chinese_fonts()
-    subprocess.run(['node',str(ROOT/'tools/build_chinese_strokes.mjs')],check=True)  # stroke order: vendor/chinese/strokes/ (Arphic PL)
-    subprocess.run(['node',str(ROOT/'tools/build_chinese_data.mjs')],check=True)  # dictionary packs: vendor/chinese/*.bin (CC BY-SA, Unicode, Apache, LGPL)
-    # Bundle the local speech engine; model weights are fetched only on user request.
+    subprocess.run(['node',str(ROOT/'tools/build_chinese_strokes.mjs')],check=True)
+    subprocess.run(['node',str(ROOT/'tools/build_chinese_data.mjs')],check=True)
     speech=ROOT/'apps/reader/vendor/transformers'
     if speech.exists(): shutil.rmtree(speech)
     speech.mkdir(parents=True,exist_ok=True)
@@ -77,7 +69,6 @@ def main():
     runtime=ROOT/'apps/reader/node_modules/onnxruntime-web/dist'
     for name in ['ort-wasm-simd-threaded.asyncify.mjs','ort-wasm-simd-threaded.asyncify.wasm']:
         shutil.copy2(runtime/name,speech/name)
-    # Text recognition engine, loaded only on request; language data is fetched on first use.
     ocr=ROOT/'apps/reader/vendor/tesseract'
     if ocr.exists(): shutil.rmtree(ocr)
     ocr.mkdir(parents=True,exist_ok=True)
@@ -87,14 +78,12 @@ def main():
     core=ROOT/'apps/reader/node_modules/tesseract.js-core'
     for name in ['tesseract-core-lstm.wasm.js','tesseract-core-simd-lstm.wasm.js','tesseract-core-relaxedsimd-lstm.wasm.js']: shutil.copy2(core/name,ocr/name)
     shutil.copy2(core/'LICENSE',ocr/'LICENSE-core')
-    # Markdown notes editor, loaded only when the Notes panel is opened.
     mde=ROOT/'apps/reader/vendor/tinymde'
     if mde.exists(): shutil.rmtree(mde)
     mde.mkdir(parents=True,exist_ok=True)
     tinymde=ROOT/'apps/reader/node_modules/tiny-markdown-editor'
     for name in ['tiny-mde.min.js','tiny-mde.min.css']: shutil.copy2(tinymde/'dist'/name,mde/name)
     shutil.copy2(tinymde/'LICENSE',mde/'LICENSE')
-    # Math typesetting for AI answers and notes, loaded only when there is math.
     tex=ROOT/'apps/reader/vendor/katex'
     if tex.exists(): shutil.rmtree(tex)
     tex.mkdir(parents=True,exist_ok=True)
@@ -102,22 +91,17 @@ def main():
     for name in ['katex.mjs','katex.min.css']: shutil.copy2(katex/'dist'/name,tex/name)
     shutil.copytree(katex/'dist/fonts',tex/'fonts',ignore=shutil.ignore_patterns('*.ttf','*.woff'))
     shutil.copy2(katex/'LICENSE',tex/'LICENSE')
-    # Structured math editing in text boxes (math-field.js), loaded only when a formula is
-    # edited; its fonts are KaTeX's, already above.
     ml=ROOT/'apps/reader/vendor/mathlive'
     if ml.exists(): shutil.rmtree(ml)
     ml.mkdir(parents=True,exist_ok=True)
     mathlive=ROOT/'apps/reader/node_modules/mathlive'
     shutil.copy2(mathlive/'mathlive.min.mjs',ml/'mathlive.min.mjs')
     shutil.copy2(mathlive/'LICENSE.txt',ml/'LICENSE')
-    # Dark Reader, inlined into HTML documents in the dark theme, fetched on first use.
     dr=ROOT/'apps/reader/vendor/darkreader'
     if dr.exists(): shutil.rmtree(dr)
     dr.mkdir(parents=True,exist_ok=True)
     darkreader=ROOT/'apps/reader/node_modules/darkreader'
     for name in ['darkreader.js','LICENSE']: shutil.copy2(darkreader/name,dr/name)
-    # Tailwind Play CDN, inlined into HTML documents that ask for it: the offline viewer
-    # cannot fetch it, so a pinned copy is checked on every build (as with WebLLM below).
     tw=ROOT/'apps/reader/vendor/tailwind'
     if tw.exists(): shutil.rmtree(tw)
     tw.mkdir(parents=True,exist_ok=True)
@@ -130,17 +114,12 @@ def main():
         actual=hashlib.sha256(data).hexdigest()
         if actual!=pinned:raise SystemExit(f'{name} from {url} has SHA-256 {actual}; update the pin in build_web.py.')
         (tw/name).write_bytes(data)
-    # Word and spreadsheet readers (office.js), fetched only when such a file is opened
-    # (sw.js leaves them out of the offline install and keeps them once used).
-    # The core SheetJS build reads XLSX, XLSM, XLSB, legacy XLS (BIFF8), ODS and FODS.
     for folder,package,name in (('mammoth','mammoth','mammoth.browser.min.js'),('sheetjs','xlsx','dist/xlsx.core.min.js')):
         out=ROOT/'apps/reader/vendor'/folder
         if out.exists(): shutil.rmtree(out)
         out.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/'apps/reader/node_modules'/package/name,out/Path(name).name)
         shutil.copy2(ROOT/'apps/reader/node_modules'/package/'LICENSE',out/'LICENSE')
-    # HEIC photo decoder (heic.js): libheif with its WebAssembly inside, loaded only when a note
-    # holds an iPhone photo, which Chromium and Electron cannot show (LGPL-3.0).
     heif=ROOT/'apps/reader/vendor/libheif'
     if heif.exists(): shutil.rmtree(heif)
     heif.mkdir(parents=True,exist_ok=True)
@@ -178,10 +157,6 @@ def check_webllm():
     if installed!=version:raise SystemExit(f'local-ai.js pins WebLLM {version}, package.json installs {installed}: update WEBLLM_VERSION.')
     if actual!=pinned:raise SystemExit(f'WebLLM {version} lib/index.js has SHA-256 {actual}; set WEBLLM_SHA256 in apps/reader/local-ai.js to it.')
 
-# Fetched only when a feature needs them: the service worker (sw.js) caches them the first time
-# instead of at install, so a first visit (a tablet joining a session) downloads the app and
-# not 40 MB of engines. Speech, text recognition, Word and spreadsheet readers, math, Dark
-# Reader, and the fonts, character maps and image decoders only some PDFs use.
 LAZY=('vendor/libheif/','vendor/transformers/','vendor/tesseract/','vendor/mammoth/','vendor/sheetjs/','vendor/katex/','vendor/mathlive/','vendor/darkreader/','vendor/tailwind/','vendor/pdfjs/cmaps/','vendor/pdfjs/standard_fonts/','vendor/pdfjs/wasm/','vendor/chinese/','vendor/fonts/noto-sans-sc')
 def write_manifest():
     """precache.json: every file the app ships, with a hash of its contents (the service worker
@@ -190,16 +165,11 @@ def write_manifest():
     reader=ROOT/'apps/reader'
     names=sorted(p.name for p in reader.iterdir() if p.is_file() and p.suffix in ('.html','.js','.css','.svg','.png','.webmanifest'))
     names+=sorted(p.relative_to(reader).as_posix() for folder in ('pkg','vendor') for p in (reader/folder).rglob('*') if p.is_file() and p.suffix not in ('.map','.ts'))
-    # The prefab modules (docs/PREFAB-MODULES.md): manifests, code, help and AI notes; not their tests.
-    # Chinese mode's modules (docs/CHINESE-INPUT.md) and Math mode's modules; not their tests.
     names+=sorted(p.relative_to(reader).as_posix() for p in (reader/'chinese').glob('*.js'))
     names+=sorted(p.relative_to(reader).as_posix() for p in (reader/'math').glob('*.js'))
     names+=sorted(p.relative_to(reader).as_posix() for p in (reader/'prefabs').rglob('*') if p.is_file() and '/test/' not in p.as_posix() and not p.name.endswith('.test.mjs'))
     files={name:hashlib.sha256((reader/name).read_bytes()).hexdigest()[:16] for name in names}
     shell=[name for name in names if not name.startswith(LAZY) and 'LICENSE' not in name and name!='sw.js']
-    # Prefab packs (docs/TABLES-AND-OFFICE.md, phase 7; tools/prefab_packs.mjs): only the core
-    # pack is cached at install; the others when the device installs them (prefab-packs.js),
-    # which reads their files and sizes here.
     packs=json.loads(subprocess.check_output(['node',str(ROOT/'tools/prefab_packs.mjs'),str(reader)],text=True))
     lazy=set(packs['lazy'])
     shell=[name for name in shell if name not in lazy]
@@ -262,5 +232,4 @@ def vendor_modules():
     jsqr_licence=modules/'jsqr/LICENSE'
     if jsqr_licence.exists():shutil.copy2(jsqr_licence,jsqr_out/'LICENSE')
 
-# --manifest: only rewrite precache.json for the files already built.
 if __name__=='__main__':write_manifest() if sys.argv[1:]==['--manifest'] else main()

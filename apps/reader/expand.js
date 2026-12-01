@@ -1,8 +1,3 @@
-// Pages / Study -> Expand with AI...
-// Expands the currently open note or exam by adding new pages generated from selected
-// Recents, folders, local PDFs/Docs, Drive files, or topic prompts:
-// - Note mode: generates Markdown and inserts real handwritten ink pages via MCP (insertHandwritten).
-// - Exam mode: generates A4 HTML exam problems -> PDF -> inserts pages + Noteful answer tape.
 import { icon } from './icons.js';
 import { LOOK_FIELDS, titleOf } from './convert.js';
 import { jsonFrom, saveAiDraft, loadAiDraft, clearAiDraft, buildContinuationPrompt, mergePartialExamJson } from './ai-context.js';
@@ -30,11 +25,6 @@ const LOOK_LABELS = {
   accent: 'Accent',
 };
 
-/**
- * Converts a Uint8Array cleanly in chunks to base64 for worker PDF insertion.
- * @param {Uint8Array} bytes
- * @returns {string}
- */
 export function uint8ToBase64(bytes) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -117,13 +107,6 @@ function extractExistingBlocks(existingText) {
   return blocks;
 }
 
-/**
- * Condenses an entire multi-page open exam or note into an inventory across all pages
- * so expansion prompts see every existing section and question stem, not just page 1.
- * @param {string} existingText
- * @param {{ kind?: 'note'|'exam', maxChars?: number }} opts
- * @returns {string}
- */
 export function summarizeExistingDocument(existingText, { kind = 'note', maxChars = 14000 } = {}) {
   const raw = String(existingText || '').trim();
   if (!raw) return '';
@@ -141,13 +124,6 @@ export function summarizeExistingDocument(existingText, { kind = 'note', maxChar
   return picked.length ? picked.join('\n') : raw.slice(0, maxChars);
 }
 
-/**
- * Compares newly generated exam problems against existing open document content (and each other),
- * removing near-duplicate questions so Expand does not re-ask what is already on the exam.
- * @param {object} examData
- * @param {string} existingText
- * @returns {{ exam: object, removed: number }}
- */
 export function dedupeNewExamProblems(examData, existingText = '') {
   const blocks = extractExistingBlocks(existingText);
   const existingNorms = blocks.map(normCompareText).filter((s) => s.length >= 24);
@@ -177,12 +153,6 @@ export function dedupeNewExamProblems(examData, existingText = '') {
   return { exam: { ...examData, sections }, removed };
 }
 
-/**
- * Filters generated Markdown sections that repeat headings or paragraphs already present in the open note.
- * @param {string} markdown
- * @param {string} existingText
- * @returns {{ markdown: string, removed: number }}
- */
 export function dedupeNewMarkdownSections(markdown, existingText = '') {
   const src = String(markdown || '').trim();
   if (!src || !String(existingText || '').trim()) return { markdown: src, removed: 0 };
@@ -226,15 +196,6 @@ export function dedupeNewMarkdownSections(markdown, existingText = '') {
   return { markdown: kept.join('\n\n').trim(), removed };
 }
 
-/**
- * Merges newly generated expansion problems into an existing `.nfedit` embedded
- * exam payload (`{ html, source }`), preserving structured exam JSON when available
- * or splicing rendered HTML sections into an existing interactive HTML document.
- * @param {object|null} currentExam
- * @param {object} newExam
- * @param {{ showTheory?: boolean }} [prefs]
- * @returns {{ html: string, source: object|null }}
- */
 export function mergeEmbeddedExam(currentExam, newExam, prefs = {}) {
   const showTheory = Boolean(prefs.showTheory ?? currentExam?.source?.prefs?.includeTheory ?? true);
   if (currentExam?.source?.mode === 'create' && currentExam.source.exam?.sections) {
@@ -277,11 +238,6 @@ export function mergeEmbeddedExam(currentExam, newExam, prefs = {}) {
   };
 }
 
-/**
- * Builds concise guidance so AI generates expansion pages rather than repeating the open document.
- * @param {{ existingSummary?: string, instructions?: string, kind: 'note'|'exam', openTitle?: string, openPages?: number, selfOnly?: boolean }} opts
- * @returns {string}
- */
 export function buildExpandGuidance({ existingSummary = '', instructions = '', kind = 'note', openTitle = '', openPages = 0, selfOnly = false } = {}) {
   const parts = [];
   const inventory = summarizeExistingDocument(existingSummary, { kind, maxChars: 14000 });
@@ -308,13 +264,6 @@ export function buildExpandGuidance({ existingSummary = '', instructions = '', k
   return parts.join('\n\n');
 }
 
-/**
- * Detects image-only (textless / scanned) sources so Expand with AI can warn the user
- * without blocking vision-capable models (or letting the user proceed anyway).
- * @param {Array<object>} resolved
- * @param {{ vision?: boolean, modelLabel?: string }} opts
- * @returns {{ hasImageOnly: boolean, vision: boolean, names: string[], message: string }}
- */
 export function classifyImageOnlySources(resolved = [], { vision = true, modelLabel = '' } = {}) {
   const imageOnly = (resolved || []).filter((r) => {
     const hasText = Boolean(String(r?.text || '').trim());
@@ -330,12 +279,6 @@ export function classifyImageOnlySources(resolved = [], { vision = true, modelLa
   return { hasImageOnly: true, vision: vision !== false, names, message };
 }
 
-/**
- * Detects whether the open document is best expanded as an exam (pre-applied tape PDF)
- * or as handwritten notebook ink pages.
- * @param {{ existingExam?: object|null, hasTapeOnPages?: boolean, openTitle?: string }} info
- * @returns {'exam'|'note'}
- */
 export function detectExpandMode({ existingExam = null, hasTapeOnPages = false, openTitle = '' } = {}) {
   if (existingExam || hasTapeOnPages) return 'exam';
   if (/\bexam\b|\bexamen\b|\bsimulacro\b/i.test(String(openTitle || ''))) return 'exam';
@@ -372,7 +315,7 @@ export function expandController({
 
   const el = (id) => dialog.querySelector(`#${id}`);
   const loadPrefs = () => { try { return JSON.parse(store?.getItem(STORE) || '{}'); } catch { return {}; } };
-  const savePrefs = (p) => { try { store?.setItem(STORE, JSON.stringify(p)); } catch { /* Optional. */ } };
+  const savePrefs = (p) => { try { store?.setItem(STORE, JSON.stringify(p)); } catch {   } };
 
   function setMode(nextMode) {
     const mode = nextMode === 'exam' && canInsertPdf() ? 'exam' : 'note';
@@ -546,8 +489,6 @@ export function expandController({
       pill.onclick = () => setMode(pill.dataset.expMode);
     }
     el('expCountMode').onchange = syncModeFields;
-    // × only hides the window: a running expansion goes on in the background (job chip).
-    // Stop (the Cancel button while running) is the one that cancels it.
     el('expCloseX').onclick = () => {
       if (running) status?.('Still expanding in the background; the job chip shows its progress.');
       dialog.close();
@@ -641,10 +582,9 @@ export function expandController({
 
     const ac = new AbortController();
     running = ac;
-    // Stopping also ends the AI tool's process, so it does not run on unseen.
     ac.signal.addEventListener('abort', () => {
       console.info('[NC] expand stopped by the user');
-      try { ai?.cancel?.(mode === 'exam' ? 'expand-exam' : 'expand-note'); } catch { /* Optional. */ }
+      try { ai?.cancel?.(mode === 'exam' ? 'expand-exam' : 'expand-note'); } catch {   }
     });
     el('expRun').disabled = true;
     el('expContinueBtn').disabled = true;
@@ -776,10 +716,9 @@ export function expandController({
         : basePrompt;
       let lastSavedAt = 0;
 
-      // A saved answer that is already complete JSON (stopped after it finished) is used as is.
       let complete = null;
       if (mode === 'exam' && draft?.partialText) {
-        try { const p = jsonFrom(draft.partialText); if (p?.sections?.length) complete = draft.partialText; } catch { /* Incomplete: continue it. */ }
+        try { const p = jsonFrom(draft.partialText); if (p?.sections?.length) complete = draft.partialText; } catch {   }
       }
       if (complete) console.info(`[NC] expand exam: reusing the saved complete answer (${complete.length} chars)`);
 
@@ -843,7 +782,6 @@ export function expandController({
           console.info(`[NC] expand exam: embedded exam ${currentExam?.source?.mode || (currentExam?.html ? 'html' : 'none')} → ${count(nextEmbedded.source?.exam) || '?'} problem(s); doc now ${openDocPages()} pages`);
         }
 
-        // Update linked exam metadata so Saved resources reflects any new source files used here.
         const openRes = openDocResource() || {};
         const exams = await listExams(library?.store);
         const linked = exams.find((x) => (openRes.entryKey && x.entryKey === openRes.entryKey) || (openRes.title && x.title === openRes.title));
@@ -993,7 +931,6 @@ export function expandController({
       el('expStatus').textContent = '';
       syncDraftBar();
       dialog.showModal();
-      // Ticked from the start, so the box says what an empty choice used to mean.
       await picker.refresh({ preselectOpen: true });
       const select = el('expTool');
       if (!select.options.length) {

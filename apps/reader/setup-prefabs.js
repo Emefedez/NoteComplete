@@ -1,6 +1,3 @@
-// The "Prefabs" step of the setup wizard (docs/TABLES-AND-OFFICE.md, phase 7): a tri-state
-// tree of Everything ▸ packs ▸ individual prefabs, with sizes when known. Selections stay in
-// `draft.prefabs` until Finish, which runs `applyPrefabDraft()` with progress.
 import { icon } from './icons.js';
 import { packs as registryPacks, cards as registryCards } from './prefab-registry.js';
 import { readPackState, treeState, toggleNode, selectionFrom, planFrom } from './prefab-pack-state.js';
@@ -12,8 +9,6 @@ const make = (tag, props = {}, ...kids) => {
   return el;
 };
 
-// Normalised pack list with each pack's cards for the tree: [{ id, label, summary, icon,
-// core, requires, cards: [ids], items: [{ id, label, hint }] }].
 export function buildPackTree(packList = registryPacks(), allCards = registryCards({ all: true })) {
   return packList.map((p) => {
     const items = allCards.filter((c) => c.pack === p.id).map((c) => ({ id: c.id, label: c.label, hint: c.hint }));
@@ -30,7 +25,6 @@ export function buildPackTree(packList = registryPacks(), allCards = registryCar
   });
 }
 
-// Initialises (or returns) the draft state for the Prefabs step.
 export function initPrefabDraft(draft, env = {}) {
   if (draft.prefabs) return draft.prefabs;
   const storage = env.storage ?? globalThis.localStorage;
@@ -53,7 +47,6 @@ export function initPrefabDraft(draft, env = {}) {
   return draft.prefabs;
 }
 
-// Whether the user changed anything in the Prefabs step that Finish needs to apply.
 export function hasPrefabChanges(draft) {
   const pf = draft?.prefabs;
   if (!pf || !pf.touched) return false;
@@ -62,14 +55,12 @@ export function hasPrefabChanges(draft) {
   return p.install.length > 0 || p.remove.length > 0 || offChanged || p.state.all !== pf.initial.all;
 }
 
-// Applies the Prefabs draft on Finish, reporting progress to `onProgress({ fraction, text })`.
 export async function applyPrefabDraft(draft, onProgress = () => {}) {
   if (!hasPrefabChanges(draft)) return [];
   const pf = draft.prefabs;
   return await pf.apply(pf.plan(), onProgress);
 }
 
-// Renders the Prefabs tree into `body` (inside the wizard's section).
 export function renderPrefabsStep(body, draft, env, refresh) {
   const pf = initPrefabDraft(draft, env);
   if (pf.sizes === null) {
@@ -95,7 +86,6 @@ export function renderPrefabsStep(body, draft, env, refresh) {
     refresh('prefabs');
   };
 
-  // Root row: Everything
   const allBox = make('input', { type: 'checkbox', checked: state.all === 'on' });
   allBox.indeterminate = state.all === 'some';
   allBox.setAttribute('aria-label', 'Everything');
@@ -107,7 +97,6 @@ export function renderPrefabsStep(body, draft, env, refresh) {
       make('span', { className: 'wizard-tree-meta', textContent: `${selectedCount} of ${totalCards} prefabs${totalBytes ? ` · ${formatSize(totalBytes)}` : ''}` })));
   treeEl.append(rootRow);
 
-  // Pack rows + collapsible individual prefabs
   for (const pack of pf.tree) {
     const pst = state.packs[pack.id];
     const isOpen = pf.expanded.has(pack.id);
@@ -166,7 +155,6 @@ export function renderPrefabsStep(body, draft, env, refresh) {
     }
   }
 
-  // Pending changes note
   const plan = pf.plan();
   const parts = [];
   if (plan.install.length) parts.push(`install ${plan.install.length} ${plan.install.length === 1 ? 'pack' : 'packs'}`);

@@ -18,7 +18,6 @@ test('fileKind identifies html files and keeps pdf detection strict', () => {
   assert.equal(fileKind('exam.htm', enc('<html><body>Test</body></html>')), 'html');
   assert.equal(fileKind('opaque', enc('<!doctype html><html><body>Test</body></html>')), 'html');
   assert.equal(fileKind('opaque', enc('<html><body>Test</body></html>')), 'html');
-  // Strict non-html extension should throw if content is html
   assert.throws(() => fileKind('looks-like-a.pdf', enc('<html>not a PDF')));
 });
 

@@ -1,8 +1,3 @@
-// Transcription backends outside the reader's on-device Whisper:
-//   voxtype      local whisper.cpp through the voxtype CLI (WAV 16 kHz mono, text only)
-//   antigravity  Gemini through the user's Antigravity CLI (audio leaves the device)
-// ffmpeg splits the recording so each piece gets its start time and the
-// reader can show text while the rest is still being transcribed.
 import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,7 +5,6 @@ import path from 'node:path';
 import { terminateProcess } from './terminate-process.js';
 
 const PIECE = { voxtype: 30, antigravity: 600 };
-// The reader's language names as Whisper codes (Voxtype's --language).
 const CODES = { spanish: 'es', galician: 'gl', english: 'en', catalan: 'ca', french: 'fr', german: 'de', italian: 'it', portuguese: 'pt' };
 const PARALLEL = { voxtype: 1, antigravity: 3 };
 
@@ -29,13 +23,11 @@ function run(binary, args, { cwd, timeout = 15 * 60 * 1000, input = null, kill, 
       else if (code) reject(Error(`${path.basename(binary)} failed: ${(err || out).trim().split('\n').slice(-2).join(' ').slice(0, 300)}`));
       else resolve(stderr ? err : out);
     });
-    // A tool that exits without reading its input closes the pipe (EPIPE): 'close' reports it.
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? undefined);
   });
 }
 
-// Voxtype prints log lines before the text; the transcript is what follows the last log line.
 export function voxtypeText(output) {
   const lines = output.split('\n').map(l => l.trim()).filter(Boolean);
   const text = lines.filter(l => !/^(Loading audio file|Audio format|Processing \d+ samples|whisper_|ggml_|\[)/.test(l));
@@ -49,9 +41,6 @@ export function geminiSegments(response, offset) {
     .map(s => ({ start: offset + s.start, end: offset + (Number.isFinite(s.end) ? s.end : s.start), text: s.text.trim() }));
 }
 
-// Voxtype gives text for a whole piece, not word times. Spreading the words over all 30 s
-// drifts whenever the speaker pauses or the piece starts or ends in silence, so the pauses
-// found by ffmpeg's silencedetect are left out and the words go to the voiced stretches.
 export function voicedSpans(log, length, { minPause = 0.4, minSpan = 0.2 } = {}) {
   const silences = [];
   let open = null;
@@ -70,8 +59,6 @@ export function voicedSpans(log, length, { minPause = 0.4, minSpan = 0.2 } = {})
   if (length - at >= minSpan) spans.push({ start: at, end: length });
   return spans;
 }
-// The piece's text shared out over its voiced spans by length of speech; segments in seconds
-// from the recording's start. No spans (silence, or detection failed): the whole piece.
 export function voicedSegments(text, spans, offset, length) {
   const words = text.split(/\s+/).filter(Boolean);
   if (!spans.length || words.length < 2) {
@@ -103,8 +90,6 @@ export function transcriber({ tools }) {
       ];
     },
     cancel(owner) { for (const child of running.get(owner) || []) terminateProcess(child); },
-    // Returns segments [{start, end, text}]; `progress(done, total, segments, skipped)` streams pieces
-    // as they finish (skipped: parts Voxtype could not transcribe even when cut smaller).
     async run(owner, { backend, bytes, language = '' }, progress = () => {}) {
       if (!PIECE[backend]) throw Error('Unknown transcription backend.');
       if (!(bytes instanceof Uint8Array) || !bytes.length) throw Error('No audio to transcribe.');
@@ -118,14 +103,10 @@ export function transcriber({ tools }) {
       const kill = c => children.add(c);
       const voxArgs = file => ['-q', ...(CODES[language] ? ['--language', CODES[language]] : []), 'transcribe', file];
       let skipped = 0;
-      // whisper.cpp can split a multi-byte character between tokens, and Voxtype then
-      // rejects the piece ("Invalid UTF-8"). Cut the piece in two (other token
-      // boundaries) and retry; a part that still fails is left out, not the recording.
       const voxPiece = async (file, offset, length, depth = 0) => {
         try {
           const text = voxtypeText(await run(binary, voxArgs(file), { cwd: dir, kill }));
           if (!text) return [];
-          // Where the speech is inside the piece; any trouble finding out keeps the whole piece.
           const log = await run(found.ffmpeg, ['-nostats', '-i', file, '-af', 'silencedetect=noise=-35dB:d=0.4', '-f', 'null', '-'], { cwd: dir, kill, stderr: true }).catch(() => '');
           return voicedSegments(text, voicedSpans(log, length), offset, length);
         } catch (error) {

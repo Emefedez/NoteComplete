@@ -1,4 +1,3 @@
-// Directional thresholds keep toolbar changes from flickering around a scroll boundary.
 export class ChromeState {
  constructor() { this.reset(); }
  reset(top=0) { this.compact=false;this.anchor=top; }

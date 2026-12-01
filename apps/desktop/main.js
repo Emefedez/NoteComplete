@@ -34,31 +34,24 @@ import { systemOpenWith } from './system-open-with.js';
 import { pngClipboard, processRunner } from './png-clipboard.js';
 import { spawn } from 'node:child_process';
 import { sendMain } from './send-main.js';
-// Loaded with the first sharing session only (docs/COLLABORATION.md).
 const collabServer = () => import('./collab-server.js');
 
 const home = 'notecomplete://reader/';
-// Warnings, errors and [NC] progress lines of every tab (app-log.js).
 const log = appLog(path.join(app.getPath('userData'), 'logs'));
 log.write(`[NC] start ${app.getVersion()} pid ${process.pid}`);
 const root = fileURLToPath(new URL('./reader/', import.meta.url));
-// The prefab modules folder in use (Settings → Prefab modules).
 const prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(root, 'prefabs') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'notecomplete', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true,
 } }]);
-// Windows hold tabs: one reader view per tab, only the active one shown. The
-// readers draw the tab strip in their own top bar from the list sent here.
 const tabs = tabStore();
-// Google Drive tokens, shared by all tabs and persisted encrypted when available so sign-in survives restarts.
-// Refresh tokens never leave the main process; renderers only receive short-lived access tokens.
 const driveSession = { read: null, write: null };
 const refreshingDrive = new Map();
 const driveSessionPath = () => path.join(app.getPath('userData'), 'drive-session.json');
 async function readDesktopCredentials() {
   const saved = path.join(app.getPath('userData'), 'google-desktop-client.json');
   for (const filename of [fileURLToPath(new URL('./google-desktop-client.json', import.meta.url)), saved]) {
-    try { return desktopCredentials(JSON.parse(await readFile(filename, 'utf8'))); } catch { /* Try the configured fallback. */ }
+    try { return desktopCredentials(JSON.parse(await readFile(filename, 'utf8'))); } catch {   }
   }
   return null;
 }
@@ -75,7 +68,7 @@ async function saveDriveSession() {
       ? JSON.stringify({ encrypted: true, data: safeStorage.encryptString(raw).toString('base64') })
       : raw;
     await writeFile(driveSessionPath(), wrapped, { mode: 0o600 });
-  } catch { /* Optional on read-only environments. */ }
+  } catch {   }
 }
 async function loadDriveSession() {
   try {
@@ -87,7 +80,7 @@ async function loadDriveSession() {
     for (const kind of ['read', 'write']) {
       if (data[kind] && typeof data[kind] === 'object') driveSession[kind] = data[kind];
     }
-  } catch { /* No saved session yet. */ }
+  } catch {   }
 }
 function currentDriveSession() {
   const out = {};
@@ -136,7 +129,6 @@ async function refreshDriveKind(kind, { force = false } = {}) {
   refreshingDrive.set(kind, task);
   return task;
 }
-// Dropbox tokens, shared by all tabs and persisted encrypted when available so sign-in survives restarts.
 let dropboxSession = null;
 let refreshingDropbox = null;
 const dropboxSessionPath = () => path.join(app.getPath('userData'), 'dropbox-session.json');
@@ -152,7 +144,7 @@ async function saveDropboxSession() {
       ? JSON.stringify({ encrypted: true, data: safeStorage.encryptString(raw).toString('base64') })
       : raw;
     await writeFile(dropboxSessionPath(), wrapped, { mode: 0o600 });
-  } catch { /* Optional on read-only environments. */ }
+  } catch {   }
 }
 async function loadDropboxSession() {
   try {
@@ -161,7 +153,7 @@ async function loadDropboxSession() {
       ? (safeStorage.isEncryptionAvailable() ? JSON.parse(safeStorage.decryptString(Buffer.from(parsed.data, 'base64'))) : null)
       : parsed;
     if (data && typeof data === 'object') dropboxSession = data;
-  } catch { /* No saved session yet. */ }
+  } catch {   }
 }
 function currentDropboxSession() {
   const t = dropboxSession;
@@ -211,37 +203,19 @@ async function refreshDropboxSession({ force = false } = {}) {
   return task;
 }
 const views = new Map(), windows = new Map();
-// Called when a tab's page is gone, so work started for it stops (set once the AI runners exist).
 let tabGone = () => {};
-// Files the system asked to open ("Open with…", double-click, the dock): each gets a tab of
-// its own, whose reader collects it once ready (files:launched). Launch arguments and macOS
-// open-file events that come before the app is ready wait in launchQueue.
 const launchPending = new Map();
-// After a restart for an update, what each new tab opens again (session.js), taken by the
-// tab's reader once ready (session:take).
 const restorePending = new Map();
 const sessionFile = () => path.join(app.getPath('userData'), 'session.json');
 const launchQueue = launchFiles(process.argv, { packaged: app.isPackaged });
 let started = false;
-// NoteComplete Send (send-main.js): set up with the IPC handlers, started once the app is.
 let sendBridge = null;
-// No spell checker: notes are written in many languages and the red underlines get in the way.
-// The open dialogs' filter; "All files" also offers names without an extension.
 const OPENABLE = ['noteful', 'notepart', 'notecomplete', 'notecomp', 'nfedit', 'goodnotes', 'ntb', 'rnote', 'zip', 'tar', 'tgz', 'gz', '7z', 'rar', 'html', 'htm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'jfif', 'apng', 'ico', 'svg', 'mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'weba', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'fodt', 'xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'pptx', 'pptm', 'ppt', 'odp', 'epub', 'ipynb', 'rdata', 'rda', 'rds', 'txt', 'md', 'markdown', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd', 'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'toml', 'xml', 'ini', 'conf', 'cfg', 'sh', 'py', 'c', 'h', 'cpp', 'hpp', 'java', 'js', 'ts', 'rs', 'go', 'sql', 'tex', 'r', 'm', 'asm', 's', 'lua', 'vhd', 'vhdl', 'v', 'puml', 'plantuml', 'pu', 'iuml', 'wsd'];
-// nodeIntegrationInSubFrames only runs the preload in the reader's frames too: in sub-frames it
-// exposes nothing and only lifts Euro-Office's 25 FPS paint cap (preload.cjs officePaintHook).
 const webPreferences = { nodeIntegration: false, nodeIntegrationInSubFrames: true, contextIsolation: true, sandbox: true, spellcheck: false, webviewTag: true, preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)) };
-// Web links (reader web-view.js) open in <webview>s: web pages only, sandboxed, no preload,
-// in their own session so sign-ins stay apart from the reader's storage.
 const WEB_SESSION = 'persist:notecomplete-web';
 const isWeb = url => /^https?:\/\//i.test(String(url || ''));
 const windowOf = contents => windows.get(tabs.windowOf(contents.id)) ?? null;
-// The reader's own chrome colour, painted before a tab has drawn anything so
-// new tabs and windows never flash white.
 const backdrop = () => nativeTheme.shouldUseDarkColors ? '#202328' : '#f7f8fa';
-// Interface size (the whole UI, like a browser's zoom), the same in every tab and
-// window and remembered: Ctrl+Shift+− / + / 0 or View → Interface size. Ctrl+− / + / 0
-// without Shift stay the document's zoom.
 const UI_SIZES = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
 let uiZoom = 1;
 const uiFile = () => path.join(app.getPath('userData'), 'interface.json');
@@ -252,8 +226,6 @@ function setUiZoom(step) {
   writeFile(uiFile(), JSON.stringify({ zoom: uiZoom })).catch(() => {});
   return uiZoom;
 }
-// Which interface-size step a key press asks for (Shift held), on US, Spanish and Linux/Wayland layouts.
-// UI zoom step parsing lives in app-menu.js alongside keyboard layout notes.
 function layout(win) {
   const { width, height } = win.getContentBounds();
   for (const tab of tabs.list(win.id)) views.get(tab.id)?.setBounds({ x: 0, y: 0, width, height });
@@ -273,8 +245,6 @@ function activate(win, id) {
   views.get(id)?.webContents.focus();
   broadcast(win);
 }
-// The text menu for a right click (params from webContents 'context-menu'): editing actions in a
-// field, Copy on selected text elsewhere, nothing otherwise. Each acts on that tab's contents.
 export function editMenu(params, contents) {
   const f = params?.editFlags || {};
   if (params?.isEditable) {
@@ -295,7 +265,6 @@ export function editMenu(params, contents) {
   }
   return [];
 }
-// background: the tab opens behind the current one (Ctrl+click, middle click), as in a browser.
 function openTab(win, file = null, restore = null, { background = false } = {}) {
   const view = new WebContentsView({ webPreferences });
   view.setBackgroundColor(backdrop());
@@ -321,11 +290,7 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
     event.preventDefault();
     if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url).catch(() => {});
   });
-  // Tab keys work in every tab; Ctrl+W must close the tab, not the window.
-  // The tab's window is looked up each time: a tab can move to another window.
   contents.on('did-finish-load', () => contents.setZoomFactor(uiZoom));
-  // Right click in a text field (or on selected text): Cut, Copy, Paste… as in any app. The
-  // reader's own menus (pages, Markdown prefabs, diagrams) cancel the event, so they win there.
   contents.on('context-menu', (_event, params) => {
     const items = editMenu(params, contents);
     if (items.length) Menu.buildFromTemplate(items).popup({ window: windowOf(contents) ?? undefined });
@@ -351,8 +316,6 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
     sendBridge?.tabGone(id);
     if (sharing?.owner === id) { sharing.server.stop(); sharing = null; }
   });
-  // The new tab is shown once it has drawn its page (or after a moment), so
-  // switching never shows an empty frame; the old tab stays up until then.
   view.setVisible(false);
   win.contentView.addChildView(view);
   layout(win);
@@ -366,7 +329,6 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
   contents.loadURL(home).catch(error => dialog.showErrorBox('Could not open NoteComplete', error.message));
   return id;
 }
-// A tab dragged out of its strip moves to a new window, still loaded.
 function detachTab(id) {
   const from = windows.get(tabs.windowOf(id)), view = views.get(id);
   if (!from || !view || tabs.list(from.id).length < 2) return false;
@@ -379,8 +341,6 @@ function detachTab(id) {
   activate(from, result.active);
   return true;
 }
-// The sharing session (notes with guests, drawing tablets): one at a time, owned by the
-// tab that started it. Closing that tab's window asks first (Minimize / End session and close).
 let sharing = null;
 function sharingPrompt(win) {
   if (!sharing || win.closing || tabs.windowOf(sharing.owner) !== win.id) return 'close';
@@ -391,7 +351,6 @@ function sharingPrompt(win) {
     detail: 'Minimize keeps the session running.' });
   return ['minimize', 'end', 'cancel'][answer];
 }
-// Ends the session, then closes once everyone has saved (at most a couple of seconds).
 function endSharing() {
   if (!sharing) return Promise.resolve();
   const { server } = sharing;
@@ -401,7 +360,6 @@ function endSharing() {
     setTimeout(resolve, 4000);
   }).then(() => new Promise((resolve) => setTimeout(resolve, 300)));
 }
-// Closing asks the reader first (it confirms unsaved changes itself).
 function requestClose(id) {
   const win = windows.get(tabs.windowOf(id)), contents = views.get(id)?.webContents;
   if (!win || !contents) return;
@@ -421,8 +379,6 @@ function closeTab(id) {
     win.close();
   } else activate(win, result.active);
 }
-// A page of the reader on its own (Tools → UML diagram editor, or the reader's Insert menu):
-// a plain window with no preload, so it has none of the app's file or system access.
 function openPage(page) {
   const win = new BrowserWindow({ width: 1280, height: 860, minWidth: 360, minHeight: 420, backgroundColor: backdrop(), autoHideMenuBar: true, title: 'NoteComplete', webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false } });
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -432,7 +388,6 @@ function openPage(page) {
   win.webContents.on('will-navigate', (event, url) => { if (!ownPage(url, home)) event.preventDefault(); });
   win.loadURL(home + page);
 }
-// Help ▸ Setup wizard…: the tab in front of the focused window (or the last window) opens it.
 function openSetup() {
   const focused = BaseWindow.getFocusedWindow();
   const win = (focused && windows.get(focused.id)) || [...windows.values()].at(-1);
@@ -441,13 +396,10 @@ function openSetup() {
 }
 function createWindow({ tab = true, files = [] } = {}) {
   const win = new BaseWindow({ width: 1280, height: 900, minWidth: 360, minHeight: 480, backgroundColor: backdrop(),
-    // The reader draws its own File/Edit/View menubar; Alt still reveals the native one and its accelerators keep working.
     title: 'NoteComplete', autoHideMenuBar: true });
-  // The id is read once: in 'closed' the window is already destroyed and win.id throws.
   const id = win.id;
   windows.set(id, win);
   win.on('resize', () => layout(win));
-  // NoteComplete Send's default notebook is the one in the window used last (send-main.js).
   win.on('focus', () => sendBridge?.focused(id));
   sendBridge?.focused(id);
   win.on('app-command', (event, cmd) => {
@@ -463,7 +415,6 @@ function createWindow({ tab = true, files = [] } = {}) {
     if (choice !== 'close') {
       event.preventDefault();
       if (choice === 'minimize') win.minimize();
-      // The owner's reader writes the final notes when the session ends, then the window closes.
       if (choice === 'end') endSharing().then(() => { if (!win.isDestroyed()) win.close(); });
       return;
     }
@@ -487,8 +438,6 @@ function createWindow({ tab = true, files = [] } = {}) {
   if (tab) for (const file of files.length ? files : [null]) openTab(win, file);
   return win;
 }
-// Opens files from the system in new tabs of the focused window (or the last one), brought
-// to the front; a new window when none is open. False when none of them can be opened.
 function openSystemFiles(list) {
   const wanted = list.filter(openablePath);
   if (!wanted.length) return false;
@@ -502,18 +451,12 @@ function openSystemFiles(list) {
   for (const file of wanted) openTab(win, file);
   return true;
 }
-// macOS hands files over as events, also before the app is ready (a cold launch).
 app.on('open-file', (event, file) => {
   event.preventDefault();
   openSystemFiles([file]);
 });
-// One process per profile: a second launch would find IndexedDB and Local Storage
-// locked (Recent, decks and settings would come up empty), so it opens a window here.
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
-// Launching the app again (menu, dock, terminal) opens a new window; Ctrl+T
-// and + make tabs from inside a window. A launch with files (Open with… on Windows and
-// Linux) opens them in tabs of the open window instead.
 function openEuroOfficeLauncher() {
   const focused = BaseWindow.getFocusedWindow();
   const win = (focused && windows.get(focused.id)) || [...windows.values()].at(-1) || createWindow({ tab: true });
@@ -535,10 +478,8 @@ app.on('second-instance', (_event, argv, workingDirectory) => {
 });
 app.whenReady().then(async () => {
   if (!primary) return;
-  integrateLinux().catch(() => { /* Best effort: the app works without file associations. */ });
-  try { const z = Number(JSON.parse(await readFile(uiFile(), 'utf8')).zoom); if (UI_SIZES.includes(z)) uiZoom = z; } catch { /* First run. */ }
-  // Two web permissions, for the reader itself only: writing text to the clipboard (Grab → Copy text)
-  // and camera/microphone media (QR scanning in Share and recording in the audio panel).
+  integrateLinux().catch(() => {   });
+  try { const z = Number(JSON.parse(await readFile(uiFile(), 'utf8')).zoom); if (UI_SIZES.includes(z)) uiZoom = z; } catch {   }
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(readerPermissionAllowed(home, permission, details?.requestingUrl || contents?.getURL?.(), details?.mediaTypes || [])));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) => readerPermissionAllowed(home, permission, origin, details?.mediaType ? [details.mediaType] : []));
   session.defaultSession.webRequest.onHeadersReceived({ urls: ['*://*.archive.org/*', '*://archive.org/*'] }, (details, callback) => {
@@ -548,9 +489,6 @@ app.whenReady().then(async () => {
     responseHeaders['cross-origin-resource-policy'] = ['cross-origin'];
     callback({ responseHeaders });
   });
-  // Local Euro-Office DocumentServer runs on 127.0.0.1 and is framed inside the reader
-  // (which sends COEP: credentialless for WASM threads). Mark loopback responses embeddable
-  // so Chromium does not block the DocsAPI editor iframe with ERR_BLOCKED_BY_RESPONSE.
   session.defaultSession.webRequest.onHeadersReceived({ urls: ['http://127.0.0.1:*/*'] }, (details, callback) => {
     const responseHeaders = { ...details.responseHeaders };
     delete responseHeaders['x-frame-options'];
@@ -561,7 +499,6 @@ app.whenReady().then(async () => {
     callback({ responseHeaders });
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(process.platform, { openPage, openSetup })));
-  // Web pages may sign in (pop-ups in their own sandboxed windows) and copy text; nothing else.
   const web = session.fromPartition(WEB_SESSION);
   web.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
   web.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
@@ -575,16 +512,13 @@ app.whenReady().then(async () => {
   protocol.handle('notecomplete', async request => {
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('', { status: 405 });
     try {
-      // The prefab modules folder in use, at prefabs-user/ (prefab-folder.js).
       const relative = decodeURIComponent(new URL(request.url).pathname).replace(/^\//, '');
       const user = relative.startsWith('prefabs-user/') ? userPrefabPath(relative, { folder: await prefabs.folder(), shipped: path.join(root, 'prefabs') }) : null;
       if (relative.startsWith('prefabs-user/') && !user) return new Response('Not found', { status: 404 });
       const response = await net.fetch(pathToFileURL(user || assetPath(root, request.url)).href);
-      // Cross-origin isolation lets the speech engine use multiple WASM threads.
       const headers = new Headers(response.headers);
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
-      // File responses must never be cached: reloads pick up rebuilt assets.
       headers.set('Cache-Control', 'no-store');
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
@@ -593,17 +527,13 @@ app.whenReady().then(async () => {
   const pendingAuth = new Map();
   const pendingDropboxAuth = new Map();
   const trusted = event => event.senderFrame === event.sender.mainFrame && event.senderFrame.url.startsWith(home);
-  // Downloads folder and Recent for the reader; see library-files.js for the limits.
   const files = libraryFiles({ settingsFile: path.join(app.getPath('userData'), 'library.json'), defaultFolder: path.join(app.getPath('documents'), 'NoteComplete'), trash: (file) => shell.trashItem(file) });
   const guarded = handler => async (event, ...args) => {
     if (!trusted(event)) throw Error('Unexpected reader origin.');
     return handler(event, ...args);
   };
   ipcMain.handle('files:folder', guarded(() => files.folder()));
-  // Files sent from the browser extension (send-main.js, send-hub.js).
   sendBridge = sendMain({ app, ipcMain, guarded, shell, windows, views, tabs, activate, openTab, createWindow });
-  // Settings → Prefab modules (prefab-folder.js): the folder in use and its modules; copy the
-  // app's modules to a folder, use a folder, go back to the app's own, open it.
   ipcMain.handle('prefabs:list', guarded(() => prefabs.list()));
   ipcMain.handle('prefabs:copy-to', guarded(async (event) => {
     const chosen = await dialog.showOpenDialog(windowOf(event.sender), { title: 'Copy the prefab modules to…', properties: ['openDirectory', 'createDirectory'] });
@@ -654,7 +584,6 @@ app.whenReady().then(async () => {
     }
     return out;
   }));
-  // The file the system asked this tab to open, once; it joins Recent like a dialog pick.
   ipcMain.handle('files:launched', guarded(async event => {
     const file = launchPending.get(event.sender.id);
     launchPending.delete(event.sender.id);
@@ -665,7 +594,6 @@ app.whenReady().then(async () => {
     return { path: file, name: path.basename(file), bytes };
   }));
   ipcMain.handle('files:read-recent', guarded((_event, file) => files.readRecent(file)));
-  // An image held as bytes in a note (data URI): hand it to the system viewer via a temp file.
   ipcMain.handle('files:open-image-external', guarded(async (_event, { name, bytes, mime }) => {
     const safe = String(name || 'image').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 80);
     const ext = /svg/i.test(String(mime)) ? '.svg' : /png/i.test(String(mime)) ? '.png' : /jpe?g/i.test(String(mime)) ? '.jpg' : '.img';
@@ -683,7 +611,6 @@ app.whenReady().then(async () => {
     if (err) throw Error(err);
     return true;
   }));
-  // A file NoteComplete does not open: the system's "Open with" chooser, else its default app.
   ipcMain.handle('files:open-with-system', guarded(async (_event, file) => {
     await files.assertOpened(file, { any: true });
     if (await systemOpenWith(file)) return 'chooser';
@@ -698,7 +625,6 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('files:read-local-note', guarded((_event, file) => files.readLocalNote(file)));
   ipcMain.handle('files:stat-local-note', guarded((_event, file) => files.statLocalNote(file)));
-  // Groups: a whole folder, or several files added to the open document.
   ipcMain.handle('files:open-folder', guarded(async event => {
     const chosen = await dialog.showOpenDialog(windowOf(event.sender), { title: 'Open a folder of notes', properties: ['openDirectory'] });
     if (chosen.canceled) return null;
@@ -720,7 +646,6 @@ app.whenReady().then(async () => {
     if (chosen.canceled || !chosen.filePath) return null;
     return files.saveChosen(withExtension(chosen.filePath, filters), bytes);
   }));
-  // Archive window → Save file…: one entry, anywhere, under any plain name (not remembered).
   ipcMain.handle('files:save-entry', guarded(async (event, name, bytes) => {
     const base = typeof name === 'string' ? path.basename(name.replace(/\\/g, '/')) : '';
     if (!base || base.startsWith('.') || /[\x00-\x1f]/.test(base) || !(bytes instanceof Uint8Array)) throw Error('Invalid file.');
@@ -731,11 +656,8 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('files:rename-opened', guarded((_event, file, name) => files.renameOpened(file, name)));
   ipcMain.handle('files:trash-opened', guarded((_event, file) => files.trashOpened(file)));
-  // PlantUML diagrams drawn by the PlantUML installed here (diagrams.js).
   const diagrams = diagramRenderer({ folderOf: file => files.documentFolder(file) });
-  // R Math & Statistics Bridge (r-bridge.js): connects to R Commander Studio or local Rscript.
   const rBridge = createRBridge({ openPath: (p) => shell.openPath(p) });
-  // Euro-Office DocumentServer module (office-bridge.js): starts on demand on 127.0.0.1.
   const officeBridge = createOfficeBridge({
     onSaved: (ev) => {
       const contents = views.get(ev.ownerId)?.webContents;
@@ -753,7 +675,6 @@ app.whenReady().then(async () => {
       officeBridge.stop().finally(() => app.quit());
     }
   });
-  // Copied items as a picture that keeps them (png-clipboard.js): the PNG byte for byte.
   const pictures = pngClipboard({ clipboard, ClipboardItem, run: processRunner(spawn) });
   ipcMain.handle('clipboard:write-png', guarded((_event, bytes, text) => pictures.write(bytes, typeof text === 'string' ? text : '')));
   ipcMain.handle('diagrams:plantuml', guarded((_event, text, file) => diagrams.plantuml(text, typeof file === 'string' ? file : '')));
@@ -784,7 +705,6 @@ app.whenReady().then(async () => {
     if (created?.filePath) await files.remember(created.filePath);
     return created;
   }));
-  // Euro-Office module IPC (office-bridge.js).
   void officeBridge.cleanupStale?.().catch(() => {});
   void officeBridge.status().then((s) => setEuroOfficeMenuEntry(Boolean(s?.installed))).catch(() => {});
   ipcMain.handle('office:status', guarded(() => officeBridge.status()));
@@ -813,8 +733,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('office:template', guarded((_event, ext, lang) => officeBridge.blankTemplate(ext, lang)));
   ipcMain.handle('office:forcesave', guarded((_event, sessionId) => officeBridge.forcesave(String(sessionId || ''))));
   ipcMain.handle('office:close', guarded((_event, sessionId, options) => officeBridge.closeDocument(String(sessionId || ''), options || {})));
-  // Internet Archive files for the reader: only archive.org, with a size limit, and stopped
-  // by the reader's cancel message or when its tab goes away (archive-download.js).
   const downloads = downloadRegistry();
   ipcMain.handle('files:download-url', guarded(async (event, url, streamId) => {
     const tab = event.sender.id, id = typeof streamId === 'string' && /^[\w-]{1,60}$/.test(streamId) ? streamId : null;
@@ -833,7 +751,6 @@ app.whenReady().then(async () => {
     for (const file of [...chosen.filePaths].reverse()) await files.remember(file);
     return chosen.filePaths.map(file => ({ path: file, name: path.basename(file) }));
   }));
-  // Flashcards, quizzes and chat through the user's own AI CLIs; see ai-runner.js.
   const serverName = process.platform === 'win32' ? 'noteful.exe' : 'noteful';
   const bundled = app.isPackaged ? path.join(process.resourcesPath, serverName) : fileURLToPath(new URL(`../../target/release/${serverName}`, import.meta.url));
   const t3 = new T3CodeService();
@@ -852,8 +769,6 @@ app.whenReady().then(async () => {
     event.preventDefault();
     t3.stopBackendIfOwned().catch(() => {}).finally(() => app.quit());
   });
-  // The same server, at a path that survives updates and AppImage remounts, for the
-  // user's AI tools outside the app (see agent-setup.js).
   let stableServer = null;
   const serverReady = existsSync(bundled)
     ? stableBinary({ bundled, folder: path.join(app.getPath('userData'), 'mcp') }).then(p => { stableServer = p; }, () => { stableServer = bundled; })
@@ -866,10 +781,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('agents:install-skills', guarded(async (_event, id) => agents.installSkills(String(id))));
   ipcMain.handle('agents:settings', guarded(() => readMcpSettings(mcpSettingsFile)));
   ipcMain.handle('agents:set-settings', guarded((_event, patch) => writeMcpSettings(mcpSettingsFile, patch && typeof patch === 'object' ? patch : {})));
-  // Help → Keep a diagnostic log / Open the log (app-log.js).
   ipcMain.handle('log:get', guarded(() => ({ on: log.on, file: log.file })));
   ipcMain.handle('log:set', guarded((_event, on) => ({ on: log.setOn(on === true), file: log.file })));
-  // Opens the log as a text document in a new NoteComplete tab (no system handler needed).
   ipcMain.handle('log:open', guarded(async event => {
     if (!existsSync(log.file)) return false;
     const win = windowOf(event.sender);
@@ -878,7 +791,6 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('ai:providers', guarded(() => ai.providers()));
   ipcMain.handle('ai:models', guarded((_event, provider, options) => ai.models(String(provider), { fresh: options?.fresh === true })));
-  // A request with a stream id gets its answer's pieces as 'ai:delta' messages.
   ipcMain.handle('ai:run', guarded((event, request) => {
     const id = typeof request?.stream === 'string' && /^[\w-]{1,40}$/.test(request.stream) ? request.stream : null;
     const { stream: _stream, ...rest } = request || {};
@@ -890,22 +802,15 @@ app.whenReady().then(async () => {
       (error) => { log.write(`${what} failed in ${Math.round((Date.now() - begun) / 1000)} s: ${error?.message}`); throw error; });
   }));
   ipcMain.on('ai:cancel', (event, tag) => { if (trusted(event)) ai.cancel(event.sender.id, typeof tag === 'string' ? tag : ''); });
-  // Other transcription backends; pieces stream back to the reader as they finish.
   const asr = transcriber({ tools: () => ai.tools() });
-  // Closing a tab or window stops its AI requests and transcriptions: no child process
-  // (claude, agy, codex, ffmpeg, voxtype) keeps running for a reader that is gone.
   tabGone = id => { ai.cancel(id); asr.cancel(id); downloads.cancelTab(id); };
   ipcMain.handle('asr:backends', guarded(() => asr.backends()));
   ipcMain.handle('asr:run', guarded((event, request) => asr.run(event.sender.id, request, (done, total, segments, skipped) => {
     if (!event.sender.isDestroyed()) event.sender.send('asr:progress', { done, total, segments, skipped });
   })));
   ipcMain.on('asr:cancel', event => { if (trusted(event)) asr.cancel(event.sender.id); });
-  // Several documents: tabs in a window, and windows; the command palette lists every tab.
   ipcMain.handle('windows:new', guarded(() => { createWindow(); }));
-  // Version checks (updater.js): on open, every few hours while running, or from Help; installing always
-  // waits for the user's go-ahead in the reader.
   const updates = updater({ app, stateFile: path.join(app.getPath('userData'), 'updates.json') });
-  // Windows opening together share one check; a later one (the app left running) asks again.
   let opening = null, openedAt = 0;
   ipcMain.handle('update:check', guarded((_event, manual) => {
     if (manual) return updates.check({ manual: true }).catch(error => ({ current: app.getVersion(), error: error.message }));
@@ -916,8 +821,6 @@ app.whenReady().then(async () => {
     return opening;
   }));
   ipcMain.handle('update:install', guarded(event => updates.install(p => { if (!event.sender.isDestroyed()) event.sender.send('update:progress', p); })));
-  // Beta updates from a branch (branch-build.js): fetched and built on this machine, swapped in
-  // only when the build succeeds. One build at a time, for the whole app; every tab sees it.
   const branches = branchBuilder({ app, stateFile: path.join(app.getPath('userData'), 'branch-build.json') });
   const toReaders = (channel, value) => { for (const view of views.values()) if (!view.webContents.isDestroyed()) view.webContents.send(channel, value); };
   ipcMain.handle('update:stable', guarded(() => updates.stable()));
@@ -930,7 +833,6 @@ app.whenReady().then(async () => {
     let flush = null;
     const onLine = (line) => {
       lines.push(String(line).slice(0, 400));
-      // At most ten messages a second: cargo and npm print fast.
       flush ??= setTimeout(() => { flush = null; toReaders('branch:line', lines.splice(0)); }, 100);
     };
     try {
@@ -946,12 +848,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('update:skip', guarded((_event, version) => updates.skip(String(version))));
   ipcMain.handle('update:settings', guarded(() => updates.settings()));
   ipcMain.handle('update:check-on-open', guarded((_event, on) => updates.setCheckOnOpen(on)));
-  // Only this project's release pages open (releases here are pre-releases, which /latest skips).
   ipcMain.handle('update:page', guarded((_event, url) => shell.openExternal(/^https:\/\/github\.com\/Emefedez\/NoteComplete\/releases\/[\w./-]+$/.test(String(url)) ? String(url) : 'https://github.com/Emefedez/NoteComplete/releases')));
-  // Before restarting for an update, every tab says what it shows (the reader's
-  // notecompleteSession: its Recent entry and page, and an automatic save of unsaved
-  // changes), so the same windows and tabs open again after it. A tab that does not answer
-  // in time is left out; the restart goes on.
   ipcMain.handle('update:restart', guarded(async () => {
     const ask = (contents) => Promise.race([
       contents.executeJavaScript('window.notecompleteSession ? window.notecompleteSession() : null', true),
@@ -966,7 +863,6 @@ app.whenReady().then(async () => {
     await saveSession(sessionFile(), open).catch((error) => log.write?.(`session: ${error.message}`));
     updates.restart();
   }));
-  // What this tab opens again after a restart for an update, once.
   ipcMain.handle('session:take', guarded(event => {
     const state = restorePending.get(event.sender.id) ?? null;
     restorePending.delete(event.sender.id);
@@ -993,7 +889,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('tabs:activate', guarded((event, id) => { const win = windowOf(event.sender); if (win && tabs.windowOf(id) === win.id) activate(win, id); }));
   ipcMain.handle('tabs:close', guarded((event, id) => { if (tabs.windowOf(id) === tabs.windowOf(event.sender.id)) requestClose(id); }));
   ipcMain.handle('tabs:close-self', guarded(event => closeTab(event.sender.id)));
-  // Sharing: the server is started for this tab, which joins it as the host over loopback.
   ipcMain.handle('collab:start', guarded(async (event, options = {}) => {
     const owner = event.sender.id;
     if (sharing && sharing.owner !== owner) throw Error('Another tab is already sharing. Stop sharing there first.');
@@ -1010,7 +905,6 @@ app.whenReady().then(async () => {
         },
       });
       sharing = { owner, server };
-      // A Linux firewall would keep phones out: the dialog shows how to let them in.
       sharing.firewall = await (await collabServer()).firewallHint(server.port).catch(() => null);
     }
     return sharingInfo(sharing.server);
@@ -1021,8 +915,6 @@ app.whenReady().then(async () => {
     sharing.server.useAddress(String(address));
     return sharingInfo(sharing.server);
   }));
-  // Online access for notes guests (tunnel.js): the first time, cloudflared is downloaded
-  // into the app's data folder and checked before it runs.
   ipcMain.handle('collab:online', guarded(async (event, on) => {
     if (sharing?.owner !== event.sender.id) return null;
     const { server } = sharing, sender = event.sender;
@@ -1070,7 +962,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('collab:minimize', guarded((event) => windowOf(event.sender)?.minimize()));
   ipcMain.handle('ui:zoom', guarded((_event, step) => setUiZoom([-1, 0, 1].includes(step) ? step : 0)));
   ipcMain.handle('tabs:detach', guarded((event, id) => tabs.windowOf(id) === tabs.windowOf(event.sender.id) && detachTab(id)));
-  // Keep the backdrop in step with the system theme.
   nativeTheme.on('updated', () => {
     for (const win of windows.values()) win.setBackgroundColor(backdrop());
     for (const view of views.values()) view.setBackgroundColor(backdrop());
@@ -1079,9 +970,6 @@ app.whenReady().then(async () => {
     const win = windowOf(event.sender);
     if (win && tabs.windowOf(id) === win.id && tabs.move(id, index)) broadcast(win);
   }));
-  // A hidden tab is throttled (Electron's backgroundThrottling) and its downloads crawled or
-  // stopped once another tab was opened. While a tab downloads it runs at full speed; it is
-  // throttled again when its queue is empty, so idle hidden tabs still cost nothing.
   ipcMain.handle('tabs:busy', guarded((event, busy) => {
     if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(busy !== true);
   }));
@@ -1091,8 +979,6 @@ app.whenReady().then(async () => {
   }));
   await loadDriveSession();
   await loadDropboxSession();
-  // The Drive session belongs to the app and persists encrypted in userData (refresh tokens
-  // stay in the main process); renderers get short-lived access tokens and silent refreshes.
   ipcMain.handle('drive:session', async event => {
     if (!trusted(event)) return null;
     if (!currentDriveSession().read && driveSession.read?.refreshToken) await refreshDriveKind('read').catch(() => {});
@@ -1156,7 +1042,6 @@ app.whenReady().then(async () => {
       return token;
     } finally { pendingDropboxAuth.delete(sender.id); sender.removeListener('destroyed', cancelled); }
   });
-  // Moodle LMS (SAML2 SSO via dedicated BrowserWindow + OS-keyring autofill + Web Service token + student tools).
   const moodleCredsFile = path.join(app.getPath('userData'), 'moodle-creds.json');
   async function readMoodleCreds() {
     try {
@@ -1221,12 +1106,10 @@ app.whenReady().then(async () => {
         try {
           const cookies = await win.webContents.session.cookies.get({ url: baseUrl });
           cookieStr = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
-        } catch { /* Optional */ }
+        } catch {   }
         finish(null, { token: parsed.token, privateToken: parsed.privateToken || '', cookies: cookieStr, sesskey: '', userName: '', userId: 0 });
         return true;
       };
-      // Capture form credentials submitted inside the SSO window (only when user keeps "Remember" checked).
-      // Electron 35+ passes an Event object with `.message`; older versions pass `(event, level, message)`.
       win.webContents.on('console-message', (e, _level, legacyMessage) => {
         const message = typeof legacyMessage === 'string' ? legacyMessage : (typeof e?.message === 'string' ? e.message : '');
         if (!message) return;
@@ -1236,7 +1119,7 @@ app.whenReady().then(async () => {
           return;
         }
         if (message.startsWith('__NC_SSO_CRED__:')) {
-          try { pendingCred = JSON.parse(message.slice('__NC_SSO_CRED__:'.length)); } catch { /* ignore */ }
+          try { pendingCred = JSON.parse(message.slice('__NC_SSO_CRED__:'.length)); } catch {   }
         }
       });
       const injectAutofillAndSaveBar = async () => {
@@ -1329,7 +1212,7 @@ app.whenReady().then(async () => {
             const cookieStr = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
             finish(null, { cookies: cookieStr, sesskey: info?.sesskey || '', userName: info?.userName || '', userId: info?.userId || 0 });
           }
-        } catch { /* page still loading */ }
+        } catch {   }
       };
       win.webContents.on('will-redirect', (event, targetUrl) => {
         if (/^moodlemobile:\/\//i.test(String(targetUrl || ''))) {
@@ -1384,7 +1267,6 @@ app.whenReady().then(async () => {
     if (!/^https?:\/\//i.test(raw)) throw Error('Invalid Moodle URL.');
     return shell.openExternal(raw);
   }));
-  // Apple Notes importer (macOS live NoteStore.sqlite detection + cross-platform NoteStore.sqlite file picker)
   ipcMain.handle('apple-notes:detect-mac', guarded(() => detectMacAppleNotesDb()));
   ipcMain.handle('apple-notes:import-mac', guarded(async () => {
     const det = await detectMacAppleNotesDb();
@@ -1404,8 +1286,6 @@ app.whenReady().then(async () => {
   started = true;
   sendBridge?.start();
   const launchedEuroOffice = process.argv.includes('--euro-office');
-  // Back from a restart for an update: the windows and tabs that were open, each opening its
-  // document again; files the system handed over join the first window.
   const restored = await takeSession(sessionFile()).catch(() => null);
   const initialFiles = launchQueue.splice(0);
   if (restored) {

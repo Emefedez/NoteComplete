@@ -1,9 +1,6 @@
-//! `.nfedit` version 13: the project as an archive (project_archive.rs). Every note and every
-//! older project must come back the same through it, with all that a project keeps.
 use crate::samples::*;
 use noteful_core::{AddedAudio, Editor, InkWord, Line, Origin, ProjectExportOptions, ProjectStudy};
 
-/// Every page as the reader sees it, in display order.
 fn pages(e: &Editor) -> Vec<String> {
     e.page_order()
         .iter()
@@ -39,7 +36,6 @@ fn every_sample_round_trips_through_the_archive() {
         assert!(noteful_core::is_project_archive(&archive));
         let back = Editor::open_project_bytes(&archive).unwrap();
         same(&e, &back);
-        // Without Base64 the file is smaller than the JSON form.
         assert!(archive.len() < e.save_project().unwrap().len() + 4096);
     }
 }
@@ -51,10 +47,8 @@ fn older_projects_open_and_save_as_v13() {
     same(&old, &through_bytes);
     let archive = old.save_project_archive().unwrap();
     same(&old, &Editor::open_project_bytes(&archive).unwrap());
-    // The JSON form of a Noteful project keeps the version its features need.
     let json: serde_json::Value = serde_json::from_str(&old.save_project().unwrap()).unwrap();
     assert!(json["version"].as_u64().unwrap() <= 12);
-    // Hosts that route tar files to the .notecomp opener get the project too.
     same(&old, &Editor::open_notecomplete(&archive).unwrap());
     assert!(noteful_core::notecomplete_audio(&archive)
         .unwrap()
@@ -121,11 +115,9 @@ fn everything_a_project_keeps_survives_the_archive() {
     assert_eq!(back.origin(), e.origin());
     assert_eq!(back.exam(), e.exam());
     assert_eq!(back.study(), e.study());
-    // The JSON form (auto-save copies, sharing) carries the original too, as version 13.
     let json = e.save_project().unwrap();
     assert!(json.contains("\"version\":13"));
     assert_eq!(Editor::open_project(&json).unwrap().origin(), e.origin());
-    // Redo still works after the round trip.
     let mut back = back;
     back.redo();
     e.redo();

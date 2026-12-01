@@ -1,22 +1,14 @@
-//! Paper for written pages: blank, dotted, squared or ruled, ivory or black.
-//! New pages get it as a PDF background (the mechanism Noteful imports from
-//! noteful-mcp), one A4 page per style. Dots and squares are PDF tiling
-//! patterns, so a page costs a few hundred bytes. `paper_svg` draws the same
-//! paper for previews.
 use pdf_writer::{
     types::{LineCapStyle, PaintType, TilingType},
     Content, Finish, Name, Pdf, Rect, Ref, TextStr,
 };
 
-/// A4 in PDF points; Noteful's page is 1.8333 units per point (1091.34 × 1543.46).
 pub const A4_POINTS: [f64; 2] = [595.2756, 841.8898];
 pub const PAGE_SCALE: f64 = 1.833_333_333_333_333_3;
 pub const A4: [f64; 2] = [A4_POINTS[0] * PAGE_SCALE, A4_POINTS[1] * PAGE_SCALE];
-/// Pattern pitch (5 mm) and ruled lines, in points.
 const STEP: f64 = 14.17;
 const RULE_TOP: f64 = 60.;
 const RULE: f64 = 22.7;
-/// The PDF title names its styles, so previews can redraw the paper.
 pub const TITLE_PREFIX: &str = "NoteComplete paper: ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -36,7 +28,6 @@ impl Paper {
         kind: PaperKind::Dot,
         dark: false,
     };
-    /// `dot`, `grid`, `ruled`, `blank`, each also as `dark-dot` or `dot-dark`.
     pub fn parse(name: &str) -> Option<Self> {
         let name = name.trim().to_ascii_lowercase();
         let (base, dark) = if let Some(b) = name.strip_prefix("dark-") {
@@ -88,7 +79,6 @@ impl Paper {
             }
         }
     }
-    /// Baseline of ruled line `n` from the top, in page units (for snapping text).
     pub fn rule_y(n: usize) -> f64 {
         (RULE_TOP + RULE * n as f64) * PAGE_SCALE
     }
@@ -103,7 +93,6 @@ struct Colors {
     rule: [f32; 3],
 }
 
-/// One A4 PDF page per style, in order.
 pub fn paper_pdf(styles: &[Paper]) -> Vec<u8> {
     let mut pdf = Pdf::new();
     let (catalog, tree, info) = (Ref::new(1), Ref::new(2), Ref::new(3));
@@ -123,7 +112,6 @@ pub fn paper_pdf(styles: &[Paper]) -> Vec<u8> {
         content.rect(0., 0., w, h);
         content.fill_nonzero();
         let step = STEP as f32;
-        // A pattern cell with one dot or one corner of the grid.
         let pattern = match style.kind {
             PaperKind::Dot => {
                 let mut cell = Content::new();
@@ -211,7 +199,6 @@ pub fn paper_pdf(styles: &[Paper]) -> Vec<u8> {
     pdf.finish()
 }
 
-/// Pure white PDF pages matching Noteful `sizes` (converted from Noteful units to points).
 pub(crate) fn blank_pdf(sizes: &[[f64; 2]]) -> Vec<u8> {
     let mut pdf = Pdf::new();
     let (catalog, tree, info) = (Ref::new(1), Ref::new(2), Ref::new(3));
@@ -253,7 +240,6 @@ fn hex(c: [f32; 3]) -> String {
     )
 }
 
-/// The same paper as SVG for a page of `size` (page units), for previews.
 pub fn paper_svg(style: Paper, size: [f64; 2]) -> String {
     let c = style.colors();
     let k = size[0] / A4_POINTS[0];

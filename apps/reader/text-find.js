@@ -1,29 +1,31 @@
-// Find in a text document (Ctrl F): every match in the rendered text (or the
-// Markdown editor) marked with the CSS highlight API, the current one stronger;
-// Enter / Shift Enter move between them. Case and accents are ignored, as in
-// the notes' Find. The plain-text editor (a textarea) selects the match instead.
 
-// One character folded for matching; always one character, so offsets map back.
 const fold = (ch) => {
   const f = ch.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
-  return f.length === 1 ? f : ch.toLowerCase().length === 1 ? ch.toLowerCase() : ch;
+  if (f.length === ch.length) return f;
+  const lower = ch.toLowerCase();
+  return lower.length === ch.length ? lower : ch;
 };
-const folded = (text) => [...String(text)].map(fold).join('');
+const folded = text => /^[\x00-\x7f]*$/.test(text)
+  ? text.toLowerCase() : text.replace(/[A-Z]|[^\x00-\x7f]/gu, fold);
 
-// Matches of `query` in a list of text chunks (text nodes): [{ from: [chunk, offset], to: [chunk, offset] }].
+function* matchOffsets(hay, needle) {
+  if (!needle) return;
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) yield at;
+}
 export function findAll(chunks, query) {
   const needle = folded(String(query || '').trim());
   if (!needle) return [];
-  const map = [];
-  let hay = '';
-  chunks.forEach((chunk, c) => {
-    // UTF-16 offsets, as Range wants them.
-    for (let i = 0; i < chunk.length; i++) { hay += fold(chunk[i]); map.push([c, i]); }
-  });
+  const ends = new Uint32Array(chunks.length);
+  let length = 0;
+  const hay = chunks.map((chunk, i) => { ends[i] = length += chunk.length; return folded(chunk); }).join('');
   const out = [];
-  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) {
-    const last = map[at + needle.length - 1];
-    out.push({ from: map[at], to: [last[0], last[1] + 1] });
+  let chunk = 0;
+  for (const at of matchOffsets(hay, needle)) {
+    while (ends[chunk] <= at) chunk++;
+    const from = [chunk, at - (ends[chunk - 1] || 0)];
+    const last = at + needle.length - 1;
+    while (ends[chunk] <= last) chunk++;
+    out.push({ from, to: [chunk, last - (ends[chunk - 1] || 0) + 1] });
   }
   return out;
 }
@@ -41,14 +43,12 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
     count.textContent = !input.value.trim() ? '' : hits.length ? `${current + 1} of ${hits.length}` : 'No matches';
     prev.disabled = next.disabled = !hits.length;
   }
-  // Search again (typing, or the text changed); `keep` stays near the current match.
   function run(keep = false) {
     const area = plainEditor();
     clearMarks();
     if (area) {
-      const text = area.value, needle = folded(input.value.trim());
-      hits = [];
-      if (needle) for (let at = folded(text).indexOf(needle); at >= 0; at = folded(text).indexOf(needle, at + needle.length)) hits.push({ start: at, end: at + needle.length });
+      const needle = folded(input.value.trim());
+      hits = needle ? Array.from(matchOffsets(folded(area.value), needle), start => ({ start, end: start + needle.length })) : [];
     } else {
       const host = root(), nodes = host ? textNodes(host) : [];
       hits = findAll(nodes.map((n) => n.data), input.value).map((hit) => {
@@ -57,18 +57,20 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
         range.setEnd(nodes[hit.to[0]], hit.to[1]);
         return range;
       });
-      if (highlights && hits.length) CSS.highlights.set('text-find', new Highlight(...hits));
+      if (highlights && hits.length) {
+        const collection = new Highlight();
+        for (const hit of hits) collection.add(hit);
+        CSS.highlights.set('text-find', collection);
+      }
     }
     current = keep ? Math.min(current, Math.max(0, hits.length - 1)) : 0;
     show();
     if (hits.length) mark(!keep);
   }
-  // The current match: stronger mark, scrolled into view.
   function mark(scroll = true) {
     const hit = hits[current], area = plainEditor();
     if (!hit) return;
     if (area && hit.start !== undefined) {
-      // Selecting moves the caret: only when going to a match, never while typing in the text.
       if (scroll) {
         area.setSelectionRange(hit.start, hit.end);
         const line = area.value.slice(0, hit.start).split('\n').length - 1, lines = area.value.split('\n').length;
@@ -89,7 +91,6 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
     current = (i + hits.length) % hits.length;
     mark();
   }
-  // Re-search when the document re-renders or is edited while the bar is open.
   function watch(on) {
     watching?.disconnect(); watching = null;
     const host = on && root();
@@ -123,7 +124,6 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
   return {
     open, close,
     toggle: () => (bar.hidden ? open() : close()),
-    // The view switched (Edit, MD): search what is shown now.
     refresh() { if (bar.hidden) return; clearTimeout(debounce); debounce = setTimeout(() => { watch(true); run(true); }, 200); },
     get visible() { return !bar.hidden; },
   };

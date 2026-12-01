@@ -1,5 +1,3 @@
-// Stroke data (shards, index), the pure SVG and practice scoring (docs/CHINESE-INPUT.md §11).
-// Needs the shards built: node tools/build_chinese_strokes.mjs (build_web.py runs it).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -64,7 +62,6 @@ test('scoring accepts the median itself and rejects reversed and wrong strokes',
       assert.ok(scoreStroke(wobbly, medians, i).ok, `${c} stroke ${i + 1}: a little off`);
       if (m.length > 1 && Math.hypot(m[0][0] - m.at(-1)[0], m[0][1] - m.at(-1)[1]) > 120) assert.equal(scoreStroke([...m].reverse(), medians, i).ok, false, `${c} stroke ${i + 1} reversed`);
     });
-    // Another stroke's median in place of the expected one.
     for (let i = 0; i + 1 < medians.length; i++) assert.equal(scoreStroke(medians[i + 1], medians, i).ok, false, `${c}: stroke ${i + 2} drawn for ${i + 1}`);
   }
   const { medians } = raw('一');

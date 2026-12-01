@@ -1,6 +1,3 @@
-// The course's HashMap (activity 6): an array of lists of pairs (separate chaining), the
-// bucket of a key at |hashCode % length|; add replaces the value of a key already there; a
-// load factor over the maximum doubles the array and puts every pair again (rehash).
 import { lineFinder, clampInt, rng } from './common.js';
 
 const source = `public class HashMap<K, V> implements Map<K, V> {
@@ -77,16 +74,14 @@ const source = `public class HashMap<K, V> implements Map<K, V> {
 }`;
 const at = lineFinder(source);
 
-// Java's hashCode: String (s[0]*31^(n-1) + …, 32-bit) and Integer (the value itself).
 export function javaHash(k) {
   if (typeof k === 'number') return k | 0;
   let h = 0;
   const s = String(k);
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0; // UTF-16 units, as Java
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
   return h;
 }
 const keyOf = (s) => (/^-?\d+$/.test(s) ? Number(s) : s);
-// "add Ana 7", "put Ana 7", "get Ana", "remove Ana" (one per line or separated by ;).
 export function parseOps(text) {
   const ops = [], problems = [];
   for (const raw of String(text || '').split(/[\n;]+/)) {

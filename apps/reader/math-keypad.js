@@ -1,15 +1,7 @@
-// The math keypad (docs/SHAPES-TABLES-MATH.md, M3): shown under the page while a math text
-// box is typed. Its keys put LaTeX into the box (a fraction, a power, a root…) with the
-// cursor where the next thing goes; Tab (or →|) moves to the next empty {}. On touch screens
-// it replaces the system keyboard (ABC brings that back), as Photomath's does; with a
-// keyboard it is a palette. "Graph" draws the box's function (graph.js), or empty axes.
-// No library: KaTeX (already used for the boxes) only draws the key labels.
 import { loadKatex } from './rich-text.js';
 import { icon } from './icons.js';
-// Small: MathLive itself loads only when a formula is edited (math-field.js loadMathLive).
 import { mathliveTemplate, MOVES } from './math-field.js';
 
-// ‸ marks where the cursor goes; a selection is put there (selecting x and pressing √ gives √x).
 const C = '‸';
 export const KEY_TABS = [
   ['1 2 3', [
@@ -37,22 +29,18 @@ export const KEY_TABS = [
   ], 'Calculus and logic'],
 ];
 
-// The text after a key: `value` with the template put over the selection [start, end].
 export function applyTemplate(value, start, end, template) {
   const selected = value.slice(start, end), at = template.indexOf(C);
   const body = at < 0 ? template + selected : template.slice(0, at) + selected + template.slice(at + 1);
   const cursor = start + (at < 0 ? body.length : at + selected.length);
   return { value: value.slice(0, start) + body + value.slice(end), cursor };
 }
-// The next empty {} (or [] of a root) after the cursor, or the end; `back` looks before it.
 export function nextSlot(value, from, back = false) {
   const slots = [...value.matchAll(/\{\}|\[\]|\(\)/g)].map((m) => m.index + 1);
   const found = back ? slots.filter((i) => i < from).at(-1) : slots.find((i) => i > from);
   return found ?? (back ? 0 : value.length);
 }
 
-// `onLayout`: the keypad's height changed (keys drawn, a tab chosen), so what it covers did.
-// The caret moved one step in LaTeX text: a command (\frac, \alpha) is one step.
 export function caretStep(value, at, dir) {
   if (dir > 0) {
     if (at >= value.length) return value.length;
@@ -64,14 +52,10 @@ export function caretStep(value, at, dir) {
   return at - (command ? command[0].length : 1);
 }
 
-// `onGraph(latex)`: the Graph key. `onLayout`: the keypad's height changed (keys drawn, a tab
-// chosen), so what it covers did. It types into a text field (LaTeX as text) or into a
-// MathLive field (math-field.js), whichever it is attached to.
 export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } = {}) {
   let area = null, el = null, tab = 0, typing = false, listener = null;
   const touch = () => matchMedia('(pointer: coarse)').matches;
   const isField = () => area?.localName === 'math-field';
-  // Synchronous, so a key typed right after a template lands inside it.
   const command = (name) => area?.executeCommand(MOVES[name]);
   function insert(template) {
     if (!area) return;
@@ -84,8 +68,6 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
     area.setSelectionRange(cursor, cursor);
     area.dispatchEvent(new Event('input'));
   }
-  // Arrows: through the structure in a math field; in text, by LaTeX steps (← →) and between
-  // empty places (↑ ↓).
   function move(dir) {
     if (!area) return;
     if (isField()) return command(dir);
@@ -101,9 +83,7 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
     area.setRangeText('', s === e ? caretStep(area.value, s, -1) : s, e, 'end');
     area.dispatchEvent(new Event('input'));
   }
-  // A key press keeps the typing focus (and the box open) instead of taking it.
   const keep = (b) => { b.addEventListener('pointerdown', (e) => e.preventDefault()); return b; };
-  // Icon buttons like the app's other bars: the name is the tooltip and the accessible label.
   const button = (glyph, title, action, className = '') => {
     const b = keep(Object.assign(document.createElement('button'), { type: 'button', className, title }));
     b.setAttribute('aria-label', title);
@@ -130,7 +110,6 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
     const keyboard = button('keyboard', 'Keyboard: type letters and words', () => {
       typing = !typing;
       area.inputMode = typing ? 'text' : 'none';
-      // The system keyboard shows again only on a fresh focus.
       area.blur(); area.focus();
       draw();
     }, 'math-abc');
@@ -158,7 +137,6 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
     el.querySelector('.math-graph').hidden = !onGraph || !!area?.closest?.('dialog');
     const grid = el.querySelector('.math-keys');
     const katex = await loadKatex().catch(() => null);
-    // Key faces and tab names are typeset, so each shows the symbol it writes.
     const face = (b, label) => { if (katex) katex.render(label, b, { throwOnError: false }); else b.textContent = label; };
     for (const b of el.querySelectorAll('.math-tab')) if (!b.firstChild) face(b, b.dataset.label);
     grid.replaceChildren(...keys.map(([label, template = label]) => {
@@ -168,7 +146,6 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
     }));
     place();
   }
-  // Above the on-screen keyboard (the visual viewport shrinks when it opens).
   function place() {
     const vv = window.visualViewport;
     if (!el || !vv) return;
@@ -176,22 +153,18 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
     if (area) onLayout();
   }
   function keydown(e) {
-    // A math field moves between its places with Tab by itself.
     if (isField() || e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     move(e.shiftKey ? 'up' : 'down');
   }
   return {
     get open() { return !!area; },
-    // Where the keypad starts on screen (what it covers below), for keeping the box in view.
     get top() { return el && !el.hidden ? el.getBoundingClientRect().top : innerHeight; },
-    // A text field or a math field to type into.
     attach(target) {
       if (area === target) return;
       this.detach();
       area = target;
       if (!el) build();
-      // Touch: the keypad is the keyboard of a text field until the keyboard key is pressed.
       typing = !touch();
       if (!typing && !isField()) area.inputMode = 'none';
       area.addEventListener('keydown', keydown);
@@ -209,9 +182,7 @@ export function mathKeypad({ onGraph, onLayout = () => {}, status = () => {} } =
       area = null;
       if (el) el.hidden = true;
     },
-    // Shown inside `parent` (a modal dialog is above everything else on the page).
     mount(parent) { if (!el) build(); if (el.parentElement !== parent) parent.append(el); },
-    // Whether a press went to the keypad (so the box it types into stays open).
     contains: (node) => !!el?.contains(node),
   };
 }

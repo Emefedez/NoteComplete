@@ -1,4 +1,3 @@
-// The flowing Writer document produced by the Markdown exporter.
 import { xmlEscape } from './odt-export.js';
 import { zipFiles } from './zip.js';
 
@@ -87,8 +86,6 @@ const stylesXml = documentXml('styles', `
   <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="MarkdownPage"/></office:master-styles>
 `);
 
-// Pictures have ZIP-relative paths. Formulas use an embedded object directory per
-// MathML document, so Writer can open each equation in its formula editor.
 export function buildMarkdownOdt({ title = 'NoteComplete Document', bodyXml = '', pictures = [], formulas = [], automaticStyles = '' } = {}) {
   const content = documentXml('content', `
     <office:automatic-styles>${tableStyles.join('')}${automaticStyles}</office:automatic-styles>

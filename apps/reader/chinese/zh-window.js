@@ -1,20 +1,14 @@
-// The windows of Chinese mode (the character panel, the convert and vocabulary dialogs, writing
-// practice): the kit's movable window on a computer, a bottom sheet on a phone (CSS .zh-sheet),
-// and inside an open modal dialog (a study card) when opened from one, so it shows over it.
 import { movableWindow, isPhone } from '../prefabs/kit/window.js';
 import { icon } from '../icons.js';
 import { LANGS, zhLang, setZhLang } from './translate.js';
 
 export { isPhone };
-// The open modal <dialog> `near` is in (or the topmost one), where a window must go to be seen.
 export function modalHost(near = null) {
   const own = near?.closest?.('dialog[open]');
   if (own) return own;
   const open = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal'));
   return open.at(-1) || null;
 }
-// `tall`: the height it may grow to at most (it scrolls inside), so a section opened later does
-// not push it up under the app's bars.
 export function zhWindow({ key, title, width = 380, tall = 0, near = null, onClose = null, className = '' }) {
   let win = null;
   const close = () => { win?.destroy(); onClose?.(); };
@@ -30,8 +24,6 @@ export function zhWindow({ key, title, width = 380, tall = 0, near = null, onClo
   return { ...win, close };
 }
 
-// The es | en toggle of the Chinese windows: meanings and translations in Spanish or English,
-// one setting for every window (each toggle follows the others). `onChange(lang)` after a change.
 export function langToggle({ onChange = null } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'zh-lang';

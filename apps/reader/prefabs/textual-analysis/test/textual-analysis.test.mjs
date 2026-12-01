@@ -30,7 +30,6 @@ test('the sample statement: every candidate counted where its words appear', () 
   const model = normalize(card);
   const counts = Object.fromEntries(model.candidates.map((c, i) => [c.name, occurrences(model)[i]]));
   assert.deepEqual(counts, { ActividadAventura: 3, Cliente: 6, ReservaPlaza: 1, nombreCliente: 1, DireccionPostal: 1, numeroTelefono: 1 });
-  // Each candidate keeps its own colour.
   assert.equal(new Set(model.candidates.map((c) => c.colour)).size, model.candidates.length);
 });
 
@@ -115,7 +114,6 @@ test('Create UML diagrams: classes with their members, actors and use cases, lin
   assert.deepEqual([book.props.attributes[0].name, book.props.operations[0].name], ['title', 'lend']);
   assert.deepEqual(uc.elements.map((e) => e.type).sort(), ['actor', 'system', 'useCase']);
   assert.equal(uc.connectors.length, 1, 'the use case is linked to its actor');
-  // Ids and links survive the diagram's normalising, and the candidates point at them.
   assert.equal(cls.id, diagrams[0].id);
   assert.equal(cls.origin.candidates[book.id], analysis.candidates[0].id);
   const linked = normalize(withLinks(analysis, links));
@@ -123,7 +121,6 @@ test('Create UML diagrams: classes with their members, actors and use cases, lin
   assert.deepEqual(linked.candidates[2].uml, [{ diagram: cls.id, element: book.id, list: 'attributes' }]);
   assert.deepEqual(skipped, ['loose']);
   assert.ok(renderUml(cls).svg.includes('Book') && renderUml(uc).svg.includes('Borrow book'));
-  // Candidate ids are stable: the same spec gives the same ids.
   assert.deepEqual(normalize({ text: 'a', candidates: [{ text: 'cliente' }] }).candidates[0].id, normalize({ text: 'b', candidates: [{ text: 'Cliente' }] }).candidates[0].id);
 });
 
@@ -146,12 +143,10 @@ test('groupAnalysisCandidates, makeClassFromAttribute, and syncDiagramWithAnalys
   assert.deepEqual(grouped.classes[0].suggestedAttributes.map((a) => a.name), ['nombreCliente']);
   assert.deepEqual(grouped.looseAttributes.map((a) => a.name), ['nombreCliente', 'numeroTelefono']);
 
-  // Promoting a multi-valued attribute (numeroTelefono) creates class NumeroTelefono with - numeroTelefono.
   const phoneClass = makeClassFromAttribute(analysis.candidates[2]);
   assert.equal(phoneClass.name, 'NumeroTelefono');
   assert.equal(phoneClass.props.attributes[0].name, 'numeroTelefono');
 
-  // Syncing a class diagram links origin and adds missing classes + owned attributes without duplicating.
   const diag = normalizeModel({ ...starterModel('class'), elements: [], connectors: [] });
   const first = syncDiagramWithAnalysis(diag, analysis);
   assert.equal(first.addedElements, 1);

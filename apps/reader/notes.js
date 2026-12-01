@@ -1,9 +1,3 @@
-// Notes: Markdown beside the pages, kept with the note. The editor (TinyMDE,
-// vendor/tinymde) formats and colours Markdown as it is typed; the preview is
-// rendered by the Rust core. `<!-- page N -->` lines tie what follows to a
-// page: clicking one jumps there, and with Follow pages the notes scroll to
-// the current page's section. Loaded on first use; the editor is destroyed
-// when the panel closes, so nothing of it runs while it is hidden.
 import { renderMarkdown } from './rich-text.js';
 import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
@@ -16,7 +10,6 @@ import { makeDragScrollStrip } from './drag-strip.js';
 
 export { PREFAB_LINE, decorateTinyMdeLines, attachMarkdownPrefabContextMenu };
 
-// Logical toolbar grouping for TinyMDE: History | Headings | Inline | Lists | Blocks | Media
 export const MARKDOWN_COMMANDS = [
   'undo', 'redo', '|',
   'h1', 'h2', '|',
@@ -41,9 +34,7 @@ export function loadEditor() {
     document.head.append(script);
   });
 }
-// TinyMDE's options for every Markdown editor of the app: ==highlights== shown as typed.
 export const MARKDOWN_GRAMMAR = { customInlineGrammar: tinyMdeHighlightGrammar() };
-// Positions in the editor are { row, col }; Yjs counts characters from the start.
 export function toIndex(text, { row, col }) {
   const lines = text.split('\n');
   let index = 0;
@@ -54,8 +45,6 @@ export function toRowCol(text, index) {
   const before = text.slice(0, Math.max(0, Math.min(index, text.length))).split('\n');
   return { row: before.length - 1, col: before.at(-1).length };
 }
-// Moves a character index through a Yjs text delta (retain / insert / delete, counted
-// in the text before the change).
 export function moveIndex(index, delta) {
   let at = 0, shift = 0;
   for (const step of delta) {
@@ -70,15 +59,12 @@ export function moveIndex(index, delta) {
   return Math.max(0, index + shift);
 }
 
-// The section of the notes for a page: its marker line, else none.
 export function markerLine(text, page) {
   const lines = text.split('\n');
   const i = lines.findIndex(l => Number(l.match(MARKER)?.[1]) === page);
   return i < 0 ? null : i;
 }
 
-// Two spaces per indent level on every line of a selection in the Markdown editor.
-// `delta` is how much the first line's column moved, so the caret can follow it.
 export function indentNotes(text, first, last, outdent = false) {
   const lines = text.split('\n');
   let delta = 0;
@@ -97,13 +83,9 @@ export function indentNotes(text, first, last, outdent = false) {
 }
 
 export function notesController({ call, jump, currentPage, store, status, editPrefab = null, choosePrefab = null }) {
-  // `core`: notes of a note live in its session (saved with projects and .notecomplete);
-  // an HTML page has no session or pages, so its notes are only kept on this device.
   let text = '', key = '', editor = null, bar = null, saveTimer = 0, previewing = false, core = true;
-  // A sharing session's notes (collab.js): a Y.Text everyone edits, with cursors.
   let shared = null;
   const panel = $('notesPanel');
-  // 中: Chinese input in the notes (chinese/ime.js), its mode kept per note.
   const mdEl = () => $('notesEditor').querySelector('.TinyMDE');
   const zhNotes = zhButton(mdEl);
   const traceBtn = $('notesTraceBtn');
@@ -179,9 +161,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     if (core) await call('setMarkdown', { text }).catch(error => status(error.message, true));
     if (key) await store.set('settings', key, text).catch((e) => console.warn('Save notes:', e));
   }
-  // Marker lines are HTML blocks to the editor: tag them so they show as
-  // chips, and a click on one shows its page. Prefab SVG data-URI lines are
-  // also tagged so they render as compact truncated medallions like page chips.
   function markLines() {
     decorateTinyMdeLines($('notesEditor').querySelector('.TinyMDE'));
   }
@@ -200,9 +179,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       requestAnimationFrame(markLines);
     });
     $('notesEditor').querySelector('.TinyMDE')?.setAttribute('contenteditable', String(!shared || shared.canEdit));
-    // Pictures pasted or dropped in (an animated GIF stays animated).
     attachPictureInput($('notesEditor'), (md) => { if (!shared || shared.canEdit) editor?.paste(md); });
-    // Chinese typed here goes in through the editor (one change, so sharing sees it).
     if (mdEl()) attachIme(mdEl(), { kind: 'contenteditable', insert: (t) => editor?.paste(t), getMode: () => noteMode(fieldMode(zhMode())), setMode: (m) => { setFieldMode(zhMode(), m); setNoteMode(m); syncNotesZh(); } }).addButton(zhNotes);
     syncNotesZh();
     markLines();
@@ -221,7 +198,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     await renderMarkdown($('notesRender'), text, value => call('markdownHtml', { text: value }));
     follow(currentPage());
   }
-  // Scroll the notes (not the caret) to the section of page `index` (0-based).
   function follow(index) {
     if (!core || panel.hidden || !$('notesFollow').checked) return;
     const target = previewing
@@ -229,9 +205,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       : (() => { const line = markerLine(text, index + 1); return line == null ? null : $('notesEditor').querySelector('.TinyMDE')?.children[line]; })();
     target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
-  // Tab indents the notes instead of moving focus to the Home button. Capture on the stable
-  // host (it survives remounts) so an IME handler on .TinyMDE cannot swallow the key; only a
-  // real candidate list gets first refusal, not an empty list that is still loading.
   $('notesEditor').addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
     if (!mdEl()?.contains(event.target)) return;
@@ -297,9 +270,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     else mount().catch(error => status(error.message, true));
   };
   return {
-    // A note was opened: its notes come from the file (project or .notecomplete),
-    // else from what was typed for it on this device.
-    // { core: false }: an HTML page (no session, no pages: no + Page or Follow).
     async load(fingerprint, { core: inCore = true } = {}) {
       if (saveTimer) await flush();
       const placeholderChanged = core !== inCore;
@@ -311,7 +281,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       const inFile = core ? await call('getMarkdown').catch(() => '') : '';
       const kept = key ? await store.get('settings', key).catch(() => '') : '';
       text = inFile || kept || '';
-      // Transcripts appended from Recent (batch-transcribe.js) while the note was closed.
       const pending = key ? await store.get('settings', `notes-pending:${fingerprint}`).catch(() => '') : '';
       if (pending) {
         text = `${text.trimEnd()}${pending}`;
@@ -322,7 +291,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       }
       if (core && text && !inFile) await call('setMarkdown', { text }).catch((e) => console.warn('Set markdown:', e));
       if (text && inFile && key && kept !== inFile) store.set('settings', key, text).catch((e) => console.warn('Save notes:', e));
-      // The placeholder differs between notes and pages: the editor is made again for it.
       if (editor && placeholderChanged) { unmount(); if (!panel.hidden && !previewing) await mount().catch(error => status(error.message, true)); }
       else if (editor) { editor.setContent(text); requestAnimationFrame(markLines); }
       if (previewing && !panel.hidden) render();
@@ -338,7 +306,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       unmount();
     },
     pageChanged: follow,
-    // Notes shared in a session. persist: this reader keeps them (the host); others only edit.
     share(session) {
       shared = session;
       shared.applying = false;
@@ -353,7 +320,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       $('notesEditor').querySelector('.TinyMDE')?.setAttribute('contenteditable', 'true');
       $('notesCursors')?.replaceChildren();
     },
-    // Others' edits arrived: show them, keeping this person's caret where it was in the text.
     remote(next, delta) {
       if (!shared) return;
       const focused = editor && $('notesEditor').contains(document.activeElement);
@@ -372,13 +338,11 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       } else if (previewing && !panel.hidden) render();
       if (shared.persist) save();
     },
-    // This person's caret as a character index, for the others' view of it.
     caret() {
       if (!editor || !$('notesEditor').contains(document.activeElement)) return null;
       const focus = editor.getSelection(), anchor = editor.getSelection(true);
       return focus ? { index: toIndex(text, focus), anchor: anchor ? toIndex(text, anchor) : null } : null;
     },
-    // Where a character index is drawn in the editor, relative to the editor box.
     caretBox(index) {
       const lines = $('notesEditor').querySelector('.TinyMDE')?.children;
       const { row, col } = toRowCol(text, index);
@@ -402,7 +366,6 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     },
     get sharing() { return !!shared; },
     flush: () => (saveTimer ? flush() : Promise.resolve()),
-    // Add Markdown at the end (Scratchpad → Add to notes), in the editor too when it is open.
     async append(markdown) {
       text = text.trim() ? `${text.replace(/\s+$/, '')}\n\n${markdown}\n` : `${markdown}\n`;
       if (editor) editor.setContent(text);

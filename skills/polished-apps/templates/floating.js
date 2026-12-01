@@ -1,10 +1,3 @@
-// Floating windows (Ask AI, audio, quiz, flashcard practice): drag them by their
-// head, resize them from any edge or corner (or anywhere: Ctrl/⌘ + drag moves, Shift + drag
-// resizes from the nearest corner), and they stay inside their area so
-// the head and its × are always reachable. The head gets _ (put away in the
-// window tray at the bottom left, from which it comes back) and □ (small or
-// large) next to ×. Place and size are remembered per window.
-// Stroke icons (24×24, currentColor), the same set as layout.html.
 const PATHS = { minimize: 'M6 17h12', maximize: 'M6 6h12v12H6Z', restore: 'M9 9h9v9H9ZM6 15V6h9' };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
@@ -16,7 +9,6 @@ function icon(name) {
 
 const EDGES = { left: 'l', right: 'r', top: 't', bottom: 'b', 'bottom-left': 'bl', 'bottom-right': 'br', 'top-left': 'tl', 'top-right': 'tr' };
 
-// Keep a rect inside the area: no wider or taller than it, and fully on it.
 export function clampRect({ left, top, width, height }, area, min = { width: 0, height: 0 }) {
   width = Math.max(Math.min(min.width, area.width), Math.min(width, area.width));
   height = Math.max(Math.min(min.height, area.height), Math.min(height, area.height));
@@ -25,7 +17,6 @@ export function clampRect({ left, top, width, height }, area, min = { width: 0, 
   return { left, top, width, height };
 }
 
-// A rect resized by a pointer move (dx, dy) on some edges ('l', 'r', 't', 'b' combined).
 export function resizeRect(start, dx, dy, edges, min, area) {
   let { left, top, width, height } = start;
   if (edges.includes('r')) width = Math.min(area.width - left, Math.max(min.width, start.width + dx));
@@ -43,8 +34,6 @@ export function resizeRect(start, dx, dy, edges, min, area) {
   return { left, top, width, height };
 }
 
-// Stacking: the window used last is in front. Layers start at --window-z, which the
-// focus dimming raises above its veil, so the order is the same with or without it.
 const stack = [];
 function restack() { stack.forEach((w, i) => { w.style.zIndex = `calc(var(--window-z, 26) + ${i})`; }); }
 function raise(el) {
@@ -54,9 +43,8 @@ function raise(el) {
   restack();
 }
 
-// The tray: one button with a caret listing the windows put away; choosing one brings it back.
 let trayEl = null;
-const trayed = new Map(); // element -> { label, restore }
+const trayed = new Map();
 function tray() {
   if (trayEl) return trayEl;
   trayEl = document.createElement('div');
@@ -84,9 +72,6 @@ function renderTray() {
   if (!trayed.size) el.show(false);
 }
 
-// Windows are free on the whole screen below the top bar (`screen`, e.g. the window
-// minus the menubar), over toolbars and side panels; they start where their CSS
-// places them in the work area. Keep the top bar above them so menus stay usable.
 export function floatingWindow(el, { key, head, close, label, compact = null, enabled = () => true, minWidth = 280, minHeight = 200, scroll = false, buttonClass = '', screen = null }) {
   const fixed = () => getComputedStyle(el).position === 'fixed';
   const area = () => {
@@ -96,7 +81,6 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   };
   const min = { width: minWidth, height: minHeight };
   const isCompact = () => !!compact && el.classList.contains(compact.cls);
-  // The window's rect relative to its area, as placed now.
   function current() {
     const r = el.getBoundingClientRect(), a = area();
     return { left: r.left - a.left, top: r.top - a.top, width: r.width, height: r.height };
@@ -108,18 +92,14 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     if (!isCompact()) el.style.height = `${c.height}px`;
     if (save) {
       const keep = { left: c.left, top: c.top, width: c.width, height: isCompact() ? saved()?.height ?? c.height : c.height };
-      try { localStorage.setItem(key, JSON.stringify(keep)); } catch { /* Optional. */ }
+      try { localStorage.setItem(key, JSON.stringify(keep)); } catch {   }
     }
   }
   const saved = () => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const visible = () => enabled() && !el.hidden && (el.tagName !== 'DIALOG' || el.open) && !el.classList.contains('in-tray');
-  // Put back where it was left, inside the current area.
-  // Placed by left/top from the start (not bottom), so □ collapses it under its head
-  // instead of moving the head; width never changes with □.
   function place() {
     if (!visible()) return;
     const s = saved();
-    // First shown: placed by its CSS in the work area, then free on the whole screen.
     if (!el.classList.contains('screen-window')) {
       const r = el.getBoundingClientRect(), stretched = getComputedStyle(el).bottom !== 'auto' && getComputedStyle(el).top !== 'auto';
       el.classList.add('screen-window');
@@ -132,8 +112,6 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     }
     if (s) apply(s);
     else if (!isCompact()) {
-      // Position and width; the height too for windows stretched between two edges
-      // (Ask AI, audio). Others keep following their content until resized by hand.
       const style = getComputedStyle(el), stretched = style.top !== 'auto' && style.bottom !== 'auto';
       const c = clampRect(current(), area(), min);
       Object.assign(el.style, { left: `${c.left}px`, top: `${c.top}px`, width: `${c.width}px`, right: 'auto', bottom: 'auto', margin: '0' });
@@ -141,7 +119,6 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     }
   }
 
-  // Content that scrolls goes in an inner body, so the grips stay on the frame.
   if (scroll) {
     const body = document.createElement('div');
     body.className = 'panel-body';
@@ -150,7 +127,6 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     el.classList.add('has-body');
   }
 
-  // Head buttons: _ (to the tray) and □ (small / large) before ×.
   const away = document.createElement('button');
   away.type = 'button'; away.className = `icon-button window-away ${buttonClass}`.trim();
   away.title = 'Put away (bring it back from the tray at the bottom left)'; away.setAttribute('aria-label', `Put ${label} away`);
@@ -184,7 +160,6 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   restack();
   el.addEventListener('pointerdown', () => raise(el), true);
 
-  // Drag by the head (not its controls).
   head.addEventListener('pointerdown', down => {
     if (!enabled() || down.button !== 0 || down.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) return;
     const start = current(), x = down.clientX, y = down.clientY;
@@ -196,9 +171,6 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   });
   head.classList.add('window-head');
 
-  // Anywhere on the window, as in a tiling window manager: Ctrl (⌘ on a Mac) + drag moves
-  // it, Shift + drag resizes it from the corner nearest the pointer. Text fields keep their
-  // own Shift-click; the click that ends the gesture does not press the button it began on.
   el.addEventListener('pointerdown', down => {
     const mod = down.ctrlKey || down.metaKey, moving = mod && down.button === 0, sizing = mod && down.button === 2;
     if (!enabled() || down.altKey || !(moving || sizing) || !visible()) return;
@@ -227,12 +199,10 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }, true);
 
-  // Ctrl + right button is a resize here, not a context menu.
   el.addEventListener('contextmenu', e => {
     if ((e.ctrlKey || e.metaKey) && !e.target.closest('input, textarea, select, [contenteditable="true"], .panel-grip')) e.preventDefault();
   }, true);
 
-  // Resize from every edge and corner.
   for (const [name, edges] of Object.entries(EDGES)) {
     const grip = document.createElement('div');
     grip.className = `panel-grip grip-${name}`;
@@ -248,13 +218,10 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     };
   }
 
-  // Closing takes it out of the tray; showing it, or making it large again, puts it
-  // back in place (only then: other class changes, like dragging, leave it alone).
   let wasShown = visible(), wasCompact = isCompact();
   new MutationObserver(() => {
     const closed = el.hidden || (el.tagName === 'DIALOG' && !el.open) || !enabled();
     if (closed && el.classList.contains('in-tray')) el.classList.remove('in-tray');
-    // Closed, or brought back by the app itself: off the tray.
     if ((closed || !el.classList.contains('in-tray')) && trayed.delete(el)) renderTray();
     const shown = visible(), small = isCompact();
     if (shown && !wasShown) raise(el);

@@ -1,9 +1,7 @@
-// Keep native selects as the data source; expose one consistent, opaque menu.
 const controls = new Map();
 let active = null;
 export function refreshSelects() { for (const control of controls.values()) control.sync(); }
 export function enhanceSelects() {
-  // Dialog selects (data-native) and multi-selects stay native controls.
   for (const select of document.querySelectorAll('select:not([multiple]):not([data-native])')) {
     if (controls.has(select)) continue;
     const button = document.createElement('button');
@@ -82,9 +80,6 @@ export function enhanceSelects() {
   }
 }
 document.addEventListener('pointerdown', event => { if (active && !event.target.closest('.select-menu') && !active.button.contains(event.target)) active.close(); });
-// Scrolling that moves the trigger closes its menu. Not right after opening: on phones the
-// compact bar expands when touched and the page shifts to make up for it, and momentum
-// scrolling can still be running; those would close the menu as it appears.
 const settled = () => active && performance.now() - active.openedAt > 400;
 window.addEventListener('resize', () => { if (settled()) active.close(); });
 document.addEventListener('scroll', event => {

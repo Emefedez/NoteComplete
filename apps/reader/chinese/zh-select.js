@@ -1,12 +1,3 @@
-// Chinese selected anywhere (docs/CHINESE-INPUT.md §16): a small bar of icons beside the
-// selection, as the grab tool's, with Translate, Look up, Stroke order and Listen. It shows for
-// characters, and for pinyin written out ("nǐ hǎo", "ni3 hao3"), which is turned into characters
-// first; pinyin shown over characters (<rt>) is left out of what is selected. Translate opens a
-// window with the translation to Spanish or English (es | en) and, on a button, the colours: each
-// word of the sentence and the part of the translation that says it in the same colour.
-//   installZhSelection(host)   once; host: { pageText(selection) → text or "" for page text,
-//                              openTracePrefab(text), status(msg, bad) }
-//   openTranslation(text, { near })
 import { icon } from '../icons.js';
 import { openContextMenu } from '../context-menu.js';
 import { adaptMath, adaptMathToLatex, isInsideMathDelimiters } from '../math/math-adapt.js';
@@ -26,7 +17,6 @@ const isTextField = (node) =>
   node instanceof HTMLTextAreaElement ||
   (node instanceof HTMLInputElement && (!node.type || node.type === 'text' || node.classList.contains('math-bar-input')));
 
-// The text of a DOM selection without the pinyin over characters (<rt>, <rp>, the page's .zh-ruby).
 export function selectionText(sel) {
   if (!sel?.rangeCount || sel.isCollapsed) return '';
   const range = sel.getRangeAt(0);
@@ -42,8 +32,6 @@ export function selectionText(sel) {
   return out;
 }
 
-// ---- The bar ----
-// fromSelection: the bar is for the selection (it goes when the selection does).
 let bar = null, barFor = '', barNear = null, fromSelection = false;
 function hideBar() { if (bar) bar.hidden = true; barFor = ''; barNear = null; }
 function iconButton(name, title, run, { keepBarUntilRun = false } = {}) {
@@ -52,7 +40,6 @@ function iconButton(name, title, run, { keepBarUntilRun = false } = {}) {
   b.title = title;
   b.setAttribute('aria-label', title);
   b.append(icon(name));
-  // The selection stays while a button is pressed.
   b.addEventListener('pointerdown', (e) => e.preventDefault());
   b.onclick = (e) => {
     e.stopPropagation();
@@ -142,7 +129,6 @@ function buildRow(tag, controls) {
   row.append(el('span', 'sel-bar-tag', tag), ...items);
   return row;
 }
-// Also for text found another way (the grab tool's region): `rect` in client pixels.
 export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null) {
   fromSelection = selection;
   const isEditable = typeof replace === 'function';
@@ -182,8 +168,6 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     ]));
 
     if (inTinyMde) {
-      // A Format action on visible maths must replace the whole $…$ expression, not just the
-      // selected words inside it (which would leave Markdown markers inside the TeX).
       const formatReplace = mathText && replaceFormula ? replaceFormula : replace;
       const mark = (value, tag) => formatReplace(wrapHighlight(mathText || value, tag));
       rows.push(buildRow('Format', [
@@ -225,7 +209,6 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   bar.replaceChildren(wrap);
   barFor = text;
   barNear = near;
-  // In the open modal dialog the selection is in, so it shows over it.
   const dialog = near?.closest?.('dialog[open]');
   if (dialog && bar.parentElement !== dialog) dialog.append(bar);
   else if (!dialog && bar.parentElement !== document.body) document.body.append(bar);
@@ -243,7 +226,6 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   });
 }
 
-// The selection worth a bar at the end of a gesture: { text, rect, near, replace, insideMath } or null.
 function rangeInsideMath(editable, range) {
   try {
     const pre = document.createRange();
@@ -256,8 +238,6 @@ function rangeInsideMath(editable, range) {
     return false;
   }
 }
-// The whole $…$ expression the selection is in, so a Format action wraps the formula
-// instead of putting Markdown markers inside the LaTeX (which KaTeX cannot render).
 function mathTextFor(editable, range) {
   try {
     const full = editable.textContent || '';
@@ -269,11 +249,9 @@ function mathTextFor(editable, range) {
     let m;
     while ((m = re.exec(full))) if (start < m.index + m[0].length && end > m.index)
       return { text: m[0], start: m.index, end: m.index + m[0].length };
-  } catch { /* Not a formula. */ }
+  } catch {   }
   return null;
 }
-// The DOM Range covering absolute text offsets in an editable, so a Format action can replace
-// the whole formula instead of just the words the user selected inside it.
 function rangeAtOffsets(editable, from, to) {
   try {
     const doc = editable.ownerDocument || document;
@@ -286,7 +264,7 @@ function rangeAtOffsets(editable, from, to) {
       if (started && to <= next) { range.setEnd(n, Math.max(0, to - pos)); return range; }
       pos = next;
     }
-  } catch { /* Out of range. */ }
+  } catch {   }
   return null;
 }
 function currentSelection(lastPointer) {
@@ -352,8 +330,6 @@ export function installZhSelection(h = {}) {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && bar && !bar.hidden) { hideBar(); return; }
-    // Alt + Left/Right (with or without Shift): jump / select to line start or end in editable fields
-    // (complements native Ctrl + Left/Right for word-by-word movement & selection).
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const active = document.activeElement;
       if (isTextField(active) && !active.closest(SKIP)) {
@@ -455,11 +431,10 @@ export function installZhSelection(h = {}) {
   addEventListener('scroll', () => hideBar(), { capture: true, passive: true });
 }
 
-// ---- The translation window ----
 let win = null;
 const COLOUR_KEY = 'notecomplete-zh-colours';
 const coloursWanted = () => { try { return localStorage.getItem(COLOUR_KEY) === '1'; } catch { return false; } };
-const wantColours = (on) => { try { localStorage.setItem(COLOUR_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+const wantColours = (on) => { try { localStorage.setItem(COLOUR_KEY, on ? '1' : '0'); } catch {   } };
 
 export async function openTranslation(text, { near = null, to = null, openSearch = false, replace = null } = {}) {
   text = String(text || '').trim().slice(0, MAX);
@@ -576,7 +551,6 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   w.foot.replaceChildren(...[colourBtn, copyBtn, replaceBtn].filter(Boolean));
   w.foot.classList.add('zh-lk-actions');
 
-  // The sentence as words (the dictionary's own split), each a link to its look-up.
   async function split() {
     try {
       const { chinese } = await import('./client.js');
@@ -618,7 +592,6 @@ export async function openTranslation(text, { near = null, to = null, openSearch
     parts.push(t.slice(at));
     out.replaceChildren(...parts);
   }
-  // Colours: each word's own translation (one request for all) and, in English, its meanings.
   async function paint() {
     const canColour = hasHan(source) && (targetLang === 'es' || targetLang === 'en');
     colourBtn.hidden = !canColour;
@@ -663,7 +636,6 @@ export async function openTranslation(text, { near = null, to = null, openSearch
     }
   }
 
-  // Pinyin: the characters first, with the dictionary of the input method.
   if (!hasHan(text) && isPinyin(text)) {
     from.textContent = `From pinyin: ${text}`;
     src.textContent = 'Reading the pinyin…';

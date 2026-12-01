@@ -1,11 +1,6 @@
-// The engine (worker.js, the Rust core compiled to WebAssembly) behind a request/reply
-// interface. WebAssembly memory can only grow, so a big note leaves its memory taken for
-// good; closing one therefore replaces the worker (`release`), and a small one is only
-// freed inside the engine.
 export const RECYCLE_BYTES = 32 * 1024 * 1024;
 
 export class Engine {
-  // create() returns a new worker; onReady(), onFatal(text) and onError(message) report on it.
   constructor({ create, threshold = RECYCLE_BYTES, onReady = () => {}, onFatal = () => {}, onError = () => {} }) {
     Object.assign(this, { create, threshold, onReady, onFatal, onError });
     this.pending = new Map();
@@ -41,14 +36,12 @@ export class Engine {
       this.worker.postMessage({ id, ...message }, transfer);
     });
   }
-  // A note of `bytes` is now open in the engine.
   opened(bytes) { this.size = bytes; }
-  // The note was closed. Returns true when the worker was replaced.
   release() {
     const big = this.size >= this.threshold;
     this.size = 0;
     if (!big) {
-      this.call({ op: 'close' }).catch(() => { /* Optional. */ });
+      this.call({ op: 'close' }).catch(() => {   });
       return false;
     }
     const old = this.worker;

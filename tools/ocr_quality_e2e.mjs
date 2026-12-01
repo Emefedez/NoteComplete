@@ -1,9 +1,3 @@
-// Browser check of text recognition at both qualities, with Chinese (Chromium, after a
-// web build; needs the network for Tesseract's language data, fetched here with curl).
-// A picture with Spanish and Chinese lines is opened as a note and recognized at normal
-// and high quality, with the Spanish word lists; Find then finds the words, Chinese by
-// characters.
-//   node tools/ocr_quality_e2e.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,17 +9,14 @@ const server = await startReader({ port: 0 });
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1300, height: 950 } });
 const fetched = [];
-// Language data through curl (it knows this machine's proxy), kept between runs.
 const fromNetwork = async (route) => {
   const url = route.request().url(), file = join(cache, url.replace(/[^\w.-]+/g, '_'));
   fetched.push(url);
   if (!existsSync(file)) execFileSync('curl', ['-sSfL', '-o', file, url]);
   await route.fulfill({ body: readFileSync(file), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } });
 };
-// Language data (jsDelivr) and the Spanish word lists (jsDelivr, GitHub).
 await ctx.route('https://cdn.jsdelivr.net/**', fromNetwork);
 await ctx.route('https://raw.githubusercontent.com/**', fromNetwork);
-// The picture: printed Spanish and Chinese lines, rendered by the browser.
 const art = await ctx.newPage();
 await art.setContent(`<body style="margin:0;background:#fff;font:34px 'WenQuanYi Zen Hei',sans-serif;padding:60px;width:1100px">
   <p>La memoria caché guarda los datos más usados del procesador.</p>
@@ -73,7 +64,6 @@ console.log('· normal quality:', `${(normalTime / 1000).toFixed(1)} s`, normal)
 
 t = Date.now();
 fetched.length = 0;
-// Quick result first (the default): while the extra passes run, Find already has the words.
 let duringRun = null;
 await recognize('high', async () => {
   await p.waitForFunction(() => /improving/.test(document.getElementById('jobArea').textContent), null, { timeout: 300000 });

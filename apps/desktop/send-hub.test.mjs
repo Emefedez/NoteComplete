@@ -37,7 +37,6 @@ test('targets: the focused window’s notebook is the default; Recent skips what
   assert.deepEqual(list.open.map((t) => t.id), ['tab:3', 'tab:1']);
   assert.equal(list.default, 'tab:3');
   assert.deepEqual(list.recent, [{ id: 'path:/c.noteful', title: 'C', path: '/c.noteful' }]);
-  // No focused window (the browser has the focus): the active notebook of the first window.
   assert.equal(listTargets({ windowsInOrder: [{ id: 8, focused: false, tabs: [{ id: 1, active: true }] }], states, recent: [] }).default, 'tab:1');
 });
 
@@ -89,7 +88,6 @@ test('install: helper registered only in browsers that exist, extension unpacked
   await rm(dir, { recursive: true, force: true });
 });
 
-// The browser's side of the host: length-prefixed JSON.
 function hostClient(child) {
   let buffered = Buffer.alloc(0);
   const queue = [], waiters = [];

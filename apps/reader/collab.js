@@ -1,10 +1,3 @@
-// Sharing sessions in the reader (docs/COLLABORATION.md), loaded only when one starts:
-// - the host (desktop app) shares its notes and pairs drawing tablets: QR code, short code,
-//   invite link and the people list;
-// - a guest edits the shared notes, full width, with everyone's cursors;
-// - a drawing tablet (a phone or tablet, in the app or a browser) shows the host's note
-//   with only a tool dock, and draws on it: the edits are the host's own edits.
-// The protocol is in sync.js; the host's server in apps/desktop/collab-server.js.
 import { SyncClient, parseInvite, applyTextDiff, sendPack } from './sync.js';
 import { icon } from './icons.js';
 import { base64UrlDecode, base64UrlEncode, renderQrSvg, showQrTransfer, QrReceiver, describeQrEnvelope } from './qr-transfer.js';
@@ -15,13 +8,11 @@ const $ = (id) => document.getElementById(id);
 const LOCAL = Symbol('local notes edit');
 const NAME_KEY = 'notecomplete-collab-name';
 const SIDE_KEY = 'notecomplete-tablet-dock';
-// The desktop bridge's online-access events are listened to once for the whole tab.
 let onlineHooked = false;
 const DRAWING = new Set(['draw', 'highlight', 'erase', 'tape', 'shape']);
 let session = null;
 let yjsLoading = null;
 
-// Yjs, its sync and awareness protocols, vendored by tools/build_web.py.
 function loadYjs() {
   return yjsLoading ||= Promise.all([
     import('./vendor/yjs/yjs.mjs'),
@@ -36,7 +27,7 @@ function qrSvg(text) {
   return renderQrSvg(text);
 }
 const remembered = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
-const remember = (name) => { try { localStorage.setItem(NAME_KEY, name); } catch { /* Optional. */ } };
+const remember = (name) => { try { localStorage.setItem(NAME_KEY, name); } catch {   } };
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
@@ -46,7 +37,6 @@ function el(tag, props = {}, ...children) {
   node.append(...children.filter((c) => c != null));
   return node;
 }
-// One dialog for every sharing step; its contents are replaced.
 function dialog(title, ...body) {
   let d = $('collabDialog');
   if (!d) {
@@ -64,9 +54,6 @@ function iconBtn(glyph, label, props = {}) {
   return el('button', { type: 'button', ...props }, ...(glyph ? [icon(glyph)] : []), el('span', { textContent: label }));
 }
 
-// Study → Send study material…: the open note's flashcard decks, quizzes and Markdown notes, to
-// another NoteComplete that is sharing (address and PIN, or its link, on this network or online),
-// or as a .ncstudy file. The other side is asked before anything is kept.
 export const openStudySend = (host, aimed = null) => openStudyShare(host, { aimed });
 export async function openStudyShare(host, { aimed = null, tab = 'send' } = {}) {
   const { buildPack, describePack, summary, KINDS } = await import('./study-pack.js');
@@ -82,11 +69,10 @@ export async function openStudyShare(host, { aimed = null, tab = 'send' } = {}) 
   const code = el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', placeholder: '123 456', maxLength: 7, 'aria-label': 'PIN' });
   const who = el('input', { type: 'text', maxLength: 40, value: remembered(), placeholder: 'Your name (they see it)', 'aria-label': 'Your name' });
   const state = el('p', { className: 'muted', role: 'status', textContent: '' });
-  // Scan the other NoteComplete's QR code with this device's camera.
   const scan = iconBtn('qr', 'Scan its QR code', { hidden: !canScanQr(), onclick: async () => {
     try { const { scanQr } = await import('./qr-scan.js'); const text = await scanQr(state); link.value = text; state.textContent = 'Scanned. Type the PIN if the code did not include one, then Send.'; } catch (e) { state.textContent = e.message; }
   } });
-  try { link.value = localStorage.getItem('notecomplete-collab-address') || ''; } catch { /* Optional. */ }
+  try { link.value = localStorage.getItem('notecomplete-collab-address') || ''; } catch {   }
   const build = () => buildPack({ title: material.title, fingerprint: material.fingerprint, from: who.value.trim(), study: material.study, include: Object.fromEntries(KINDS.map(([kind]) => [kind, boxes[kind].input.checked])) });
   const save = iconBtn('save', 'Save as a file', { title: 'A .ncstudy file to send by any means; the other NoteComplete opens it with File → Import…', onclick: async () => {
     try { const pack = build(); await host.download(JSON.stringify(pack), `${material.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')} - study.ncstudy`, 'application/json'); state.textContent = `Saved: ${describePack(pack)}.`; } catch (e) { state.textContent = e.message; }
@@ -111,10 +97,9 @@ export async function openStudyShare(host, { aimed = null, tab = 'send' } = {}) 
     try {
       const pack = build();
       const invite = aimed || parseInvite(link.value, code.value, 'sender');
-      // An https page (the web app) cannot open a plain ws:// connection: browsers block it.
       if (location.protocol === 'https:' && invite.url.startsWith('ws:')) throw Error('This page is on https, so the browser blocks a plain network address. Use the other NoteComplete’s online link (https://…, from its Online tab), send from the desktop app, or save the material as a file and open it there.');
       if (invite.role !== 'sender') throw Error('That is a drawing tablet link. Use the address and PIN, or the notes link.');
-      if (!aimed && !/^[a-z]+:\/\//i.test(link.value.trim())) try { localStorage.setItem('notecomplete-collab-address', link.value.trim()); } catch { /* Optional. */ }
+      if (!aimed && !/^[a-z]+:\/\//i.test(link.value.trim())) try { localStorage.setItem('notecomplete-collab-address', link.value.trim()); } catch {   }
       if (who.value.trim()) remember(who.value.trim());
       const text = JSON.stringify(pack);
       const steps = { connecting: 'Connecting…', sending: 'Sending…', waiting: 'Sent. Waiting for the other NoteComplete to accept it…' };
@@ -134,8 +119,6 @@ export async function openStudyShare(host, { aimed = null, tab = 'send' } = {}) 
   (aimed ? who : link.value ? code : link).focus();
 }
 
-// One dialog for study material: Send (what and to whom, or a file) and Receive (the QR code and PIN
-// for another NoteComplete, or a file). In a browser, which cannot accept connections, Receive is the file.
 function studyDialog(host, sendPanel, tab, aimed = null) {
   const receivePanel = el('div', { className: 'collab-panel', hidden: true });
   const bar = el('div', { className: 'collab-tabs', role: 'tablist', 'aria-label': 'Send or receive study material' });
@@ -194,7 +177,6 @@ async function deliverReceivedPayload(host, payload) {
     host.status(`Opened “${safeName}” received via offline QR.`);
     return;
   }
-  // A picture (or other small file) sent from a page's or an item's Export → Send by QR.
   if (payload?.kind === 'file' && payload.base64) {
     const safeName = String(payload.name || 'Received').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
     await host.download(new Blob([base64UrlDecode(payload.base64)], { type: payload.mime || 'application/octet-stream' }), safeName, payload.mime);
@@ -310,7 +292,7 @@ async function fillReceive(host, panel, { onCleanup } = {}) {
         const scanned = await scanQrFrames(async (raw, helpers) => {
           if (isWebRtcSignal(raw)) return { done: true, value: { kind: 'webrtc', raw } };
           if (/^https?:\/\/.*#/i.test(raw)) {
-            try { return { done: true, value: { kind: 'invite', invite: parseInvite(raw) } }; } catch { /* Fall through. */ }
+            try { return { done: true, value: { kind: 'invite', invite: parseInvite(raw) } }; } catch {   }
           }
           const step = await offlineRx.accept(raw);
           if (step.ignored) return null;
@@ -378,7 +360,6 @@ async function fillReceive(host, panel, { onCleanup } = {}) {
   session.codeClock = setInterval(() => session.tickCode(), 1000);
 }
 
-// A pack sent by another NoteComplete: asks, keeps it, and answers the sender.
 async function askAboutPack(session, id, pack, from) {
   const { describePack } = await import('./study-pack.js');
   return new Promise((resolve) => {
@@ -465,14 +446,6 @@ function noteShareBridge() {
   return null;
 }
 
-/**
- * Export → Share with others → Share note via QR…  (also Home → Recent → Share, with `file`:
- * several notes packed in one .zip by batch-share.js, sent as they are with no format choice)
- * On desktop & Android: serves the chosen note (.nfedit, .notecomp, or .noteful) over the local
- * sharing server (plus optional Cloudflare online link on desktop), or sends directly via
- * zero-server WebRTC P2P QR / compact offline QR stream.
- * In web browsers & iOS: creates a zero-account WebRTC P2P QR transfer (and offline QR for small notes).
- */
 const MAX_OFFLINE_NOTE_BYTES = 48 * 1024;
 const formatByteSize = (n) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${(n / 1024).toFixed(n >= 102400 ? 0 : 1)} KB`);
 
@@ -496,7 +469,6 @@ export async function openShareNoteQr(host, { file = null, title = 'Share note v
       }
     },
   });
-  // The file to send, and a copy saved instead: the open note in the chosen format, or `file`.
   const exportNow = () => (file ? Promise.resolve(file) : host.exportNote(format, format === 'project' ? projectOptions : undefined));
   const saveCopy = () => (file ? host.download(file.bytes, file.name, file.mime) : host.exportAndDownload(format, format === 'project' ? projectOptions : undefined));
   const formats = file ? [] : [
@@ -747,7 +719,6 @@ export async function openShareNoteQr(host, { file = null, title = 'Share note v
   await render();
 }
 
-/** Unified Receive dialog for notes, quizzes, flashcards, WebRTC P2P, Wi-Fi PIN, and files. */
 export async function openReceiveNoteQr(host) {
   let cleanupReceive = null;
   const stage = el('div', { className: 'collab-panel' });
@@ -759,7 +730,6 @@ export async function openReceiveNoteQr(host) {
   }, { once: true });
 }
 
-// Entry point (app.js): mode is host, join-tablet, join-notes or link (an invite URL).
 export async function openCollab(host, mode) {
   if (session && (mode === 'share-menu' || (mode === 'host' && session.role !== 'host'))) return session.showSession();
   if (session && mode !== 'host') throw Error('Leave the current session first.');
@@ -774,7 +744,6 @@ export async function openCollab(host, mode) {
   return joinDialog(host, mode === 'join-tablet' ? 'tablet' : 'guest');
 }
 
-// Share on a device that cannot host (browser, phone): the two ways to join.
 function joinMenu(host) {
   const go = (mode) => () => { closeDialog(); openCollab(host, mode).catch((e) => host.status(e.message, true)); };
   dialog('Share',
@@ -785,7 +754,6 @@ function joinMenu(host) {
     buttons(el('button', { type: 'button', textContent: 'Close', onclick: closeDialog })));
 }
 
-// Host: choose what to share, then start the server and connect to it.
 function hostDialog(host) {
   const choice = (value, label, detail, checked = false) => el('label', { className: 'collab-choice' },
     el('input', { type: 'radio', name: 'collabNotes', value, checked }), el('span', {}, el('strong', { textContent: label }), el('small', { className: 'muted', textContent: detail })));
@@ -813,14 +781,13 @@ function hostDialog(host) {
     }
   };
 }
-// Guest or tablet: a link, or the computer's address and code.
 function joinDialog(host, role) {
   const tablet = role === 'tablet';
   const link = el('input', { type: 'text', autocomplete: 'off', placeholder: '192.168.1.20:41237 or the link', spellcheck: false });
   const code = el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', placeholder: '123 456', maxLength: 7 });
   const go = el('button', { className: 'primary', type: 'submit', textContent: 'Join' });
   const error = el('p', { className: 'collab-error', hidden: true });
-  try { link.value = localStorage.getItem('notecomplete-collab-address') || ''; } catch { /* Optional. */ }
+  try { link.value = localStorage.getItem('notecomplete-collab-address') || ''; } catch {   }
   const form = el('form', { method: 'dialog', className: 'collab-join' },
     el('label', {}, el('span', { textContent: 'Computer address or link' }), link),
     el('label', {}, el('span', { textContent: 'PIN (when you typed an address, not a link)' }), code),
@@ -838,7 +805,7 @@ function joinDialog(host, role) {
       const invite = parseInvite(link.value, code.value, role);
       if (tablet && invite.role !== 'tablet') throw Error('That is a notes invite; use File → Join shared notes.');
       if (!tablet && invite.role === 'tablet' && /[#]/.test(link.value)) throw Error('That is a drawing tablet link; use File → Join as drawing tablet.');
-      if (!/^[a-z]+:\/\//i.test(link.value.trim())) try { localStorage.setItem('notecomplete-collab-address', link.value.trim()); } catch { /* Optional. */ }
+      if (!/^[a-z]+:\/\//i.test(link.value.trim())) try { localStorage.setItem('notecomplete-collab-address', link.value.trim()); } catch {   }
       closeDialog();
       await join(host, invite);
     } catch (e) {
@@ -852,11 +819,9 @@ async function join(host, invite) {
   session = new Session(host, { ...invite, name: remembered(), yjs });
   host.status(invite.role === 'tablet' ? 'Connecting to the computer…' : 'Joining the shared notes…');
   if (invite.role === 'tablet') session.loading('Connecting to the computer…');
-  // A guest sees each step in a small bar that leaves the notes usable.
   else session.loading('Connecting…', { inline: true });
 }
 
-// "147 MB", "3.4 MB", "820 KB"; "1 min 5 s".
 const megabytes = (bytes) => (bytes >= 1e6 ? `${bytes >= 1e7 ? Math.round(bytes / 1e6) : (bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 const duration = (seconds) => (seconds >= 90 ? `${Math.round(seconds / 60)} min` : seconds >= 60 ? '1 min' : `${Math.max(1, seconds)} s`);
 
@@ -875,21 +840,13 @@ class Session {
     host.setCollab(this);
     this.client.connect();
   }
-  // Ink goes through the shared order only while it matters: someone follows the note (a
-  // tablet or a guest, for the host), or this is a tablet or a guest. Otherwise the host
-  // edits exactly as without a session.
   get ink() {
     if (this.client.state !== 'open') return false;
     if (this.role === 'tablet' || this.role === 'guest') return this.client.loaded;
     return this.role === 'host' && this.host.kind === 'note' && this.people.some((p) => p.role === 'tablet' || p.role === 'guest');
   }
-  // A guest of a view-only session sees the note but cannot change it.
   get readOnly() { return this.role === 'guest' && this.client.loaded && !this.client.canEdit; }
   submit(op, args) { return this.client.submit(op, args); }
-  // Another person's stroke drawn live is now a real edit: its line goes to the page, which
-  // keeps it until a render there has the stroke (app.js holdInk). Dropping it here left a
-  // gap until the page was redrawn. A person's strokes reach the shared order in the order
-  // they were drawn, so it is the oldest of theirs on that page.
   apply(entry, mine) {
     let line = null;
     if (!mine && (entry.op === 'draw' || entry.op === 'erase')) {
@@ -906,12 +863,9 @@ class Session {
     }
     return this.host.applyShared(entry, mine, line);
   }
-  // Tablets and guests: the host's note, as a project.
   async load({ project, title }) {
     for (let i = 0; i < 200 && (!this.host.ready || this.host.busy); i++) await new Promise((r) => setTimeout(r, 50));
     const view = this.view();
-    // A guest sees the pages as they are made (the first one's PDF can take a moment) and the
-    // notes beside them, not the notes alone until the whole first page is drawn.
     if (this.role === 'guest') {
       document.body.classList.remove('guest-mode');
       this.loading('Loading the note…', { inline: true });
@@ -924,13 +878,9 @@ class Session {
     }
     this.restoreView(view);
     this.waiting(false);
-    // The note is open: the app may now cache itself for offline use (app.js).
     dispatchEvent(new Event('notecomplete:joined'));
     if (this.role === 'guest') {
-      // The note itself, its pages and tools, not only the notes: guest-mode is the layout
-      // for a session with no note open (enterGuest), and it hid the pages and the tool bar.
       document.body.classList.remove('guest-mode');
-      // Opening a note loads its own notes: the panel goes back to the shared ones.
       document.body.classList.toggle('guest-readonly', !this.client.canEdit);
       if (!this.client.canEdit) this.host.setTool?.('pan');
       const notes = await this.host.notesApi();
@@ -944,9 +894,6 @@ class Session {
     this.loading(null);
     this.host.status(`Drawing on “${title || 'the note'}”.`);
   }
-  // A full-screen "Connecting… / Loading the note…" with a moving bar; null hides it.
-  // `inline` (guests): a small bar at the top that leaves the page and the notes usable.
-  // `fraction` (0..1) makes the bar show how far it is; `detail` is a second line (speed, time left).
   loading(text, { inline = false, fraction = null, detail = '' } = {}) {
     if (!text) { this.loader?.remove(); this.loader = null; this.transfer = null; return; }
     if (this.loader && this.loader.classList.contains('inline') !== inline) { this.loader.remove(); this.loader = null; }
@@ -964,15 +911,12 @@ class Session {
     if (fraction != null) bar.style.setProperty('--p', `${Math.round(Math.max(0, Math.min(1, fraction)) * 1000) / 10}%`);
     else bar.style.removeProperty('--p');
   }
-  // How the note is arriving (the sync client's progress events): the computer preparing it, the
-  // bytes received with the speed and time left, then opening it.
   joinProgress({ stage, done, total }) {
     const inline = this.role === 'guest' || !!this.host.doc;
     if (stage === 'preparing') { this.transfer = null; return this.loading('The computer is preparing the note…', { inline }); }
     if (stage === 'opening') { this.transfer = null; return this.loading('Opening the note…', { inline }); }
     if (stage !== 'receiving') return;
     const now = Date.now(), t = (this.transfer ||= { at: now, last: now, lastDone: 0, rate: 0 });
-    // A smoothed speed from the last few parts; the time left comes from it.
     if (now - t.last >= 400 && done >= t.lastDone) {
       const instant = (done - t.lastDone) / ((now - t.last) / 1000);
       t.rate = t.rate ? t.rate * 0.7 + instant * 0.3 : instant;
@@ -993,7 +937,6 @@ class Session {
       if (this.role === 'guest') this.enterGuest();
       if (this.role === 'host') { this.documentChanged(); this.settingsChanged(); }
       else this.host.setSharedAutosave?.(detail.autosave);
-      // resumed: back after a dropped connection, with the note still open here.
       if (this.role === 'guest') {
         this.loading(detail.open && !detail.resumed ? 'Loading the note…' : null, { inline: true });
         if (!detail.resumed) this.askName(detail.name);
@@ -1010,7 +953,6 @@ class Session {
       pack.list[detail.index] = detail.data;
       if (pack.list.filter((x) => x != null).length < pack.parts) return;
       this.packs.delete(detail.id);
-      // One question at a time, in the order they came.
       this.packQueue = (this.packQueue || Promise.resolve()).then(async () => {
         try {
           const { readPack } = await import('./study-pack.js');
@@ -1022,12 +964,10 @@ class Session {
     } else if (type === 'text') {
       this.showText(detail);
     } else if (type === 'resynced') {
-      // Host: a tablet's or guest's copy no longer matched, and is being sent the note again.
       host.status(`${detail.name || 'A device'} had drifted out of sync; sending it the note again.`, true);
     } else if (type === 'progress') {
       this.joinProgress(detail);
     } else if (type === 'loading') {
-      // Host: who is receiving the note, and how far.
       const before = this.loadingPeers || new Map();
       this.loadingPeers = new Map(detail.map((p) => [p.id, p]));
       for (const [id, p] of before) if (!this.loadingPeers.has(id) && p.stage === 'opening') this.host.status(`${p.name} has the note.`);
@@ -1040,7 +980,6 @@ class Session {
       for (const [key, stroke] of this.live) if (!detail.some((p) => p.id === stroke.from)) this.dropLive(key);
     } else if (type === 'doc') {
       if (this.role === 'guest') this.showTitle();
-      // The host closed the note (or opened something that is not a note): notes only.
       if (this.role === 'guest' && !detail.open && host.doc) { host.closeDocument(); this.enterGuest(); }
       if (this.role === 'guest') this.loading(detail.open && !host.doc ? 'Loading the note…' : null, { inline: true });
       if (this.role === 'tablet' && !detail.open) { host.closeDocument(); this.waiting(true); this.loading(null); }
@@ -1071,9 +1010,6 @@ class Session {
     }
   }
 
-  // Host --------------------------------------------------------------------------------
-  // The tab opened another note, or closed it: tablets reload; notes start from its text.
-  // Host: the auto-save switch, which everyone in the session follows.
   settingsChanged() {
     if (this.role === 'host' && this.client.state === 'open') this.client.settings({ autosave: this.host.autosaveOn?.() });
   }
@@ -1087,13 +1023,11 @@ class Session {
     }
     this.client.documentChanged({ open: kind === 'note', title: this.host.title(), notes, text: kind === 'side' ? this.host.textDocument?.() : null });
   }
-  // Host: the text document was typed in; guests get the new text a moment after the last key.
   textChanged() {
     if (this.role !== 'host' || this.client.state !== 'open') return;
     clearTimeout(this.textTimer);
     this.textTimer = setTimeout(() => this.client.textChanged(this.host.textDocument?.()), 500);
   }
-  // Guest: the host's text document, read here as the host has it (no editing; it follows the host).
   showText(m) {
     if (this.role !== 'guest') return;
     if (!m.shared) { if (this.host.sharedText) { this.host.closeDocument(); this.enterGuest(); } return; }
@@ -1106,8 +1040,6 @@ class Session {
     this.shareShown = true;
     const online = !!window.notecompleteCollab?.online;
     const tabs = [['local', 'Local'], ...(online ? [['online', 'Online']] : []), ['fixes', 'Fixes']];
-    // Local: this network, with the address and PIN and the links. Online: other networks.
-    // Fixes: what to try when a device does not connect (firewall, another address).
     const pin = el('section', { id: 'collabPin', className: 'collab-section' });
     const study = el('section', { id: 'collabStudy', className: 'collab-section' });
     const tablet = el('section', { id: 'collabTablet', className: 'collab-section' });
@@ -1125,10 +1057,9 @@ class Session {
     const stop = el('button', { type: 'button', className: 'danger', textContent: 'Stop sharing', onclick: () => this.end() });
     const done = el('button', { type: 'button', className: 'primary', textContent: 'Done', onclick: closeDialog });
     const d = dialog('Sharing', bar, ...tabs.map(([id]) => panels[id]), people, buttons(stop, done));
-    // Enter must never end the session by accident: focus starts on Done.
     done.focus();
     let last = 'local';
-    try { last = localStorage.getItem('notecomplete-collab-tab') || 'local'; } catch { /* Optional. */ }
+    try { last = localStorage.getItem('notecomplete-collab-tab') || 'local'; } catch {   }
     this.showTab(this.tabs.includes(last) ? last : 'local');
     clearInterval(this.codeClock);
     this.codeClock = setInterval(() => this.tickCode(), 1000);
@@ -1148,9 +1079,8 @@ class Session {
       const panel = $(`collabPanel${tab[0].toUpperCase()}${tab.slice(1)}`);
       if (panel) panel.hidden = !on;
     }
-    try { localStorage.setItem('notecomplete-collab-tab', id); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-collab-tab', id); } catch {   }
   }
-  // How long the PIN works; a fresh one comes by itself when it runs out.
   tickCode() {
     const left = $('collabCodeLeft');
     if (!left || !this.info.expires) return;
@@ -1162,8 +1092,6 @@ class Session {
       setTimeout(() => { this.renewing = false; }, 3000);
     }
   }
-  // People on other networks (online access, desktop tunnel.js): a separate link through
-  // Cloudflare, for the notes only; it stops when turned off or when sharing ends.
   async drawOnline(state = {}) {
     const section = $('collabOnline'), bridge = window.notecompleteCollab;
     if (!section) return;
@@ -1228,8 +1156,6 @@ class Session {
       el('p', { textContent: 'People who read the note along with you, in a browser or in NoteComplete (File → Join shared notes): the pages with their tools, and the shared notes beside them, with everyone’s cursors. A Markdown or text document you open is shown to them as text. ' + can }),
       this.linkRow(this.info.guestLink, 'Guest link copied.'))));
   }
-  // Another NoteComplete sends study material here: a send-only QR code and link, or the address and
-  // PIN above (Study → Send study material… on the other side).
   async drawStudy(withPin = false) {
     const section = $('collabStudy');
     if (!section || !this.info.sendLink) return;
@@ -1246,14 +1172,11 @@ class Session {
       el('p', { textContent: 'Another NoteComplete can send you flashcards, quizzes and notes. Scan this code with its camera (it opens NoteComplete ready to send), or in its Study → Send study material type the address and PIN above. You are asked before anything is kept.' }),
       this.linkRow(this.info.sendLink, 'Link to send study material copied.'), online)));
   }
-  // A link in a box that selects on focus, with Copy.
   linkRow(link, done) {
     const copy = el('button', { type: 'button', className: 'collab-copy', title: 'Copy the link', 'aria-label': 'Copy the link' }, icon('copy'));
     copy.onclick = () => navigator.clipboard.writeText(link).then(() => this.host.status(done), () => this.host.status('Select the link and copy it.', true));
     return el('div', { className: 'collab-linkrow' }, el('input', { type: 'text', readOnly: true, value: link, className: 'collab-link', 'aria-label': 'Link', onfocus: (e) => e.target.select() }), copy);
   }
-  // Phones never load the page: on Linux, firewalld or ufw blocks the port. The command to
-  // allow it, to copy into a terminal; or the online link, which needs no firewall change.
   firewallHint() {
     const hint = this.info.firewall;
     if (!hint?.command) return null;
@@ -1264,7 +1187,6 @@ class Session {
       el('div', { className: 'collab-linkrow' }, el('input', { type: 'text', readOnly: true, value: hint.command, className: 'collab-link', 'aria-label': 'Command', onfocus: (e) => e.target.select() }), copy),
       window.notecompleteCollab?.online ? el('p', { className: 'muted', textContent: 'Or turn on online access (Online tab): it works without changing the firewall.' }) : '');
   }
-  // This computer has several networks (Wi-Fi and a VPN, say): the links can use another.
   networkPicker() {
     const list = this.info.addresses || [];
     if (list.length < 2 || !window.notecompleteCollab?.useAddress) return null;
@@ -1277,7 +1199,6 @@ class Session {
     } }, ...list.map((a) => el('option', { value: a, textContent: a, selected: a === this.info.address })));
     return el('label', { className: 'collab-network' }, el('span', { textContent: 'Address of this computer for the links and the PIN: ' }), select);
   }
-  // The address and PIN (for tablets and for guests), then the tablet's link with its QR code.
   async drawTablet() {
     const section = $('collabTablet'), pin = $('collabPin');
     if (!section || !pin) return;
@@ -1288,7 +1209,6 @@ class Session {
     const code = String(this.info.code || ''), address = `${this.info.address}:${this.info.port}`;
     const copy = (text, label, message) => el('button', { type: 'button', className: 'collab-copy', title: `Copy the ${label}`, 'aria-label': `Copy the ${label}`, onclick: () => navigator.clipboard.writeText(text).then(() => this.host.status(message), () => this.host.status('Select it and copy it.', true)) }, icon('copy'));
     const renew = el('button', { type: 'button', className: 'collab-copy', title: 'Make a new PIN now', 'aria-label': 'New PIN', onclick: () => this.client.newCode() }, icon('restart'));
-    // One address and PIN for both kinds of device on this network.
     pin.replaceChildren(el('h3', { textContent: 'Join with the address and PIN' }),
       el('p', { className: 'muted', textContent: `On a device on the same Wi-Fi, in NoteComplete: File → Join as drawing tablet${this.info.guestLink ? ', or File → Join shared notes for a guest' : ''}. Type:` }),
       el('dl', { className: 'collab-code' },
@@ -1300,7 +1220,6 @@ class Session {
       this.linkRow(this.info.tabletLink, 'Tablet link copied.'))));
     this.tickCode();
   }
-  // What to try when a device does not connect, in the order that fixes it most often.
   async drawFixes() {
     const section = $('collabFixes');
     if (!section) return;
@@ -1327,7 +1246,6 @@ class Session {
       el('small', { className: 'muted', textContent: this.loadingPeers?.has(p.id) ? this.loadingText(this.loadingPeers.get(p.id)) : p.role === 'tablet' ? 'tablet' : 'guest' }),
       (() => { const b = el('button', { type: 'button', className: 'collab-remove', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`, onclick: () => this.client.removePeer(p.id) }); b.append(icon('close')); return b; })())) : [el('li', { className: 'muted', textContent: 'No one has joined yet.' })]));
   }
-  // Closing the tab while sharing (app.js asks this first): Minimize / End session and close / Cancel.
   beforeClose() {
     if (this.role !== 'host') { this.leave(); return true; }
     if (!this.people.some((p) => p.id !== this.client.id)) { this.end(); return true; }
@@ -1343,7 +1261,6 @@ class Session {
       minimize.focus();
     });
   }
-  // Everyone is told and saves first; resolves when the session is over (a few seconds at most).
   end() {
     if (this.role !== 'host') return this.leave();
     closeDialog();
@@ -1355,7 +1272,6 @@ class Session {
     });
   }
 
-  // Guests and tablets ------------------------------------------------------------------
   askName(suggested) {
     const input = el('input', { type: 'text', maxLength: 40, value: remembered() || suggested, 'aria-label': 'Your name' });
     const ok = el('button', { className: 'primary', type: 'submit', textContent: 'OK' });
@@ -1385,12 +1301,9 @@ class Session {
     this.client.rename(name);
   }
   enterGuest() {
-    // The notes stay open for a guest, the whole session (style.css hides their close button).
     document.body.classList.add('guest-session');
-    // Notes only, while no note is open (the note may arrive before or after this).
     if (!this.host.doc) {
       document.body.classList.add('guest-mode');
-      // The notes panel lives in the page editor, shown here without a note.
       $('empty').hidden = true;
       $('editor').hidden = false;
     }
@@ -1401,7 +1314,6 @@ class Session {
       this.bindNotes();
     }).catch((e) => this.host.status(e.message, true));
   }
-  // The guest's text is kept on this device as a Markdown file, and in the library.
   keepCopy(text) {
     if (this.copied || !text) return;
     this.copied = text;
@@ -1411,7 +1323,6 @@ class Session {
     this.host.download(text, name, 'text/markdown').catch((e) => console.warn('Collab download:', e));
   }
 
-  // Notes -------------------------------------------------------------------------------
   async bindNotes() {
     if (!this.yjs || !this.client.text) return;
     const notes = await this.host.notesApi();
@@ -1428,25 +1339,21 @@ class Session {
       persist: this.role === 'host',
       text: () => ytext.toString(),
       local: (text) => applyTextDiff(ytext, text, LOCAL),
-      // The editor appeared (the panel opened): show where everyone is.
       mounted: () => requestAnimationFrame(() => this.drawCursors()),
     });
     this.notes = notes;
-    // Each notes reset brings a new awareness: listen to the current one.
     this.client.awareness.on('change', () => { this.drawCursors(); this.drawPeople(); });
     if (!this.listening) this.listenNotes();
   }
   listenNotes() {
     this.listening = true;
     const editor = $('notesEditor');
-    // Undo and redo are each person's own (Y.UndoManager), not the editor's.
     this.onKey = (e) => {
       if (!this.undo || !(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
       if (key !== 'z' && key !== 'y') return;
       e.preventDefault();
       e.stopPropagation();
-      // The change comes back through the text's observer, like anyone else's.
       if (key === 'y' || e.shiftKey) this.undo.redo();
       else this.undo.undo();
     };
@@ -1467,7 +1374,6 @@ class Session {
     this.onScroll = () => this.drawCursors();
     editor.addEventListener('scroll', this.onScroll, { passive: true });
   }
-  // Others' carets in the notes editor, each in that person's colour with their name.
   drawCursors() {
     const editor = $('notesEditor');
     if (!this.notes || !this.client.awareness || !editor) return;
@@ -1498,8 +1404,6 @@ class Session {
     return null;
   }
 
-  // Presence in the bar -----------------------------------------------------------------
-  // What a joiner is doing with the note, for the host: "Sending 43 % · 63 of 147 MB".
   loadingText(p) {
     if (p.stage === 'preparing') return 'Preparing the note…';
     if (p.stage === 'opening') return 'Opening the note…';
@@ -1517,7 +1421,6 @@ class Session {
     if (!bar) {
       bar = el('div', { id: 'collabPeopleBar', className: 'collab-bar', role: 'group' });
       bar.setAttribute('aria-label', 'People in this session');
-      // Next to Share, so it shows in every bar size, phones included.
       $('collabSlot')?.prepend(bar);
       const share = $('shareButton');
       if (share) { share.classList.add('active'); share.querySelector('span').textContent = this.role === 'host' ? 'Sharing' : 'Shared'; }
@@ -1533,7 +1436,6 @@ class Session {
     const loading = [...(this.loadingPeers?.values() || [])].filter((p) => others.some((o) => o.id === p.id));
     bar.replaceChildren(...[me, ...shown.map(chip), ...(loading.length ? [this.loadingPill(loading)] : []), others.length > shown.length ? el('span', { className: 'collab-more', textContent: `+${others.length - shown.length}`, title: others.slice(shown.length).map((p) => p.name).join(', ') }) : null].filter(Boolean));
   }
-  // Clicking a name shows that person's cursor in the notes (opening them if closed).
   async goTo(peer) {
     if (peer.role === 'tablet') return this.host.status(`${peer.name} is a drawing tablet.`);
     if (!this.yjs) return;
@@ -1544,15 +1446,12 @@ class Session {
     setTimeout(() => notes.scrollToIndex(index), 60);
   }
 
-  // Live strokes ------------------------------------------------------------------------
-  // Called for each new point of this reader's stroke (app.js); sends at most once a frame.
   drawing(g) {
     if (!this.ink || !DRAWING.has(g.tool)) return;
     g.liveId ||= Math.random().toString(36).slice(2, 10);
     if (g.liveFrame) return;
     g.liveFrame = requestAnimationFrame(() => {
       g.liveFrame = 0;
-      // A pen stroke that became a shape (g.snapped) is sent whole, as a shape is.
       const whole = g.tool === 'shape' || g.straight || g.box || !!g.snapped;
       const from = whole ? 0 : g.liveSent || 0;
       const points = g.points.slice(from).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
@@ -1590,7 +1489,6 @@ class Session {
     const points = (Array.isArray(m.points) ? m.points : []).filter((pt) => Array.isArray(pt) && pt.every(Number.isFinite)).slice(0, 8192);
     stroke.points = m.replace ? points : stroke.points.concat(points).slice(0, 8192);
     stroke.line.setAttribute('points', stroke.points.map((pt) => pt.join(',')).join(' '));
-    // The overlay is rebuilt when the page redraws: put the stroke back on the current one.
     if (stroke.line.parentNode !== p.overlay) p.overlay.append(stroke.line);
   }
   dropLive(key) {
@@ -1601,8 +1499,6 @@ class Session {
     this.live.delete(key);
   }
 
-  // Drawing tablet ----------------------------------------------------------------------
-  // Fingers move and zoom the page once a stylus has drawn; before that they draw.
   touchPans(e) {
     if (this.role !== 'tablet' || e.pointerType !== 'touch') return false;
     return this.host.tool === 'pan' || (this.host.penActive() && DRAWING.has(this.host.tool));
@@ -1612,7 +1508,7 @@ class Session {
     document.body.classList.add('tablet-mode');
     this.host.setTool('draw');
     let side = 'left';
-    try { side = localStorage.getItem(SIDE_KEY) === 'right' ? 'right' : 'left'; } catch { /* Optional. */ }
+    try { side = localStorage.getItem(SIDE_KEY) === 'right' ? 'right' : 'left'; } catch {   }
     const tool = (name, label, glyph) => {
       const b = el('button', { type: 'button', className: 'dock-tool', title: label, 'aria-label': label });
       b.append(icon(glyph));
@@ -1634,8 +1530,6 @@ class Session {
     };
     const action = (label, glyph, onclick) => { const b = el('button', { type: 'button', className: 'dock-tool', title: label, 'aria-label': label, onclick }); b.append(icon(glyph)); return b; };
     this.swatch = swatch;
-    // The pen's colours and widths; tape and text have their own (the tape group, the
-    // text's format bar), so these hide for them.
     const ink = el('div', { className: 'dock-ink' },
       el('hr'),
       ...['#202d40', '#246bce', '#d13b30', '#2f9a4c', '#f2c500'].map(swatch),
@@ -1658,20 +1552,16 @@ class Session {
     this.dock.dataset.side = side;
     document.body.dataset.dock = side;
     document.body.append(this.dock);
-    // No zooming into a text box as the keyboard opens (iOS does it for small text): the
-    // pages zoom with two fingers and the dock instead.
     const meta = document.querySelector('meta[name=viewport]');
     if (meta && !/maximum-scale/.test(meta.content)) { this.viewportMeta = meta.content; meta.content += ',maximum-scale=1'; }
     this.markTool();
   }
-  // Pen pressure on or off, the same setting as in the Pen's options (remembered).
   pressureButton() {
     const b = el('button', { type: 'button', className: 'dock-tool dock-pressure', title: 'Pen pressure changes the width', 'aria-label': 'Pen pressure' });
     b.append(icon('pressure'));
     b.onclick = () => { const select = $('pressure'); select.value = select.value === 'off' ? 'on' : 'off'; select.dispatchEvent(new Event('change', { bubbles: true })); this.markTool(); };
     return b;
   }
-  // While Shapes is chosen: its kinds and fill, mirroring the main tool settings.
   shapeGroup() {
     const group = el('div', { className: 'dock-group dock-shapes', hidden: true });
     const mirror = (source, attr) => {
@@ -1689,7 +1579,6 @@ class Session {
     mirror('#shapeFill [data-fill]', 'fill');
     return group;
   }
-  // While Tape is chosen: strip or rectangle, its colours and its widths, as in the tool bar.
   tapeGroup() {
     const group = el('div', { className: 'dock-group dock-tape', hidden: true });
     for (const original of document.querySelectorAll('.choice-row[data-for="tapeMode"] [data-value]')) {
@@ -1702,8 +1591,6 @@ class Session {
     group.append(el('hr'), ...(this.host.palette?.('tape') || []).map(this.swatch), el('hr'), el('div', { className: 'dock-tape-widths' }));
     return group;
   }
-  // The tape's widths are the tool bar's (they can be changed there), so they are read again
-  // each time: the bar's width row shows the chosen tool's.
   tapeWidths(row) {
     const values = [...document.querySelectorAll('.choice-row[data-for="width"] [data-value]')].map((b) => b.dataset.value);
     if (row.dataset.values === values.join()) return;
@@ -1743,7 +1630,7 @@ class Session {
   flipDock() {
     const side = this.dock.dataset.side === 'left' ? 'right' : 'left';
     this.dock.dataset.side = document.body.dataset.dock = side;
-    try { localStorage.setItem(SIDE_KEY, side); } catch { /* Optional. */ }
+    try { localStorage.setItem(SIDE_KEY, side); } catch {   }
   }
   view() {
     const viewport = $('viewport');
@@ -1751,7 +1638,6 @@ class Session {
   }
   restoreView(view) {
     if (!view || !this.restored) { this.restored = true; return; }
-    // A reload (another edit order, reconnect) keeps where this device was looking.
     this.host.jump(Math.min(view.page, (this.host.doc?.pages || 1) - 1));
     requestAnimationFrame(() => { $('viewport').scrollLeft = view.left; $('viewport').scrollTop = view.top; });
   }
@@ -1760,7 +1646,6 @@ class Session {
     if (this.dot) this.dot.title = on ? 'Waiting for the computer’s note' : 'Connected';
   }
 
-  // Share pressed by a guest or a tablet: what this session is, and leaving it.
   showSession() {
     if (this.role === 'host') return this.showShare();
     const leave = el('button', { type: 'button', className: 'danger', textContent: this.role === 'tablet' ? 'Disconnect' : 'Leave', onclick: () => { closeDialog(); this.leave(); } });
@@ -1769,7 +1654,6 @@ class Session {
       buttons(leave, el('button', { type: 'button', className: 'primary', textContent: 'Done', onclick: closeDialog })));
   }
 
-  // Leaving -----------------------------------------------------------------------------
   leave() {
     this.client.close();
     this.finish(this.role === 'tablet' ? 'Disconnected from the computer.' : 'You left the shared notes.', null);
@@ -1780,7 +1664,6 @@ class Session {
     const host = this.host;
     if (this.role === 'host') window.notecompleteCollab?.stop().catch((e) => console.warn('Collab stop:', e));
     for (const key of [...this.live.keys()]) this.dropLive(key);
-    // The host writes the final notes where they live (project, notes:<fp>) before letting go.
     if (this.role === 'host') this.notes?.flush();
     this.notes?.unshare();
     this.undo?.destroy();
@@ -1796,8 +1679,6 @@ class Session {
     document.body.classList.remove('tablet-mode', 'tablet-waiting', 'guest-mode', 'guest-readonly', 'guest-session');
     delete document.body.dataset.dock;
     if (this.client.state !== 'closed' && this.client.state !== 'ended') this.client.close();
-    // A guest or tablet keeps an automatic save of the shared note (when the host has
-    // auto-save on) before it closes, so a lost connection loses nothing.
     const kept = this.role !== 'host' && host.doc ? host.keepCopy?.().catch(() => null) ?? Promise.resolve(null) : Promise.resolve(null);
     host.setCollab(null);
     session = null;

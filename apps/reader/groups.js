@@ -1,13 +1,6 @@
-// Groups: documents read together, listed in the side panel so you can jump between them.
-// A group is a folder on disk (File → Open folder…), a folder made in NoteComplete (Home →
-// New folder, kind 'folder'), or files added to an open document (Add documents…). Saved in the library as settings `group:<id>`; the files stay where they are.
-// A member is { key, name, source: 'local', path } or a Drive note from Recent { key, name, source: 'drive' }.
 import { icon } from './icons.js';
 
 const PREFIX = 'group:';
-// Disk folders opened (File → Open folder, or chosen as AI sources) are a history: the most
-// recently opened ones are kept, older ones fall off. A folder holding your own changes
-// (documents added by hand, stars) is never dropped, nor are folders made in NoteComplete.
 export const FOLDER_HISTORY = 15;
 export const historyOnly = (g) => Boolean(g?.folder) && g.kind !== 'folder' && !(g.members || []).length && !(g.starred || []).length;
 const dirname = (p) => String(p || '').replace(/\/[^/]*$/, '');
@@ -19,7 +12,6 @@ export function webMember(url, name) {
   return { key: 'web:' + url, name, source: 'web', url };
 }
 
-// Folder groups list the folder's files as they are now, then the documents added by hand.
 export function mergeMembers(listed = [], added = []) {
   const seen = new Set(), out = [];
   for (const m of [...listed.map((f) => ({ ...localMember(f.path, f.name), inFolder: true, ...(f.other ? { other: true } : {}), ...(f.modified ? { modified: f.modified } : {}), ...(f.size ? { size: f.size } : {}) })), ...added])
@@ -27,8 +19,6 @@ export function mergeMembers(listed = [], added = []) {
   return out;
 }
 
-// One level of a folder's members: the files directly at `sub` ('' = the top; 'a/b') and the
-// subfolders below it with how many files each holds. Members added by hand sit at the top.
 export function folderLevel(members = [], sub = '') {
   const prefix = sub ? sub + '/' : '';
   const files = [], dirs = new Map();
@@ -45,7 +35,6 @@ export function folderLevel(members = [], sub = '') {
   return { files, dirs: [...dirs.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })) };
 }
 
-// The chip before a document's name: its real format, short.
 const CHIPS = {
   pdf: 'PDF', png: 'PNG', jpg: 'JPG', jpeg: 'JPG', webp: 'WEBP', gif: 'GIF', bmp: 'BMP', svg: 'SVG', avif: 'AVIF', heic: 'HEIC', heif: 'HEIF', jfif: 'JPG', apng: 'APNG', ico: 'ICO',
   mp3: 'MP3', m4a: 'M4A', wav: 'WAV', ogg: 'OGG', oga: 'OGG', opus: 'OPUS', flac: 'FLAC', aac: 'AAC', weba: 'WEBA',
@@ -81,8 +70,6 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
   return {
     all,
     save,
-    // Starred documents (group.starred, keys) come first, each part in its own order.
-    // `all`: also the files NoteComplete does not open (Home's folder view lists them too).
     async members(group, { all = false } = {}) {
       const listed = group.folder && bridge?.listFolder ? await bridge.listFolder(group.folder, all ? { all } : undefined).catch(() => []) : [];
       return starredFirst(mergeMembers(listed, group.members), group.starred);
@@ -94,7 +81,6 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
       group.starred = fresh.starred;
       await save(fresh);
     },
-    // A document deleted on disk leaves every group and star.
     async forget(key) {
       for (const g of await all()) {
         if (!g.members?.some((m) => m.key === key) && !g.starred?.includes(key)) continue;
@@ -103,7 +89,6 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
         await save(g);
       }
     },
-    // A document renamed on disk keeps its place: in the members, the stars and its folder.
     async renamed(oldKey, member) {
       for (const g of await all()) {
         const listed = g.members?.some((m) => m.key === oldKey), starred = g.starred?.includes(oldKey);
@@ -113,7 +98,6 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
         await save(g);
       }
     },
-    // The group a document belongs to: listed in it, or a file directly in its folder.
     async of(member) {
       if (!member?.key) return null;
       const groups = await all();
@@ -130,13 +114,11 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
       await this.prune();
       return group;
     },
-    // Drops disk folders past the newest FOLDER_HISTORY that hold nothing of yours.
     async prune(keep = FOLDER_HISTORY) {
       const old = (await all()).filter(historyOnly).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0)).slice(keep);
       await Promise.all(old.map((g) => store.delete('settings', PREFIX + g.id).catch(() => {})));
       return old.length;
     },
-    // Adds documents to the current one's group; without a group, they start one with it.
     async add(current, added, name) {
       let group = await this.of(current);
       if (!group) group = { id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, members: [current] };
@@ -145,7 +127,6 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
       await save(group);
       return group;
     },
-    // A group left with one document by hand is dissolved; folders (on disk or made here) stay.
     async remove(group, key) {
       group.members = group.members.filter((m) => m.key !== key);
       if (!group.folder && group.kind !== 'folder' && group.members.length < 2) await store.delete('settings', PREFIX + group.id);
@@ -157,10 +138,8 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
       return group;
     },
     async rename(group, name) { group.name = name; await save(group); },
-    // Forgets the folder in NoteComplete; no file is touched.
     delete: (group) => store.delete('settings', PREFIX + group.id),
     async touch(group) { group.openedAt = Date.now(); await save(group); },
-    // A document sits in one folder made here at a time: moving takes it out of the others.
     async move(member, target) {
       for (const g of await all()) if (g.id !== target.id && !g.folder && g.members?.some((m) => m.key === member.key)) await this.remove(g, member.key);
       const fresh = (await store.get('settings', PREFIX + target.id).catch(() => null)) || target;
@@ -168,13 +147,10 @@ export function groupStore({ store, bridge = globalThis.notecompleteFiles }) {
       await save(fresh);
       return fresh;
     },
-    // Folders for Home, most recently opened first.
     async folders() { return (await all()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0)); },
   };
 }
 
-// The list in the side panel. `mount(slot)` moves it next to the open view's content.
-// A star button (empty, filled when on) that keeps a document at the top of its folder.
 export function starButton(on, label, toggle) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -190,13 +166,10 @@ export function starButton(on, label, toggle) {
   return b;
 }
 
-// rename(member, name): renames the document's file (files on disk, canRename); a pen shown
-// on hover, or a right click, turns its name into a field (Enter renames, Esc cancels).
-// trash(member): × asks first, in the row, then moves the file to the system trash.
 export function groupPanel({ root, name, list, add, toggle = null, groups, open, status = () => {}, onChange = () => {}, rename = null, canRename = () => false, trash = null }) {
   const COLLAPSE_KEY = 'notecomplete-group-collapsed';
   let collapsed = false;
-  try { collapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { /* Optional. */ }
+  try { collapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch {   }
   function applyCollapsed() {
     root.classList?.toggle?.('collapsed', collapsed);
     if (toggle) {
@@ -208,13 +181,12 @@ export function groupPanel({ root, name, list, add, toggle = null, groups, open,
   }
   function setCollapsed(on) {
     collapsed = Boolean(on);
-    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch {   }
     applyCollapsed();
   }
   applyCollapsed();
   if (toggle) toggle.onclick = () => setCollapsed(!collapsed);
   const clean = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  // The confirmation takes the row's place: Move to the trash, (Remove from the group), Cancel.
   function confirmTrash(li, m) {
     const row = li.cloneNode(false), text = document.createElement('span');
     row.className = 'group-confirm';
@@ -233,7 +205,6 @@ export function groupPanel({ root, name, list, add, toggle = null, groups, open,
     li.replaceWith(row);
     cancel.focus();
   }
-  // The name in place, the name without its extension selected, as in file managers.
   function renameInPlace(li, button, m) {
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'group-rename-field'; input.value = m.name; input.spellcheck = false;
@@ -325,7 +296,6 @@ export function groupPanel({ root, name, list, add, toggle = null, groups, open,
     render();
   }
   return {
-    // The open document (a member), or null when none can be reopened by key.
     set(member) { current = member; return render(); },
     mount(slot) { if (slot && root.parentElement !== slot) slot.append(root); },
     pick,

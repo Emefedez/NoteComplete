@@ -1268,3 +1268,10 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 ## 2.0.72
 
 - **Branch updates.** The updater shows Git download progress, reports connection failures, and stops stalled requests. The existing AppImage stays available until the replacement is fully prepared.
+
+## 2.0.73
+
+- **ODT equations in Markdown.** Reopening an OpenDocument restores inline and display formulas, reusing original LaTeX where available.
+- **ODT text formatting.** Markdown exports and reimports highlight, underline, and text colors. Prefab descriptions supply a readable image caption in Markdown.
+- **Markdown preview controls.** Choose the refresh rate in View or the Markdown step of Setup. Turbo preview uses a dedicated worker.
+- **Selection formatting.** Hover over Highlight, Underline, or Text colour for the same presets as the Markdown toolbar. The math reference window can be dragged by its title.

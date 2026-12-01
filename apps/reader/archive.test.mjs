@@ -21,8 +21,6 @@ const concat = (parts) => {
   for (const p of parts) { out.set(p, at); at += p.length; }
   return out;
 };
-// A zip with deflated entries (or stored, `store`), optional flags; `zip64` writes the
-// sizes and offsets in zip64 records, as large archives do.
 async function makeZip(files, { zip64 = false } = {}) {
   const locals = [], central = [];
   let offset = 0;
@@ -61,7 +59,6 @@ async function makeZip(files, { zip64 = false } = {}) {
   end.setUint32(12, zip64 ? 0xffffffff : cd.length, true); end.setUint32(16, zip64 ? 0xffffffff : offset, true);
   return concat([...locals, cd, ...tail, new Uint8Array(end.buffer)]);
 }
-// A ustar tar of { name, bytes } (and { name, dir: true }).
 function makeTar(files) {
   const blocks = [];
   for (const f of files) {
@@ -134,7 +131,6 @@ test('a corrupted entry is reported damaged by its CRC-32, with the others intac
   assert.equal(a.summary.ok, false);
   assert.match(a.summary.text, /1 damaged: bad\.txt/);
   await assert.rejects(extractEntry(a, a.entries.find((e) => e.name === 'bad.txt')), /CRC/);
-  // A deflated entry with a wrong CRC in its header, and a cut-short archive.
   const wrong = await readArchive(await makeZip([{ name: 'w.txt', bytes: good, crc: 1234 }]), { name: 'w.zip' });
   assert.equal(wrong.entries[0].status, 'damaged');
   const cut = await readArchive(bytes.subarray(0, 120), { name: 'cut.zip' });
@@ -167,19 +163,15 @@ test('names that point outside the archive are rejected', async () => {
 test('decompression bombs are not unpacked: caps on size, ratio and lying sizes', async () => {
   const zeros = new Uint8Array(4 * 1048576);
   const bytes = await makeZip([{ name: 'zeros.bin', bytes: zeros }]);
-  // Too large for the per-entry cap.
   let a = await readArchive(bytes, { name: 'b.zip', limits: { maxEntry: 1048576 } });
   assert.equal(a.entries[0].status, 'refused');
   await assert.rejects(extractEntry(a, a.entries[0], { limits: { maxEntry: 1048576 } }), /more than/);
-  // Suspicious expansion.
   a = await readArchive(bytes, { name: 'b.zip', limits: { maxRatio: 100, ratioFloor: 1048576 } });
   assert.equal(a.entries[0].status, 'refused');
   assert.match(a.entries[0].problem, /bomb/);
-  // Says it holds 1 KB but expands to 4 MB: stopped at 1 KB, damaged.
   a = await readArchive(await makeZip([{ name: 'liar.bin', bytes: zeros, size: 1024 }]), { name: 'l.zip' });
   assert.equal(a.entries[0].status, 'damaged');
   assert.match(a.entries[0].problem, /stated size/);
-  // The whole archive past maxTotal: the rest is not checked.
   a = await readArchive(await makeZip([{ name: '1.bin', bytes: zeros }, { name: '2.bin', bytes: zeros }]), { name: 't.zip', limits: { maxTotal: 5 * 1048576 } });
   assert.equal(a.entries[0].status, 'ok');
   assert.equal(a.entries[1].status, 'unchecked');
@@ -192,17 +184,14 @@ test('tar, tar.gz and .gz are listed and checked', async () => {
   assert.equal(a.entries.filter((e) => e.kind === 'file').length, 2);
   assert.match(a.summary.text, /^2 files, all intact/);
   assert.equal(new TextDecoder().decode(await extractEntry(a, a.entries.find((e) => e.name === 'a.md'))), '# A');
-  // A damaged header checksum.
-  const broken = tar.slice(); broken[512 * 3 + 1] ^= 0x20; // b.txt's header
+  const broken = tar.slice(); broken[512 * 3 + 1] ^= 0x20;
   a = await readArchive(broken, { name: 'x.tar' });
   assert.equal(a.summary.ok, false);
   assert.ok(a.entries.some((e) => e.status === 'damaged'));
-  // tar.gz
   a = await readArchive(await gzip(tar), { name: 'x.tar.gz' });
   assert.equal(a.format, 'tgz');
   assert.ok(a.summary.ok, a.summary.text);
   assert.equal(new TextDecoder().decode(await extractEntry(a, a.entries.find((e) => e.name === 'b.txt'))), 'bee');
-  // .gz of one file, and one with its CRC broken.
   const gz = await gzip(text('single file '.repeat(50)));
   a = await readArchive(gz, { name: 'log.txt.gz' });
   assert.equal(a.entries[0].name, 'log.txt');

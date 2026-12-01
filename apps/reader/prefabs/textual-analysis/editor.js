@@ -1,11 +1,3 @@
-// The Textual Analysis editor (docs/PREFAB-MODULES-GUIDE.md), laid out as Visual Paradigm's:
-// the problem statement on top in the app's Markdown editor (TinyMDE with its format bar:
-// bold, italic, lists, ==highlights== and =={.red}coloured remarks==), every candidate's
-// occurrences highlighted in its colour as you type, a classify bar (a button per type, Alt
-// and its number) and Find; the candidate table under it (No. | Candidate Class | Extracted
-// Text | Type | Description | Occurrence | Highlight) in a resizable split. On the right: the
-// title, what goes on the page, matching, the candidates' tree by folder and the selected
-// candidate's folder, owner, merge. A click on a row flashes its words in the text.
 import { editorShell, field, textInput, selectInput, checkInput, make, button, orderedIds, saveOrder, keyFor, indexOfKey, sortable } from '../kit/index.js';
 import { render, kindIcon } from './render.js';
 import { KINDS, SHOWS, PALETTE, normalize, classify, candidateAt, findOccurrences, occurrences, update, setText, merge, move, removeCandidate, suggestName } from './model.js';
@@ -17,7 +9,6 @@ import { openContextMenu } from '../../context-menu.js';
 import { askRenameScope, promptRenameEverywhere } from '../../model-explorer.js';
 
 const SHOW_LABELS = { both: 'Text and table', text: 'Text only', table: 'Table only' };
-// The kind an owner has, for each kind that can have one.
 const OWNER_KIND = { attribute: 'class', operation: 'class', usecase: 'actor' };
 const SPLIT_KEY = 'notecomplete.textual-analysis.split';
 const highlights = typeof Highlight !== 'undefined' && globalThis.CSS?.highlights;
@@ -29,7 +20,6 @@ function loadStyles() {
   document.head.append(link);
 }
 
-// Character offsets in a text ↔ TinyMDE's { row, col }.
 const toIndex = (text, { row, col }) => {
   const lines = text.split('\n');
   let index = 0;
@@ -103,7 +93,7 @@ export function open(root, { spec, editing, host }) {
       { label: 'Remove candidate', icon: 'trash', danger: true, run: () => change(removeCandidate(model, i)) },
     ], { title: c.name, host: root.closest('dialog') || document.body });
   }
-  const names = []; // CSS highlight names this editor registered
+  const names = [];
   const shell = editorShell(root, {
     id: 'textual-analysis',
     title: 'Textual analysis',
@@ -131,7 +121,6 @@ export function open(root, { spec, editing, host }) {
   shell.canvas.classList.add('ta-canvas');
   shell.panel.classList.add('ta-panel');
 
-  // ----- History: whole models as JSON. Typing is one step per pause.
   function remember() { past.push(JSON.stringify(model)); future.length = 0; }
   function settleTyping() {
     clearTimeout(typingTimer);
@@ -153,7 +142,6 @@ export function open(root, { spec, editing, host }) {
     draw(rebuild);
     paint();
   }
-  // A field typed in: one undo step per pause, and nothing rebuilt under the cursor.
   function typing(apply) {
     typingBase ||= JSON.stringify(model);
     apply();
@@ -163,7 +151,6 @@ export function open(root, { spec, editing, host }) {
     drawPage();
   }
 
-  // ----- Layout: classify bar, format bar, text, grip, table.
   const classifyBar = make('div', { className: 'ta-classify', role: 'toolbar', ariaLabel: 'Classify the selection' });
   const commands = make('div', { className: 'notes-commands ta-commands' });
   const textHost = make('div', { className: 'ta-text notes-editor' });
@@ -177,7 +164,7 @@ export function open(root, { spec, editing, host }) {
   const pageHost = make('div', { className: 'ta-page', hidden: true });
   const split = make('div', { className: 'ta-split' }, textPane, grip, table);
   shell.canvas.append(split, pageHost);
-  try { const h = Number(localStorage.getItem(SPLIT_KEY)); if (h > 60) split.style.setProperty('--ta-table', `${h}px`); } catch { /* Default height. */ }
+  try { const h = Number(localStorage.getItem(SPLIT_KEY)); if (h > 60) split.style.setProperty('--ta-table', `${h}px`); } catch {   }
   grip.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
@@ -185,16 +172,14 @@ export function open(root, { spec, editing, host }) {
     const moveTo = (ev) => split.style.setProperty('--ta-table', `${Math.max(70, Math.min(max, start - (ev.clientY - startY)))}px`);
     const up = () => {
       grip.removeEventListener('pointermove', moveTo);
-      try { localStorage.setItem(SPLIT_KEY, String(Math.round(table.getBoundingClientRect().height))); } catch { /* Not kept. */ }
+      try { localStorage.setItem(SPLIT_KEY, String(Math.round(table.getBoundingClientRect().height))); } catch {   }
     };
     grip.addEventListener('pointermove', moveTo);
     grip.addEventListener('pointerup', up, { once: true });
   });
-  // Clicks on the bar keep the selection in the text.
   classifyBar.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 
   const finder = textFind({ bar: findBar, input: findInput, count: findCount, prev: findPrev, next: findNext, close: findClose, root: () => textHost.querySelector('.TinyMDE'), plainEditor: () => area });
-  // Esc in Find closes Find, not the editor.
   findInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
 
   const kindIds = () => orderedIds('textual-analysis-kinds', KINDS.map((k) => k.id));
@@ -231,7 +216,6 @@ export function open(root, { spec, editing, host }) {
     if (v === 'text') paint();
   }
 
-  // ----- The text: TinyMDE when it loads, else a plain text box (offsets work the same).
   async function mountText() {
     try {
       const { loadEditor, MARKDOWN_COMMANDS } = await import('../../notes.js');
@@ -250,8 +234,6 @@ export function open(root, { spec, editing, host }) {
     }
   }
   const editorRoot = () => textHost.querySelector('.TinyMDE');
-  // Occurrences in the text, in each candidate's colour: CSS highlights over the editor's own
-  // text (nothing added to what TinyMDE draws, so typing and the caret are untouched).
   const sheet = make('style');
   document.head.append(sheet);
   let paintFrame = 0;
@@ -267,7 +249,6 @@ export function open(root, { spec, editing, host }) {
       const lines = [...r.children];
       const ranges = model.candidates.map(() => []);
       for (const o of findOccurrences(model)) {
-        // An occurrence may run over a line break: one range per line.
         const a = toRowCol(model.text, o.start), b = toRowCol(model.text, o.end);
         for (let row = a.row; row <= b.row; row++) {
           const range = rangeIn(lines[row], row === a.row ? a.col : 0, row === b.row ? b.col : Infinity);
@@ -278,7 +259,6 @@ export function open(root, { spec, editing, host }) {
       ranges.forEach((list, i) => { if (list.length) { CSS.highlights.set(`ta-c${i}`, new Highlight(...list)); names.push(`ta-c${i}`); } });
     });
   }
-  // A Range over columns `from`…`to` of one line element of the editor.
   function rangeIn(lineEl, from, to) {
     if (!lineEl) return null;
     const walker = document.createTreeWalker(lineEl, NodeFilter.SHOW_TEXT);
@@ -305,7 +285,6 @@ export function open(root, { spec, editing, host }) {
     }
     paint();
   }
-  // The text typed: the counts follow at once, one undo step per pause.
   function typed(text) {
     if (text === model.text) return;
     typing(() => { model = { ...model, text }; });
@@ -340,8 +319,6 @@ export function open(root, { spec, editing, host }) {
     shell.say(`${gone} removed, with its highlights.`);
   }
 
-  // Alt and a number classifies (the bar's order), Alt Backspace removes, Ctrl F finds. Caught
-  // before the editor so the text does not get the key.
   const keys = (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
@@ -363,7 +340,6 @@ export function open(root, { spec, editing, host }) {
   };
   root.addEventListener('keydown', keys, true);
 
-  // ----- Flash: a candidate's words in the text, for a moment.
   function flash(i, scroll = true) {
     const r = editorRoot();
     if (!r || view !== 'text' || !model.candidates[i]) return;
@@ -388,7 +364,6 @@ export function open(root, { spec, editing, host }) {
     }
   }
 
-  // ----- Colour preset popover (12 curated highlight pastels + custom colour).
   let colorPop = null;
   function closeColorPop() {
     if (!colorPop) return;
@@ -430,14 +405,12 @@ export function open(root, { spec, editing, host }) {
     colorPop = { el: pop, anchor, outside };
   }
 
-  // Auto-sizing table cell textarea: expands vertically on click/focus to show all text cleanly.
   function autoSizeCell(el, focused = false) {
     el.style.height = 'auto';
     const natural = el.scrollHeight;
     el.style.height = `${focused ? Math.max(54, natural + 2) : Math.max(26, Math.min(natural, 64))}px`;
   }
 
-  // ----- The candidate table.
   function drawTable() {
     closeColorPop();
     const counts = occurrences(model);
@@ -514,7 +487,6 @@ export function open(root, { spec, editing, host }) {
     table.querySelectorAll('td.ta-occ').forEach((td, i) => { td.textContent = String(counts[i] ?? 0); });
   }
 
-  // ----- The panel: title, page, matching, the tree, the selected candidate.
   function drawPanel() {
     const counts = occurrences(model);
     const folders = new Map();
@@ -568,9 +540,6 @@ export function open(root, { spec, editing, host }) {
         mergeInto && field('Merge', mergeInto, 'Its extracted text then counts for the other candidate'),
       ];
     }
-    // Create UML diagrams: classes (with their attributes and operations) and actors and use
-    // cases, as new UML prefabs, each opened in the diagram editor and put on the page after
-    // this one; the candidates keep which elements came from them.
     const kinds = new Set(model.candidates.map((x) => x.kind));
     const makeUml = button('uml', 'Create UML diagrams', { title: 'Classes with their attributes and operations become a class diagram; actors and use cases a use case diagram. Each opens in the diagram editor, then goes on the page.' });
     makeUml.disabled = !host.insert || !['class', 'actor', 'usecase'].some((k) => kinds.has(k));
@@ -631,8 +600,6 @@ export function open(root, { spec, editing, host }) {
   function drawPage() {
     if (view === 'page') pageHost.innerHTML = render(model).svg;
   }
-  // Everything follows the model; a field being typed in keeps its focus (`rebuild` false
-  // leaves the table as it is).
   function draw(rebuild = true) {
     shell.history(past.length > 0 || !!typingBase, future.length > 0);
     drawPage();

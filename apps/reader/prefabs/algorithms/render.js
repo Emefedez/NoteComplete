@@ -1,13 +1,3 @@
-// The algorithms module (docs/ALGORITHM-ANIMATIONS.md): a figure is one step of an algorithm
-// run on the person's input. spec = { type: "algorithm", module: "algorithms", algorithm,
-// input, step, caption, code }: `step` is the step shown (from 0; negative counts from the
-// end; null: the middle one, as the picker's cards); `caption` puts the algorithm's name and
-// the step's caption over it; `code` the source beside it with the step's line. Pure: no DOM.
-// Runs are cached by algorithm and input, drawings by step.
-//
-// Java: { algorithm: "java", source, entry, args (a JSON array as text), stdin, maxSteps }
-// runs the person's own program through the Java layer (java/index.js); a built-in with
-// `java: true` runs its shown source through it instead of its JS implementation.
 import { record, STEP_CAP } from './trace/recorder.js';
 import { drawStep } from './structures/index.js';
 import { ALGORITHMS, algorithmById, fullName } from './catalog/index.js';
@@ -16,7 +6,6 @@ import { runJava } from './java/index.js';
 
 export { ALGORITHMS, algorithmById, fullName, JAVA_VERSIONS };
 
-// A new program's template ("New from Java…").
 export const JAVA_TEMPLATE = `import java.util.*;
 
 public class Main {
@@ -37,7 +26,6 @@ public class Main {
 const isJava = (s) => s?.algorithm === 'java';
 const textOr = (v, d) => (typeof v === 'string' ? v : d);
 
-// The spec made whole (its input is kept as written: the algorithm reads it when it runs).
 export function normalize(raw = {}) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const step = s.step === null || s.step === undefined || s.step === '' ? null : Number.isInteger(Number(s.step)) ? Number(s.step) : null;
@@ -50,14 +38,12 @@ export function normalize(raw = {}) {
   const input = s.input && typeof s.input === 'object' ? s.input : structuredClone(algo.presets[0].input);
   return { type: 'algorithm', algorithm: algo.id, input, ...(s.java && JAVA_VERSIONS[algo.id] ? { java: true } : {}), ...common };
 }
-// The code shown beside a spec's run (its lines are the trace's `line`).
 export function codeOf(spec) {
   const s = normalize(spec);
   if (isJava(s)) return s.source;
   const algo = algorithmById(s.algorithm);
   return s.java ? `${algo.source}${JAVA_VERSIONS[algo.id].suffix ?? ''}` : algo.source;
 }
-// A Java layer's error ({ kind, message, line, column }) or a catalog one (text), as text.
 export function errorText(error) {
   if (!error) return '';
   if (typeof error === 'string') return error;
@@ -65,8 +51,6 @@ export function errorText(error) {
   const what = { compile: 'Does not compile', runtime: error.fullName ? `Exception ${error.fullName}` : 'Exception', limit: 'Stopped', cancelled: 'Cancelled' }[error.kind] || 'Error';
   return `${what}${where}: ${error.message ?? ''}`.replace(/: $/, '');
 }
-// The Java run of a spec (synchronous: the player runs it in a worker and hands the trace to
-// rememberTrace; a page figure drawn again runs it here, with a time limit).
 function javaTrace(s) {
   let args = [];
   if (isJava(s)) {
@@ -83,8 +67,6 @@ const traces = new Map();
 const LIMIT = 40;
 const remember = (map, key, value, limit) => { map.set(key, value); if (map.size > limit) map.delete(map.keys().next().value); return value; };
 
-// The run of a spec's algorithm on its input: { trace, input, error } (error as text). An
-// input it cannot read gives a trace of one step that says why.
 export function traceOf(spec) {
   const s = normalize(spec);
   const key = keyOf(s);
@@ -101,13 +83,11 @@ export function traceOf(spec) {
   const trace = input ? record(algo.run, input, { cap: STEP_CAP }) : record(() => { throw Error(error); }, null);
   return remember(traces, key, { trace, input, error: error || errorText(trace.error) }, LIMIT);
 }
-// A run made elsewhere (the player's worker) for this spec: traceOf and render use it.
 export function rememberTrace(spec, trace) {
   const s = normalize(spec);
   if (!trace.steps?.length) trace.steps = [{ caption: errorText(trace.error) || 'Nothing to show', line: trace.error?.line ?? null, vars: {}, state: {}, changes: [], marks: {}, calls: [] }];
   return remember(traces, keyOf(s), { trace, input: s.input ?? null, error: errorText(trace.error) }, LIMIT);
 }
-// Which step a spec shows, from 0.
 export function stepIndex(spec, trace) {
   const n = trace.steps.length, s = normalize(spec).step;
   if (s === null) return Math.max(0, Math.floor((n - 1) / 2));
@@ -115,8 +95,6 @@ export function stepIndex(spec, trace) {
 }
 
 const drawings = new Map();
-// spec → { svg, width, height }: the step on a white page. `options.theme`: "dark" for the
-// player over a dark app; `options.bare`: only the structures (no name, caption or code).
 export function render(spec, options = {}) {
   try {
     const s = normalize(spec);
@@ -140,15 +118,12 @@ export function render(spec, options = {}) {
   }
 }
 
-// "Greedy: Dijkstra" (the context menu says "Edit Greedy: Dijkstra…").
 export const name = (spec) => {
   if (isJava(spec)) return `Java: ${textOr(spec.entry, 'Main.run') || 'main'}`;
   const a = algorithmById(spec?.algorithm);
   return a ? fullName(a) : 'Algorithm';
 };
 
-// The picker's cards: one per algorithm, by topic and then by name, each starting from its
-// first preset; their pictures show the middle step.
 export function prefabs() {
   return ALGORITHMS.map((a) => ({
     id: `algorithm-${a.id}`,

@@ -10,10 +10,6 @@ export function normalizeQuality(value = {}) {
     contrast: [75, 150],
     brightness: [75, 125],
     preloadPages: [0, 20],
-    // Recently left pages kept parsed (app.js parsedPages): coming back to one clones its ink
-    // instead of parsing it (0.5 ms against 3.5 ms for 0.6 MB of SVG), for a few MB each. Off in
-    // every preset: in tools/page_nav_bench.mjs the parsing done in idle time cost more main-thread
-    // time than going back saved, since layout and the rest of a page's drawing dominate.
     keptPages: [0, 12],
   };
   return Object.fromEntries(Object.entries(limits).map(([key, [min, max]]) => {
@@ -22,7 +18,6 @@ export function normalizeQuality(value = {}) {
     return [key, key === "preloadPages" || key === "keptPages" ? Math.round(clamped) : clamped];
   }));
 }
-// The preset a choice is, or null when it was adjusted by hand.
 export function presetOf(value) {
   const v = JSON.stringify(normalizeQuality(value));
   return Object.keys(presets).find(name => JSON.stringify(presets[name]) === v) || null;
@@ -32,13 +27,7 @@ export function loadQuality() {
   try { return normalizeQuality(JSON.parse(localStorage.getItem(storageKey))); }
   catch { return { ...presets.balanced }; }
 }
-// Fast zoom sharpening: zoomed PDF pages keep a fit-to-window raster and draw only what is on
-// screen at full resolution (app.js drawDetail), seconds sooner on phones and tablets than a
-// whole page at the zoomed size. On by default (it draws fewer pixels in all than a whole zoomed
-// page); "0" stored when turned off. Panning redraws the on-screen part each time it pauses.
 const detailKey = "notecomplete-zoom-detail-v1";
-// Whether zooming re-renders whole PDF pages at the new resolution. Off by default: the
-// faster path keeps the raster you have and only sharpens what is on screen (drawDetail).
 const rasterKey = "notecomplete-pdf-raster-zoom-v1";
 export function rasterOnZoomFrom(stored) {
   return stored === true || stored === "1";
@@ -93,7 +82,6 @@ export function qualitySettings(onApply) {
   }
   for (const button of dialog.querySelectorAll("[data-preset]")) button.onclick = () => fill(presets[button.dataset.preset]);
   form.oninput = update;
-  // Saves and applies a choice: the dialog's Apply, and the setup wizard (set below).
   function save(next, nextDetail, nextRaster = rasterOnZoom) {
     const rasterChanged = next.scale !== current.scale || next.megapixels !== current.megapixels || nextDetail !== detail;
     const preloadChanged = next.preloadPages !== current.preloadPages || next.keptPages !== current.keptPages;
@@ -104,7 +92,7 @@ export function qualitySettings(onApply) {
       localStorage.setItem(storageKey, JSON.stringify(current));
       localStorage.setItem(detailKey, detail ? "1" : "0");
       localStorage.setItem(rasterKey, rasterOnZoom ? "1" : "0");
-    } catch { /* Session settings still work without storage. */ }
+    } catch {   }
     onApply(current, rasterChanged, detail, preloadChanged, rasterOnZoom);
   }
   form.onsubmit = event => {

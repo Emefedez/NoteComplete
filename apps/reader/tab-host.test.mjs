@@ -10,11 +10,9 @@ test('web tabs: open in front or behind, close to the neighbour, reorder, rename
   tabs.update(home.id, { title: 'Apuntes', dirty: true });
   tabs.move(home.id, 0);
   assert.deepEqual(tabs.list().map((t) => t.title), ['Apuntes', 'Welcome']);
-  // Closing the current tab makes the one in its place current.
   assert.equal(tabs.remove(welcome.id), true);
   assert.equal(tabs.current, home.id);
   assert.equal(tabs.list()[0].dirty, true);
-  // The last one: the host opens a new Home.
   assert.equal(tabs.remove(home.id), false);
   assert.equal(tabs.current, null);
 });
@@ -51,12 +49,10 @@ test('tab strip calls onCurrent when clicking the current tab or switching back 
   tabStrip(bridge, { dirty: () => false, onCurrent: () => { currentReturned++; } });
   await new Promise(r => setTimeout(r, 0));
   const strip = nodes.get('tabStrip');
-  assert.equal(strip.children.length, 3); // 2 tabs + '+' button
-  // Clicking the already-current tab returns from Home to the open document.
+  assert.equal(strip.children.length, 3);
   strip.children[0].onclick();
   assert.equal(currentReturned, 1);
   assert.deepEqual(activated, []);
-  // Clicking the other tab activates it; when our tab becomes active again, onCurrent fires.
   strip.children[1].onclick();
   assert.deepEqual(activated, [2]);
   listHandler([{ id: 1, title: 'Lecture 1', dirty: false, current: true, active: false }, { id: 2, title: 'Lecture 2', dirty: false, current: false, active: true }]);

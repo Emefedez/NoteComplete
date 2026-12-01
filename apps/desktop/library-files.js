@@ -1,26 +1,17 @@
-// Main-process side of the reader's downloads folder and Recent list.
-// The renderer may only read/write plain file names inside the chosen folder,
-// and reopen paths the user picked through the main-process open dialog.
 import { chmod, mkdir, open as openFile, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Notes, PDFs, HTML, images, media, Office/e-book/notebook files, text formats (as in the
-// reader's text-types.js), and names without an extension, which open as text when their content is.
 const TEXT = 'txt|md|markdown|rst|adoc|asciidoc|org|rmd|qmd|csv|tsv|log|json|ya?ml|toml|xml|ini|conf|cfg|env|properties|sh|bash|zsh|fish|ps1|bat|py|c|h|cc|cpp|hpp|cs|java|kt|swift|dart|m?js|cjs|jsx|ts|tsx|css|scss|rs|go|rb|php|sql|tex|bib|r|m|jl|hs|asm|s|lua|vhdl?|v|sv|mk|cmake|nix|proto|awk|sed|diff|patch|puml|plantuml|pu|iuml|wsd';
 const NOTE = new RegExp(`(\\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|html?|pdf|png|jpe?g|webp|gif|bmp|avif|heic|heif|jfif|apng|ico|svg|mp3|m4a|wav|ogg|oga|opus|flac|aac|weba|mp4|m4v|webm|mkv|mov|avi|ogv|docx|docm|dotx|doc|rtf|odt|fodt|xlsx|xlsm|xlsb|xls|ods|fods|pptx|pptm|ppt|odp|epub|ipynb|rdata|rda|rds|${TEXT})$)|^[^.]+$`, 'i');
-// A file without an extension is listed only when its start has no NUL bytes (text).
 async function textStart(file) {
   const handle = await openFile(file, 'r');
   try { const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0); return !buffer.subarray(0, bytesRead).includes(0); }
   finally { await handle.close(); }
 }
-// Recent paths stay reopenable and writable; the reader lists far fewer, so this is generous.
 const RECENT = 500, FOLDERS = 50;
-// Pictures a document may show from beside it, and what a saved copy may hold.
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 const MAX_PICTURE = 25 * 1048576, MAX_PICTURES = 300;
 const inside = (dir, file) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
-// A link path as the converter writes it, to follow a pictures folder that had to be renamed.
 const linkPart = (name) => encodeURIComponent(name).replace(/[()]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const exists = async (file) => { try { await stat(file); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } };
 async function writeAtomic(file, bytes) {
@@ -29,9 +20,6 @@ async function writeAtomic(file, bytes) {
   await rename(partial, file);
 }
 
-// A Goodnotes notebook kept unzipped (a folder holding index.notes.pb, schema.pb, notes/…, as
-// an unpacked .goodnotes or a synced package): listed and opened as one notebook, zipped
-// again here (stored, nothing compressed) since the reader reads .goodnotes files as zips.
 export async function isGoodnotesFolder(dir) {
   try {
     const names = new Set(await readdir(dir));
@@ -76,8 +64,6 @@ export async function zipFolder(dir, { max = 2048 * 1048576 } = {}) {
 }
 const notebookName = (dir) => (/\.goodnotes$/i.test(path.basename(dir)) ? path.basename(dir) : `${path.basename(dir)}.goodnotes`);
 
-// The Save dialog's file name with the chosen type's extension: GTK and some Windows
-// dialogs return the name as typed, and a note saved without one would ask again next time.
 export function withExtension(file, filters) {
   const ext = Array.isArray(filters) ? filters[0]?.extensions?.[0] : '';
   if (typeof file !== 'string' || typeof ext !== 'string' || !/^\w+$/.test(ext)) return file;
@@ -90,7 +76,6 @@ export function plainName(name) {
   return name;
 }
 
-// trash(path): moves a file to the system trash (Electron's shell.trashItem).
 export function libraryFiles({ settingsFile, defaultFolder, trash = async () => { throw Error('The trash is not available here.'); } }) {
   let settings;
   const load = async () => {
@@ -107,8 +92,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
     await mkdir(path.dirname(settingsFile), { recursive: true });
     await writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
   };
-  // A file the user chose in the open dialog, or one inside an opened folder (including subfolders).
-  // `any`: any file type inside an opened folder (handed to the system's app, never read here).
   const opened = async (file, { any = false } = {}) => {
     const s = await load();
     if (typeof file === 'string' && s.recent.includes(file)) return;
@@ -127,8 +110,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
   };
   return {
     async assertOpened(file, options) { await opened(file, { any: options?.any === true }); },
-    // A file that may be revealed in the system file manager: either opened from disk/a folder,
-    // or a downloaded/imported copy stored inside NoteComplete's own downloads folder.
     async assertRevealable(file) {
       if (typeof file !== 'string' || !file || file.includes('\0') || !path.isAbsolute(file))
         throw Error('That file was not opened from this device.');
@@ -157,7 +138,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       }
       return normalized;
     },
-    // Saves an edited text document over its file: written beside it, then renamed, keeping its mode.
     async writeOpened(file, bytes) {
       await opened(file);
       if (!(bytes instanceof Uint8Array)) throw Error('Expected file bytes.');
@@ -167,8 +147,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       await chmod(partial, mode);
       await rename(partial, file);
     },
-    // Saves a user-chosen file from the native Save dialog and remembers it in Recent so later
-    // saves can update it in place with writeOpened.
     async saveChosen(file, bytes) {
       if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Choose an absolute path.');
       const base = path.basename(file);
@@ -181,8 +159,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       await save();
       return { path: file, name: base, size: bytes.byteLength };
     },
-    // Renames an opened document in its own folder (Rename… in the documents list), never
-    // over another file; Recent follows it. Returns the new path.
     async renameOpened(file, name) {
       await opened(file);
       const next = path.join(path.dirname(file), plainName(name));
@@ -197,7 +173,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       }
       throw Error(`${name} already exists in that folder.`);
     },
-    // Deletes an opened document (× in the documents list): to the trash, so it can be restored.
     async trashOpened(file) {
       await opened(file);
       await trash(file);
@@ -220,7 +195,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       if (!(bytes instanceof Uint8Array)) throw Error('Expected file bytes.');
       const folder = (await load()).folder, file = path.join(folder, plainName(name));
       await mkdir(folder, { recursive: true });
-      // Write beside the target, then rename, so an interrupted copy never replaces a good one.
       const partial = path.join(folder, `.${path.basename(file)}.${process.pid}.partial`);
       await writeFile(partial, bytes);
       await rename(partial, file);
@@ -228,21 +202,17 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
     async remove(name) {
       await rm(path.join((await load()).folder, plainName(name)), { force: true });
     },
-    // Paths chosen in the open dialog become reopenable from Recent.
     async remember(file) {
       const s = await load();
       s.recent = [file, ...s.recent.filter(p => p !== file)].slice(0, RECENT);
       await save();
     },
-    // Folders chosen in the open-folder dialog: their notes can be listed and opened (groups).
     async rememberFolder(folder) {
       if (typeof folder !== 'string' || !path.isAbsolute(folder)) throw Error('Choose an absolute folder.');
       const s = await load();
       s.folders = [folder, ...s.folders.filter(p => p !== folder)].slice(0, FOLDERS);
       await save();
     },
-    // `all`: every file, not only the formats NoteComplete opens; those others come back with
-    // `other: true` (Home lists them and hands them to the system's app).
     async listFolder(folder, { all = false } = {}) {
       const s = await load();
       if (typeof folder !== 'string' || !s.folders.includes(folder)) throw Error('That folder was not opened from this device.');
@@ -268,7 +238,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
           }
           if (!d.isFile()) continue;
           const note = NOTE.test(d.name);
-          // Editor backups and lock files are not documents.
           if (!note && (!all || /~$|\.(lck|lock|swp|tmp|part|crdownload)$|\.bak(_\w+)?$/i.test(d.name))) continue;
           try {
             const realFile = await realpath(full);
@@ -278,21 +247,17 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
             const info = await stat(full);
             const rel = path.relative(folder, full).split(path.sep).join('/');
             files.push({ path: full, name: rel, size: info.size, modified: info.mtimeMs, ...(note && text ? {} : { other: true }) });
-          } catch { /* Gone meanwhile. */ }
+          } catch {   }
         }
       };
       await walk(folder, 0);
       return files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     },
-    // The folder a document's diagram may include files from: the opened folder holding it,
-    // or its own folder (diagrams.js).
     async documentFolder(file) {
       await opened(file);
       const s = await load();
       return s.folders.filter(f => inside(f, file)).sort((a, b) => b.length - a.length)[0] || path.dirname(file);
     },
-    // A picture a document shows from beside it ("Tema_files/image1.png"): inside the document's
-    // folder (or the opened folder holding it), never through a link that leads elsewhere.
     async readSibling(file, relative) {
       await opened(file);
       if (typeof relative !== 'string' || !relative || relative.length > 500 || relative.includes('\0') || path.isAbsolute(relative) || !PICTURE.test(relative)) throw Error('Invalid picture path.');
@@ -307,10 +272,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       if (!info.isFile() || info.size > MAX_PICTURE) return null;
       return new Uint8Array(await readFile(real));
     },
-    // Saves a converted document (Word, OpenDocument, Excel, CSV) as a Markdown copy beside the
-    // original (or in the downloads folder), never over any file: a taken name gets " (2)". Its
-    // pictures go in a folder of their own, also never over different files. `replace` is the
-    // copy made earlier from this session, which a later save updates. Returns where it went.
     async saveCopy(file, { name, text, images = [], folder = '', replace = null } = {}) {
       const dir = file ? (await opened(file), path.dirname(file)) : (await load()).folder;
       if (!/\.md$/i.test(plainName(name)) || typeof text !== 'string') throw Error('Expected a Markdown name and text.');
@@ -328,7 +289,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       if (images.length) {
         if (again && typeof replace.folder === 'string' && replace.folder.endsWith('_files') && replace.folder === path.basename(replace.folder)) used = replace.folder;
         else {
-          // The first folder that is new, or holds only these same pictures.
           for (let n = 2; ; n++) {
             const taken = path.join(dir, used);
             if (!await exists(taken)) break;
@@ -343,7 +303,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
         await mkdir(path.join(dir, used), { recursive: true });
         for (const image of images) await writeAtomic(path.join(dir, used, image.name), image.bytes);
       }
-      // Links follow the folder when it had to be renamed.
       const body = images.length && used !== folder ? text.replaceAll(`${linkPart(folder)}/`, `${linkPart(used)}/`) : text;
       await writeAtomic(target, new TextEncoder().encode(body));
       s.recent = [target, ...s.recent.filter(p => p !== target)].slice(0, RECENT);
@@ -365,7 +324,6 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
         return null;
       }
     },
-    // Opens a local note/document linked from AI chat (e.g. a generated prefab .noteful file).
     async readLocalNote(file) {
       if (typeof file !== 'string' || !file || file.includes('\0') || !path.isAbsolute(file)) throw Error('Invalid note path.');
       if (!NOTE.test(path.basename(file))) throw Error('Unsupported note file type.');

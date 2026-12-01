@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Screenshot every state of a web UI in light and dark through Chromium's DevTools protocol.
-// Usage: node cdp-gallery.mjs <url> <steps.json> <out-dir> [--inject bridge.js] [--size 1280x860]
-// steps.json: [{ "name": "home" }, { "name": "palette", "js": "document.querySelector('.bar-command').click()", "wait": 300,
-//               "file": { "selector": "#file", "path": "/abs/doc.pdf" }, "reset": true }]
-// Each step runs `file` (sets a file input), then `js`, waits, screenshots <out>/<scheme>-<name>.png.
-// "reset": true closes open dialogs and menubar menus before the step.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 

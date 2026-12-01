@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// A tiny harness for the Java simulator:
-//   node apps/reader/prefabs/algorithms/java/test/run.mjs File.java [More.java…] [--entry Class.method]
-//        [--args '[json, …]'] [--input 'text'] [--steps] [--max-steps N]
-// Prints the program's output, the result or error, and (with --steps) one line per step.
 
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';

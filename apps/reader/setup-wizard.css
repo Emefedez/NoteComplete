@@ -1,5 +1,3 @@
-/* Setup wizard (setup-wizard.js), shaped like R Commander Studio's. Colours come only from the
-   app's variables, which switch for dark mode, so no dark rules are needed here. */
 .setup-wizard {
   width: min(880px, calc(100vw - 24px));
   height: min(760px, calc(100dvh / var(--ui-zoom, 1) - 24px));
@@ -47,7 +45,6 @@
 .wizard-step-num svg { width: 12px; height: 12px; stroke-width: 2.6; }
 .wizard-step.active .wizard-step-num { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .wizard-step.done .wizard-step-num { background: var(--fill); border-color: var(--ok); color: var(--ok); }
-/* "(Optional)": lighter and smaller so it reads as secondary. */
 .wizard-optional { font-weight: 400; font-size: 0.86em; color: var(--muted); }
 .wizard-body { flex: 1; overflow: auto; padding: 20px 24px 22px; }
 .wizard-section { display: grid; gap: 12px; }
@@ -71,7 +68,6 @@
 .wizard-choice-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .wizard-choice-sub { font-size: 12px; color: var(--muted); }
 .wizard-badge { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--ok); border: 1px solid var(--ok); }
-/* Theme cards: a little window in each theme (the system one half and half). */
 .wizard-swatch { display: grid; grid-template-rows: 9px 1fr; height: 54px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .wizard-swatch .bar { background: #f7f8fa; border-bottom: 1px solid #dce0e5; }
 .wizard-swatch .page { display: grid; align-content: center; gap: 5px; padding: 0 18%; background: #e9ecf0; }
@@ -83,18 +79,15 @@
 .wizard-swatch.dark .page i:nth-child(2) { background: #91b4ff; }
 .wizard-swatch.system .bar { background: linear-gradient(90deg, #f7f8fa 50%, #202328 50%); }
 .wizard-swatch.system .page { background: linear-gradient(90deg, #e9ecf0 50%, #15171b 50%); }
-/* A colour theme's card draws in that theme's colours (set by themeSwatch as --sw-*). */
 .wizard-swatch.preset .bar { background: var(--sw-bar); border-color: var(--sw-line); }
 .wizard-swatch.preset .page { background: var(--sw-page); }
 .wizard-swatch.preset .page i { background: var(--sw-text); }
 .wizard-swatch.preset .page i:nth-child(2) { background: var(--sw-accent); }
 .wizard-theme-grid .wizard-choice { padding: 10px 12px; }
 .wizard-theme-grid .wizard-swatch { height: 46px; }
-/* View ▸ More themes…: the same cards in a dialog. */
 .theme-dialog { width: min(820px, calc(100vw - 32px)); }
 .theme-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .theme-dialog .wizard-theme-grid { padding: 2px; }
-/* The theme editor (as in R Commander Studio): a colour picker and hex code per colour. */
 .theme-editor { margin-top: 14px; }
 .theme-editor > summary { justify-content: flex-start; width: 100%; font-weight: 600; }
 .theme-editor[open] > summary { margin-bottom: 8px; }
@@ -129,7 +122,6 @@
 .wizard-office-notice summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .wizard-office-notice pre { margin-top: 6px; max-height: 150px; overflow: auto; padding: 8px; border-radius: var(--radius); background: var(--chrome); }
 .wizard-module-actions { display: inline-flex; gap: 6px; align-items: center; }
-/* Status cards: a coloured left edge says how it stands. */
 .wizard-status-card {
   display: grid;
   gap: 10px;
@@ -180,7 +172,6 @@
 .wizard-succession-move { min-width: 24px; height: 24px; min-height: 0; padding: 0 5px; font-size: 12px; background: var(--fill); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
 .wizard-succession-move:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .wizard-succession-move:disabled { opacity: 0.35; cursor: default; }
-/* Modules: one card each; its settings and smaller cards inside it. */
 .wizard-modules { display: grid; gap: 10px; }
 .wizard-module-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
 .wizard-module-head > img { border-radius: 8px; }
@@ -196,13 +187,11 @@
 .wizard-module-settings { display: grid; gap: 10px; padding: 10px 0 0 48px; border-top: 1px dashed var(--line); }
 .wizard-module-children { display: grid; gap: 8px; padding-left: 48px; }
 .wizard-module.sub { padding: 9px 12px; background: var(--chrome); }
-/* A switch for the built-in features. */
 .wizard-module-head > input.wizard-switch { appearance: none; flex: none; width: 36px; min-width: 36px; height: 20px; padding: 0; border: 0; margin: 0; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background 0.15s; }
 .wizard-module-head > input.wizard-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px #0004; transition: transform 0.15s; }
 .wizard-module-head > input.wizard-switch:checked { background: var(--ok); }
 .wizard-module-head > input.wizard-switch:checked::after { transform: translateX(16px); }
 .wizard-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Footer: Skip on the left; Step n of N, Back and Next on the right. */
 .wizard-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--chrome); }
 .wizard-foot .spacer { flex: 1; }
 .wizard-foot > button:not(.primary, .wizard-skip) { background: var(--fill); }
@@ -212,7 +201,6 @@
 .wizard-skip { color: var(--muted); }
 .wizard-skip:hover { color: var(--ink); }
 .setup-wizard.is-done .wizard-foot { display: none; }
-/* All done! */
 .wizard-done { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 100%; text-align: center; padding: 10px 0 20px; }
 .wizard-done-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: var(--ok); background: var(--fill); box-shadow: inset 0 0 0 2px var(--ok); }
 .wizard-done-badge svg { width: 32px; height: 32px; stroke-width: 2.4; }
@@ -224,7 +212,6 @@
 .wizard-ok:hover { background: var(--ok); filter: brightness(1.08); }
 .wizard-github { border-color: var(--line); background: var(--fill); }
 .wizard-github svg { width: 17px; height: 17px; }
-/* Prefabs step: tri-state tree of Everything ▸ packs ▸ individual prefabs. */
 .wizard-prefab-tree { display: grid; gap: 4px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-box); padding: 8px; background: var(--chrome); overflow: hidden; }
 .wizard-tree-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--radius); font-size: 13px; }
 .wizard-tree-row:hover { background: var(--surface); }
@@ -262,7 +249,6 @@
   .wizard-module-head > button { white-space: nowrap; }
 }
 
-/* Cloud providers optional settings inside Setup Wizard */
 .wizard-cloud-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; margin-top: 6px; background: var(--surface); }
 .wizard-cloud-group summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink); user-select: none; }
 .wizard-cloud-fields { display: grid; gap: 6px; margin-top: 8px; }

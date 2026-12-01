@@ -1,18 +1,4 @@
 #!/bin/sh
-# Euro-Office for NoteComplete on macOS (office-bridge.js; docs/TABLES-AND-OFFICE.md phase 6).
-# The Document Server exists only for Linux, so on macOS it runs in whichever Linux container
-# runtime is installed: Apple `container` (macOS 26+), Podman, Docker Desktop, OrbStack, or
-# Colima. Publishes only 127.0.0.1:<port> -> :80 inside the container.
-#
-# usage:
-#   euro-office.sh check
-#   euro-office.sh pull <imageRef> [runtime]
-#   euro-office.sh inspect <imageRef> <destDir> [runtime]
-#   euro-office.sh start <imageRef> <port> <dataDir> <configFile> <name> [runtime]
-#   euro-office.sh stop <name> [runtime]
-#   euro-office.sh remove <imageRef> <name> [runtime]
-#
-# UNTESTED on a real macOS machine (written on Linux; see docs/TABLES-AND-OFFICE.md).
 set -eu
 
 ACTION=${1:-check}

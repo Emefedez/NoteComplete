@@ -18,7 +18,6 @@ test('an HTML table: cells as text, colspan and rowspan as merges', () => {
     merges: [[0, 0, 1, 2], [0, 2, 2, 1]],
   });
   assert.equal(parseHtmlTable('<p>no table</p>'), null);
-  // A rowspan past the last row is cut to it.
   assert.deepEqual(parseHtmlTable('<table><tr><td rowspan="5">a</td><td>b</td></tr></table>').merges, []);
 });
 
@@ -30,6 +29,5 @@ test('what the clipboard holds: HTML first, then tabs, then consistent commas; p
   assert.equal(clipboardBlock({ text: 'Hello, world' }), null, 'one line with a comma is text');
   assert.equal(clipboardBlock({ text: 'first line\nsecond, with a comma' }), null, 'lines of prose are text');
   assert.equal(clipboardBlock({ text: 'word' }), null);
-  // One cell of HTML (a word copied from a page with a table around it) is text too.
   assert.equal(clipboardBlock({ html: '<table><tr><td>x</td></tr></table>', text: 'x' }).cells[0][0], 'x');
 });

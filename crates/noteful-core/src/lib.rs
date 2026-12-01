@@ -1,5 +1,3 @@
-//! Pure byte-oriented core. No filesystem, UI, network, or platform APIs.
-//! Wire grammar and evidence: spec/noteful-v0.1.md and DEVELOPMENT.md.
 #![forbid(unsafe_code)]
 
 mod compact;
@@ -16,8 +14,6 @@ pub use view::Copied;
 mod view_reference;
 pub use page_pdf::{attach_pdf_source, jpeg_pages_pdf};
 
-/// MD5 of a file's bytes, as hex: Google Drive reports the same checksum, so a kept
-/// copy can be matched to a re-uploaded file without downloading it again.
 pub fn md5_hex(bytes: &[u8]) -> String {
     use md5::{Digest, Md5};
     Md5::digest(bytes)

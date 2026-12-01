@@ -1,9 +1,3 @@
-// Browser check of the website (Chromium), served as GitHub Pages does (a sub-path, no
-// special headers). Build it first:
-//   python tools/build_web.py && node apps/desktop/stage.mjs && node tools/build_site.mjs
-//   node tools/site_e2e.mjs
-// It opens with the welcome notebook in front (Notes panel open, formatted) and Home
-// beside it; on a phone the tab count opens the list of tabs and switches to Home.
 import http from 'node:http';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -15,7 +9,6 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = fileURLToPath(new URL('../apps/desktop/reader/', import.meta.url));
 const TYPES = { js: 'text/javascript', wasm: 'application/wasm', json: 'application/json', svg: 'image/svg+xml', html: 'text/html', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
-// What the browser asked the server for (not what its service worker answered).
 const asked = [];
 const server = http.createServer((q, r) => {
   let p = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/NoteComplete\/?/, '');
@@ -38,7 +31,6 @@ try {
     await f.waitForFunction(() => document.querySelectorAll('.sheet').length >= 3 && document.querySelector('.sheet [data-item]'), null, { timeout: 30000 });
     await f.waitForFunction(() => document.getElementById('notesPreview')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
     assert.deepEqual(await f.evaluate(() => [...document.querySelectorAll('#tabStrip .tab')].map((t) => t.querySelector('.tab-label').textContent + (t.classList.contains('current') ? '*' : ''))), ['Welcome to NoteComplete*', 'Home']);
-    // The formatted notes render a moment after Preview turns on.
     await f.waitForFunction(() => [...document.querySelectorAll('#notesPanel a')].some((a) => a.href.includes('/releases/latest')), null, { timeout: 5000 });
     assert.equal(await f.evaluate(() => document.getElementById('notesToggle').getAttribute('aria-expanded')), 'true');
     assert.notEqual(await f.evaluate(() => getComputedStyle(document.getElementById('notesToggle')).backgroundColor), 'rgba(0, 0, 0, 0)', 'the Notes button shows it is on');
@@ -51,8 +43,6 @@ try {
     assert.deepEqual(errors, []);
     console.log(`· ${phone ? 'phone: the tab count switches to Home' : 'desktop: welcome notebook and Home tabs, notes formatted'}`);
   }
-  // The service worker caches the app shell, not the engines a feature loads when used; the
-  // next visit takes the app from it, and the site opens offline.
   const context = await b.newContext({ viewport: { width: 1280, height: 800 } });
   const p = await context.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));

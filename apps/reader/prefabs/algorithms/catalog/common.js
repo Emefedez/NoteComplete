@@ -1,10 +1,5 @@
-// What the catalog's algorithms share: finding a line of their shown source by its text (so
-// the trace's `line` follows the source when it is edited), the topics, a seeded random
-// generator for "Random input", and graph input (an edge list "A-B 4", or nodes and edges).
 import { layoutGraph } from '../structures/graph.js';
 
-// The topics, with their heading (the catalog's groups, in alphabetical order of heading) and
-// the short name before a card's ("Greedy: Dijkstra").
 export const TOPICS = [
   { id: 'backtracking', heading: 'Backtracking', short: 'Backtracking' },
   { id: 'divide', heading: 'Divide and conquer', short: 'Divide and conquer' },
@@ -19,8 +14,6 @@ export const TOPICS = [
 ].sort((a, b) => a.heading.localeCompare(b.heading));
 export const topicOf = (id) => TOPICS.find((t) => t.id === id) || { id, heading: id, short: id };
 
-// `at("text")`: the 1-based line of the source holding that text (the first one, or the
-// `nth` one from 1); a missing text is a mistake in the catalog, so it throws.
 export function lineFinder(source) {
   const lines = source.split('\n');
   return (text, nth = 1) => {
@@ -30,7 +23,6 @@ export function lineFinder(source) {
   };
 }
 
-// A small seeded generator (mulberry32): the same seed gives the same "random" input.
 export function rng(seed = Date.now()) {
   let a = seed >>> 0;
   const next = () => {
@@ -47,8 +39,6 @@ export const ints = (list, { min = -999, max = 999, most = 24 } = {}) => (Array.
   .map((v) => Math.trunc(Number(v))).filter(Number.isFinite).map((v) => Math.max(min, Math.min(max, v))).slice(0, most);
 export const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
-// ── Graphs ──
-// Text → edges: lines or commas of "A-B 4", "A->B 4" (directed), "A B 4", or a lone "E".
 export function parseEdges(text) {
   const nodes = [], edges = [], problems = [];
   const node = (id) => { if (!nodes.includes(id)) nodes.push(id); };
@@ -71,8 +61,6 @@ export function edgesText(graph) {
   for (const n of g.nodes || []) if (!used.has(n.id)) lines.push(n.id);
   return lines.join('\n');
 }
-// A graph input made whole: nodes with ids (and positions when given), edges between known
-// nodes (no loops, one per pair and direction), weights as numbers (default 1 when weighted).
 export function normalizeGraph(raw, { weighted = false, directed = null, most = 16 } = {}) {
   const g = raw && typeof raw === 'object' ? raw : {};
   const isDirected = directed ?? !!g.directed;
@@ -93,7 +81,6 @@ export function normalizeGraph(raw, { weighted = false, directed = null, most = 
   }
   return { nodes, edges, directed: isDirected };
 }
-// Positions for every node (the input's, else a circle), as drawn: a copy.
 export function placed(graph) {
   const nodes = graph.nodes.map((n) => ({ ...n }));
   if (nodes.some((n) => !Number.isFinite(n.x))) {
@@ -102,8 +89,6 @@ export function placed(graph) {
   }
   return nodes;
 }
-// Neighbours of each vertex, in the order of the vertices (as the course's getAdjacentsVertex
-// would give them with a sorted set): directed edges one way, undirected both ways.
 export function adjacency(graph) {
   const adj = new Map(graph.nodes.map((n) => [n.id, []]));
   const order = new Map(graph.nodes.map((n, i) => [n.id, i]));
@@ -115,7 +100,6 @@ export function adjacency(graph) {
   return adj;
 }
 export const edgeKey = (a, b) => `${a}-${b}`;
-// A random connected graph of n vertices (A, B…) with a few extra edges.
 export function randomGraph(r, { n = 6, weighted = true, directed = false, extra = 3, acyclic = false } = {}) {
   const ids = Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));
   const edges = [];
@@ -136,5 +120,4 @@ export function randomGraph(r, { n = 6, weighted = true, directed = false, extra
   const nodes = ids.map((id, i) => ({ id, x: Math.round(radius + radius * Math.cos(-Math.PI / 2 + (2 * Math.PI * i) / n)), y: Math.round(radius + radius * Math.sin(-Math.PI / 2 + (2 * Math.PI * i) / n)) }));
   return { nodes, edges, directed };
 }
-// The fields a graph algorithm's input has, and its start vertex made whole.
 export const startOf = (graph, start) => (graph.nodes.some((n) => n.id === String(start)) ? String(start) : graph.nodes[0]?.id ?? null);

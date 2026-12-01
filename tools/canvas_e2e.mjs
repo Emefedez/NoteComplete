@@ -1,8 +1,3 @@
-// Browser check of the infinite canvas (Chromium, after a web build): New document →
-// Infinite canvas, ink near the right edge grows the page (undo shrinks it back after
-// the stroke), it is never a .noteful (Noteful is off in the dialog and the NF exports),
-// and a .notecomp keeps it a canvas.
-//   node tools/canvas_e2e.mjs [screenshots folder]
 import { mkdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader } from './e2e_common.mjs';
@@ -20,7 +15,6 @@ if (DIR) mkdirSync(DIR, { recursive: true });
   await p.evaluate(() => document.getElementById('newDocument').click());
   await p.waitForSelector('#newDialog[open]');
   await p.fill('#newName', 'Mapa');
-  // Two formats to save a new note in; the "?" says what each keeps.
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('[name="newFormat"]')].map((b) => b.value)), ['project', 'noteful']);
   await p.click('#newDialog [data-format-help]');
   await p.waitForSelector('#formatsDialog[open]');
@@ -28,7 +22,6 @@ if (DIR) mkdirSync(DIR, { recursive: true });
   await p.click('#formatsClose');
   await p.check('[name="newFormat"][value="noteful"]');
   await p.check('[name="newKind"][value="canvas"]');
-  // Noteful has no infinite page: that format is off, and the choice moves to NoteComplete.
   assert.equal(await p.isDisabled('[name="newFormat"][value="noteful"]'), true);
   assert.equal(await p.isChecked('[name="newFormat"][value="project"]'), true);
   assert.equal(await p.isVisible('#newCount'), false);
@@ -38,7 +31,6 @@ if (DIR) mkdirSync(DIR, { recursive: true });
   await p.waitForFunction(() => document.querySelectorAll('.sheet').length === 1 && document.getElementById('title').textContent === 'Mapa');
   const width = () => p.evaluate(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return r.width / r.height; });
   const before = await width();
-  // Ink near the right edge.
   await p.evaluate(() => document.querySelector('[data-tool=draw]').click());
   const s = await p.locator('.sheet').first().boundingBox();
   await p.mouse.move(s.x + s.width * 0.5, s.y + s.height * 0.3); await p.mouse.down();
@@ -48,7 +40,6 @@ if (DIR) mkdirSync(DIR, { recursive: true });
   assert.equal(await p.locator('.sheet [data-item]').count() >= 1, true);
   console.log('· the canvas grew to the right');
   if (DIR) await p.screenshot({ path: DIR + 'grown.png' });
-  // Undo takes the stroke away first, then the growth.
   await p.evaluate(() => document.getElementById('undo').click());
   await p.waitForFunction(() => document.querySelectorAll('.sheet [data-item]').length === 0);
   assert.ok(await width() > before + 0.1);
@@ -58,7 +49,6 @@ if (DIR) mkdirSync(DIR, { recursive: true });
   await p.evaluate(() => document.getElementById('redo').click());
   await p.waitForFunction(() => document.querySelectorAll('.sheet [data-item]').length >= 1);
   console.log('· undo/redo step through the stroke and the growth');
-  // Ink near the bottom, scrolled down: the canvas grows down and the view stays put.
   await p.evaluate(() => { const v = document.getElementById('viewport'); v.scrollTop = v.scrollHeight; });
   const top = await p.evaluate(() => document.getElementById('viewport').scrollTop);
   const tall = await p.evaluate(() => document.getElementById('pages').scrollHeight);
@@ -71,7 +61,6 @@ if (DIR) mkdirSync(DIR, { recursive: true });
   assert.doesNotMatch(await p.textContent('#status'), /pages\./);
   console.log('· the canvas grew down without moving the view');
   if (DIR) await p.screenshot({ path: DIR + 'down.png' });
-  // No Noteful export for a canvas; NoteComplete keeps it infinite.
   assert.equal(await p.isDisabled('#native'), true);
   assert.equal(await p.isDisabled('#nativeMarkdown'), true);
   assert.equal(await p.isDisabled('#insertBlank'), true);

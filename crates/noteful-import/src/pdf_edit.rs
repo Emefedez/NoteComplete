@@ -1,15 +1,3 @@
-//! Edit PDF mode (docs/PDF-EDITOR.md): the printed text of one PDF page as blocks that the
-//! reader turns into text boxes, and the same page without those blocks' text.
-//!
-//! A small content-stream interpreter follows the graphics and text state of one page and
-//! reports every text-showing operator (`Tj`, `TJ`, `'`, `"`) as a run: its index among the
-//! page's operators, its box in PDF user space (from the font's widths), font, size and fill
-//! colour. Runs are grouped into lines and lines into blocks. A converted block's runs are
-//! taken out of a one-page copy of the PDF ([`PdfEdit::without_runs`]); the reader shows that
-//! copy as the page's background, so the original file is never changed.
-//!
-//! Text in form XObjects, rotated or mirrored text and invisible text (render mode 3, the OCR
-//! layer of scans) is counted but not offered for editing.
 use lopdf::{
     content::{Content, Operation},
     Dictionary, Document, LoadOptions, Object, ObjectId,
@@ -17,15 +5,11 @@ use lopdf::{
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Largest content stream (or font program) read, decompressed.
 const LIMIT: usize = 64 << 20;
-/// Most operators interpreted on one page.
 const MAX_OPS: usize = 2_000_000;
 
-/// One PDF, parsed once, for the pages the reader asks about.
 pub struct PdfEdit {
     doc: Document,
-    /// Font programs seen on interpreted pages, by short hash.
     fonts: HashMap<String, FontProgram>,
 }
 
@@ -51,11 +35,9 @@ fn apply(m: &Matrix, x: f64, y: f64) -> [f64; 2] {
     [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
 }
 
-/// What the interpreter knows of a font resource.
 struct Font {
     base: String,
     two_byte: bool,
-    /// Glyph width in text space units per 1000 (Type 3: in glyph space, see `scale`).
     first: i64,
     widths: Vec<f64>,
     cid_widths: HashMap<u32, f64>,
@@ -67,9 +49,7 @@ struct Font {
     italic: bool,
     serif: bool,
     mono: bool,
-    /// Short hash of an embedded TrueType or OpenType program a browser can load.
     program: Option<String>,
-    /// "truetype", "opentype", "cff", "type1", "type3" or "" (not embedded).
     embedded: &'static str,
 }
 impl Font {
@@ -100,7 +80,6 @@ struct State {
     font: Option<Vec<u8>>,
     size: f64,
     mode: i64,
-    /// Line width, in the user space of the moment it was set.
     lw: f64,
 }
 impl Default for State {
@@ -121,8 +100,6 @@ impl Default for State {
     }
 }
 
-/// What the interpreter found on a page: text runs, what was left out, the fonts by resource
-/// name, and the things drawn that are not text (paths, images, form XObjects).
 struct PageContent {
     runs: Vec<Run>,
     skipped: Skipped,
@@ -130,8 +107,6 @@ struct PageContent {
     graphics: Vec<Graphic>,
 }
 
-/// Something drawn that is not text: its kind ("path", "image", "form"), the operator that
-/// paints it, and its box in user space [x0, y0, x1, y1].
 #[derive(Clone, Debug)]
 struct Graphic {
     kind: &'static str,
@@ -139,11 +114,8 @@ struct Graphic {
     bbox: [f64; 4],
 }
 
-/// Path-painting operators. Removing a path keeps its construction and ends it with `n`
-/// (paints nothing), so a clip it also sets (`W`/`W*` before the painter) still applies.
 const PATH_PAINT: [&str; 9] = ["S", "s", "f", "F", "f*", "B", "B*", "b", "b*"];
 const STROKES: [&str; 6] = ["S", "s", "B", "B*", "b", "b*"];
-/// Operators that put marks on the page: text, paths, XObjects, inline images, shadings.
 fn paints(op: &str) -> bool {
     PATH_PAINT.contains(&op) || matches!(op, "Tj" | "TJ" | "'" | "\"" | "Do" | "BI" | "sh")
 }
@@ -173,8 +145,6 @@ fn union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
 fn area(b: &[f64; 4]) -> f64 {
     (b[2] - b[0]).max(0.) * (b[3] - b[1]).max(0.)
 }
-/// Boxes that touch or overlap (within `margin`) gathered into groups, by indices: a sweep
-/// along x, so a page of thousands of paths stays quick.
 fn cluster(boxes: &[[f64; 4]], margin: f64) -> Vec<Vec<usize>> {
     let mut parent: Vec<usize> = (0..boxes.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
@@ -209,7 +179,6 @@ fn cluster(boxes: &[[f64; 4]], margin: f64) -> Vec<Vec<usize>> {
     groups.into_values().collect()
 }
 
-/// One text-showing operator: where its glyphs are, horizontally laid out in user space.
 #[derive(Clone, Debug)]
 struct Run {
     op: usize,
@@ -218,7 +187,6 @@ struct Run {
     base: f64,
     top: f64,
     bottom: f64,
-    /// Font size in user space units.
     size: f64,
     font: Vec<u8>,
     rgba: [f64; 4],
@@ -226,7 +194,6 @@ struct Run {
     chars: usize,
 }
 
-/// Counts of text left out of the blocks, for the reader to explain.
 #[derive(Default)]
 struct Skipped {
     rotated: usize,
@@ -241,7 +208,6 @@ fn nums(ops: &[Object]) -> Vec<f64> {
     ops.iter().filter_map(num).collect()
 }
 
-/// The subset prefix ("ABCDEF+") off a BaseFont name.
 fn plain_name(base: &str) -> &str {
     match base.split_once('+') {
         Some((tag, rest)) if tag.len() == 6 && tag.bytes().all(|b| b.is_ascii_uppercase()) => rest,
@@ -287,7 +253,6 @@ impl PdfEdit {
         Ok(content.operations)
     }
 
-    /// A resource of the page (inherited ones too) by category and name.
     fn resource(&self, page: ObjectId, category: &[u8], name: &[u8]) -> Option<&Object> {
         let (direct, ids) = self.doc.get_page_resources(page).ok()?;
         let mut dicts: Vec<&Dictionary> = direct.into_iter().collect();
@@ -382,7 +347,6 @@ impl PdfEdit {
         if let Some(d) = &descendant {
             font.default_width = d.get_deref(b"DW", doc).ok().and_then(num).unwrap_or(1000.);
             if let Ok(w) = d.get_deref(b"W", doc).and_then(Object::as_array) {
-                // [c [w1 w2 …]] or [c_first c_last w].
                 let mut i = 0;
                 while i < w.len() && font.cid_widths.len() < 200_000 {
                     let Some(start) = num(&w[i]) else { break };
@@ -505,13 +469,11 @@ impl PdfEdit {
         .any(|w| lower.contains(w))
             && !lower.contains("sans");
         if font.widths.is_empty() && !two_byte {
-            // A standard 14 font without widths: Courier is fixed; the others average about half an em.
             font.default_width = if font.mono { 600. } else { 520. };
         }
         Some(font)
     }
 
-    /// The page's text runs, in content order, and what was left out.
     fn runs(&mut self, page: ObjectId) -> Result<PageContent, String> {
         let ops = self.operations(page)?;
         let mut fonts: BTreeMap<Vec<u8>, Font> = BTreeMap::new();
@@ -519,12 +481,10 @@ impl PdfEdit {
         let mut skipped = Skipped::default();
         let mut runs = vec![];
         let mut graphics: Vec<Graphic> = vec![];
-        // The path being built, in user space (the CTM cannot change while it is built).
         let mut path: Vec<[f64; 2]> = vec![];
         let mut gs = State::default();
         let mut stack: Vec<State> = vec![];
         let (mut tm, mut tlm) = (IDENTITY, IDENTITY);
-        // Font dictionaries are read before interpreting, so encodings can borrow the document.
         for op in &ops {
             if op.operator == "Tf" {
                 if let Some(Object::Name(n)) = op.operands.first() {
@@ -635,7 +595,6 @@ impl PdfEdit {
                 p if PATH_PAINT.contains(&p) => {
                     if let Some(mut b) = bbox_of(&path) {
                         if STROKES.contains(&p) {
-                            // Half the line width out from the path, in user space.
                             let half = gs.lw.max(0.)
                                 * (gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2]).abs().sqrt()
                                 / 2.;
@@ -672,7 +631,6 @@ impl PdfEdit {
                                 .get(b"Subtype")
                                 .and_then(Object::as_name)
                                 .unwrap_or(b"");
-                            // An image fills the unit square; a form its BBox through its Matrix.
                             let (kind, rect, matrix) = if subtype == b"Image" {
                                 ("image", [0., 0., 1., 1.], IDENTITY)
                             } else {
@@ -799,7 +757,6 @@ impl PdfEdit {
                         skipped.invisible += 1;
                         continue;
                     }
-                    // Horizontal, upright text only (in user space).
                     let (xa, ya, xb, yb) = (start[0], start[1], start[2], start[3]);
                     if xa <= 0. || yb <= 0. || ya.abs() > xa * 0.02 || xb.abs() > yb * 0.02 {
                         skipped.rotated += 1;
@@ -840,10 +797,6 @@ impl PdfEdit {
         })
     }
 
-    /// The printed text of page `index` (0-based) as blocks, in JSON:
-    /// `{ blocks: [{ id, ops, bbox: [x0, y0, x1, y1] (user space, y up), lines: [{ x0, x1,
-    /// base, top, bottom, text }], size, font, family, bold, italic, serif, mono, program,
-    /// embedded, rgba, align, leading }], skipped: { rotated, invisible, forms } }`.
     pub fn blocks(&mut self, index: u32) -> Result<Value, String> {
         let page = self.page_id(index)?;
         let PageContent {
@@ -858,7 +811,6 @@ impl PdfEdit {
             .enumerate()
             .map(|(i, b)| {
                 let all: Vec<&Run> = b.lines.iter().flat_map(|l| l.runs.iter().map(|r| &runs[*r])).collect();
-                // The font and colour that most characters have.
                 let mut by_font: HashMap<&[u8], usize> = HashMap::new();
                 let mut by_color: HashMap<String, ([f64; 4], usize)> = HashMap::new();
                 for r in &all {
@@ -868,7 +820,6 @@ impl PdfEdit {
                 let font_key = by_font.into_iter().max_by_key(|(_, n)| *n).map(|(k, _)| k.to_vec()).unwrap_or_default();
                 let rgba = by_color.into_values().max_by_key(|(_, n)| *n).map(|(c, _)| c).unwrap_or([0., 0., 0., 1.]);
                 let font = fonts.get(&font_key);
-                // The size most characters have (the median by characters, not by runs).
                 let mut sizes: Vec<(f64, usize)> = all.iter().map(|r| (r.size, r.chars)).collect();
                 sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let half = sizes.iter().map(|s| s.1).sum::<usize>() / 2;
@@ -890,7 +841,6 @@ impl PdfEdit {
                             text.push_str(&r.text);
                             last_x1 = Some(r.x1);
                         }
-                        // Each run's own style, for text boxes with bold or italic words.
                         let parts: Vec<Value> = rs
                             .iter()
                             .map(|r| {
@@ -941,11 +891,6 @@ impl PdfEdit {
         )
     }
 
-    /// The page's objects other than text, in JSON: images and form XObjects one by one, paths
-    /// gathered into drawings (paths that touch or overlap), and annotations and form fields
-    /// that have an appearance. Each: `{ id, kind ("image", "form", "drawing", "field",
-    /// "annotation"), ops, annots, bbox, count }`. Fills over half the page (backgrounds)
-    /// are left out.
     fn objects(&self, page: ObjectId, graphics: &[Graphic]) -> Vec<Value> {
         let media = self.page_box(page);
         let page_area = area(&media).max(1.);
@@ -1015,7 +960,6 @@ impl PdfEdit {
         out
     }
 
-    /// The page's MediaBox (inherited from its tree when not on the page), [x0, y0, x1, y1].
     fn page_box(&self, page: ObjectId) -> [f64; 4] {
         let mut node = Some(page);
         let mut seen = HashSet::new();
@@ -1042,7 +986,6 @@ impl PdfEdit {
         [0., 0., 612., 792.]
     }
 
-    /// The page's annotations, in the order of its /Annots.
     fn page_annots(&self, page: ObjectId) -> Vec<&Dictionary> {
         let doc = &self.doc;
         let Ok(list) = doc
@@ -1057,8 +1000,6 @@ impl PdfEdit {
             .collect()
     }
 
-    /// A font program by hash among all the fonts of page `index`, used or not: the text boxes
-    /// made from a page keep their font after the page's copy no longer draws text in it.
     pub fn font_on_page(&mut self, index: u32, hash: &str) -> Option<Vec<u8>> {
         if !self.fonts.contains_key(hash) {
             let page = self.page_id(index).ok()?;
@@ -1070,13 +1011,10 @@ impl PdfEdit {
         self.fonts.get(hash).map(|f| f.bytes.clone())
     }
 
-    /// The bytes and kind ("truetype" or "opentype") of a font program seen on an interpreted page.
     pub fn font_program(&self, hash: &str) -> Option<(&'static str, &[u8])> {
         self.fonts.get(hash).map(|f| (f.kind, f.bytes.as_slice()))
     }
 
-    /// The characters of `text` that the font program `hash` has no glyph for (all of them
-    /// when the program has no Unicode cmap).
     pub fn font_missing(&self, hash: &str, text: &str) -> String {
         let Some(font) = self.fonts.get(hash) else {
             return text.to_owned();
@@ -1093,25 +1031,16 @@ impl PdfEdit {
         missing
     }
 
-    /// Page `index` alone, as a new PDF, with the operators at `ops` taken out (a `'` or `"`
-    /// keeps its move to the next line). The page keeps its boxes, rotation and resources, so
-    /// it looks the same everywhere else.
     pub fn without_runs(&self, index: u32, ops: &[usize]) -> Result<Vec<u8>, String> {
         self.without(index, ops, &[])
     }
 
-    /// Page `index` alone without the marks of `ops` and the annotations `annots` (indices in
-    /// its /Annots). Its other annotations stay, cut loose from the rest of the document.
     pub fn without(&self, index: u32, ops: &[usize], annots: &[usize]) -> Result<Vec<u8>, String> {
         let drop: HashSet<usize> = ops.iter().copied().collect();
         let gone: HashSet<usize> = annots.iter().copied().collect();
         self.copy_page(index, |i, _| drop.contains(&i), |i| !gone.contains(&i))
     }
 
-    /// Page `index` alone with nothing on it but the marks of `ops` and the annotations
-    /// `annots`: what the reader draws to make one object a picture. Everything that sets the
-    /// state (transformations, clips, colours, fonts) is kept, so the object is drawn exactly
-    /// as on the page.
     pub fn isolate(&self, index: u32, ops: &[usize], annots: &[usize]) -> Result<Vec<u8>, String> {
         let keep: HashSet<usize> = ops.iter().copied().collect();
         let shown: HashSet<usize> = annots.iter().copied().collect();
@@ -1122,8 +1051,6 @@ impl PdfEdit {
         )
     }
 
-    /// The one-page copy behind `without` and `isolate`: operators for which `drop` holds lose
-    /// their marks, and the annotations for which `annot` holds are kept.
     fn copy_page(
         &self,
         index: u32,
@@ -1156,7 +1083,6 @@ impl PdfEdit {
             .encode()
             .map_err(|e| format!("Could not write the page: {e}"))?;
         let mut doc = self.doc.clone();
-        // Inherited attributes onto the page itself, before it leaves its tree.
         let mut inherited = vec![];
         for key in [&b"Resources"[..], b"MediaBox", b"CropBox", b"Rotate"] {
             if doc
@@ -1226,9 +1152,6 @@ impl PdfEdit {
         Ok(out)
     }
 
-    /// The annotations of the page that `keep` takes, cut loose from the rest of the document:
-    /// no reference to the page, a parent field, a popup or a reply; a link stays only when it
-    /// goes to a web page. Widgets keep the field values they inherited.
     fn kept_annots(&self, page: ObjectId, keep: &impl Fn(usize) -> bool) -> Vec<Object> {
         let doc = &self.doc;
         self.page_annots(page)
@@ -1252,7 +1175,6 @@ impl PdfEdit {
                     }
                     copy.set("A", Object::Dictionary(action.clone()));
                 }
-                // A widget's field attributes may live on its parent field.
                 if let Ok(parent) = a.get_deref(b"Parent", doc).and_then(Object::as_dict) {
                     for k in [&b"FT"[..], b"Ff", b"V", b"DA", b"T"] {
                         if !copy.has(k) {
@@ -1324,7 +1246,6 @@ struct Line {
     top: f64,
     bottom: f64,
     size: f64,
-    /// Reaches the right edge of its column: its paragraph may go on below it.
     full: bool,
 }
 struct Block {
@@ -1337,8 +1258,6 @@ struct Block {
     align: u8,
 }
 
-/// Runs into lines (one baseline, small gaps), lines into blocks (one size, a steady
-/// leading, overlapping columns), top to bottom.
 fn group(runs: &[Run]) -> Vec<Block> {
     let mut lines: Vec<Line> = vec![];
     for (i, r) in runs.iter().enumerate() {
@@ -1360,7 +1279,6 @@ fn group(runs: &[Run]) -> Vec<Block> {
                 l.x1 = l.x1.max(r.x1);
                 l.top = l.top.max(r.top);
                 l.bottom = l.bottom.min(r.bottom);
-                // A superscript or subscript does not move the line's baseline or size.
                 if r.size > l.size {
                     l.size = r.size;
                     l.base = r.base;
@@ -1381,14 +1299,12 @@ fn group(runs: &[Run]) -> Vec<Block> {
     for l in &mut lines {
         l.runs.sort_by(|a, b| runs[*a].x0.total_cmp(&runs[*b].x0));
     }
-    // Whitespace-only lines show nothing.
     lines.retain(|l| {
         l.runs
             .iter()
             .any(|r| !runs[*r].text.trim().is_empty() || runs[*r].text.is_empty())
     });
     lines.sort_by(|a, b| b.base.total_cmp(&a.base).then(a.x0.total_cmp(&b.x0)));
-    // A column's right edge: the furthest any line starting where this one starts reaches.
     let reach: Vec<f64> = lines
         .iter()
         .map(|l| {
@@ -1400,8 +1316,6 @@ fn group(runs: &[Run]) -> Vec<Block> {
         })
         .collect();
     for (l, edge) in lines.iter_mut().zip(reach) {
-        // Within the last word or so of the edge: the next word did not fit, so the
-        // paragraph wraps (15% of the column, at least two ems).
         l.full = l.x1 >= edge - (l.size * 2.).max((edge - l.x0) * 0.15);
     }
     let mut blocks: Vec<Block> = vec![];
@@ -1414,19 +1328,12 @@ fn group(runs: &[Run]) -> Vec<Block> {
                 let lead = (b.lines[0].base - last.base) / (b.lines.len() - 1) as f64;
                 (gap - lead).abs() < b.size * 0.25
             } else {
-                // Generous leadings reach twice the size (book layouts), but only below a
-                // line that fills its column: a short one with a wide gap under it is a
-                // paragraph, a heading or a list's lead-in of its own.
                 gap > b.size * 0.6 && gap < b.size * if last.full { 2.3 } else { 1.6 }
             };
-            // A line that ends well short of the block's widest one ends its paragraph
-            // (unless the block is centred), even when the next starts at the usual leading.
             let ended = b.lines.len() >= 2
                 && last.x1 < b.x1 - b.size * 4.
                 && ((last.x0 + last.x1) - (b.x0 + b.x1)).abs() > b.size;
             let overlap = line.x0 < b.x1 + b.size && line.x1 > b.x0 - b.size;
-            // The same left edge; a second line may start left of an indented first one; or
-            // centred or right-aligned lines.
             let dx = line.x0 - b.x0;
             let left =
                 dx.abs() < b.size * 1.2 || (b.lines.len() == 1 && dx < 0. && dx > -b.size * 3.);
@@ -1476,9 +1383,6 @@ fn group(runs: &[Run]) -> Vec<Block> {
     blocks
 }
 
-/// A TrueType or OpenType program a browser accepts: the tables its font sanitizer requires
-/// (subset fonts in PDFs often lack `name`, `OS/2` or `post`, and are then refused) and a
-/// Unicode cmap.
 fn sfnt_loadable(font: &[u8]) -> bool {
     let has = |tag: &[u8; 4]| sfnt_table(font, tag).is_some();
     let outlines = (has(b"glyf") && has(b"loca")) || has(b"CFF ");
@@ -1509,7 +1413,6 @@ fn sfnt_table<'a>(font: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
     }
     None
 }
-/// The glyph a Unicode cmap (3,1 / 3,10 / 0,x; formats 4 and 12) gives `c`; None without one.
 fn sfnt_glyph(font: &[u8], c: char) -> Option<u32> {
     let cmap = sfnt_table(font, b"cmap")?;
     let n = be16(cmap, 2)? as usize;
@@ -1582,7 +1485,6 @@ mod tests {
     use super::*;
     use pdf_writer::{Content as C, Finish, Name, Pdf, Rect, Ref, Str};
 
-    /// A one-page PDF (A4) with Helvetica text: a two-line paragraph, a heading, and invisible text.
     fn sample() -> Vec<u8> {
         let mut pdf = Pdf::new();
         let (catalog, tree, page, font, content) = (
@@ -1672,7 +1574,6 @@ mod tests {
         let blocks = v["blocks"].as_array().unwrap();
         assert_eq!(blocks.len(), 1, "{v}");
         assert_eq!(blocks[0]["lines"][0]["text"], "Heading");
-        // The ' operator's line move is kept, so text after it would not shift.
         let ops = again.operations(again.page_id(0).unwrap()).unwrap();
         assert!(ops.iter().any(|o| o.operator == "T*"));
         let page = again.doc.get_dictionary(again.page_id(0).unwrap()).unwrap();
@@ -1697,13 +1598,10 @@ mod tests {
 
     #[test]
     fn grouping_follows_paragraphs_not_just_gaps() {
-        // A book page: 11 pt with a leading of twice the size. A line that fills the column
-        // goes on below; a short one ends its paragraph, even at the same leading.
         let runs = vec![
             run(0, 72., 500., 700., 11., "La salida del PLL es SYSCLK, el reloj del sistema. De ahí cuelgan tres ramas, cada una con"),
             run(1, 72., 140., 678., 11., "su divisor:"),
             run(2, 72., 300., 656., 11., "Otro párrafo corto."),
-            // A lead-in at 12 pt, then a list indented two ems, 25 below (over twice the size).
             run(3, 72., 330., 600., 12., "Se usará la notación establecida:"),
             run(4, 96., 360., 575., 12., "UR-01, UR-02... para los requisitos."),
             run(5, 96., 370., 561.5, 12., "FR-001, FR-002... para los funcionales."),
@@ -1720,8 +1618,6 @@ mod tests {
         );
     }
 
-    /// A page with a box and a line touching it (one drawing), a separate rule, an image and a
-    /// word of text.
     fn objects_sample() -> Vec<u8> {
         let mut pdf = Pdf::new();
         let (catalog, tree, page, font, content, image) = (
@@ -1805,13 +1701,11 @@ mod tests {
                 .map(|n| n.as_u64().unwrap() as usize)
                 .collect()
         };
-        // Without the drawing: the rule, the image and the text remain.
         let rest = e.without(0, &ops(boxed), &[]).unwrap();
         let mut again = PdfEdit::load(&rest).unwrap();
         let v2 = again.blocks(0).unwrap();
         assert_eq!(v2["objects"].as_array().unwrap().len(), 2, "{v2}");
         assert_eq!(v2["blocks"].as_array().unwrap().len(), 1);
-        // The image alone: nothing else paints.
         let alone = e.isolate(0, &ops(image), &[]).unwrap();
         let mut only = PdfEdit::load(&alone).unwrap();
         let v3 = only.blocks(0).unwrap();
@@ -1825,8 +1719,6 @@ mod tests {
         assert_eq!(v3["blocks"].as_array().unwrap().len(), 0);
     }
 
-    /// A page with a filled text field (its appearance drawn) and a square annotation; the
-    /// field's parent-free widget points back at the page.
     fn form_sample() -> Vec<u8> {
         let stream = |d: &str, data: &str| {
             format!(
@@ -1878,7 +1770,6 @@ mod tests {
         assert_eq!(kinds, ["field", "annotation"], "{v}");
         assert_eq!(objects[0]["annots"], json!([0]));
         assert_eq!(objects[0]["bbox"], json!([150., 698., 350., 722.]));
-        // Without the field: the square stays, without its reference to the old page.
         let rest = e.without(0, &[], &[0]).unwrap();
         let again = PdfEdit::load(&rest).unwrap();
         let page = again.page_id(0).unwrap();
@@ -1889,7 +1780,6 @@ mod tests {
             b"Square"
         );
         assert!(!annots[0].has(b"P"));
-        // The field alone: no text, no square, the widget with its value.
         let alone = e.isolate(0, &[], &[0]).unwrap();
         let mut only = PdfEdit::load(&alone).unwrap();
         let v = only.blocks(0).unwrap();

@@ -1,13 +1,8 @@
-// Tabs: several readers in one window. Each tab is a reader of its own (a
-// WebContentsView, see main.js), so its note, edits and background jobs stay
-// separate; this model only keeps the order, the active tab and what each
-// tab shows in the strip.
 export function tabStore() {
-  const windows = new Map(); // window id -> { order: [tab id], active }
-  const tabs = new Map(); // tab id -> { window, title, dirty }
+  const windows = new Map();
+  const tabs = new Map();
   const win = id => windows.get(id) || windows.set(id, { order: [], active: null }).get(id);
   return {
-    // A new tab right after the active one (or at the end), made active.
     add(windowId, tabId, { activate = true } = {}) {
       const w = win(windowId);
       const at = w.active == null ? w.order.length : w.order.indexOf(w.active) + 1;
@@ -15,7 +10,6 @@ export function tabStore() {
       tabs.set(tabId, { window: windowId, title: 'Home', dirty: false });
       if (activate || w.active == null) w.active = tabId;
     },
-    // Remove a tab; the one to its right (else left) becomes active.
     remove(tabId) {
       const tab = tabs.get(tabId);
       if (!tab) return null;
@@ -26,7 +20,6 @@ export function tabStore() {
       if (!w.order.length) windows.delete(tab.window);
       return { window: tab.window, active: w.active, left: w.order.length };
     },
-    // Move a tab to another window (dragged out of its strip), made active there.
     transfer(tabId, windowId) {
       const tab = tabs.get(tabId);
       if (!tab || tab.window === windowId) return null;
@@ -41,7 +34,6 @@ export function tabStore() {
       windows.get(tab.window).active = tabId;
       return true;
     },
-    // Move a tab to a position in its window's order (drag to reorder).
     move(tabId, index) {
       const tab = tabs.get(tabId);
       if (!tab || !Number.isInteger(index)) return false;
@@ -50,7 +42,6 @@ export function tabStore() {
       order.splice(Math.max(0, Math.min(index, order.length)), 0, tabId);
       return true;
     },
-    // The tab `step` places away from the active one, wrapping (Ctrl+Tab).
     neighbour(windowId, step) {
       const w = windows.get(windowId);
       if (!w?.order.length) return null;

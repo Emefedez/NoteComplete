@@ -1,11 +1,3 @@
-// Translating Chinese (docs/CHINESE-INPUT.md §16): a selection to Spanish or English with a free
-// online service (Google's public translate endpoint, MyMemory when that fails; no key, no
-// account), the dictionary's English meanings put into Spanish the same way for the es | en
-// toggle, and the parts of a sentence matched to the parts of its translation (alignWords) for
-// the colours. Everything is cached on this device, so a sentence is fetched once.
-//   translate("我喜欢学中文", { to: "es" }) → { text: "Me gusta aprender chino", by: "Google" }
-//   translateMany(["喜欢", "学"], { to: "es" }) → ["gustar", "aprender"]
-//   localizeLookup(result, "es") → the look-up with its meanings in Spanish
 import { zhSettings } from './settings.js';
 import { marksToNumbers } from './pinyin.js';
 
@@ -13,7 +5,6 @@ export const LANGS = Object.freeze({ es: 'Español', en: 'English' });
 export const zhLang = () => (zhSettings().lang in LANGS ? zhSettings().lang : 'en');
 export const setZhLang = (lang) => { if (lang in LANGS) zhSettings({ lang }); };
 
-// Universal translation languages (favorites default to Spanish, English, Simplified Chinese).
 export const TRANSLATE_LANGUAGES = Object.freeze([
   { code: 'es', name: 'Spanish', native: 'Español' },
   { code: 'en', name: 'English', native: 'English' },
@@ -60,7 +51,7 @@ export function favoriteTranslateLangs() {
       const valid = raw.filter((c) => LANG_MAP.has(c));
       if (valid.length) return valid;
     }
-  } catch { /* Default. */ }
+  } catch {   }
   return [...DEFAULT_FAV_LANGS];
 }
 export function toggleFavoriteTranslateLang(code) {
@@ -69,13 +60,11 @@ export function toggleFavoriteTranslateLang(code) {
   const next = cur.includes(code)
     ? (cur.length > 1 ? cur.filter((c) => c !== code) : cur)
     : [...cur, code];
-  try { store()?.setItem(FAV_LANGS_KEY, JSON.stringify(next)); } catch { /* Optional. */ }
+  try { store()?.setItem(FAV_LANGS_KEY, JSON.stringify(next)); } catch {   }
   return next;
 }
 
 const HAN = /\p{Script=Han}/u;
-// Pinyin written out (with tone marks or numbers), such as "nǐ hǎo" or "ni3 hao3": two syllables
-// or more, nearly every word one, so English words are not taken for it.
 const SYL = '(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?[aeiouüvāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+(?:ng|n|r)?[1-5]?';
 const WORD = new RegExp(`^(?:${SYL})+$`, 'i');
 export function isPinyin(text) {
@@ -88,14 +77,13 @@ export function isPinyin(text) {
   return marked && fit / words.length >= 0.8;
 }
 
-// ---- Cache: memory, and up to 600 answers in localStorage ----
 const CACHE_KEY = 'notecomplete-zh-translations', CACHE_MAX = 600;
 let cache = null;
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 function cached() {
   if (cache) return cache;
   cache = new Map();
-  try { for (const [k, v] of JSON.parse(store()?.getItem(CACHE_KEY) || '[]')) cache.set(k, v); } catch { /* Empty. */ }
+  try { for (const [k, v] of JSON.parse(store()?.getItem(CACHE_KEY) || '[]')) cache.set(k, v); } catch {   }
   return cache;
 }
 let saveTimer = 0;
@@ -105,12 +93,10 @@ function remember(key, value) {
   c.set(key, value);
   while (c.size > CACHE_MAX) c.delete(c.keys().next().value);
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { store()?.setItem(CACHE_KEY, JSON.stringify([...c])); } catch { /* Full. */ } }, 400);
+  saveTimer = setTimeout(() => { try { store()?.setItem(CACHE_KEY, JSON.stringify([...c])); } catch {   } }, 400);
 }
-export const forgetTranslations = () => { cache = new Map(); try { store()?.removeItem(CACHE_KEY); } catch { /* Not kept. */ } };
+export const forgetTranslations = () => { cache = new Map(); try { store()?.removeItem(CACHE_KEY); } catch {   } };
 
-// ---- Services ----
-// Each: the address for a text, and the translation in its answer (null when it has none).
 export const SERVICES = [
   {
     name: 'Google',
@@ -119,14 +105,12 @@ export const SERVICES = [
   },
   {
     name: 'MyMemory',
-    // Up to 500 bytes a request; longer text goes to the first service only.
     fits: (q) => new TextEncoder().encode(q).length <= 500,
     url: (q, from, to) => `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${from === 'auto' ? 'autodetect' : from}|${to}`,
     read: (j) => (Number(j?.responseStatus) === 200 && j?.responseData?.translatedText ? String(j.responseData.translatedText) : null),
   },
 ];
 
-// `text` from `from` to `to` ("es" | "en"): { text, by }. Throws when no service answers.
 export async function translate(text, { from = 'zh-CN', to = zhLang(), fetch: fetchFn = (...a) => globalThis.fetch(...a), services = SERVICES, signal } = {}) {
   const q = String(text ?? '').trim();
   if (!q) return { text: '', by: '' };
@@ -137,7 +121,6 @@ export async function translate(text, { from = 'zh-CN', to = zhLang(), fetch: fe
   for (const s of services) {
     if (s.fits && !s.fits(q)) continue;
     try {
-      // A service that does not answer in 8 s is passed over.
       const r = await fetchFn(s.url(q, from, to), { signal: signal || globalThis.AbortSignal?.timeout?.(8000) });
       if (!r.ok) throw new Error(`${s.name}: HTTP ${r.status}`);
       const out = s.read(await r.json());
@@ -153,14 +136,11 @@ export async function translate(text, { from = 'zh-CN', to = zhLang(), fetch: fe
   throw new Error(globalThis.navigator?.onLine === false ? 'Translation needs a connection.' : `No translation service answered${last ? ` (${last.message})` : ''}.`);
 }
 
-// Several short texts in one request (one per line): their translations in the same order. When
-// the service merges or splits lines, each is asked alone (at most 24).
 export async function translateMany(list, opts = {}) {
   const from = opts.from || 'zh-CN', to = opts.to || zhLang();
   const items = list.map((t) => String(t ?? '').replace(/\s*\n\s*/g, ' ').trim());
   const out = items.map((t) => (t ? cached().get(`${from}>${to}:${t}`)?.text ?? null : ''));
   const missing = [...new Set(items.filter((t, i) => out[i] == null))];
-  // Chunks of about 1 500 characters, so the address stays short enough.
   const chunks = [];
   for (const t of missing) {
     const last = chunks.at(-1);
@@ -175,9 +155,6 @@ export async function translateMany(list, opts = {}) {
   return items.map((t, i) => out[i] ?? got.get(t) ?? '');
 }
 
-// A dictionary look-up (client.lookup) with its English meanings in `lang`; the same object for
-// English. Meanings that cannot be translated stay in English, as do the words with it after
-// the first 30 (one request for all).
 const LOCALIZED_WORDS = 30;
 export async function localizeLookup(result, lang = zhLang(), opts = {}) {
   if (!result || lang === 'en') return result;
@@ -203,8 +180,6 @@ export async function localizeLookup(result, lang = zhLang(), opts = {}) {
   };
 }
 
-// Pinyin to characters with the input method's dictionary: each step takes the best candidate
-// for what is left. `candidates(input)` is the client's. "" when it cannot.
 export async function pinyinToHanzi(text, candidates) {
   let rest = marksToNumbers(String(text ?? '').normalize('NFC')).toLowerCase().replace(/[^a-zü1-5\s']/g, ' ').replace(/\s+/g, ' ').trim();
   let out = '';
@@ -218,24 +193,19 @@ export async function pinyinToHanzi(text, candidates) {
   return rest ? '' : out;
 }
 
-// ---- Colours: which part of the sentence is which part of its translation ----
 const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const STOP = new Set(['to', 'a', 'an', 'the', 'of', 'be', 'el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'se', 'lo', 'sth', 'sb', 'something', 'someone', 'algo', 'alguien']);
-// The words worth finding in a meaning: "(literary) to be fond of sth" → ["fond"] (longest first).
 function keys(meaning) {
   const m = fold(meaning).replace(/\([^)]*\)|\[[^\]]*\]|CL:.*$/g, ' ');
   const phrase = m.split(/[;,/]/).map((p) => p.trim().split(/[^a-z0-9ñ]+/).filter((w) => w && !STOP.has(w)).join(' ')).filter(Boolean);
   const words = phrase.flatMap((p) => p.split(' ')).filter((w) => w.length >= 2);
   return [...new Set([...phrase, ...words])].sort((a, b) => b.length - a.length);
 }
-// Spans of the translation's words: [{ text (folded), start, end }].
 function tokens(text) {
   const out = [];
   for (const m of String(text).matchAll(/[\p{L}\p{N}]+/gu)) out.push({ text: fold(m[0]), start: m.index, end: m.index + m[0].length });
   return out;
 }
-// Same word, allowing endings (gustar ~ gusta, study ~ studies): a shared start of 4+ letters
-// covering most of the shorter one.
 const near = (a, b) => {
   if (a === b) return true;
   const n = Math.min(a.length, b.length);
@@ -245,9 +215,6 @@ const near = (a, b) => {
   return k >= 4 && k >= n - 2;
 };
 
-// `words`: the sentence's words in order, [{ text, meanings: [..] }] (each word's own translation
-// and dictionary meanings). → [{ word, start, end }]: where each word is in `translation`
-// (no two on the same place; words not found are left out).
 export function alignWords(words, translation) {
   const toks = tokens(translation), used = new Set(), out = [];
   words.forEach((w, word) => {
@@ -258,7 +225,6 @@ export function alignWords(words, translation) {
         const parts = key.split(' ');
         for (let i = 0; i + parts.length <= toks.length; i++) {
           if (parts.some((p, k) => used.has(i + k) || !near(p, toks[i + k].text))) continue;
-          // The first free place, and among meanings the longest match.
           if (!best || parts.length > best.n) best = { i, n: parts.length };
           break;
         }
@@ -272,6 +238,4 @@ export function alignWords(words, translation) {
   return out;
 }
 
-// Eight colours that stay apart for colour-blind readers (Okabe–Ito, without black), as soft
-// highlights; the n-th matched word gets the n-th.
 export const ALIGN_COLOURS = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7', '#999999'];

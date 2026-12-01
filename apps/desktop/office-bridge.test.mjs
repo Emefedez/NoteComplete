@@ -70,7 +70,6 @@ test('detectLinuxRunner prefers podman/docker when ready, falls back to rootless
   assert.equal(docker.runner, 'docker');
   assert.equal(docker.hostAlias, 'host.docker.internal');
 
-  // Ubuntu AppArmor userns restriction detected with clear message.
   const apparmor = await detectLinuxRunner({
     run: async () => ({ code: 1, stdout: '', stderr: '' }),
     readText: async (p) => (p.includes('apparmor_restrict_unprivileged_userns') ? '1\n' : ''),
@@ -79,7 +78,6 @@ test('detectLinuxRunner prefers podman/docker when ready, falls back to rootless
   assert.equal(apparmor.apparmorRestricted, true);
   assert.match(apparmor.detail, /AppArmor/i);
 
-  // Rootless ready when all tools and subuid are present.
   const rootless = await detectLinuxRunner({
     preferRootless: true,
     user: 'alice',
@@ -135,7 +133,6 @@ test('detectMacRunner parses container runtime availability', async () => {
 
 test('officeBridge lifecycle: start, openDocument, JWT callback save, forcesave, idle stop, uninstall', async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'nc-office-bridge-'));
-  // Fake DocumentServer HTTP server to answer /healthcheck, /command, and saved file download.
   let fakeDsPort = 0;
   const savedPayload = Buffer.from('PK-edited-docx-bytes');
   const dsCalls = [];
@@ -153,7 +150,6 @@ test('officeBridge lifecycle: start, openDocument, JWT callback save, forcesave,
   await new Promise((r) => fakeDs.listen(0, '127.0.0.1', () => { fakeDsPort = fakeDs.address().port; r(); }));
 
   try {
-    // Prepare a pre-installed rootless module dir.
     const rootfs = path.join(tmp, 'versions', OFFICE_IMAGE.tag, 'rootfs');
     await mkdir(rootfs, { recursive: true });
     await writeFile(path.join(rootfs, 'entrypoint.sh'), '#!/bin/sh\n');
@@ -191,7 +187,6 @@ test('officeBridge lifecycle: start, openDocument, JWT callback save, forcesave,
         return { code: 1, stdout: '', stderr: '' };
       },
       readText: async (p) => (p === '/etc/subuid' ? `${os.userInfo().username}:100000:65536\n` : '0\n'),
-      // Redirect 127.0.0.1:<randomPort> healthcheck & command requests to our fakeDsPort.
       fetch: async (url, init) => {
         const u = new URL(url);
         if (u.hostname === '127.0.0.1' && (u.pathname === '/healthcheck' || u.pathname === '/command' || u.pathname === '/saved.docx')) {
@@ -218,28 +213,23 @@ test('officeBridge lifecycle: start, openDocument, JWT callback save, forcesave,
     assert.equal(bridge.running, true);
     assert.equal(bridge.openSessions, 1);
 
-    // First start ran with GENERATE_FONTS=true and updated module.json fontsGenerated=true.
     const runCall = spawned.find((s) => s.cmd === 'sh' && String(s.args[0]).endsWith('run.sh'));
     assert.equal(runCall.env.GENERATE_FONTS, 'true');
     const updatedMeta = JSON.parse(await readFile(path.join(tmp, 'module.json'), 'utf8'));
     assert.equal(updatedMeta.fontsGenerated, true);
 
-    // jwt_secret was created with 0600 permissions.
     const secStat = await stat(path.join(tmp, 'jwt_secret'));
     assert.equal(secStat.mode & 0o777, 0o600);
     const secret = (await readFile(path.join(tmp, 'jwt_secret'), 'utf8')).trim();
 
-    // Verify document endpoint serves the document bytes (swap pasta hostAlias -> 127.0.0.1 to test locally).
     const docUrl = opened.config.document.url.replace('169.254.1.2', '127.0.0.1');
     const fetchedDoc = await globalThis.fetch(docUrl);
     assert.equal(await fetchedDoc.text(), 'original');
 
-    // Callback with invalid JWT is rejected with 403.
     const cbUrl = opened.config.editorConfig.callbackUrl.replace('169.254.1.2', '127.0.0.1');
     const badCb = await globalThis.fetch(cbUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 6, token: 'bad' }) });
     assert.equal(badCb.status, 403);
 
-    // Callback with valid JWT downloads saved file and notifies onSaved.
     const payload = { status: 6, key: opened.key, url: `http://127.0.0.1:${fakeDsPort}/saved.docx`, filetype: 'docx' };
     const goodCb = await globalThis.fetch(cbUrl, {
       method: 'POST',
@@ -252,14 +242,12 @@ test('officeBridge lifecycle: start, openDocument, JWT callback save, forcesave,
     assert.equal(savedEvents[0].status, 6);
     assert.notEqual(savedEvents[0].key, opened.key);
 
-    // Closing the last document triggers idle stop after idleMs.
     await bridge.closeDocument(opened.sessionId, { save: false });
     assert.equal(bridge.openSessions, 0);
     await new Promise((r) => setTimeout(r, 220));
     assert.equal(bridge.running, false);
     assert.ok(spawned.some((s) => s.cmd === 'sh' && String(s.args[0]).endsWith('stop.sh')));
 
-    // Uninstall removes versions/ and module.json.
     await bridge.uninstall();
     assert.equal((await bridge.status()).installed, false);
   } finally {

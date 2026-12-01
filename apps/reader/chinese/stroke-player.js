@@ -1,14 +1,3 @@
-// The stroke-order player (docs/CHINESE-INPUT.md §7.2): the characters of `text` side by side on
-// a 米字格 / 田字格 grid, each stroke revealed along its median (stroke-svg.js), driven by the
-// kit's step player (play/pause Space, ← →, Home/End, speed, timeline, reduced motion). A step
-// is one stroke; the characters play one after another. Used by the hanzi prefab's editor, the
-// character look-up panel and the candidate menu's popover.
-//
-//   const p = strokePlayer(host, { text: '你好', size: 200, grid: 'mi', outline: true, autoplay: true });
-//   await p.ready;            // stroke data loaded (strokes.js) unless given as `data`
-//   p.play(); p.pause(); p.go(n); p.forward(); p.replay(); p.index; p.steps;
-//   p.setText('谢谢'); p.set({ grid: 'tian', outline: false, still: true }); p.data; p.destroy();
-// `still`: a finished copy of the characters beside the animated ones (only where something animates).
 import { stepPlayer } from '../prefabs/kit/step-player.js';
 import { glyphSvg, gridSvg } from './stroke-svg.js';
 import { strokesFor } from './strokes.js';
@@ -17,7 +6,6 @@ let players = 0;
 const STROKE_MS = (d) => 260 + Math.min(700, (d?.len || 600) * 0.75);
 export const isHan = (c) => /\p{Script=Han}/u.test(c);
 
-// Dotted circular repeat arrow icon (for per-character and toggle-all loop controls).
 function loopIcon() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.1', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
@@ -30,10 +18,6 @@ function loopIcon() {
   return svg;
 }
 
-// `text`, `data` ({ char: strokeData }, loaded when missing), `size` (px per character), `grid`
-// ("mi" | "tian" | "none"), `outline` (grey character under the strokes), `still` (a finished copy
-// beside them), `start` (strokes done at first: a number, or "all"), `autoplay`, `colour`, `active`, `onStep(at, steps)`,
-// `caption(at, info)`: a caption of your own. Keys work when the player has focus.
 export function strokePlayer(host, { text = '', data = null, size = 180, grid = 'mi', outline = true, still = false, start = 0, autoplay = false, colour = '#1f2328', active = '#d1242f', gridColour = '#e3a9a9', onStep = null, caption = null } = {}) {
   const id = `hzp${++players}`;
   const opts = { size, grid, outline, still, colour, active, gridColour };
@@ -44,7 +28,7 @@ export function strokePlayer(host, { text = '', data = null, size = 180, grid = 
   el.append(stage);
   host.append(el);
   let chars = [], glyphs = {}, plan = [], masks = [];
-  const cellLoops = new Map(); // k -> { loop, btn }
+  const cellLoops = new Map();
   let inRepeatCycle = false;
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
@@ -62,8 +46,6 @@ export function strokePlayer(host, { text = '', data = null, size = 180, grid = 
     const i = info(at);
     return `${i.char} · stroke ${i.s + 1} of ${i.total}${chars.length > 1 ? ` · ${at} of ${plan.length}` : ''}${note}`;
   };
-  // Single synchronized playback engine: repeat toggles ONLY set a checked state that stepPlayer
-  // checks between cycles. Paused always means completely paused.
   function nextStep(at, { repeating = false, recheck = false } = {}) {
     if (!plan.length) return null;
     if (!repeating && !recheck) {
@@ -78,7 +60,6 @@ export function strokePlayer(host, { text = '', data = null, size = 180, grid = 
       inRepeatCycle = true;
       return firstLoop;
     }
-    // Mid-repeat cycle: continue through remaining strokes of looped characters, then check again at end.
     for (let idx = at; idx < plan.length; idx++) {
       if (cellLoops.get(plan[idx].c)?.loop) return idx;
     }
@@ -98,8 +79,6 @@ export function strokePlayer(host, { text = '', data = null, size = 180, grid = 
     onStop: () => { inRepeatCycle = false; },
   });
 
-  // Toggle-all repeat button in the player controls row: toggles the checked repeat state for all
-  // characters without restarting or interrupting playback.
   const loopAllBtn = document.createElement('button');
   loopAllBtn.type = 'button';
   loopAllBtn.className = 'pk-button pk-icon hz-loop-all';
@@ -172,7 +151,6 @@ export function strokePlayer(host, { text = '', data = null, size = 180, grid = 
       }
       stage.append(cell);
     });
-    // The finished copy: each character whole, without its loop button.
     if (opts.still && plan.length) {
       const copy = document.createElement('div');
       copy.className = 'hz-still';
@@ -189,7 +167,6 @@ export function strokePlayer(host, { text = '', data = null, size = 180, grid = 
     plan.forEach((p, i) => { p.len = Number(masks[i]?.dataset.len) || 600; });
     syncLoopAll();
   }
-  // Strokes < i whole, stroke i at t. On subset repeat cycles, non-repeating characters stay whole.
   function draw(i, t) {
     masks.forEach((m, k) => {
       if (!m) return;

@@ -1,10 +1,5 @@
-// Auto-chunked collaborative notebook storage (GitHub & Nextcloud/WebDAV) and PIN-encrypted
-// capability invite links (docs/COLLAB-PLATFORMS.md).
-// Large notes (.nfedit, .noteful, PDFs, audio) are split into content-addressed <= 4 MiB
-// chunks (chunks/sha256-<hash>.bin) + manifest.json so free hosts (GitHub, Nextcloud) never
-// hit file-size limits and subsequent saves upload only modified chunks.
 
-export const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024; // 4 MiB
+export const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024;
 export const CHUNKED_FORMAT = 'notecomplete-chunked-v1';
 const NOTE_EXT = /\.(noteful|nfedit|notecomp|notecomplete|notepart|pdf|md|markdown|txt|html?|png|jpe?g|webp|gif|bmp|avif|heic|heif|jfif|apng|mp3|m4a|wav|ogg|flac|mp4|webm|mkv|mov|docx|docm|dotx|doc|rtf|odt|fodt|xlsx|xlsm|xlsb|xls|ods|fods|pptx|pptm|ppt|odp|epub|ipynb|csv|tsv)$/i;
 
@@ -43,10 +38,6 @@ export async function sha256Hex(bytes, subtle = globalThis.crypto?.subtle) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Splits a note/file into deduplicated content-addressed chunks (<= chunkSize bytes)
- * and a small manifest.json.
- */
 export async function splitNoteBytes(input, { name = 'Note.nfedit', mimeType = 'application/octet-stream', chunkSize = DEFAULT_CHUNK_SIZE } = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const step = Math.max(1024, Number(chunkSize) || DEFAULT_CHUNK_SIZE);
@@ -76,9 +67,6 @@ export async function splitNoteBytes(input, { name = 'Note.nfedit', mimeType = '
   };
 }
 
-/**
- * Reassembles a chunked notebook from its manifest and a chunk fetcher `getChunk(hash, index)`.
- */
 export async function reassembleNoteBytes(manifest, getChunk) {
   if (!manifest || manifest.format !== CHUNKED_FORMAT || !Array.isArray(manifest.chunks)) {
     throw Error('Invalid chunked note manifest.');
@@ -108,7 +96,6 @@ export async function reassembleNoteBytes(manifest, getChunk) {
   return out;
 }
 
-// --- PIN-encrypted capability invite links (PBKDF2 + AES-GCM) ---
 async function derivePinKey(pin, salt, subtle = globalThis.crypto.subtle) {
   const enc = new TextEncoder();
   const baseKey = await subtle.importKey('raw', enc.encode(String(pin || '').trim()), 'PBKDF2', false, ['deriveKey']);
@@ -152,7 +139,6 @@ export async function decryptInvite(inviteText, pin, cryptoObj = globalThis.cryp
   }
 }
 
-// --- GitHub Auto-Chunked Repository Client ---
 export function parseGitHubRepo(input) {
   const s = String(input || '').trim().replace(/\.git$/i, '');
   if (!s) return null;
@@ -224,7 +210,7 @@ export class GitHubCloudClient {
     const res = await this.fetcher(url, { ...options, headers: this.headers(options.headers) });
     if (!res.ok) {
       let msg = `GitHub HTTP ${res.status}`;
-      try { const j = await res.json(); if (j?.message) msg = j.message; } catch { /* Ignore */ }
+      try { const j = await res.json(); if (j?.message) msg = j.message; } catch {   }
       throw Error(msg);
     }
     return res.json();
@@ -329,7 +315,7 @@ export class GitHubCloudClient {
       const refQuery = this.branch ? `?ref=${encodeURIComponent(this.branch)}` : '';
       const cur = await this.requestJson(this.apiUrl(`/contents/${encodedPath}${refQuery}`));
       if (cur?.sha) existingSha = cur.sha;
-    } catch { /* New file. */ }
+    } catch {   }
     return this.requestJson(this.apiUrl(`/contents/${encodedPath}`), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -342,10 +328,6 @@ export class GitHubCloudClient {
     });
   }
 
-  /**
-   * Splits a note into <= 4 MiB content-addressed chunks and uploads only missing chunks
-   * plus manifest.json to `<folder>/<name>.ncchunk/`.
-   */
   async publishNote(file, { folder = this.basePath, chunkSize = DEFAULT_CHUNK_SIZE, onProgress = () => {} } = {}) {
     if (!this.configured) throw Error('Configure a GitHub repository first.');
     if (!this.token) throw Error('A GitHub write token (or Creator invite) is required to publish notes.');
@@ -353,7 +335,6 @@ export class GitHubCloudClient {
     const { manifest, chunkBlobs } = await splitNoteBytes(bytes, { name: file.name || 'Note.nfedit', mimeType: file.type, chunkSize });
     const baseDir = [String(folder || '').replace(/^\/+|\/+$/g, ''), `${manifest.name}.ncchunk`].filter(Boolean).join('/');
 
-    // Check which chunks already exist in `<baseDir>/chunks` so we skip uploading them.
     const existingHashes = new Set();
     try {
       const encodedChunks = `${baseDir}/chunks`.split('/').map(encodeURIComponent).join('/');
@@ -364,7 +345,7 @@ export class GitHubCloudClient {
           if (m) existingHashes.add(m[1].toLowerCase());
         }
       }
-    } catch { /* No chunks directory yet. */ }
+    } catch {   }
 
     const missing = [...chunkBlobs.entries()].filter(([hash]) => !existingHashes.has(hash));
     const totalSteps = missing.length + 1;
@@ -386,14 +367,12 @@ export class GitHubCloudClient {
   }
 }
 
-// --- Nextcloud / OwnCloud / WebDAV Shared Folder Client ---
 export function parseWebDavTarget(rawUrl, password = '') {
   const input = String(rawUrl || '').trim();
   if (!input) return null;
   let u;
   try { u = new URL(input); } catch { return null; }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-  // Detect Nextcloud / OwnCloud public share links: https://host/[index.php/]s/<token>
   const shareMatch = u.pathname.match(/^(.*?)(?:\/index\.php)?\/s\/([A-Za-z0-9]+)(?:\/.*)?$/);
   if (shareMatch) {
     const prefix = shareMatch[1].replace(/\/$/, '');
@@ -417,10 +396,10 @@ export function parseWebDavPropfindXml(xmlText, baseEndpoint = '') {
     const hrefRaw = block.match(/<(?:\w+:)?href\b[^>]*>([^<]+)<\/(?:\w+:)?href>/i)?.[1]?.trim() || '';
     if (!hrefRaw) continue;
     let decodedHref = hrefRaw;
-    try { decodedHref = decodeURIComponent(hrefRaw); } catch { /* Keep as is */ }
+    try { decodedHref = decodeURIComponent(hrefRaw); } catch {   }
     const cleanHref = decodedHref.replace(/\/+$/, '');
     const relPath = basePath && cleanHref.startsWith(basePath) ? cleanHref.slice(basePath.length).replace(/^\/+/, '') : cleanHref.replace(/^\/+/, '');
-    if (!relPath) continue; // The folder itself
+    if (!relPath) continue;
     const name = relPath.split('/').filter(Boolean).pop() || '';
     if (!name || name.startsWith('.')) continue;
     const isCollection = /<(?:\w+:)?collection\b/i.test(block);

@@ -1,5 +1,3 @@
-// Helpers for Pages -> Change PDF background: page range parsing, proportional placement,
-// mapping selected note pages to PDF pages, and size/compaction heuristics.
 import { UNITS_PER_POINT } from './insert-pages.js';
 
 export const LARGE_PDF_BYTES = 1.5 * 1024 * 1024;
@@ -19,7 +17,6 @@ export function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
-// Parse "1, 3-5, 8" into sorted unique 0-based page indices.
 export function parsePageSelection(spec, totalPages) {
   const raw = String(spec || '').trim();
   if (!raw) return { error: 'Enter page numbers or ranges (for example: 1, 3-5).' };

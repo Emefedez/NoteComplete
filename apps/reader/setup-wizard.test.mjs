@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// A storage like the browser's, also as the global one the feature settings read.
 const memory = () => {
   const map = new Map();
   return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k), map };
@@ -23,10 +22,8 @@ test('the steps, in order, and only those with something to set here', () => {
   assert.deepEqual(steps.filter((s) => s.optional).map((s) => s.id), ['markdown', 'ai', 'prefabs']);
   for (const s of steps) assert.equal(typeof s.render, 'function');
   assert.deepEqual(steps.filter((s) => s.available()).map((s) => s.id), ['look', 'performance', 'markdown', 'writing', 'ai', 'modules', 'prefabs', 'prefs']);
-  // Nothing from the app: only AI and Prefabs are left (Modules needs a module).
   assert.deepEqual(W.buildSteps({ settings: {}, modules: [] }).filter((s) => s.available()).map((s) => s.id), ['ai', 'prefabs']);
   assert.deepEqual(W.buildSteps({ settings: {}, modules: [], prefabs: false }).filter((s) => s.available()).map((s) => s.id), ['ai']);
-  // A setting that is not offered here (the website's welcome note, desktop update checks).
   const prefs = (extra) => W.buildSteps({ settings: extra, modules: [] }).find((s) => s.id === 'prefs').available();
   assert.equal(prefs({ welcome: { ...setting(true), available: () => false } }), false);
   assert.equal(prefs({ updateChecks: { ...setting(true), available: () => true } }), true);
@@ -37,17 +34,14 @@ test('state: opens until finished or skipped, then not again; automated browsers
   assert.equal(W.readSetup(store), null);
   assert.equal(W.shouldOpen(W.readSetup(store)), true);
   assert.equal(W.shouldOpen(null, { automated: true }), false);
-  // Moving between steps remembers where it was, and it still opens.
   W.saveSetup({ step: 'writing' }, store);
   assert.deepEqual(W.readSetup(store), { completed: false, skipped: false, version: W.SETUP_VERSION, step: 'writing' });
   assert.equal(W.shouldOpen(W.readSetup(store)), true);
   W.saveSetup({ skipped: true, step: 'ai' }, store);
   assert.equal(W.shouldOpen(W.readSetup(store)), false);
   assert.equal(W.readSetup(store).step, 'ai');
-  // Finished with an older wizard: the new steps are shown once.
   assert.equal(W.shouldOpen({ completed: true, version: W.SETUP_VERSION - 1 }), true);
   assert.equal(W.shouldOpen({ completed: true, version: W.SETUP_VERSION }), false);
-  // Broken or unreadable storage: it simply opens.
   const broken = { getItem: () => '{nope', setItem: () => { throw Error('full'); } };
   assert.equal(W.readSetup(broken), null);
   assert.equal(W.saveSetup({ completed: true }, broken).completed, true);
@@ -127,7 +121,6 @@ test('modules: R Commander Studio states from the bridge', async () => {
   assert.equal(M.rStudioState({ ...base, platformSupport: { supported: false, label: 'FreeBSD' } }).state, 'unavailable');
   assert.deepEqual(M.rStudioProgress({ phase: 'downloading', received: 50, total: 200, name: 'Studio.AppImage' }), { text: 'Downloading Studio.AppImage 25%', fraction: 0.25 });
   assert.equal(M.rStudioProgress({ phase: 'checking' }).fraction, undefined);
-  // Install goes through the bridge and reports its progress.
   const seen = [];
   const bridge = {
     status: async () => ({ ...base, studioInstalled: false }),
@@ -150,25 +143,21 @@ test('modules: Euro-Office states (desktop-only, missing with size, unavailable,
   assert.equal(M.showsSettings(webOffice, webStatus), true);
   await assert.rejects(webOffice.install(), /desktop app/);
 
-  // Desktop missing state shows ~1 GB download size and Install action.
   const missing = M.euroOfficeState({ installed: false, state: 'missing', version: '9.3.8', tag: 'v9.3.8', downloadBytes: 1036902674, diskBytes: 3.2e9, detail: 'Built-in rootless runner' });
   assert.equal(missing.state, 'missing');
   assert.equal(missing.action, 'Install');
   assert.match(missing.detail, /Download ~1\.0 GB \(~3\.2 GB on disk\)/);
 
-  // Unavailable state surfaces platform guidance (e.g. Ubuntu AppArmor or missing macOS runtime).
   const unavail = M.euroOfficeState({ installed: false, state: 'unavailable', detail: 'Install Podman' });
   assert.equal(unavail.state, 'unavailable');
   assert.equal(unavail.detail, 'Install Podman');
 
-  // Installed state carries version, licence, NOTICE, sourceUrl, and canRemove.
   const installed = M.euroOfficeState({ installed: true, state: 'installed', version: '9.3.8', tag: 'v9.3.8', detail: 'Ready (rootless)', notice: 'NOTICE text', sourceUrl: 'https://github.com/Euro-Office/DocumentServer/tree/v9.3.8' });
   assert.equal(installed.state, 'installed');
   assert.equal(installed.version, '9.3.8');
   assert.equal(installed.canRemove, true);
   assert.equal(installed.notice, 'NOTICE text');
 
-  // Install & uninstall delegate to the desktop bridge and forward progress.
   const seen = [];
   const office = M.euroOfficeModule({
     storage: memory(),

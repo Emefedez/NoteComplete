@@ -1,12 +1,8 @@
-// A graph: nodes where the input (or the layout, once) put them, edges as lines (arrows when
-// directed, curved when both directions exist), weights on the edges, a node's value (a
-// distance…) beside it. Marks: nodes by id, edges by "from-to" (either order when undirected).
 import { esc, markStyle, badge, changeText, keyed, r1, show, FONT, MONO, textWidth } from './theme.js';
 
 export const R = 17;
 const PAD = R + 22;
 
-// Positions for nodes that have none: on a circle, in their order (stable for the same input).
 export function layoutGraph(nodes) {
   const n = nodes.length, radius = Math.max(70, n * 22);
   nodes.forEach((node, i) => {
@@ -18,8 +14,6 @@ export function layoutGraph(nodes) {
   return nodes;
 }
 
-// Nodes without a place (the Java layer's graphs): one place each for the whole run, on a
-// circle in the order they first appear, so they stay put while the graph grows.
 export function hint(snaps) {
   const ids = [];
   for (const s of snaps) for (const n of s.nodes || []) if (!(Number.isFinite(n.x) && Number.isFinite(n.y)) && !ids.includes(String(n.id))) ids.push(String(n.id));
@@ -31,7 +25,6 @@ const placedNodes = (snap, h) => (snap.nodes || []).map((n) => (Number.isFinite(
 function frame(snap, h = null) {
   const nodes = placedNodes(snap, h);
   if (h?.places && nodes.length) {
-    // The run's whole circle, so the frame does not change as nodes come.
     const all = [...nodes, ...Object.values(h.places).map(([x, y]) => ({ x, y }))];
     const minX = Math.min(...all.map((n) => n.x)), minY = Math.min(...all.map((n) => n.y));
     return { dx: PAD - minX, dy: PAD - minY, w: Math.max(...all.map((n) => n.x)) - minX + 2 * PAD + 14, h: Math.max(...all.map((n) => n.y)) - minY + 2 * PAD };

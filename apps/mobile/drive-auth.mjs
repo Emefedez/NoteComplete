@@ -11,7 +11,7 @@ export async function mobileDriveToken(sdk, config = {}) {
     try {
       const silent = await sdk.signInSilently();
       if (silent?.type === 'success' && silent.data?.scopes?.includes(SCOPE)) result = silent;
-    } catch { /* Fall back to interactive sign-in unless silent-only. */ }
+    } catch {   }
   }
   if (!result) {
     if (config.silent) throw Error('Google sign-in needs attention. Reconnect Google Drive.');
@@ -21,6 +21,5 @@ export async function mobileDriveToken(sdk, config = {}) {
   if (!result.data.scopes?.includes(SCOPE)) throw Error('Read-only Drive permission was not granted.');
   const { accessToken } = await sdk.getTokens();
   if (!accessToken) throw Error('Google did not return a Drive access token.');
-  // The SDK does not expose expiry. Reconnect silently before expiry; API 401 also clears and refreshes.
   return { access_token: accessToken, scope: SCOPE, expires_in: 3000 };
 }

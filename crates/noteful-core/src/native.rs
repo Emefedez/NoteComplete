@@ -1,4 +1,3 @@
-//! Helpers for building and repairing real-Noteful-compatible metadata and containers.
 use crate::{encode_fields, wire::field, Error, Field, Package, Result, WireValue as V};
 use md5::{Digest, Md5};
 use std::borrow::Cow;
@@ -8,7 +7,6 @@ pub(crate) const APPLE_EPOCH_SECS: f64 = 800_000_000.0;
 pub(crate) const APPLE_CLOCK_US: u64 = 800_000_000_000_000;
 pub(crate) const NATIVE_VERSION: f64 = 1.21_f32 as f64;
 
-/// 16x16 white baseline JFIF JPEG used as a lightweight cover block when a note has none.
 pub(crate) const BLANK_COVER_JPEG: &[u8] = &[
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
     0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x05, 0x03, 0x04, 0x04, 0x04, 0x03, 0x05,
@@ -274,8 +272,6 @@ pub(crate) fn build_index_fields(
     fields
 }
 
-/// Identifies archives produced by earlier versions of NoteComplete (`n:imported` / `d:imported`)
-/// whose headers and metadata need to be upgraded for real Noteful compatibility.
 pub(crate) fn is_legacy_notecomplete_package(package: &Package) -> bool {
     package
         .blocks
@@ -283,8 +279,6 @@ pub(crate) fn is_legacy_notecomplete_package(package: &Package) -> bool {
         .any(|b| b.id == "n:imported" || b.id == "d:imported")
 }
 
-/// True when any `.noteful` package lacks required real-Noteful metadata (legacy `n:imported`,
-/// missing index note IDs, unclocked `n:/3`, empty layers, or legacy page background encoding).
 pub(crate) fn needs_explicit_repair(package: &Package) -> bool {
     if is_legacy_notecomplete_package(package) {
         return true;
@@ -319,8 +313,6 @@ pub(crate) fn needs_explicit_repair(package: &Package) -> bool {
     empty_layers
 }
 
-/// Upgrades an already-assembled list of blocks and index fields in-place so legacy
-/// NoteComplete archives (`n:imported`/`d:imported` or incomplete packages) open in real Noteful.
 pub(crate) fn upgrade_package_parts(
     blocks: &mut Vec<(String, Cow<'_, [u8]>)>,
     index: &mut Vec<Field>,
@@ -358,7 +350,6 @@ pub(crate) fn upgrade_package_parts(
 
     let clock = clock.max(APPLE_CLOCK_US);
 
-    // Inspect drawing metadata pages + layers
     let mut page_col = field(&old_draw_fields, 2)
         .and_then(V::as_fields)
         .map(|v| v.to_vec())
@@ -368,11 +359,9 @@ pub(crate) fn upgrade_package_parts(
         .map(|a| a.to_vec())
         .unwrap_or_default();
 
-    // Collect any blank-paper sizes needed if repairing legacy bg/0 == 0 pages.
     let mut blank_sizes: Vec<[f64; 2]> = Vec::new();
     let mut normalized_pages: Vec<(V, String)> = Vec::with_capacity(raw_pages.len());
 
-    // First pass: see which legacy pages have bg/0 == 0 without PDF
     if !strip_pdfs {
         for p in &raw_pages {
             if let Some(pfs) = p.as_fields() {
@@ -515,7 +504,6 @@ pub(crate) fn upgrade_package_parts(
     blocks[old_draw_block].0 = format!("d:{note_id}");
     blocks[old_draw_block].1 = Cow::Owned(new_draw_bytes);
 
-    // Ensure cover JPEG exists
     let existing_cover = field(&old_note_fields, 7)
         .and_then(V::as_fields)
         .and_then(|fs| field(fs, 1))
@@ -526,13 +514,11 @@ pub(crate) fn upgrade_package_parts(
         cid
     } else {
         let cid = deterministic_uuid(format!("cover:{note_id}").as_bytes());
-        // Insert right after old_note_block so range-read cover fetch finds it in head chunk.
         let insert_at = old_note_block + 1;
         blocks.insert(insert_at, (cid.clone(), Cow::Borrowed(BLANK_COVER_JPEG)));
         cid
     };
 
-    // Recompute content size (non-cover resource + metadata blocks)
     let content_size: u64 = blocks
         .iter()
         .filter(|(id, _)| id != &cover_id && !id.starts_with("n:"))
@@ -550,7 +536,6 @@ pub(crate) fn upgrade_package_parts(
     blocks[old_note_block].0 = format!("n:{note_id}");
     blocks[old_note_block].1 = Cow::Owned(new_note_bytes);
 
-    // Update index fields
     let mut resource_ids: Vec<String> = field(index, 3)
         .and_then(V::as_array)
         .map(|a| a.iter().filter_map(V::as_text).map(str::to_owned).collect())
@@ -563,7 +548,6 @@ pub(crate) fn upgrade_package_parts(
             resource_ids.push(bpid.clone());
         }
     }
-    // Dedup resource_ids while keeping order
     let mut seen_res = HashSet::new();
     resource_ids.retain(|id| seen_res.insert(id.clone()));
 
@@ -609,8 +593,6 @@ pub(crate) fn upgrade_package_parts(
     Ok(())
 }
 
-/// Repairs raw `.noteful` package bytes (e.g. files exported by older NoteComplete versions)
-/// so they conform to real Noteful's index, metadata, layer, and page structures.
 pub fn repair_noteful(data: &[u8]) -> Result<Vec<u8>> {
     let package = Package::parse(data)?;
     if !needs_explicit_repair(&package) {

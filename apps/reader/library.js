@@ -1,13 +1,4 @@
-// Downloaded and recently opened notes. Metadata and covers live in a small
 import { isVideoName, isRDataName } from './text-types.js';
-// key-value store (IndexedDB in the app); note bytes live in a folder:
-//   folder     the desktop app's chosen directory (Electron bridge)
-//   directory  a directory this browser was granted (File System Access)
-//   browser    the origin-private file system, when no folder was chosen, or this
-//              store's own `files` when the browser cannot write to it (Safari, older
-//              Android WebViews: no createWritable), so notes are still kept there
-// Drive copies are reused while Drive reports the same modifiedTime and size, or the
-// same content (md5Checksum): Noteful backups re-upload unchanged notes as new files.
 
 export function idbStore(name = 'notecomplete-library') {
   let db;
@@ -47,8 +38,6 @@ export function memoryStore() {
   };
 }
 
-// Names stay readable in the folder; only the path separators and control bytes go.
-// One entry per content: entries sharing an md5 collapse to the newest Drive version.
 export function sameContentOnce(entries) {
   const best = new Map();
   for (const e of entries) {
@@ -58,8 +47,6 @@ export function sameContentOnce(entries) {
   }
   return entries.filter(e => !e.md5 || best.get(e.md5) === e);
 }
-// "Tema 3 (2).noteful": the first free numbered name. Notes are told apart by their key and
-// checksum, never by the file name, so no id or hash goes into it.
 export async function freeName(name, isTaken) {
   if (!(await isTaken(name))) return name;
   for (let n = 2; ; n++) {
@@ -88,7 +75,7 @@ function directoryFolder(handle, kind, label) {
     },
     async remove(name) {
       if (!(await permitted(true))) return;
-      await handle.removeEntry(name).catch(() => { /* Optional. */ });
+      await handle.removeEntry(name).catch(() => {   });
     },
     async write(name, blob) {
       if (!(await permitted(true))) throw Error('NoteComplete no longer has access to the downloads folder. Choose it again.');
@@ -99,8 +86,6 @@ function directoryFolder(handle, kind, label) {
   };
 }
 
-// Note bytes in the library's own store, for browsers whose origin-private file system
-// cannot be written to from the page.
 function storeFolder(store) {
   return {
     kind: 'browser', label: 'Browser storage',
@@ -109,11 +94,9 @@ function storeFolder(store) {
       return kept ? new Blob([kept.bytes], { type: kept.type || '' }) : null;
     },
     async write(name, blob) { await store.set('files', name, { bytes: await blob.arrayBuffer(), type: blob.type || '' }); },
-    remove: name => store.delete('files', name).catch(() => { /* Optional. */ }),
+    remove: name => store.delete('files', name).catch(() => {   }),
   };
 }
-// Whether files in the origin-private file system can be written from the page (where
-// file handles exist at all; elsewhere storage.getDirectory is a stand-in, as in tests).
 export function canWriteFiles(scope = globalThis) {
   return !scope.FileSystemFileHandle || typeof scope.FileSystemFileHandle.prototype?.createWritable === 'function';
 }
@@ -130,14 +113,12 @@ function bridgeFolder(bridge, label) {
   };
 }
 
-// What Recent shows for an entry: the user's title, else the file name without extension.
 export const plainTitle = (name) => String(name || '').replace(/\.(noteful|notepart|notecomp|notecomplete|nfedit)$/i, '');
 export const entryTitle = (entry) => entry?.title || plainTitle(entry?.name);
 export function parentFolderName(path) {
   const parts = String(path || '').split(/[\\/]/).filter(Boolean);
   return parts.length >= 2 ? parts.at(-2) : '';
 }
-// Human-readable source / folder label for file tiles and list rows.
 export function entrySourceLabel(entry) {
   if (!entry) return 'This device';
   if (entry.source === 'drive') return entry.folder ? `Google Drive / ${entry.folder}` : 'Google Drive';
@@ -149,7 +130,7 @@ export function entrySourceLabel(entry) {
     try {
       const host = new URL(entry.url).hostname.replace(/^www\./, '');
       if (host) return `Web link · ${host}`;
-    } catch { /* Fall back to plain label. */ }
+    } catch {   }
     return 'Web link';
   }
   if (entry.source === 'imported') return [entry.origin || 'Imported', entry.folder].filter(Boolean).join(' / ');
@@ -165,9 +146,7 @@ export class Library {
     this.folder = null;
     this.last = 0;
   }
-  // Strictly increasing, so opens within one millisecond still order correctly.
   now() { return (this.last = Math.max(Date.now(), this.last + 1)); }
-  // Which folder downloads go to, resolved once and again after choose().
   async location() {
     if (this.folder) return this.folder;
     if (this.bridge) {
@@ -176,7 +155,7 @@ export class Library {
     }
     const handle = await this.store.get('settings', 'directory').catch(() => null);
     if (handle) return (this.folder = directoryFolder(handle, 'directory', handle.name));
-    this.storage?.persist?.().catch(() => { /* Optional. */ });
+    this.storage?.persist?.().catch(() => {   });
     if (this.storage?.getDirectory && this.writable) {
       const root = await this.storage.getDirectory().catch(() => null);
       if (root) return (this.folder = directoryFolder(root, 'browser', 'Browser storage'));
@@ -199,14 +178,12 @@ export class Library {
   key(file) {
     if (typeof file === 'string') return file;
     if (file?.source === 'archive' || file?.archiveId) return `archive:${file.archiveId}:${file.path || file.name}`;
-    // Dropbox files (dropbox-client.js) and their Recent entries (which keep the id as dropboxId).
     if (file?.source === 'dropbox') return 'dropbox:' + (file.dropboxId || file.id);
     if (file?.source === 'github') return 'github:' + (file.githubId || file.id || `${file.repo}:${file.path || file.name}`);
     if (file?.source === 'webdav') return 'webdav:' + (file.webdavId || file.id || file.path || file.name);
     return 'drive:' + file.id;
   }
   entry(file) { return this.store.get('entries', this.key(file)); }
-  // The kept copy of a Drive file, or null when it must be downloaded.
   async cached(file) {
     const entry = await this.entry(file);
     if (entry && (!file.rev || !entry.rev || entry.rev === file.rev) && (!file.modifiedTime || entry.modifiedTime === file.modifiedTime) && (!file.size || String(entry.size) === String(file.size))) {
@@ -215,9 +192,6 @@ export class Library {
     }
     return this.reuse(file);
   }
-  // A kept copy with the same content (Drive's md5Checksum), under another Drive id or
-  // date: it now stands for this file, so nothing is downloaded and Recent keeps one entry.
-  // Copies kept before checksums were stored are checked once, only with the same name and size.
   async reuse(file) {
     if (!file.md5Checksum) return null;
     const entries = (await this.store.values('entries')).filter(e => e.source === 'drive');
@@ -274,23 +248,20 @@ export class Library {
     await this.store.set('entries', entry.key, entry);
     return entry;
   }
-  // Files opened from WhatsApp, Android intents, file picker, drag-and-drop, or QR shares:
-  // keep a copy in the library folder so they appear in Recent with their source/folder and reopen later.
   async rememberImported(file, { origin = 'Imported', folder = '' } = {}) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let digest = '';
     if (this.md5) {
-      try { digest = await this.md5(bytes); } catch { /* Fall back below. */ }
+      try { digest = await this.md5(bytes); } catch {   }
     } else if (globalThis.crypto?.subtle?.digest) {
       try {
         const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
         digest = Array.from(hash.slice(0, 8), b => b.toString(16).padStart(2, '0')).join('');
-      } catch { /* Fall back below. */ }
+      } catch {   }
     }
     if (!digest) digest = `${safeName(file.name)}:${file.size}`;
     let key = 'imported:' + digest;
     let previous = await this.store.get('entries', key);
-    // That copy was edited and saved since: the file opened now is kept beside it, not over it.
     for (let n = 2; previous?.edited && n < 100; n++) previous = await this.store.get('entries', (key = `imported:${digest}:${n}`));
     const loc = await this.location();
     const entries = await this.store.values('entries');
@@ -312,10 +283,6 @@ export class Library {
     await this.store.set('entries', key, entry);
     return entry;
   }
-  // A note saved in NoteComplete itself (web and phone, where there is no file of its own
-  // to write to): kept in the library folder like an imported file, so Recent lists it and
-  // the next save overwrites the same copy. With `key`, that entry is updated; a new name
-  // (another extension, say .noteful saved as .nfedit) gets its own file and the old one goes.
   async keepSaved(name, blob, { key = '', origin = 'This device' } = {}) {
     const previous = key ? await this.store.get('entries', key) : null;
     const entryKey = previous?.key || key || `imported:saved-${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -343,14 +310,12 @@ export class Library {
     await this.store.set('entries', entryKey, entry);
     return entry;
   }
-  // Locally opened files the desktop bridge can reopen by path.
   async rememberLocal(path, name, size) {
     const previous = await this.store.get('entries', 'local:' + path);
     const entry = { key: 'local:' + path, source: 'local', path, name, size: String(size), openedAt: this.now(), ...(previous?.title ? { title: previous.title } : {}) };
     await this.store.set('entries', entry.key, entry);
     return entry;
   }
-  // A local file renamed on disk: its Recent entry and cover move to the new path.
   async moveLocal(oldPath, newPath, name) {
     const oldKey = 'local:' + oldPath, entry = await this.store.get('entries', oldKey);
     if (!entry) return null;
@@ -362,8 +327,6 @@ export class Library {
     await this.store.delete('covers', oldKey);
     return moved;
   }
-  // Recent shows `title` when the user renamed the entry; `name` stays the file's own name
-  // (Drive matching, file type, the kept copy). An empty or original title clears it.
   async rename(key, title) {
     const entry = await this.store.get('entries', key);
     if (!entry) return null;
@@ -373,7 +336,6 @@ export class Library {
     await this.store.set('entries', key, renamed);
     return renamed;
   }
-  // Web links in Recent: nothing is downloaded; `name` is the page title (Rename still applies).
   async rememberWeb(url, name) {
     const key = 'web:' + url, previous = await this.store.get('entries', key);
     const entry = { key, source: 'web', url, name: name || previous?.name || url, openedAt: this.now(), ...(previous?.title ? { title: previous.title } : {}) };
@@ -384,7 +346,6 @@ export class Library {
     const entry = await this.store.get('entries', key);
     if (entry) await this.store.set('entries', key, { ...entry, openedAt: this.now() });
   }
-  // Remove from Recent; with `deleteFile`, also delete the kept copy (never a local original).
   async forget(key, { deleteFile = false } = {}) {
     const entry = await this.store.get('entries', key);
     if (deleteFile && entry?.filename && entry.source !== 'local') await (await this.location()).remove?.(entry.filename);
@@ -393,13 +354,10 @@ export class Library {
     if (entry?.source === 'drive') await this.store.delete('covers', this.coverKey({ id: entry.driveId, modifiedTime: entry.modifiedTime }));
     if (['dropbox', 'github', 'webdav'].includes(entry?.source)) await this.store.delete('covers', this.coverKey(entry));
   }
-  // Most recently opened first; copies with the same content show once (the newest in Drive).
   async recent(limit = 24) {
     const all = (await this.store.values('entries')).sort((a, b) => b.openedAt - a.openedAt);
     return sameContentOnce(all).slice(0, limit);
   }
-  // Recent duplicates kept before checksums were stored (same name and size): check them
-  // once; identical ones are merged into the newest and the extra copy is deleted.
   async mergeDuplicates() {
     if (!this.md5) return 0;
     const drive = (await this.store.values('entries')).filter(e => e.source === 'drive');
@@ -429,7 +387,6 @@ export class Library {
     }
     return merged;
   }
-  // Where a kept or local note lives on disk (desktop only), for AI tools that read files.
   async pathOf(entry) {
     if (!entry) return '';
     if (entry.source === 'local') return entry.path || '';
@@ -449,14 +406,11 @@ export class Library {
     const blob = await (await this.location()).read(entry.filename);
     return blob ? new File([blob], entry.name, { type: entry.mimeType || '' }) : null;
   }
-  // Covers are keyed by file and version so a changed note gets a new one.
   coverKey(file) { return `${this.key(file)}@${file.modifiedTime || ''}`; }
   cover(key) { return this.store.get('covers', key).catch(() => null); }
-  // Filter facts (recordings, tags) per file version, like covers.
   facts(key) { return this.store.get('settings', `facts:${key}`).catch(() => null); }
-  saveFacts(key, value) { return this.store.set('settings', `facts:${key}`, value).catch(() => { /* Optional. */ }); }
-  // Extracted PDF text and OCR results, keyed by a fingerprint of the note's bytes.
+  saveFacts(key, value) { return this.store.set('settings', `facts:${key}`, value).catch(() => {   }); }
   searchData(fingerprint) { return this.store.get('search', fingerprint).catch(() => null); }
-  saveSearchData(fingerprint, value) { return this.store.set('search', fingerprint, value).catch(() => { /* Optional. */ }); }
-  saveCover(key, url) { return this.store.set('covers', key, url).catch(() => { /* Optional. */ }); }
+  saveSearchData(fingerprint, value) { return this.store.set('search', fingerprint, value).catch(() => {   }); }
+  saveCover(key, url) { return this.store.set('covers', key, url).catch(() => {   }); }
 }

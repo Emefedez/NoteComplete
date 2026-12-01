@@ -51,11 +51,9 @@ test('readAppleNotesSqlite parses folders, gzipped protobuf notes, and skips del
       );
     `);
 
-    // Folder "Universidad" (pk=1) -> subfolder "Estadística" (pk=2)
     db.prepare('INSERT INTO ZICCLOUDSYNCINGOBJECT (Z_PK, ZTITLE2, ZPARENT, ZMARKEDFORDELETION) VALUES (1, ?, NULL, 0)').run('Universidad');
     db.prepare('INSERT INTO ZICCLOUDSYNCINGOBJECT (Z_PK, ZTITLE2, ZPARENT, ZMARKEDFORDELETION) VALUES (2, ?, 1, 0)').run('Estadística');
 
-    // Note 1 (pk=10) with gzipped protobuf
     const noteText = 'Distribución Normal\nMedia y varianza';
     const noteMsg = [
       ...fieldBytes(2, noteText),
@@ -69,10 +67,8 @@ test('readAppleNotesSqlite parses folders, gzipped protobuf notes, and skips del
       .run('Distribución Normal', 'Media y varianza');
     db.prepare('INSERT INTO ZICNOTEDATA (Z_PK, ZNOTE, ZDATA) VALUES (1, 10, ?)').run(gz);
 
-    // Note 2 (pk=11): password locked
     db.prepare('INSERT INTO ZICCLOUDSYNCINGOBJECT (Z_PK, ZTITLE1, ZFOLDER, ZMARKEDFORDELETION, ZISPASSWORDPROTECTED) VALUES (11, ?, 2, 0, 1)')
       .run('Secret');
-    // Note 3 (pk=12): deleted
     db.prepare('INSERT INTO ZICCLOUDSYNCINGOBJECT (Z_PK, ZTITLE1, ZFOLDER, ZMARKEDFORDELETION, ZISPASSWORDPROTECTED) VALUES (12, ?, 2, 1, 0)')
       .run('Deleted');
     db.close();

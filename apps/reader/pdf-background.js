@@ -1,4 +1,3 @@
-// Rasterize only the visible embedded PDF page. Ink stays editable SVG above it.
 import { normalizeQuality } from "./quality.js";
 import { lagLog } from "./lag-log.js";
 let pdfjs;
@@ -20,21 +19,15 @@ export async function openPdf(data) {
   try {
     return await task.promise;
   } catch (error) {
-    await task.destroy().catch(() => { /* Optional. */ });
+    await task.destroy().catch(() => {   });
     throw error;
   }
 }
 
-// The quality setting's scale is for a 2× screen (tablets, phones, most laptops); a 1×
-// screen gets half as many pixels per side, never fewer than it shows (Balanced 2× → 1×,
-// Sharp 3× → 1.5×). Drawing at 2× for a 1× screen took four times the memory and time.
 function pixelsPerCssPixel(pixelRatio, prefs) {
   const ratio = Math.max(1, Math.min(Number(pixelRatio) || 1, 3));
   return prefs ? Math.min(prefs.scale, Math.max(1, (ratio * prefs.scale) / 2)) : Math.max(2, ratio);
 }
-// Keep raster output sharp when a page is shown wider than its PDF user units.
-// The cache is keyed by the resulting pixel size so zooming can request a
-// higher-resolution image without reusing a blurry fit-width raster.
 export function rasterTarget(original, cssWidth, pixelRatio = globalThis.devicePixelRatio || 1, settings) {
   const prefs = settings ? normalizeQuality(settings) : null;
   const quality = pixelsPerCssPixel(pixelRatio, prefs);
@@ -52,10 +45,6 @@ export function rasterTarget(original, cssWidth, pixelRatio = globalThis.deviceP
   };
 }
 
-// Fast zoom sharpening (quality.js zoomDetail): the part of a zoomed PDF page on screen,
-// drawn at the zoomed resolution, over a page raster kept at fit-to-window size. `box` is
-// [left, top, right, bottom] as fractions of the PDF page as shown. The result is whole
-// device pixels, so `box` comes back snapped to them (place the tile by the returned box).
 export const DETAIL_MAX_SIDE = 4096;
 export function regionTarget(original, cssWidth, box, pixelRatio = globalThis.devicePixelRatio || 1, settings) {
   const prefs = settings ? normalizeQuality(settings) : null;
@@ -78,10 +67,6 @@ export function regionTarget(original, cssWidth, box, pixelRatio = globalThis.de
   };
 }
 
-// The CSS font of a pdf.js text item: the font pdf.js loaded for it (its loadedName is the
-// item's fontName, registered in the document once the page is drawn), then the family pdf.js
-// guessed for it (serif, sans-serif, monospace), which is used when the first one is not
-// loaded or maps its glyphs elsewhere.
 function fontFor(fontName, styles) {
   const family = styles?.[fontName]?.fontFamily || "sans-serif";
   return /^[\w-]+$/.test(fontName || "") ? `"${fontName}", ${family}` : family;
@@ -90,7 +75,6 @@ const measured = (measure, text, font) => {
   if (!measure || !text) return 0;
   try { const w = measure(text, font); return Number.isFinite(w) && w > 0 ? w : 0; } catch { return 0; }
 };
-// Text widths with a canvas (100 px type, so rounding is small), or null where there is none.
 let measureContext;
 export function textMeasure() {
   if (measureContext === undefined) {
@@ -111,24 +95,9 @@ const multiply = (m, n) => [
   m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
   m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
 ];
-// Words of a pdf.js text layer with boxes in page units. Each item is mapped
-// through the viewport (rotation included), split at spaces, then placed through the
-// page's PDF rect. A word's place along its item comes from `measure(text, font)`: the
-// widths of the item's text up to the word's start and end, in any unit, scaled so the
-// whole text is the item's width. Sharing the width by character count instead put
-// words a few letters off in proportional fonts ("iiii" is as wide as "MMMM"), so a text
-// highlight started and ended in the middle of words. Without a measure (no canvas), or
-// when it fails, the count is used.
-//
-// A spaced-out title ("A R Q U I T E C T U R A  D E", letter-spacing in the PDF) comes from
-// pdf.js as one item with a space between every two letters, word gaps or not, so it copied as
-// separate letters. With `glyphs` (textGlyphs: where the PDF draws each glyph) its letters are
-// joined into words again, broken where the PDF drew a space or left a word-sized gap.
 export function textWords(items, viewport, place, measure = textMeasure(), styles = {}, glyphs = null) {
   const out = [];
   const sx = place.width / viewport.width, sy = place.height / viewport.height;
-  // Whether a space came before each word (`space`): the PDF's own spaces, also those it
-  // writes as items of their own, which tell a spaced-out title's letters from its words.
   let spaceBefore = false;
   for (const item of items) {
     if (typeof item.str === 'string' && !item.str.trim()) { if (item.str || item.hasEOL) spaceBefore = true; continue; }
@@ -158,18 +127,11 @@ export function textWords(items, viewport, place, measure = textMeasure(), style
   return out;
 }
 
-// Whether pdf.js wrote an item as spaced-out letters: most of its pieces one character long
-// ("A R Q U I T E C T U R A D E", "PA R C I A L I"; "TA" where kerning closed the gap).
 export function letterSpaced(str) {
   const pieces = str.split(/\s+/).filter(Boolean);
   return pieces.length >= 3 && pieces.filter((p) => [...p].length === 1).length >= pieces.length * 0.6;
 }
 
-// Where a page's glyphs are drawn, from its pdf.js operator list (`OPS` names its operators;
-// `fontOf(name)` gives the loaded font, for its matrix and writing direction): each glyph's
-// text, whether it is a space, its start and end on its baseline and its size, in the PDF's
-// user space (the space of text items' transforms). Horizontal text only; what this does not
-// follow (Type 3 fonts' own drawing) still has its place, only its width may be off.
 export function textGlyphs(opList, OPS, fontOf = () => null) {
   const out = [];
   const { fnArray = [], argsArray = [] } = opList || {};
@@ -219,7 +181,6 @@ export function textGlyphs(opList, OPS, fontOf = () => null) {
       case OPS.moveText: move(a[0] || 0, a[1] || 0); break;
       case OPS.setLeadingMoveText: s.lead = a[1] || 0; move(a[0] || 0, a[1] || 0); break;
       case OPS.setTextMatrix: {
-        // One matrix (a Float32Array in pdf.js 6), or its six numbers.
         const m = a[0]?.length === 6 ? a[0] : a;
         if (m.length === 6) { s.tm = [...m]; s.x = s.y = s.lx = s.ly = 0; }
         break;
@@ -233,11 +194,6 @@ export function textGlyphs(opList, OPS, fontOf = () => null) {
   return out;
 }
 
-// The words of a spaced-out item (letterSpaced), from where its glyphs are drawn: letters
-// joined, broken where the PDF drew a space glyph, or (a PDF that draws none) where the gap is
-// clearly wider than the gaps between letters.
-// `pieces` are the item's pdf.js pieces; each word is one or more of them with `from` and `to`
-// along the item in viewport units. Null when the glyphs do not match the item's text.
 function spacedWords(item, pieces, glyphs, scale) {
   const [a, b, c, d, ox, oy] = item.transform;
   const len = Math.hypot(a, b) || 1, ux = a / len, uy = b / len;
@@ -250,7 +206,6 @@ function spacedWords(item, pieces, glyphs, scale) {
   const first = want[0][0];
   const start = glyphs.findIndex((g) => !g.space && g.text && Math.abs(along(g.x, g.y)) < size * 0.3 && Math.abs(across(g.x, g.y)) < size * 0.3 && chars(g.text)[0] === first);
   if (start < 0) return null;
-  // The item's glyphs in drawing order, each with whether a space glyph came before it.
   const run = [];
   let count = 0, space = false;
   for (let i = start; i < glyphs.length && count < total; i++) {
@@ -263,7 +218,6 @@ function spacedWords(item, pieces, glyphs, scale) {
     count += own.length; space = false;
   }
   if (run.flatMap((r) => r.chars).join('') !== want.flat().join('')) return null;
-  // Each piece's first and last glyph.
   const ends = [];
   let at = 0, k = 0;
   for (const w of want) {
@@ -273,7 +227,6 @@ function spacedWords(item, pieces, glyphs, scale) {
     if (from < 0 || k >= run.length || run[k].at + run[k].chars.length !== at) return null;
     ends.push([run[from], run[k]]);
   }
-  // The gap before each piece but the first, and whether a word starts there.
   const gaps = ends.slice(1).map(([next], i) => {
     const last = ends[i][1].g;
     return { gap: along(next.g.x, next.g.y) - along(last.ex, last.ey), space: next.space, letters: /[\p{L}\p{N}]$/u.test(pieces[i].text) && /^[\p{L}\p{N}]/u.test(pieces[i + 1].text) };
@@ -281,8 +234,6 @@ function spacedWords(item, pieces, glyphs, scale) {
   const sorted = gaps.map((g) => g.gap).sort((x, y) => x - y);
   const letter = sorted[Math.floor(sorted.length / 4)] ?? 0;
   const drawsSpaces = gaps.some((g) => g.space);
-  // Without space glyphs, gaps that are all as wide as a space (a quarter of the type) are
-  // spaces: letters spaced that far apart are not a title's letter-spacing.
   const breaks = gaps.map((g) => g.space || !g.letters || (drawsSpaces
     ? g.gap > Math.max(size * 0.3, letter + size * 0.15)
     : letter > size * 0.25 || g.gap > letter + size * 0.12));
@@ -297,29 +248,13 @@ function spacedWords(item, pieces, glyphs, scale) {
   return words;
 }
 
-// Where the PDF page sits on its Noteful page. Widened pages keep the PDF at
-// native scale in `rect`; older cores without it fill the whole page.
 export function backgroundPlacement(background, size) {
   const [x, y, width, height] = background?.rect ?? [0, 0, size[0], size[1]];
   return { x, y, width, height, share: width / size[0] };
 }
 
-// How many page rasters stay ready for scrolling back.
 export const RASTERS_KEPT = 3;
 
-// PDF pages are drawn by pdf.js into a canvas and shown in one of two ways (app.js chooses
-// per page, by how much ink is on it):
-// - "canvas": the canvas itself, under the page's SVG. Its memory is freed the moment the
-//   page leaves the screen. But a canvas is a compositing layer of its own, and while ink
-//   changes over it (a stroke being drawn) Chromium checks every ink element against that
-//   layer each frame: about 0.013 ms per element, 10 ms a frame with a few hundred strokes.
-// - "url": a PNG (blob: URL) in an <image> inside the SVG, a plain picture to the browser
-//   whatever the ink. The browser keeps decoded pictures in a cache it empties only when
-//   memory runs short, so this is for pages with much ink. The PNG is encoded in a worker
-//   (raster-encoder.js), not with toDataURL here: that took 60–100 ms per page.
-// A canvas reaches the screen as one GPU texture, and many Android tablets (Xiaomi Pad 5) take
-// none larger than 4096 px a side: a larger canvas is not drawn at all. A picture is drawn in
-// tiles, so a raster that large (a page zoomed in) is shown as a picture whatever the ink.
 export const CANVAS_MAX_SIDE = 4096;
 export const CANVAS_MAX_PIXELS = 16_000_000;
 export function rasterKind(kind, target) {
@@ -327,7 +262,6 @@ export function rasterKind(kind, target) {
   return kind === "canvas" && large ? "url" : kind;
 }
 
-// A canvas for a second place on screen (one canvas can be in only one place).
 export function copyCanvas(source) {
   const canvas = document.createElement("canvas");
   canvas.width = source.width;
@@ -335,10 +269,6 @@ export function copyCanvas(source) {
   canvas.getContext("2d").drawImage(source, 0, 0);
   return canvas;
 }
-// A drawn canvas as a still picture: a "bitmaprenderer" canvas holding an ImageBitmap of it.
-// The browser may hand a 2D canvas's pixels to the compositor again on every frame (Chromium
-// copied a whole page per frame while ink was drawn over it); a bitmap goes once. Where that
-// is unsupported, the 2D canvas itself.
 async function settled(canvas) {
   try {
     const still = document.createElement("canvas");
@@ -353,9 +283,6 @@ async function settled(canvas) {
     return canvas;
   }
 }
-// A 2D canvas gives its pixels back when it shrinks to nothing. A bitmap canvas is left to the
-// garbage collector, which frees it promptly once nothing refers to it: replacing its bitmap
-// (transferFromImageBitmap) makes the browser keep both for seconds.
 function wipe(canvas) {
   if (canvas.getContext("bitmaprenderer")) return;
   canvas.width = canvas.height = 0;
@@ -384,7 +311,6 @@ function encoderWorker() {
 }
 const onMainThread = (canvas) => new Promise((resolve, reject) =>
   canvas.toBlob((blob) => (blob ? resolve(blob) : reject(Error("Could not draw the PDF page."))), "image/png"));
-// The canvas as a PNG Blob; in the worker where browsers have one (Safari 16.4+), else here.
 export async function pngOf(canvas) {
   const worker = encoderWorker();
   if (!worker) return onMainThread(canvas);
@@ -423,8 +349,6 @@ export class PdfBackgrounds {
     const rasterSettings = settings ? { scale: settings.scale, megapixels: settings.megapixels } : settings;
     return JSON.stringify([background, size, Math.ceil(displayWidth), rasterSettings, globalThis.devicePixelRatio || 1, kind]);
   }
-  // Synchronous cache hit check so scrolling back to a preloaded page attaches on the same frame
-  // without waiting for scrollPause (eliminates blank white flicker).
   peekRaster(background, size, displayWidth = size[0], settings, kind = "canvas") {
     const key = this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.rasters.get(key);
@@ -434,11 +358,6 @@ export class PdfBackgrounds {
     }
     return kept || null;
   }
-  // The PDF page for the page view, as a canvas or a blob: URL (`kind`, see above; a canvas
-  // too large for some screens comes as a URL). The last `maxKept` stay, for scrolling
-  // back; release() lets go of one no longer shown.
-  // `wanted()`: false once the page has moved on (scrolled away, redrawn): a raster still
-  // waiting its turn is then not drawn at all.
   async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null) {
     const key = this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.rasters.get(key);
@@ -447,7 +366,6 @@ export class PdfBackgrounds {
       this.rasters.set(key, kept);
       return kept;
     }
-    // Every page waiting for this raster says whether it still wants it.
     const wants = this.wants.get(key) || [];
     wants.push(wanted || (() => true));
     this.wants.set(key, wants);
@@ -478,19 +396,14 @@ export class PdfBackgrounds {
     this.drawing.set(key, job);
     try { return await job; } finally { this.drawing.delete(key); this.wants.delete(key); }
   }
-  // Page rasters are drawn one after another, with a turn of the event loop between them:
-  // several pages asked for at once (scrolling stopped, a zoom ended) drew interleaved, and
-  // their pieces landed in the same long task (250 ms and more at tablet speed).
   oneAtATime(work) {
     const run = (this.turn || Promise.resolve()).then(() => new Promise((resolve) => setTimeout(resolve, 0))).then(async () => {
       const done = lagLog.begin("drawing a PDF page");
       try { return await work(); } finally { done(); }
     });
-    this.turn = run.catch(() => { /* The next one still runs. */ });
+    this.turn = run.catch(() => {   });
     return run;
   }
-  // A part of the PDF page (regionTarget) as a still canvas, or a PNG blob: URL with
-  // kind "url"; never cached: the caller owns it and drops it when the view moves on.
   region(background, cssWidth, box, settings, kind = "canvas", wanted = null) {
     return this.oneAtATime(() => {
       if (wanted && !wanted()) throw Error("No longer shown");
@@ -520,7 +433,6 @@ export class PdfBackgrounds {
       page.cleanup();
     }
   }
-  // A raster no longer shown: freed, unless it is kept or still on a page.
   release(raster) {
     if (!raster) return;
     for (const kept of this.rasters.values()) if (kept === raster) return;
@@ -531,7 +443,6 @@ export class PdfBackgrounds {
       wipe(raster);
     }
   }
-  // Quality changed: every raster is drawn again.
   clear() {
     this.images.clear();
     const old = [...this.rasters.values()];
@@ -555,8 +466,6 @@ export class PdfBackgrounds {
       );
     return this.documents.get(id);
   }
-  // A background's PDF page and an empty canvas of the size it is drawn at for
-  // `displayWidth`. The caller renders, then frees the canvas and calls page.cleanup().
   async blankCanvas(background, displayWidth, settings) {
     const doc = await this.document(background.resource_id);
     const page = await doc.getPage(background.page_index + 1);
@@ -569,8 +478,6 @@ export class PdfBackgrounds {
   }
   async image(background, size, displayWidth = size[0], settings) {
     const key = JSON.stringify([background, size, Math.ceil(displayWidth), settings]);
-    // Least recently used goes first: the page being written on asks for its thumbnail's
-    // PDF again after every pause and stays, however many thumbnails scrolling has made.
     if (this.images.has(key)) {
       const url = this.images.get(key);
       this.images.delete(key);
@@ -593,15 +500,12 @@ export class PdfBackgrounds {
       page.cleanup();
     }
   }
-  // The PDF page's own text, for search; pages without a text layer return [].
   async words(background, size) {
     const doc = await this.document(background.resource_id);
     const page = await doc.getPage(background.page_index + 1);
     try {
       const viewport = page.getViewport({ scale: 1 });
       const content = await page.getTextContent();
-      // Spaced-out titles need where each glyph is drawn (textWords); only pages with one
-      // read their operator list.
       let glyphs = null;
       if (pdfjs?.OPS && content.items.some((item) => typeof item.str === "string" && letterSpaced(item.str))) {
         try {
@@ -616,7 +520,7 @@ export class PdfBackgrounds {
     this.closed = true;
     this.clear();
     for (const task of this.documents.values())
-      task.then((d) => d.loadingTask.destroy()).catch(() => { /* Optional. */ });
+      task.then((d) => d.loadingTask.destroy()).catch(() => {   });
     this.documents.clear();
   }
 }

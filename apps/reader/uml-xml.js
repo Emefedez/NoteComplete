@@ -1,16 +1,5 @@
-// UML diagrams in and out of files: XMI 2.1 (what StarUML, Papyrus, Modelio and Visual
-// Paradigm all exchange) and Visual Paradigm's own project XML. Both walkers are driven by the
-// `xmi` and `vp` names of the registry in uml.js, so a type added there is read and written
-// here too. Anything a file has that the model has no field for is kept in `source.extra`,
-// and the file's own ids in `source.ids`, so a diagram that goes out and comes back keeps them.
-//
-// The Visual Paradigm names (element tags, attributes) are a first draft from its documentation
-// and are meant to be checked against exported samples: they all live in the registry (`vp`)
-// and in VP below, so fixing one is a change of a name, not of this code.
 import { ELEMENTS, CONNECTORS, DIAGRAMS, normalizeModel, parseLine, formatLine, UML_VERSION, cleanStyle } from './uml.js';
 
-// ---------------------------------------------------------------------------------------
-// A small XML reader and writer (the same in the browser and in Node, for the tests).
 
 export function parseXml(source) {
   const s = String(source || '').replace(/^﻿/, '');
@@ -38,7 +27,6 @@ export function parseXml(source) {
 }
 
 const escAttr = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/\n/g, '&#10;');
-// { name, attrs, children } → text, indented.
 export function writeXml(node, depth = 0) {
   const pad = '  '.repeat(depth);
   const attrs = Object.entries(node.attrs || {}).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('');
@@ -48,14 +36,11 @@ export function writeXml(node, depth = 0) {
   return `${pad}<${node.name}${attrs}>\n${kids.map((k) => writeXml(k, depth + 1)).join('\n')}\n${pad}</${node.name}>`;
 }
 const el = (name, attrs = {}, children = [], text = '') => ({ name, attrs, children, text });
-// Only the fields a connector type has (the readers fill in a few in common).
 const ownProps = (type, props) => Object.fromEntries(Object.entries(props).filter(([k, v]) => k in (CONNECTORS[type]?.fields || {}) || k === 'fromEnd' || k === 'toEnd' || k === 'y' || (v !== '' && v != null)));
 const local = (name) => String(name).replace(/^.*:/, '');
 function* walk(node) { for (const c of node.children) { yield c; yield* walk(c); } }
 const kids = (node, name) => node.children.filter((c) => local(c.name) === name);
 
-// Text styles (bold, italic, underline) and free end texts have no place in XMI: they go in
-// NoteComplete's layout section, as one JSON attribute per shape or line (`nc:styles`).
 const ROW_LISTS = ['attributes', 'operations', 'literals', 'actions'];
 function elementStyles(e) {
   const out = {}, name = cleanStyle(e.props?.nameStyle);
@@ -93,7 +78,6 @@ function applyConnectorStyles(c, raw) {
   if (st.reading === 'forward' || st.reading === 'backward') p.reading = st.reading;
 }
 
-// Which format a file is in.
 export function detectFormat(text) {
   const head = String(text).slice(0, 4000);
   if (/xmi:XMI|xmlns:xmi=|<XMI[\s>]|xmi:version/.test(head)) return 'xmi';
@@ -102,7 +86,6 @@ export function detectFormat(text) {
   return null;
 }
 
-// A file's text → a model (normalized), or an error that says what is wrong.
 export function importUml(text, options = {}) {
   const format = detectFormat(text);
   if (format === 'json') return normalizeModel(JSON.parse(text));
@@ -111,24 +94,19 @@ export function importUml(text, options = {}) {
   throw Error('Not a UML file this can read: XMI, Visual Paradigm XML or a NoteComplete diagram (JSON).');
 }
 
-// ---------------------------------------------------------------------------------------
-// XMI 2.1
 
 const XMI_NS = { 'xmlns:xmi': 'http://schema.omg.org/spec/XMI/2.1', 'xmlns:uml': 'http://schema.omg.org/spec/UML/2.1', 'xmlns:nc': 'https://notecomplete.app/xmi/layout' };
 const PRIMITIVES = new Set(['String', 'Integer', 'Boolean', 'Real', 'UnlimitedNatural']);
 const VISIBILITY = { '+': 'public', '-': 'private', '#': 'protected', '~': 'package' };
 const VISIBILITY_BACK = Object.fromEntries(Object.entries(VISIBILITY).map(([k, v]) => [v, k]));
-// Multiplicity text ↔ lower and upper values.
 function multiplicity(text) {
   const t = String(text || '').trim();
   if (!t) return null;
-  // "*" alone is written as an upper bound only, so it reads back as "*" (not "0..*").
   if (t === '*') return { lower: '', upper: '*' };
   const [lo, hi] = t.includes('..') ? t.split('..') : [t, t];
   return { lower: lo, upper: hi };
 }
 
-// A node graph is not UML: it has no place in these files.
 function umlOnly(model) {
   if (DIAGRAMS[model.diagram]?.notUml) throw Error(`A ${DIAGRAMS[model.diagram].label.toLowerCase()} is not a UML diagram: export it as a picture or a NoteComplete diagram instead.`);
   if (DIAGRAMS[model.diagram]?.notRecommended) throw Error('A diagram from the full editor mixes kinds of UML diagram, which these files cannot hold: export it as a picture or a NoteComplete diagram instead.');
@@ -140,7 +118,7 @@ export function exportXmi(input) {
   const ids = { ...(model.source?.format === 'xmi' ? model.source.ids : {}) };
   const xid = (id) => ids[id] || id;
   const byId = new Map(model.elements.map((e) => [e.id, e]));
-  const types = new Map(); // type name → id of a DataType made for it
+  const types = new Map();
   const typeRef = (name) => {
     const t = String(name || '').trim();
     if (!t) return null;
@@ -159,12 +137,11 @@ export function exportXmi(input) {
   const value = (tag, v, owner) => (v === undefined || v === '' ? null : el(tag, { 'xmi:type': v === '*' ? 'uml:LiteralUnlimitedNatural' : 'uml:LiteralInteger', 'xmi:id': `${owner}_${tag === 'lowerValue' ? 'lo' : 'hi'}`, value: v === '*' ? '*' : v }));
   const kidsOf = (parentId) => model.elements.filter((e) => (e.parent || null) === parentId);
   const sequence = model.diagram === 'sequence', activity = model.diagram === 'activity', state = model.diagram === 'state';
-  const nested = new Map(); // element id → extra children (generalizations, includes...)
+  const nested = new Map();
   const add = (id, child) => { if (!nested.has(id)) nested.set(id, []); nested.get(id).push(child); };
   const top = [], regionEdges = [];
   for (const c of model.connectors) {
     const def = CONNECTORS[c.type] || {};
-    // An association class's link is kept only in NoteComplete's layout section (nc:connector).
     if (def.toConnector) continue;
     const A = byId.get(c.from), B = byId.get(c.to);
     const cid = xid(c.id), p = c.props || {};
@@ -179,8 +156,6 @@ export function exportXmi(input) {
         const agg = side === 'fromEnd' ? undefined : def.xmi.aggregation;
         return el('ownedEnd', { 'xmi:type': 'uml:Property', 'xmi:id': `${cid}_${side}`, name: e.role, type: xid(of.id), association: cid, aggregation: agg, isNavigable: e.navigable ? 'true' : undefined }, [m && value('lowerValue', m.lower, `${cid}_${side}`), m && value('upperValue', m.upper, `${cid}_${side}`)].filter(Boolean));
       };
-      // Each end is typed by the element it reaches; the part's end (our "to") carries the
-      // aggregation, as UML has it (the whole owns a composite property typed by the part).
       top.push(el('packagedElement', { 'xmi:type': 'uml:Association', 'xmi:id': cid, name: p.name, memberEnd: `${cid}_fromEnd ${cid}_toEnd` }, [end('fromEnd', A), end('toEnd', B)]));
     } else if (c.type === 'transition') {
       const kidsT = [];
@@ -233,7 +208,6 @@ export function exportXmi(input) {
     if (e.props?.type && (e.type === 'lifeline' || e.type === 'actorLifeline' || e.type === 'objectNode')) children.push(el('nc:type', { name: e.props.type }));
     if (e.type === 'actorLifeline') children.push(el('nc:actor', {}));
     children.push(...(nested.get(e.id) || []));
-    // What it holds: use cases in a system, states in a composite (in a region), etc.
     const inner = kidsOf(e.id);
     if (inner.length) {
       if (e.type === 'compositeState') children.push(el('region', { 'xmi:type': 'uml:Region', 'xmi:id': `${xid(e.id)}_r` }, inner.map(elementNode)));
@@ -242,10 +216,8 @@ export function exportXmi(input) {
     }
     return el(tagOf(e), attrs, children);
   };
-  // In an activity every node sits in the activity; partitions only name theirs.
   const roots = activity ? [...model.elements.filter((e) => e.type !== 'partition'), ...model.elements.filter((e) => e.type === 'partition')].map(elementNode) : kidsOf(null).map(elementNode);
   for (const [name, id] of types) top.push(el('packagedElement', { 'xmi:type': 'uml:DataType', 'xmi:id': id, name }));
-  // Layout, which XMI has no place for: an extension the other tools skip.
   const layout = el('xmi:Extension', { extender: 'NoteComplete' }, [el('nc:diagram', { kind: model.diagram, name: model.name, title: model.title, badge: model.badge ? undefined : 'false' }, [
     ...model.elements.map((e) => el('nc:shape', { element: xid(e.id), type: e.type, x: Math.round(e.bounds[0]), y: Math.round(e.bounds[1]), width: Math.round(e.bounds[2]), height: Math.round(e.bounds[3]), parent: e.parent ? xid(e.parent) : undefined, 'nc:styles': elementStyles(e) })),
     ...model.connectors.map((c) => el('nc:connector', { element: xid(c.id), type: c.type, from: xid(c.from), to: xid(c.to), y: Number.isFinite(c.props?.y) ? Math.round(c.props.y) : undefined, waypoints: (c.waypoints || []).map((p) => p.map(Math.round).join(',')).join(' ') || undefined, 'nc:styles': connectorStyles(c) })),
@@ -264,7 +236,6 @@ export function exportXmi(input) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n${writeXml(doc)}\n`;
 }
 
-// Reverse maps: an XMI type (and pseudostate kind) → our element / connector type.
 function xmiElementType(node, diagram) {
   const t = node.attrs['xmi:type'];
   if (!t) return null;
@@ -294,7 +265,6 @@ export function importXmi(text) {
   const all = [...walk(doc)];
   const byXid = new Map(all.filter((n) => n.attrs['xmi:id']).map((n) => [n.attrs['xmi:id'], n]));
   const ncDiagram = all.find((n) => n.name === 'nc:diagram');
-  // The diagram kind: ours when we wrote it, otherwise from what the file holds.
   const has = (re) => all.some((n) => re.test(n.attrs['xmi:type'] || ''));
   const diagram = ncDiagram?.attrs.kind && DIAGRAMS[ncDiagram.attrs.kind] ? ncDiagram.attrs.kind
     : has(/^uml:(StateMachine|State|Pseudostate|FinalState)$/) ? 'state'
@@ -302,7 +272,7 @@ export function importXmi(text) {
     : has(/^uml:(Interaction|Lifeline|Message)$/) ? 'sequence'
     : has(/^uml:(UseCase|Actor)$/) ? 'useCase' : 'class';
   const model = { type: 'uml', version: UML_VERSION, diagram, name: ncDiagram?.attrs.name || doc.children.find((c) => local(c.name) === 'Model')?.attrs.name || '', title: ncDiagram?.attrs.title || '', badge: ncDiagram?.attrs.badge !== 'false', elements: [], connectors: [], source: { format: 'xmi', ids: {}, extra: {} } };
-  const idOf = new Map(); // xmi id → our id
+  const idOf = new Map();
   const ourId = (xid) => { if (!idOf.has(xid)) { const id = `x${idOf.size + 1}`; idOf.set(xid, id); model.source.ids[id] = xid; } return idOf.get(xid); };
   const typeName = (node) => {
     const ref = node.attrs.type;
@@ -339,15 +309,12 @@ export function importXmi(text) {
     if (lits.length) e.props.literals = lits.map((l) => ({ name: l.attrs.name || '' }));
     const acts = node.children.filter((c) => ['entry', 'exit', 'doActivity'].includes(local(c.name)));
     if (acts.length) e.props.actions = acts.map((a) => ({ kind: local(a.name) === 'doActivity' ? 'do' : local(a.name), body: body(a) || a.attrs.name || '' }));
-    // Unknown attributes, kept for the way back.
     const known = new Set(['xmi:type', 'xmi:id', 'name', 'isAbstract', 'kind', 'interactionOperator', 'visibility', 'node']);
     const extra = Object.fromEntries(Object.entries(node.attrs).filter(([k]) => !known.has(k)));
     if (Object.keys(extra).length) model.source.extra[id] = extra;
     model.elements.push(e);
     elementByX.set(node.attrs['xmi:id'], { e, node });
   }
-  // Parents: the nearest enclosing element (system, package, composite state), or the
-  // partition that names a node.
   for (const { e, node } of elementByX.values()) {
     for (let p = node.parent; p; p = p.parent) { const owner = elementByX.get(p.attrs?.['xmi:id']); if (owner && ELEMENTS[owner.e.type]?.container) { e.parent = owner.e.id; break; } }
     if (e.type === 'partition') for (const x of String(node.attrs.node || '').split(/\s+/).filter(Boolean)) { const k = elementByX.get(x); if (k) k.e.parent = e.id; }
@@ -357,7 +324,6 @@ export function importXmi(text) {
     if (!a || !b) return;
     model.connectors.push({ id: xid ? ourId(xid) : `c${model.connectors.length + 1}`, type, from: a.e.id, to: b.e.id, props: ownProps(type, props), waypoints: [] });
   };
-  // Some tools leave out xmi:type where the tag already says what it is.
   const BY_TAG = { generalization: 'uml:Generalization', include: 'uml:Include', extend: 'uml:Extend', interfaceRealization: 'uml:InterfaceRealization', transition: 'uml:Transition', message: 'uml:Message' };
   for (const node of all) {
     const t = node.attrs['xmi:type'] || BY_TAG[local(node.name)], owner = node.parent?.attrs?.['xmi:id'], xid = node.attrs['xmi:id'];
@@ -380,7 +346,6 @@ export function importXmi(text) {
     } else if (t === 'uml:Association') {
       const ends = String(node.attrs.memberEnd || '').split(/\s+/).map((id) => byXid.get(id)).filter(Boolean);
       if (ends.length !== 2) continue;
-      // The end with aggregation is typed by the part; the whole is the other end's type.
       const agg = ends.find((q) => q.attrs.aggregation && q.attrs.aggregation !== 'none');
       const kind = agg?.attrs.aggregation === 'composite' ? 'composition' : agg ? 'aggregation' : 'association';
       const [fromE, toE] = agg ? [ends.find((q) => q !== agg), agg] : ends;
@@ -391,7 +356,6 @@ export function importXmi(text) {
       for (const x of String(node.attrs.annotatedElement || '').split(/\s+/).filter(Boolean)) conn('anchor', xid, x, {});
     }
   }
-  // Layout written by us (or nothing: autoLayout places them).
   if (ncDiagram) {
     for (const s of ncDiagram.children.filter((c) => c.name === 'nc:shape')) {
       const k = elementByX.get(s.attrs.element);
@@ -414,13 +378,6 @@ export function importXmi(text) {
   return normalizeModel(model);
 }
 
-// ---------------------------------------------------------------------------------------
-// Visual Paradigm project XML (File → Export → XML; "simple" structure).
-// Model elements sit under <Models> with Id and Name attributes and their children under
-// <ModelChildren>; relationships sit in <ModelRelationshipContainer>s with From and To; each
-// diagram under <Diagrams> lists <Shapes> (MetaModelElement, X, Y, Width, Height) and
-// <Connectors>. The names below and the registry's `vp` entries are what to check against
-// real exports.
 
 const VP = {
   project: 'Project', models: 'Models', diagrams: 'Diagrams', children: 'ModelChildren', relationships: 'ModelRelationshipContainer',
@@ -433,20 +390,14 @@ const VP = {
   activity: 'StateActivity', entry: 'Entry', exit: 'Exit', doActivity: 'DoActivity', operator: 'InteractionOperator',
 };
 const VP_VIS = { '+': 'public', '-': 'private', '#': 'protected', '~': 'package' };
-// Plain fields of a type (text, a choice, yes or no) that have no place of their own above
-// go out and come back as an attribute of the element: the registry's `vp.attrs` names it,
-// or the field's own name.
 const VP_OWN = new Set(['abstract', 'operator', 'guard', 'historyKind', 'stereotypes']);
 const vpPlainFields = (def) => Object.entries(def?.fields || {}).filter(([k, kind]) => !VP_OWN.has(k) && typeof kind === 'string' && kind !== 'tags').map(([k, kind]) => [k, def.vp?.attrs?.[k] || k[0].toUpperCase() + k.slice(1), kind]);
 const VP_VIS_BACK = Object.fromEntries(Object.entries(VP_VIS).map(([k, v]) => [v, k]));
 
-// The stereotypes written on this element itself (not on what it holds).
 const vpStereotypes = (node) => (kids(node, VP.stereotypes)[0]?.children || []).filter((c) => local(c.name) === VP.stereotype).map((c) => c.attrs[VP.name] || c.attrs.Idref || c.text || '').filter(Boolean);
 function vpElementType(node) {
   const tag = local(node.name);
   const st = vpStereotypes(node).map((s) => s.toLowerCase());
-  // Types told apart by a stereotype (interface, enumeration) or by what they hold (a
-  // composite state) first, then the plain one.
   const rank = (d) => (d.vp?.stereotype ? 2 : 0) + (d.vp?.composite ? 1 : 0);
   const order = Object.entries(ELEMENTS).sort(([, a], [, b]) => rank(b) - rank(a));
   for (const [type, def] of order) {
@@ -480,7 +431,6 @@ function vpConnectorType(node) {
   return null;
 }
 
-// The diagrams of a Visual Paradigm project this can open, in the file's order.
 export function vpDiagrams(text) {
   const doc = typeof text === 'string' ? parseXml(text) : text;
   const diagrams = [...walk(doc)].find((n) => local(n.name) === VP.diagrams);
@@ -488,14 +438,9 @@ export function vpDiagrams(text) {
     .filter((d) => d.kind).map(({ node, ...d }) => Object.defineProperty(d, 'node', { value: node, enumerable: false }));
 }
 
-// VP's own sizes are for an 11 px font; ours is 13 px, so a diagram comes in this much larger
-// (and goes back out this much smaller) to keep its text inside its shapes.
 const VP_SCALE = 1.2;
-// Relationships VP stores the other way round from ours (its From is the arrow's head).
 const VP_REVERSED = new Set(['generalization', 'realization', 'extend']);
 
-// A Visual Paradigm project → the model of one of its diagrams (`diagram`: its index among
-// vpDiagrams, or the first one that has shapes): what that diagram shows, where it shows it.
 export function importVp(text, { diagram } = {}) {
   const doc = parseXml(text);
   const all = [...walk(doc)];
@@ -504,7 +449,6 @@ export function importVp(text, { diagram } = {}) {
   const chosen = (diagram !== undefined ? list.find((d) => d.index === diagram) : null) || list.find((d) => d.shapes) || list[0];
   const dg = chosen?.node || null;
   const model = { type: 'uml', version: UML_VERSION, diagram: chosen?.kind || 'class', name: chosen?.name || doc.attrs[VP.name] || '', badge: true, elements: [], connectors: [], source: { format: 'vp-xml', ids: {}, extra: {}, scale: VP_SCALE } };
-  // What the diagram shows: its shapes by the element they show, and its lines.
   const shapeOf = new Map(), shapeModel = new Map(), lineOf = new Map();
   const dgShapes = dg ? [...walk(kids(dg, VP.shapes)[0] || { children: [] })] : [];
   for (const s of dgShapes) {
@@ -526,7 +470,6 @@ export function importVp(text, { diagram } = {}) {
     model.source.ids[id] = node.attrs[VP.id];
     const e = { id, type, name: type === 'note' ? node.attrs[VP.documentation] || node.attrs[VP.name] || '' : node.attrs[VP.name] || '', props: {}, bounds: [NaN, NaN, ...ELEMENTS[type].size], parent: null };
     if (node.attrs[VP.abstract] === 'true') e.props.abstract = true;
-    // VP marks every use case «UseCase» (and so on): that one is the type itself, not shown.
     const st = vpStereotypes(node).filter((s) => ![ELEMENTS[type].vp.stereotype || '', local(node.name)].some((x) => x.toLowerCase() === s.toLowerCase()));
     if (st.length) e.props.stereotypes = st;
     const attrs = childList(node, VP.attribute);
@@ -548,12 +491,10 @@ export function importVp(text, { diagram } = {}) {
     byVp.set(node.attrs[VP.id], { e, node });
   }
   for (const { e, node } of byVp.values()) for (let p = node.parent; p; p = p.parent) { const o = byVp.get(p.attrs?.[VP.id]); if (o && ELEMENTS[o.e.type]?.container) { e.parent = o.e.id; break; } }
-  // Relationships: anything with two ends among the elements shown (From and To, or the
-  // ends of an association), and on the diagram when it draws lines.
   const seen = new Set();
   for (const node of all) {
     if (!node.attrs[VP.id] || seen.has(node.attrs[VP.id])) continue;
-    if (local(node.parent?.name || '') === VP.connectors) continue; // a diagram's view of one
+    if (local(node.parent?.name || '') === VP.connectors) continue;
     const ends = [...walk(node)].filter((c) => local(c.name) === VP.end);
     let from = node.attrs[VP.from] || node.attrs.EndRelationshipFromMetaModelElement || ends[0]?.attrs.EndModelElement;
     let to = node.attrs[VP.to] || node.attrs.EndRelationshipToMetaModelElement || ends[1]?.attrs.EndModelElement;
@@ -568,7 +509,6 @@ export function importVp(text, { diagram } = {}) {
     if (CONNECTORS[type].ends) {
       const endOf = (q) => ({ role: q?.attrs[VP.role] || '', multiplicity: mult(q?.attrs[VP.multiplicity]), navigable: (q?.attrs[VP.navigable] || '').toLowerCase() === 'navigable' || q?.attrs[VP.navigable] === 'true' });
       props.fromEnd = endOf(ends[0]); props.toEnd = endOf(ends[1]);
-      // Navigable both ways is drawn with no arrows at all.
       if (props.fromEnd.navigable && props.toEnd.navigable) props.fromEnd.navigable = props.toEnd.navigable = false;
     }
     if (type === 'transition') Object.assign(props, { trigger: value(node, VP.trigger), guard: value(node, VP.guard), effect: value(node, VP.effect) });
@@ -578,7 +518,6 @@ export function importVp(text, { diagram } = {}) {
     if (VP_REVERSED.has(type)) [from, to] = [to, from];
     model.connectors.push({ id, type, from: byVp.get(from).e.id, to: byVp.get(to).e.id, props: ownProps(type, props), waypoints: [] });
   }
-  // Layout from the diagram's shapes, VP's sizes made ours.
   const k = VP_SCALE;
   const box = (s) => [VP.x, VP.y, VP.w, VP.h].map((a) => Math.round(Number(s.attrs[a]) * k));
   for (const [vpId, s] of shapeOf) {
@@ -587,8 +526,6 @@ export function importVp(text, { diagram } = {}) {
     const b = box(s);
     if (b.every(Number.isFinite)) o.e.bounds = b;
   }
-  // Swimlanes: VP draws a lane as a header plus a compartment below it, side by side; what
-  // sits in a compartment is in that lane.
   for (const lanes of dgShapes.filter((s) => /^ActivitySwimlane/.test(local(s.name)) && !/Compartment$/.test(local(s.name)))) {
     const inner = kids(lanes, 'DiagramElementChildren')[0]?.children || [];
     const comps = inner.filter((c) => /Compartment$/.test(local(c.name)));
@@ -601,12 +538,10 @@ export function importVp(text, { diagram } = {}) {
       for (const s of comp ? walk(comp) : []) { const o = byVp.get(s.attrs[VP.element] || s.attrs.Model); if (o && o.e !== lane && !o.e.parent) o.e.parent = lane.id; }
     }
   }
-  // Lines: their bends (VP's points, less the two ends), and a message's height.
   for (const c of model.connectors) {
     const line = lineOf.get(model.source.ids[c.id]);
     if (!line) continue;
     let pts = [...walk(line)].filter((p) => local(p.name) === 'Point').map((p) => [Math.round(Number(p.attrs.X) * k), Math.round(Number(p.attrs.Y) * k)]).filter((p) => p.every(Number.isFinite));
-    // Drawn from our `to` to our `from`: the bends go the other way.
     const drawnFrom = shapeModel.get(line.attrs[VP.from]);
     if (drawnFrom && byVp.get(drawnFrom)?.e.id === c.to && c.from !== c.to) pts = pts.reverse();
     if (CONNECTORS[c.type]?.message) { if (line.attrs[VP.y]) c.props.y = Math.round(Number(line.attrs[VP.y]) * k); continue; }
@@ -658,11 +593,9 @@ export function exportVp(input) {
     if (def.message) Object.assign(attrs, { Type: def.vp.kind, Arguments: p.args });
     return el(def.vp.element, attrs, children);
   };
-  // Back to VP's sizes (see VP_SCALE).
   const k = model.source?.format === 'vp-xml' && model.source.scale ? model.source.scale : VP_SCALE;
   const r = (v) => Math.round(v / k);
   const shapes = model.elements.map((e) => el(model.diagram === 'activity' && ELEMENTS[e.type]?.vp.activity ? ELEMENTS[e.type].vp.activity : ELEMENTS[e.type]?.vp.element || 'Shape', { [VP.id]: `S_${vid(e.id)}`, [VP.element]: vid(e.id), [VP.x]: r(e.bounds[0]), [VP.y]: r(e.bounds[1]), [VP.w]: r(e.bounds[2]), [VP.h]: r(e.bounds[3]) }));
-  // Visual Paradigm draws an association class from its own model, which this export does not write.
   const vpLinks = model.connectors.filter((c) => !CONNECTORS[c.type]?.toConnector);
   const lines = vpLinks.map((c) => {
     const [a, b] = VP_REVERSED.has(c.type) ? [c.to, c.from] : [c.from, c.to];
@@ -676,5 +609,4 @@ export function exportVp(input) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n${writeXml(doc)}\n`;
 }
 
-// For the editor's text fields: a list as lines and back (re-exported for convenience).
 export { parseLine, formatLine };

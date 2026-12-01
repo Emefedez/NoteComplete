@@ -1,7 +1,3 @@
-// Browser check of the new-page button (Chromium, after a web build): below the last page,
-// it adds a blank page the size of the last one, one Undo takes it away again (the view
-// moves to the last page left), and an infinite canvas has none.
-//   node tools/add_page_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -23,7 +19,6 @@ await p.evaluate(() => document.getElementById('undo').click());
 await p.waitForFunction(() => document.querySelectorAll('.sheet').length === 3);
 assert.equal(await p.locator('.add-page-end').count(), 1);
 console.log('· one Undo takes it away');
-// A canvas has none.
 await p.evaluate(() => document.getElementById('newDocument').click());
 await p.check('[name="newKind"][value="canvas"]'); await p.click('#newCreate');
 await p.waitForFunction(() => document.querySelectorAll('.sheet').length === 1);

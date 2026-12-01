@@ -1,9 +1,4 @@
 #!/bin/sh
-# Starts the Document Server inside the NoteComplete-EuroOffice WSL distribution, as root:
-# NoteComplete runs `wsl -d NoteComplete-EuroOffice -u root -- sh <this> <port> <config.json>`
-# with JWT_SECRET and GENERATE_FONTS passed through WSLENV. nginx listens on PORT (all WSL2
-# distributions share one network, so not on 80); WSL forwards it to the Windows localhost.
-# UNTESTED on Windows (see the plan).
 set -eu
 PORT=$1; CONF=${2:-}
 [ -n "${JWT_SECRET:-}" ] || { echo "JWT_SECRET is not set" >&2; exit 2; }

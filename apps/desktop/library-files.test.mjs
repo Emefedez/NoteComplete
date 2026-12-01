@@ -19,7 +19,6 @@ test('only plain note names inside the chosen folder can be read or written', as
   await files.setFolder(elsewhere);
   await files.write('Temas1+2.noteful', new Uint8Array([1]));
   assert.ok(await readFile(path.join(elsewhere, 'Temas1+2.noteful')));
-  // The folder choice persists for the next launch.
   const again = libraryFiles({ settingsFile: path.join(root, 'config/library.json'), defaultFolder: '/nowhere' });
   assert.equal(await again.folder(), elsewhere);
 });
@@ -56,7 +55,6 @@ test('a chosen folder lists its notes and opens them; other folders stay closed'
   assert.equal(new TextDecoder().decode(await files.readRecent(path.join(folder, 'ciudades'))), 'x');
   await assert.rejects(files.readRecent(path.join(folder, 'tool.exe')), /not opened/);
 
-  // Nested subdirectories are also listed and readable, while companion _files assets are skipped.
   const nestedDir = path.join(folder, 'Examenes_Anteriores');
   const assetDir = path.join(folder, 'Tema 1_files');
   await dir(nestedDir);
@@ -67,8 +65,6 @@ test('a chosen folder lists its notes and opens them; other folders stay closed'
   assert.ok(!(await files.listFolder(folder)).some(f => f.name.includes('Tema 1_files')));
   assert.equal(new TextDecoder().decode(await files.readRecent(path.join(nestedDir, 'parcial.pdf'))), 'pdf');
 
-  // `all` lists every file: formats NoteComplete does not open come back as `other`, never readable,
-  // but they may go to the system's app; editor backups and locks stay out.
   await put(path.join(nestedDir, 'Exams.xopp'), 'r');
   for (const junk of ['Exams.xopp~', 'a.lck', 'b.bak_000f']) await put(path.join(nestedDir, junk), 'j');
   const all = await files.listFolder(folder, { all: true });
@@ -116,7 +112,6 @@ test('an opened file can be renamed in its folder, never over another file or ou
   assert.equal(await readFile(path.join(folder, 'Apuntes 1.md'), 'utf8'), 'a.md', 'the other file is untouched');
   for (const bad of ['../x.md', 'sub/x.md', '.x.md', 'x.exe', ''])
     await assert.rejects(files.renameOpened(path.join(folder, 'b.md'), bad), /Invalid file name/, bad);
-  // A file picked in the open dialog: Recent follows the new name.
   await files.remember(other);
   const moved = await files.renameOpened(other, 'renamed.md');
   assert.equal(new TextDecoder().decode(await files.readRecent(moved)), 'p');
@@ -154,7 +149,6 @@ test('a document shows pictures from beside it, and nothing outside its folder',
   assert.deepEqual([...await files.readSibling(doc, 'Tema 3_files/image1.png')], [1, 2, 3]);
   assert.equal(await files.readSibling(doc, 'Tema 3_files/falta.png'), null);
   for (const bad of ['../secreto.png', '/etc/passwd', 'Tema 3_files/enlace.png', 'nota.txt', '', 'a\0.png']) await assert.rejects(files.readSibling(doc, bad), /Invalid|outside/, bad);
-  // From an opened folder, a picture one level up (a shared "img" folder) is reachable; beyond it is not.
   await mkdir(path.join(folder, 'sub'));
   await put(path.join(folder, 'sub', 'otro.md'), 'x');
   await files.rememberFolder(folder);
@@ -176,27 +170,22 @@ test('a converted document is saved as a copy, never over a file, with its pictu
   const text = '# Informe\n\n![x](Informe_files/image1.png)\n';
   await assert.rejects(files.saveCopy(original, { name: 'Informe.md', text }), /not opened/);
   await files.remember(original);
-  // The name is taken: the copy is "Informe (2).md"; the original and the other file are untouched.
   const first = await files.saveCopy(original, { name: 'Informe.md', text, images: [pic(1)], folder: 'Informe_files' });
   assert.equal(first.name, 'Informe (2).md');
   assert.equal(first.folder, 'Informe_files');
   assert.equal(await readFile(original, 'utf8'), 'original');
   assert.equal(await readFile(path.join(folder, 'Informe.md'), 'utf8'), 'mío');
   assert.deepEqual([...await readFile(path.join(folder, 'Informe_files', 'image1.png'))], [1]);
-  // Saving again in the same session updates that copy instead of piling up more.
   const second = await files.saveCopy(original, { name: 'Informe.md', text: text + 'más\n', images: [pic(1)], folder: 'Informe_files', replace: first });
   assert.equal(second.path, first.path);
   assert.match(await readFile(first.path, 'utf8'), /más/);
-  // A later session with different pictures finds the folder taken: a new folder, and the links follow it.
   const third = await files.saveCopy(original, { name: 'Informe.md', text, images: [pic(2)], folder: 'Informe_files' });
   assert.equal(third.name, 'Informe (3).md');
   assert.equal(third.folder, 'Informe (2)_files');
   assert.match(await readFile(third.path, 'utf8'), /\(Informe%20%282%29_files\/image1\.png\)/);
   assert.deepEqual([...await readFile(path.join(folder, 'Informe_files', 'image1.png'))], [1], 'the earlier pictures stay');
-  // Without an original (a copy kept from Drive) it goes to the downloads folder.
   const kept = await files.saveCopy(null, { name: 'Drive.md', text: 'x' });
   assert.equal(path.dirname(kept.path), path.join(root, 'NoteComplete'));
-  // Bad requests.
   await assert.rejects(files.saveCopy(original, { name: 'x.txt', text }), /Markdown/);
   await assert.rejects(files.saveCopy(original, { name: 'x.md', text, images: [{ name: '../x.png', bytes: new Uint8Array(1) }], folder: 'x_files' }), /Invalid picture/);
   await assert.rejects(files.saveCopy(original, { name: 'x.md', text, images: [pic(1)], folder: '../fuera_files' }), /Invalid pictures folder/);
@@ -245,7 +234,6 @@ test('a Goodnotes notebook kept as a folder is listed and read as one zipped not
   const zip = await readArchive(bytes, { name: 'AMtest.goodnotes.zip' });
   assert.ok(looksLikeGoodnotes(zip.entries));
   assert.ok(zip.summary.ok, zip.summary.text);
-  // The notebook folder opened by itself is that one notebook.
   await files.rememberFolder(book);
   assert.deepEqual((await files.listFolder(book)).map(f => f.name), ['AMtest.goodnotes']);
 });

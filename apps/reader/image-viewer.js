@@ -1,5 +1,3 @@
-// A small zoom/pan viewer for pictures (imported SVG/PNG, prefabs, linked files). It reuses
-// the app's #imageViewer dialog and its styling, unlike the old bare <img> that closed on click.
 const $ = (id) => document.getElementById(id);
 let installed = false, scale = 1, current = null;
 

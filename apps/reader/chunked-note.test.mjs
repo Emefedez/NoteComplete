@@ -21,7 +21,6 @@ test('splitNoteBytes and reassembleNoteBytes round-trip with deduplication and S
   const blockB = new Uint8Array(600);
   for (let i = 0; i < blockB.length; i++) blockB[i] = (i * 17 + 9) & 0xff;
 
-  // Construct a payload of [blockA, blockA, blockB] so the first two 1024-byte chunks deduplicate
   const combined = new Uint8Array(blockA.length * 2 + blockB.length);
   combined.set(blockA, 0);
   combined.set(blockA, blockA.length);
@@ -37,7 +36,6 @@ test('splitNoteBytes and reassembleNoteBytes round-trip with deduplication and S
   assert.equal(manifest.size, combined.byteLength);
   assert.equal(manifest.chunks.length, 3);
   assert.equal(manifest.chunks[0].hash, manifest.chunks[1].hash);
-  // Only 2 unique chunks need to be uploaded because chunk 0 and chunk 1 are identical
   assert.equal(chunkBlobs.size, 2);
 
   let fetchCalls = 0;
@@ -48,7 +46,6 @@ test('splitNoteBytes and reassembleNoteBytes round-trip with deduplication and S
   assert.equal(fetchCalls, 3);
   assert.deepEqual(restored, combined);
 
-  // Tampering with a chunk must fail SHA-256 verification
   const badMap = new Map(chunkBlobs);
   const firstHash = manifest.chunks[0].hash;
   const corrupted = new Uint8Array(badMap.get(firstHash));
@@ -114,7 +111,6 @@ test('GitHubCloudClient lists directory, skips existing chunks on publishNote, a
           const item = store.get(path);
           return new Response(JSON.stringify({ type: 'file', name: path.split('/').pop(), path, sha: item.sha, size: item.bytes.byteLength, content: Buffer.from(item.bytes).toString('base64') }), { status: 200 });
         }
-        // Directory listing
         const prefix = path ? `${path}/` : '';
         const children = new Map();
         for (const [k, v] of store.entries()) {
@@ -163,7 +159,6 @@ test('GitHubCloudClient lists directory, skips existing chunks on publishNote, a
   assert.equal(res1.path, 'math/LinearAlgebra.nfedit.ncchunk');
   assert.ok(res1.uploadedChunks >= 1);
 
-  // Publishing the exact same note again should skip already-uploaded chunks
   const beforePuts = putCalls.length;
   const res2 = await client.publishNote(noteFile, {
     folder: 'math',
@@ -171,17 +166,14 @@ test('GitHubCloudClient lists directory, skips existing chunks on publishNote, a
   });
   assert.equal(res2.uploadedChunks, 0);
   assert.ok(res2.reusedChunks >= 1);
-  // Only manifest.json is updated; all chunk files already exist
   assert.equal(putCalls.length - beforePuts, 1);
   assert.match(putCalls.at(-1), /manifest\.json$/);
 
-  // Listing `math` returns the `.ncchunk` virtual note entry
   const items = await client.list('math');
   assert.equal(items.length, 1);
   assert.equal(items[0].chunked, true);
   assert.equal(items[0].name, 'LinearAlgebra.nfedit');
 
-  // Downloading the `.ncchunk` entry reassembles the exact note bytes
   const file = await client.download(items[0]);
   const downloadedBytes = new Uint8Array(await file.arrayBuffer());
   assert.deepEqual(downloadedBytes, noteBytes);

@@ -1,6 +1,3 @@
-// General trees (activity 5), through the course's Tree interface: the first child
-// (getLeftMostChild) and its brothers (getRightSibling). Sum, height, grade, level of a value,
-// 2-3 tree, selection tree. Trees are written "A(B(E), C(F, G), D)".
 import { lineFinder, rng } from './common.js';
 import { parseGeneral, generalText } from './trees-common.js';
 
@@ -12,7 +9,6 @@ const randomGeneral = (r, numbers = false) => {
   const make = (depth) => ({ label: label(), children: depth < 2 ? Array.from({ length: r.int(depth ? 0 : 2, 3) }, () => make(depth + 1)) : [] });
   return generalText(make(0));
 };
-// A recursion over the children of `n`: `visit(child)` for each, in order.
 const each = (n, visit) => n.children.forEach(visit);
 
 const sumSource = `public static int getSum(Tree<Integer> tree) {

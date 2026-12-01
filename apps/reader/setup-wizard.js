@@ -1,10 +1,3 @@
-// First-run setup (Help ▸ Setup wizard…), shaped like R Commander Studio's: a title, a stepper
-// of numbered tabs that tick once passed, one section per step, Skip / Step n of N / Back /
-// Next, and an "All done!" screen. Each choice is applied at once through the app's own
-// setter (app.js passes them in as `settings`), so a setting has one source and Skip keeps
-// whatever was already chosen. A step is { id, label, optional, available(), render(section,
-// draft) }; `draft` is the wizard's memory while it is open (lists it looked up, module cards).
-// Opens by itself once (state in `notecomplete-setup`), existing users included.
 import { icon } from './icons.js';
 import { presets, presetOf } from './quality.js';
 import { LOCAL_ID, LOCAL_LABEL } from './local-ai.js';
@@ -15,13 +8,11 @@ import { buildPackTree, renderPrefabsStep, hasPrefabChanges, applyPrefabDraft } 
 import { PRESETS } from './themes.js';
 
 export const SETUP_KEY = 'notecomplete-setup';
-// Raised when steps are added that everyone should see once.
 export const SETUP_VERSION = 2;
 export const GITHUB_URL = 'https://github.com/Emefedez';
 const CLAIM_KEY = 'notecomplete-setup-claim';
 const AI_KEY = 'notecomplete-ai-provider';
 
-// ---- State (pure, tested) ----
 
 export function readSetup(storage = globalThis.localStorage) {
   try {
@@ -31,17 +22,14 @@ export function readSetup(storage = globalThis.localStorage) {
 }
 export function saveSetup(patch, storage = globalThis.localStorage) {
   const next = { completed: false, skipped: false, version: SETUP_VERSION, step: '', ...readSetup(storage), ...patch };
-  try { storage?.setItem(SETUP_KEY, JSON.stringify(next)); } catch { /* It shows again next time. */ }
+  try { storage?.setItem(SETUP_KEY, JSON.stringify(next)); } catch {   }
   return next;
 }
-// Opens by itself until finished or skipped once (for this wizard version), never in
-// automated browsers (the e2e checks drive the reader with navigator.webdriver set).
 export function shouldOpen(state, { automated = false } = {}) {
   if (automated) return false;
   if (!state) return true;
   return !((state.completed || state.skipped) && (state.version || 0) >= SETUP_VERSION);
 }
-// A phone or tablet (iPadOS says Macintosh but has touch points): Performance is suggested.
 export function isPhoneOrTablet({ userAgent = '', maxTouchPoints = 0, coarse = false } = {}) {
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return true;
   if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return true;
@@ -49,8 +37,6 @@ export function isPhoneOrTablet({ userAgent = '', maxTouchPoints = 0, coarse = f
 }
 export const suggestedPreset = (mobile) => (mobile ? 'performance' : 'balanced');
 
-// The AI step's rows: the tools found, the model in this app (listed even where this browser
-// cannot run it, so the choice is explained), then "No AI".
 export function aiChoices(providers = []) {
   const list = (Array.isArray(providers) ? providers : []).map((p) => ({ id: p.id, label: p.label, available: p.available !== false, tag: p.available === false ? 'not found' : '' }));
   if (!list.some((p) => p.id === LOCAL_ID)) list.push({ id: LOCAL_ID, label: LOCAL_LABEL, available: false, tag: 'needs WebGPU' });
@@ -58,14 +44,12 @@ export function aiChoices(providers = []) {
   list.push({ id: 'none', label: 'No AI', available: true, tag: 'AI features stay in the menus' });
   return list;
 }
-// The row chosen now: the saved tool, "No AI" when that was the answer, else the first found.
 export function currentAi(choices, saved, none = false) {
   if (saved && choices.some((c) => c.id === saved)) return saved;
   if (none) return 'none';
   return (choices.find((c) => c.available && c.id !== 'none') || { id: 'none' }).id;
 }
 
-// The end screen's words and links.
 export const DONE = {
   title: 'All done!',
   text: 'NoteComplete is ready. You can reopen this wizard anytime from Help ▸ Setup wizard.',
@@ -74,7 +58,6 @@ export const DONE = {
   url: GITHUB_URL,
 };
 
-// ---- DOM helpers ----
 
 const make = (tag, props = {}, ...kids) => {
   const el = Object.assign(document.createElement(tag), props);
@@ -92,7 +75,6 @@ function section(parent, title, hint, optional = false) {
 }
 const label = (text) => make('div', { className: 'wizard-label', textContent: text });
 
-// Cards picked one of (theme, preset, format): `options` [{ value, title, sub, badge, swatch, disabled }].
 export function choiceGrid(options, current, pick, columns = options.length) {
   const grid = make('div', { className: 'wizard-choice-grid' });
   grid.style.setProperty('--cols', String(columns));
@@ -113,7 +95,6 @@ export function choiceGrid(options, current, pick, columns = options.length) {
   }
   return grid;
 }
-// A row of small buttons picked one of (tool bar side, office opener).
 function segmented(name, options, current, pick) {
   const group = make('div', { className: 'wizard-segmented' });
   group.setAttribute('role', 'radiogroup');
@@ -127,7 +108,6 @@ function segmented(name, options, current, pick) {
   }
   return group;
 }
-// An on/off setting through its getter and setter.
 function toggle(setting, title, hint) {
   const box = make('input', { type: 'checkbox', checked: !!setting.get() });
   box.onchange = () => { setting.set(box.checked); box.checked = !!setting.get(); };
@@ -136,8 +116,6 @@ function toggle(setting, title, hint) {
 }
 const has = (settings, ...keys) => keys.some((k) => settings[k] && (settings[k].available?.() ?? true));
 
-// A small picture of the app in a theme, for the theme cards: `kind` is light, dark or
-// system, or a colour theme of themes.js, drawn in its own colours.
 function themeSwatch(kind) {
   const preset = typeof kind === 'object' ? kind : null;
   const swatch = make('span', { className: `wizard-swatch ${preset ? 'preset' : kind}` });
@@ -149,7 +127,6 @@ function themeSwatch(kind) {
   }
   return swatch;
 }
-// The theme cards: the three of View (light, dark, system), then the colour themes.
 export const BASE_THEMES = [
   { value: 'light', title: 'Light', sub: 'Always light', kind: 'light' },
   { value: 'dark', title: 'Dark', sub: 'Always dark', kind: 'dark' },
@@ -160,7 +137,6 @@ export const themeOptions = (presets = PRESETS) => [
   ...presets.map((p) => ({ value: p.id, title: p.name, sub: p.isLight ? 'Light colours' : 'Dark colours', swatch: themeSwatch(p) })),
 ];
 
-// ---- Steps ----
 
 export function buildSteps(env) {
   const s = env.settings || {};
@@ -258,13 +234,13 @@ export function buildSteps(env) {
         }
         if (draft.ai.state !== 'loaded') { body.append(make('p', { className: 'wizard-hint', textContent: 'Looking for AI tools…' })); return; }
         let saved = '';
-        try { saved = storage?.getItem(AI_KEY) || ''; } catch { /* Optional. */ }
+        try { saved = storage?.getItem(AI_KEY) || ''; } catch {   }
         const current = currentAi(draft.ai.choices, saved, readSetup(storage)?.ai === 'none');
         const list = make('div', { className: 'wizard-provider-list' });
         for (const p of draft.ai.choices) {
           const radio = make('input', { type: 'radio', name: 'wizardAi', value: p.id, checked: p.id === current, disabled: !p.available });
           radio.onchange = () => {
-            try { p.id === 'none' ? storage?.removeItem(AI_KEY) : storage?.setItem(AI_KEY, p.id); } catch { /* Optional. */ }
+            try { p.id === 'none' ? storage?.removeItem(AI_KEY) : storage?.setItem(AI_KEY, p.id); } catch {   }
             saveSetup({ ai: p.id === 'none' ? 'none' : '' }, storage);
           };
           list.append(make('label', { className: `wizard-provider${p.available ? '' : ' unavailable'}` }, radio,
@@ -445,7 +421,6 @@ export function buildSteps(env) {
   ];
 }
 
-// The controls a module's settings are drawn with (setup-modules.js settings(el, ui)).
 const moduleUi = {
   toggle: (setting, title, hint) => toggle(setting, title, hint),
   segmented,
@@ -454,8 +429,6 @@ const moduleUi = {
     make('span', {}, make('strong', { textContent: title }), hint ? make('span', { className: 'wizard-check-hint', textContent: hint }) : null), control),
 };
 
-// One module's card: icon, name and version, summary, state, and its switch or button (with
-// progress); its settings and smaller cards inside it when it is on or installed.
 function moduleCard(module, memory, env, sub = false) {
   const card = make('div', { className: 'wizard-module' });
   card.dataset.module = module.id;
@@ -552,7 +525,6 @@ function progressBar(fraction) {
   return bar;
 }
 
-// ---- The wizard ----
 
 export function setupWizard(env = {}) {
   const storage = env.storage ?? globalThis.localStorage;
@@ -585,9 +557,7 @@ export function setupWizard(env = {}) {
     els.skip.onclick = () => skip();
     els.back.onclick = () => go(index - 1);
     els.next.onclick = () => (index >= steps.length - 1 ? finish() : go(index + 1));
-    // Escape skips (the choices made so far stay), or closes the end screen.
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); done ? close() : skip(); });
-    // The app's single-key shortcuts (D, N, …) must not act behind the wizard.
     dialog.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     document.body.append(dialog);
   }
@@ -606,12 +576,11 @@ export function setupWizard(env = {}) {
   }
   function close() {
     clearInterval(claimTimer);
-    try { storage?.removeItem(CLAIM_KEY); } catch { /* Optional. */ }
+    try { storage?.removeItem(CLAIM_KEY); } catch {   }
     dialog?.close();
   }
-  // While it is open here, other tabs leave it alone (autoOpen).
   function claim() {
-    const mark = () => { try { storage?.setItem(CLAIM_KEY, String(Date.now())); } catch { /* Optional. */ } };
+    const mark = () => { try { storage?.setItem(CLAIM_KEY, String(Date.now())); } catch {   } };
     mark();
     clearInterval(claimTimer);
     claimTimer = setInterval(() => (dialog?.open ? mark() : clearInterval(claimTimer)), 20000);
@@ -650,7 +619,6 @@ export function setupWizard(env = {}) {
     done = true;
     render();
   }
-  // Re-draws a step when something it waited for arrives, if it is still the one shown.
   function refresh(id) { if (dialog?.open && !done && steps[index]?.id === id) render(); }
 
   function render() {
@@ -668,7 +636,6 @@ export function setupWizard(env = {}) {
       b.onclick = () => go(i);
       return b;
     }));
-    // The step shown stays in sight in the stepper (narrow windows scroll it sideways).
     const active = els.steps.querySelector('.active');
     if (active) els.steps.scrollLeft = Math.max(0, active.offsetLeft - (els.steps.clientWidth - active.offsetWidth) / 2);
     els.body.replaceChildren();
@@ -698,9 +665,6 @@ export function setupWizard(env = {}) {
   };
 }
 
-// Opens the wizard by itself once, in the tab in front: the website opens two tabs at start
-// (the welcome note and Home) and each runs the reader, so the first one in front claims it.
-// Tries again for a while when another dialog is open or this tab is behind another.
 export function autoOpen(wizard, {
   storage = globalThis.localStorage,
   automated = !!globalThis.navigator?.webdriver,
@@ -716,7 +680,7 @@ export function autoOpen(wizard, {
   const attempt = () => {
     if (!shouldOpen(readSetup(storage), { automated }) || wizard.isOpen) return;
     let claimed = 0;
-    try { claimed = Number(storage?.getItem(CLAIM_KEY)) || 0; } catch { /* Optional. */ }
+    try { claimed = Number(storage?.getItem(CLAIM_KEY)) || 0; } catch {   }
     const taken = Date.now() - claimed < 60000;
     if (!taken && isFront() && !busy()) { wizard.open(); return; }
     if (--left > 0) setTimeout(attempt, 2000);

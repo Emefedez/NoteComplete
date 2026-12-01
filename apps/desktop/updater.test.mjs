@@ -56,7 +56,6 @@ test('an AppImage updates itself only with a matching checksum, keeping the old 
   assert.equal(await readFile(appImage, 'utf8'), 'new build');
   assert.equal(await readFile(`${appImage}.previous`, 'utf8'), 'old');
   assert.equal(progress.at(-1), 1);
-  // No newer release: nothing to offer; a skipped version is reported as skipped on open.
   const same = updater({ app: { getVersion: () => '1.2.0' }, fetch, stateFile: path.join(dir, 's2.json'), appImage, platform: 'linux', arch: 'arm64' });
   assert.equal((await same.check({ manual: true })).version, undefined);
 });

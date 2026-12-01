@@ -1,15 +1,9 @@
-// Browser check of typed text boxes (Chromium): Esc keeps what was typed, Shift + Esc and
-// the × at the box's corner throw it away, and finished text never leaves the screen
-// before the page's render has it, on a blank page and on PDF pages.
-//   node tools/text_box_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath as sample } from './e2e_common.mjs';
 
 const server = await startReader({ port: 0 });
 const b = await chromium.launch();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// Messages to the engine's worker can be held back (window.slowEngine, in ms), so the
-// edit and the page's render take long enough to see what is on screen meanwhile.
 const slowEngine = () => {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (...args) {
@@ -37,9 +31,6 @@ async function open(file) {
   };
   return { p, type };
 }
-// Commits the box with Esc and checks every frame until the page's render shows `words`:
-// the typed text (the box, or its placeholder) or the rendered text is on screen in each,
-// and the text it replaces (`old`) never shows again on its own.
 async function commitKept(p, words, old = null) {
   await p.evaluate(({ words, old }) => {
     const sheet = document.querySelector('.sheet[data-page="0"]');
@@ -88,14 +79,11 @@ try {
   console.log('· Shift + Esc and the × discard');
   await p.close();
 
-  // PDF pages: the raster is a canvas under the page (little ink) or a picture in it (much
-  // ink); the text stays on screen while either kind of page is redrawn.
   for (const [file, kind] of [['Practice book (vol. 1).noteful', 'canvas'], ['Examen wuolah.noteful', 'image']]) {
     const { p, type } = await open(file);
     await p.waitForSelector(kind === 'canvas' ? '.sheet[data-page="0"] .render > canvas.pdf-raster' : '.sheet[data-page="0"] [data-background] image');
     await type(120, 120, 'On the PDF');
     await commitKept(p, 'On the PDF');
-    // Typing into it again: the old text stays hidden until the edited one is drawn.
     await type(130, 120, ' and more');
     await commitKept(p, 'On the PDF and more', 'On the PDF');
     console.log(`· a PDF page (raster as ${kind}): new and edited text stay until the page shows them`);

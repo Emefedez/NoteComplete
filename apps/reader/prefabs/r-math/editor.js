@@ -1,6 +1,3 @@
-// R Math & Statistics prefab editor (docs/R-PREFABS-PLAN.md):
-// Dynamic form for R statistical presets + live R code preview + explicit Run in R button
-// connected to NoteComplete's R Bridge (R Commander Studio primary, local Rscript fallback).
 import { editorShell, field, textInput, numberInput, selectInput, checkInput, button, make } from '../kit/index.js';
 import { PRESET_LABELS, normalize, buildPresetRCode, render } from './render.js';
 

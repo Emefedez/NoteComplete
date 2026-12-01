@@ -1,13 +1,7 @@
-// Convert to traditional / simplified (docs/CHINESE-INPUT.md §4.5): a selection or a text box
-// in a dialog with a preview; a character that still has several targets after the phrase
-// tables is underlined, and a click on it offers the alternatives.
-//   convertDialog(text, { direction?, near? }) → Promise of the converted text, or null
-// Pure parts: guessDirection, partsText, ambiguousAt, choose, changes.
 import { openContextMenu } from '../context-menu.js';
 import { zhWindow } from './zh-window.js';
 
 export const DIRECTIONS = { s2t: 'To traditional', t2s: 'To simplified' };
-// Simplified text goes to traditional; text that only changes the other way, to simplified.
 export function guessDirection(text, toTraditional, toSimplified) {
   if (toTraditional !== text) return 's2t';
   if (toSimplified !== text) return 't2s';
@@ -15,11 +9,9 @@ export function guessDirection(text, toTraditional, toSimplified) {
 }
 export const partsText = (parts) => (parts || []).map((p) => p.text).join('');
 export const ambiguousAt = (parts) => (parts || []).flatMap((p, i) => (p.alternatives?.length > 1 ? [i] : []));
-// `parts` with alternative `alt` chosen for part `i`.
 export function choose(parts, i, alt) {
   return parts.map((p, k) => (k === i && p.alternatives?.includes(alt) ? { ...p, text: alt } : p));
 }
-// How many characters the conversion changes.
 export function changes(parts) {
   let n = 0;
   for (const p of parts || []) { const a = [...p.text], b = [...p.source]; a.forEach((c, i) => { if (c !== b[i]) n++; }); n += Math.abs(a.length - b.length); }

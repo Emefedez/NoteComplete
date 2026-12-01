@@ -1,7 +1,3 @@
-// The truth table module's drawing (docs/PREFAB-MODULES-GUIDE.md): a row for every
-// combination of the variables (the first one changes slowest, from all false to all true),
-// and a column with a boolean expression's value in each row, or empty to fill in, or none.
-// Pure: no DOM, so it also runs in Node (MCP add_prefab, the tests).
 import { escapeHtml } from '../kit/svg.js';
 
 const ROW = 26, HEAD = 30, PAD = 1;
@@ -13,8 +9,6 @@ export const MAX_COLUMNS = 8;
 
 const isName = (v) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(v) && !KEYWORDS.has(v.toLowerCase());
 
-// The spec, made whole: valid, distinct variable names (1 to 6), a known output and notation,
-// and optional extra relation columns (`extraColumns`: [{ expr, label, output }]).
 export function normalize(raw = {}) {
   const given = Array.isArray(raw.variables) ? raw.variables : typeof raw.variables === 'string' ? raw.variables.split(/[\s,;]+/) : ['A', 'B'];
   const variables = [...new Set(given.map((v) => String(v ?? '').trim()).filter(isName))].slice(0, MAX_VARIABLES);
@@ -49,8 +43,6 @@ const SYMBOLS = [
 ];
 const SHOWN = { iff: '↔', imp: '→', nor: '⊽', nand: '⊼', or: '∨', xor: '⊕', and: '∧', not: '¬', prime: '′' };
 
-// The expression as it will be printed: words and ASCII forms become the math symbols
-// (variables and 0/1 are kept; anything unrecognised is copied as typed).
 export function prettyBool(text) {
   const src = String(text ?? '');
   const out = [];
@@ -66,7 +58,6 @@ export function prettyBool(text) {
   return out.join(' ').replace(/ ?′/g, '′').replace(/¬ /g, '¬').replace(/\( /g, '(').replace(/ \)/g, ')');
 }
 
-// Identifiers in an expression that are not operators or constants (the variables it uses).
 export function detectVariables(text) {
   const found = [];
   for (const w of String(text ?? '').match(/[A-Za-z_][A-Za-z0-9_]*/g) || []) {
@@ -75,9 +66,6 @@ export function detectVariables(text) {
   return found;
 }
 
-// A boolean expression → a function of the variables' values, or throws with what is wrong.
-// Operators, loosest first: ↔ <-> <=> iff, → -> => implies, or ∨ | +, nor ⊽, xor ⊕ ^, xnor ⊙,
-// and ∧ & · *, nand ⊼, not ¬ ! ~ (before) or ' (after); 1/0 true/false; parentheses.
 export function parseBool(text, variables) {
   const src = String(text ?? '');
   const tokens = [];
@@ -133,7 +121,6 @@ export function parseBool(text, variables) {
   return f;
 }
 
-// Extract intermediate sub-expressions inside parentheses or unary negations for step-by-step columns.
 export function extractSubExpressions(expr, variables) {
   const src = String(expr ?? '').trim();
   if (!src) return [];
@@ -141,13 +128,11 @@ export function extractSubExpressions(expr, variables) {
   const add = (s) => {
     const clean = s.trim();
     if (!clean || clean === src || variables.includes(clean) || subs.includes(clean)) return;
-    try { parseBool(clean, variables); subs.push(clean); } catch { /* Ignore partial */ }
+    try { parseBool(clean, variables); subs.push(clean); } catch {   }
   };
-  // Negated variables like "not A", "¬B", "A'"
   for (const m of src.matchAll(/(?:\bnot\s+|[¬!~]\s*)([A-Za-z_][A-Za-z0-9_]*)|([A-Za-z_][A-Za-z0-9_]*)'/gi)) {
     add(m[0]);
   }
-  // Parenthesized groups from innermost to outermost
   const stack = [];
   for (let i = 0; i < src.length; i++) {
     if (src[i] === '(') stack.push(i);
@@ -159,7 +144,6 @@ export function extractSubExpressions(expr, variables) {
   return subs.slice(0, MAX_COLUMNS - 2);
 }
 
-// Build a canonical Disjunctive Normal Form (Sum of Products) expression from row boolean outputs.
 export function synthesizeDnf(variables, outs) {
   const trueRows = [];
   const n = variables.length;
@@ -174,8 +158,6 @@ export function synthesizeDnf(variables, outs) {
   return trueRows.join(' ∨ ');
 }
 
-// Every row: { values: [booleans], out: boolean | null, extraOuts: [boolean | null] }, and the
-// expression's problem ('' when none). Without an expression, out is null.
 export function evaluate(raw) {
   const s = normalize(raw);
   let f = null, error = '';
@@ -197,7 +179,6 @@ export function evaluate(raw) {
   return { rows, error };
 }
 
-// Text width, roughly, for column widths (no DOM to measure with).
 const textWidth = (t, size) => [...t].reduce((w, c) => w + (/[A-Z0-9]/.test(c) ? 0.68 : /[ilj'.,]/.test(c) ? 0.3 : 0.56), 0) * size;
 
 export function render(raw) {

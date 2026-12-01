@@ -1,11 +1,3 @@
-// Moodle LMS integration for NoteComplete (SAML2 SSO + Web Service token):
-//  - Built-in presets (including Moovi — Universidade de Vigo with its SAML2 SSO entry)
-//    plus any custom Moodle URL.
-//  - Interactive Electron BrowserWindow SSO sign-in (`persist:moodle` partition) that
-//    captures `MoodleSession` cookies + `sesskey` automatically after university SAML2/MFA,
-//    working even on locked-down Moodle servers where `/user/managetoken.php` is disabled.
-//  - Course listing, course section/resource/folder browsing, single & bulk file download,
-//    and "Open in browser" for the exact course/folder/activity being viewed.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -207,7 +199,7 @@ function extFromString(str) {
   const base = raw.split('/').pop() || '';
   if (!base) return '';
   let decoded = base;
-  try { decoded = decodeURIComponent(base); } catch { /* ignore */ }
+  try { decoded = decodeURIComponent(base); } catch {   }
   const m = decoded.match(/\.([a-z0-9]{1,7})$/i);
   if (!m) return '';
   const ext = m[1].toLowerCase();
@@ -411,7 +403,6 @@ export function extractSubSectionUrls(html, baseUrl, courseId) {
 export function parseCourseSectionsFromHtml(html, baseUrl) {
   const src = String(html || '');
   const sections = [];
-  // Match Moodle 3.x/4.x course sections (<li id="section-N" ...> or <section id="section-N" ...>)
   const secStarts = [];
   const secRe = /<(?:li|section)\b[^>]*\bid=["']section-(\d+)["'][^>]*>/gi;
   let m;
@@ -498,7 +489,7 @@ export function parseFolderFilesFromHtml(html, baseUrl) {
     seen.add(absUrl);
     let name = stripTags(m[2]).trim();
     let urlBase = '';
-    try { urlBase = decodeURIComponent(path.basename(new URL(absUrl).pathname)); } catch { /* ignore */ }
+    try { urlBase = decodeURIComponent(path.basename(new URL(absUrl).pathname)); } catch {   }
     if (!name) name = urlBase || 'file';
     const fileFormat = inferMoodleFileFormat({ fileName: urlBase, name, url: absUrl, downloadUrl: absUrl, modname: 'file' });
     files.push({
@@ -520,7 +511,7 @@ export function extractFilenameFromResponse(response, fallbackUrl = '', fallback
   const cd = response?.headers?.get?.('content-disposition') || '';
   const star = cd.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i);
   if (star) {
-    try { return decodeURIComponent(star[1].trim().replace(/^["']|["']$/g, '')); } catch { /* fall through */ }
+    try { return decodeURIComponent(star[1].trim().replace(/^["']|["']$/g, '')); } catch {   }
   }
   const plain = cd.match(/filename\s*=\s*["']?([^"';\r\n]+)["']?/i);
   if (plain) return plain[1].trim();
@@ -529,7 +520,7 @@ export function extractFilenameFromResponse(response, fallbackUrl = '', fallback
     try {
       const base = decodeURIComponent(path.basename(new URL(finalUrl).pathname));
       if (base && base !== 'view.php' && base !== 'pluginfile.php') return base;
-    } catch { /* ignore */ }
+    } catch {   }
   }
   return fallbackName || 'document';
 }
@@ -541,7 +532,7 @@ export function createMoodleService({
   clearSsoCookies = null,
   fetcher = fetch,
 } = {}) {
-  let state = null; // { presetId, label, baseUrl, ssoUrl, token, cookies, sesskey, userName, userId, connectedAt }
+  let state = null;
 
   async function loadSession() {
     if (state) return state;
@@ -720,7 +711,7 @@ export function createMoodleService({
           const info = await verifyTokenInfo(ssoResult.token);
           userName = info.fullname || info.username || userName;
           userId = Number(info.userid) || userId;
-        } catch { /* Keep token even if site info lookup fails */ }
+        } catch {   }
       }
       const next = {
         presetId,
@@ -751,7 +742,6 @@ export function createMoodleService({
       if (!s?.baseUrl) throw Error('Not connected to Moodle.');
 
       if (s.token && s.userId) {
-        // Prefer timeline classification REST API because it includes `courseimage` and `hidden`.
         try {
           const data = await restCall('core_course_get_enrolled_courses_by_timeline_classification', {
             offset: 0,
@@ -770,7 +760,7 @@ export function createMoodleService({
               hidden: Boolean(c.hidden),
             }));
           }
-        } catch { /* Fall back to core_enrol_get_users_courses below. */ }
+        } catch {   }
         const list = await restCall('core_enrol_get_users_courses', { userid: s.userId });
         return (Array.isArray(list) ? list : []).map((c) => ({
           id: Number(c.id),
@@ -801,7 +791,6 @@ export function createMoodleService({
         }));
       };
 
-      // Try Moodle AJAX enrolled courses first (fast & clean JSON)
       let ajaxError = null;
       if (s.sesskey) {
         try {
@@ -812,7 +801,6 @@ export function createMoodleService({
         }
       }
 
-      // Fallback: parse /my/courses.php and /my/ with authenticated session cookies
       let refreshedSesskey = false;
       for (const rel of ['/my/courses.php', '/my/']) {
         const res = await authedFetch(new URL(rel, s.baseUrl).href);
@@ -834,7 +822,6 @@ export function createMoodleService({
         if (parsed.length) return parsed;
       }
 
-      // Moodle 4.x renders /my/courses.php via AJAX: if we refreshed sesskey above, retry AJAX once.
       if (refreshedSesskey && s.sesskey) {
         try {
           const found = await fetchAjaxCourses();
@@ -907,7 +894,6 @@ export function createMoodleService({
         return { courseUrl, sections };
       }
 
-      // Helper: enrich resource items lacking a fileFormat using Moodle's /f/<type> icons in course HTML.
       const enrichFormats = async (secs, existingHtml = '') => {
         const missing = secs.flatMap((sec) => sec.items).filter((it) => it.isDownloadable && !it.fileFormat && it.cmid);
         if (!missing.length) return secs;
@@ -924,11 +910,10 @@ export function createMoodleService({
               if (found) it.fileFormat = found;
             }
           }
-        } catch { /* best-effort enrichment */ }
+        } catch {   }
         return secs;
       };
 
-      // 1. Try Moodle 4.x AJAX course state (returns ALL Temas/sections & resources even in Tiles/Tabs/One-section-per-page courses!)
       if (s.sesskey) {
         try {
           const stateData = await ajaxCall('core_courseformat_get_state', { courseid: cid });
@@ -936,10 +921,9 @@ export function createMoodleService({
           if (parsedState.length) {
             return { courseUrl, sections: await enrichFormats(parsedState) };
           }
-        } catch { /* Fall back to HTML parsing below. */ }
+        } catch {   }
       }
 
-      // 2. HTML fallback: fetch course page + any multi-page/topic sub-section links (?section=N or /course/section.php?id=N)
       const res = await authedFetch(courseUrl);
       if (!res.ok) throw Error(`Could not load course (HTTP ${res.status}).`);
       if (/\/login\/index\.php|SAMLRequest/i.test(res.url || '')) {
@@ -950,14 +934,13 @@ export function createMoodleService({
       if (sessMatch && sessMatch[1] && sessMatch[1] !== s.sesskey) {
         s.sesskey = sessMatch[1];
         await saveSession(s);
-        // Retry Moodle 4.x AJAX state now that we have a fresh sesskey!
         try {
           const stateData = await ajaxCall('core_courseformat_get_state', { courseid: cid });
           const parsedState = parseCourseStateJson(stateData, s.baseUrl);
           if (parsedState.length) {
             return { courseUrl, sections: await enrichFormats(parsedState, html) };
           }
-        } catch { /* continue with HTML */ }
+        } catch {   }
       }
 
       const sections = parseCourseSectionsFromHtml(html, s.baseUrl);
@@ -1009,7 +992,6 @@ export function createMoodleService({
         throw Error('Your Moodle SSO session expired. Click Reconnect to sign in again.');
       }
       const ct = String(res.headers.get('content-type') || '');
-      // If /mod/resource/view.php returned an HTML wrapper instead of redirecting directly, follow its pluginfile link.
       if (ct.includes('text/html') && /\/mod\/resource\/view\.php/i.test(target)) {
         const html = await res.text();
         const inner = html.match(/href=["']([^"']*\/pluginfile\.php\/[^"']+)["']/i)
@@ -1033,7 +1015,6 @@ export function createMoodleService({
       let target = raw;
       try { target = new URL(raw, s.baseUrl).href; } catch { return ''; }
       if (s.token && !target.includes('token=')) {
-        // Moodle's /pluginfile.php/ requires /webservice/pluginfile.php/ when authenticating via wstoken.
         const wsTarget = /\/pluginfile\.php\//i.test(target) && !/\/webservice\/pluginfile\.php\//i.test(target)
           ? target.replace(/\/pluginfile\.php\//i, '/webservice/pluginfile.php/')
           : target;
@@ -1048,7 +1029,6 @@ export function createMoodleService({
       return `data:${ct};base64,${buf.toString('base64')}`;
     },
 
-    // ---- Student Bridge tools (deadlines, grades, announcements, assignments, MCP config) ----
 
     async getUpcomingDeadlines({ days = 30 } = {}) {
       const s = await loadSession();
@@ -1062,7 +1042,7 @@ export function createMoodleService({
         try {
           const res = await fetcher(s.icsUrl);
           if (res.ok) fresh = parseIcsEvents(await res.text(), s.baseUrl);
-        } catch { /* Keep cached ICS events if offline */ }
+        } catch {   }
         const byUid = new Map();
         for (const ev of Array.isArray(s.icsCache) ? s.icsCache : []) if (ev?.uid) byUid.set(ev.uid, ev);
         for (const ev of fresh) if (ev?.uid) byUid.set(ev.uid, ev);
@@ -1098,14 +1078,14 @@ export function createMoodleService({
                 ev.submitted = false;
                 ev.statusLabel = 'Pending';
               }
-            } catch { /* Optional */ }
+            } catch {   }
           } else if (ev.modname === 'quiz') {
             try {
               const res = await restCall('mod_quiz_get_user_attempts', { quizid: ev.instance, status: 'finished' });
               const attempts = Array.isArray(res?.attempts) ? res.attempts : [];
               ev.submitted = attempts.length > 0;
               ev.statusLabel = ev.submitted ? 'Completed' : 'Pending';
-            } catch { /* Optional */ }
+            } catch {   }
           }
         });
         return events;
@@ -1150,7 +1130,6 @@ export function createMoodleService({
           return mergeIcsDeadlines(list);
         } catch (err) {
           if (/invalid|expired/i.test(String(err?.message || ''))) throw err;
-          /* fall through */
         }
       }
 
@@ -1170,7 +1149,7 @@ export function createMoodleService({
             modname: ev.modulename || 'event',
             url: ev.url || new URL('/calendar/view.php?view=upcoming', s.baseUrl).href,
           }));
-        } catch { /* fall through to HTML */ }
+        } catch {   }
       }
 
       const calUrl = new URL('/calendar/view.php?view=upcoming', s.baseUrl).href;
@@ -1215,7 +1194,7 @@ export function createMoodleService({
           try {
             const info = await restCall('core_webservice_get_site_info');
             userId = Number(info?.userid) || 0;
-          } catch { /* ignore */ }
+          } catch {   }
         }
         if (userId && cid) {
           try {
@@ -1229,7 +1208,7 @@ export function createMoodleService({
               url: pageUrl,
             }));
             if (items.length) return { url: pageUrl, items };
-          } catch { /* fall through */ }
+          } catch {   }
         } else if (userId && !cid) {
           try {
             const [overview, enrolled] = await Promise.all([
@@ -1251,7 +1230,7 @@ export function createMoodleService({
               };
             });
             return { url: pageUrl, items };
-          } catch { /* fall through */ }
+          } catch {   }
         }
       }
 
@@ -1329,7 +1308,6 @@ export function createMoodleService({
           }
         } catch (err) {
           if (/invalid|expired/i.test(String(err?.message || ''))) throw err;
-          /* fall through to HTML */
         }
       }
 

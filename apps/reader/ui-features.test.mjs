@@ -234,7 +234,6 @@ test('homeScreen rememberCover does not throw for .nfedit and recentCard marks m
     await home.renderRecent();
     await new Promise((r) => setTimeout(r, 15));
     const card = fake.byId.get('recentList').children[0]?.children[0];
-    // The selection tick comes first on a card; the cover is the note-cover image.
     const coverImg = card?.children.find((child) => String(child.className).split(' ').includes('note-cover'));
     assert.equal(coverImg?.classList.contains('missing'), true);
   } finally {
@@ -277,22 +276,17 @@ test('app.js blocks Linux middle-click primary-selection paste and zh-select.js 
 });
 
 test('narrow screens: the global bar end keeps its icon-only buttons inside the screen', () => {
-  // `.bar-end-actions .palette-trigger kbd { display: inline-block }` outranks the plain
-  // narrow-screen rules, so the hiding rules must name `.bar-end-actions` too, after it.
   const show = styleCss.indexOf('.bar-end-actions .palette-trigger kbd {');
   assert.ok(show > 0);
   const after = styleCss.slice(show);
-  // By the window at interface size 1, by the room over the zoom otherwise (app.js syncBarWidth).
   assert.match(after, /@media \(max-width: 960px\) \{ :where\(:root:not\(\.ui-zoomed\)\) \.bar-end-actions \.palette-trigger :is\(span, kbd\) \{ display: none; \} \}/);
   assert.match(after, /:where\(:root\.bar-le-960\) \.bar-end-actions \.palette-trigger :is\(span, kbd\) \{ display: none; \}/);
   assert.match(after, /@media \(max-width: 920px\) \{ :where\(:root:not\(\.ui-zoomed\)\) \.bar-end-actions \.bar-ai span \{ display: none; \} \}/);
   assert.match(after, /:where\(:root\.bar-le-920\) \.bar-end-actions \.bar-ai span \{ display: none; \}/);
-  // The app never pans as a page.
   assert.match(styleCss, /html \{\s*overflow: hidden;\s*\}/);
 });
 
 test('inline toolOptionsMirror styles match data-mirror-id descendants so popping the panel does not expand the toolbar', () => {
-  // toolMirror strips descendant ids to data-mirror-id; inline rules must match both.
   assert.match(styleCss, /:is\(#toolOptions, #toolOptionsMirror\)\.inline :is\(#drawingOptions, \[data-mirror-id="drawingOptions"\]\) \{ display: flex; flex-direction: row; align-items: center; flex-wrap: nowrap;/);
   assert.match(styleCss, /:is\(#toolOptions, #toolOptionsMirror\)\.inline :is\(#selectionOptions, \[data-mirror-id="selectionOptions"\]\) fieldset \{ display: flex;/);
   assert.doesNotMatch(styleCss, /:is\(#toolOptions, #toolOptionsMirror\)\.inline #(drawingOptions|selectionOptions)\b/);

@@ -1,19 +1,3 @@
-// How long joining a shared session takes from another device (docs/COLLABORATION.md): the
-// real sharing server, a host reader with a note open, and a drawing tablet or a notes guest
-// in a fresh browser (cold) and then again in the same browser (warm), over a throttled link.
-// Needs a web build (python tools/build_web.py) and Playwright with Chromium:
-//   node tools/join_bench.mjs [--rate 20,5] [--latency 20] [--notes practice,examen]
-//     [--roles tablet,guest] [--origins lan,secure] [--json out.json] [--cdp]
-//
-// The link is a TCP proxy in this script: the joining browser talks to it, it forwards to the
-// server with the given bandwidth (Mbit/s, shared by every connection in each direction, as
-// on Wi-Fi) and round-trip latency. It slows the page's files and the WebSocket alike, and
-// counts every byte. --cdp instead checks whether Chromium's own throttling
-// (Network.emulateNetworkConditions) slows WebSocket frames.
-//
-// Origins: `lan` is http://<lan address>:<port>, as a phone that scans the QR code sees it (not
-// a secure context: no service worker). `secure` is a loopback alias, which browsers treat as
-// secure, so the service worker installs as it does behind the online (https) link.
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -37,17 +21,13 @@ const root = fileURLToPath(new URL('../apps/reader/', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = (n) => (n / 1e6).toFixed(2);
 
-// A non-loopback address of this machine, for the plain-http LAN origin.
 const lanIp = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
 
-// A throttled TCP link: listen on `listen`, forward to `target`.
 function link({ listen, port, target, mbit, rtt }) {
-  const rate = (mbit * 1e6) / 8 / 1000; // bytes per ms
+  const rate = (mbit * 1e6) / 8 / 1000;
   const dirs = { up: { busy: 0, bytes: 0 }, down: { busy: 0, bytes: 0 } };
   const sockets = new Set();
   const pipe = (from, to, dir) => {
-    // Flow control, as TCP's: the sender waits while a window's worth is in flight, so the
-    // server sees a slow link as a slow client (not as a response sent at once).
     const queue = [];
     let timer = null, ended = false, queued = 0;
     const drain = () => {
@@ -88,8 +68,6 @@ function link({ listen, port, target, mbit, rtt }) {
   });
 }
 
-// In every joining page: when the WebSocket opens, says welcome and delivers the snapshot,
-// when the note is open and when its first page is drawn (Date.now(), as the server's clock).
 function watchJoin() {
   const marks = (window.__join = { start: Date.now() });
   const mark = (name) => { marks[name] ??= Date.now(); };
@@ -135,7 +113,6 @@ async function hostSession(browser, server, note) {
   return { context, host, sheets: await host.evaluate(() => document.querySelectorAll('.sheet').length) };
 }
 
-// The hub's side: when the snapshot is asked of the host, and when it goes to the joiner.
 function watchHub(hub) {
   const log = [];
   const request = hub.requestSnapshot.bind(hub);
@@ -156,7 +133,6 @@ async function join(context, url, role, hubLog, proxy, sheets) {
     requests.set(requestId, response);
     if (response.fromDiskCache || response.fromServiceWorker || response.fromPrefetchCache) cached++;
   });
-  // A revalidated file shows as a 200 from the cache; the wire saw a 304.
   cdp.on('Network.responseReceivedExtraInfo', ({ statusCode }) => { if (statusCode === 304) notModified++; });
   const sizes = [];
   cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => { count++; http += encodedDataLength; sizes.push([encodedDataLength, requests.get(requestId)?.url]); });
@@ -170,7 +146,6 @@ async function join(context, url, role, hubLog, proxy, sheets) {
   const bytesJoined = proxy.bytes() - bytes0;
   const marks = await page.evaluate(() => window.__join);
   const hub = hubLog.slice(hub0);
-  // What else the page keeps downloading after the join (the service worker's install).
   let last = -1, quiet = 0, settled = Date.now();
   for (const deadline = Date.now() + 300000; Date.now() < deadline && quiet < 3;) {
     await sleep(500);
@@ -225,8 +200,6 @@ async function scenario(browser, { note, role, origin, mbit }) {
   }
 }
 
-// Does Chromium's own network throttling slow WebSocket frames? A 5 Mbit/s throttle on the
-// tablet's page, then how long the snapshot took to arrive compared with its size.
 async function checkCdp(browser) {
   const server = await startServer({ root, host: '127.0.0.1', address: '127.0.0.1', notes: 'edit' });
   const hubLog = watchHub(server.hub);
@@ -246,7 +219,6 @@ async function checkCdp(browser) {
   await context.close(); await hostContext.close(); await server.stop();
 }
 
-// No proxy from the environment (Chromium would send ws:// to one): pages talk to the link.
 const browser = await chromium.launch({ args: ['--proxy-server=direct://', '--proxy-bypass-list=*'] });
 try {
   if (cdpCheck) await checkCdp(browser);

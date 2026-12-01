@@ -1,6 +1,3 @@
-// Browser check of a view-only sharing session (Chromium, after a web build): the guest sees
-// the note and its notes (open, read-only), and a pen on the page says why nothing is drawn.
-//   node tools/guest_view_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

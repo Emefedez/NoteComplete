@@ -1,47 +1,28 @@
-// Markdown lines the editors show as chips: `<!-- page N -->` markers and prefab pictures
-// (![alt](data:image/svg+xml…)), with the prefab's menu (Edit…, Copy Markdown, Delete) in the
-// editor and the preview. Shared by the Notes panel (notes.js, loaded on first use) and the
-// document view's Markdown editor (text-view.js), so neither pulls in the other. Any prefab
-// (UML, charts, algorithms, stroke order…) goes in from the editor's toolbar (prefabCommand) or
-// its right-click menu, and markdownForOffice turns them into PNG pictures for Euro-Office.
 import { paintEditorHighlights, applyHighlight, stripHighlights } from './md-highlight.js';
-// Euro-Office's Markdown converter writes raw $…$ TeX as plain text (it never makes an
-// Office equation), so LaTeX is rasterised to a PNG here, the same way prefab SVGs are.
 const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?!\s)([^$\n]+?)(?<![\s\\])\$(?![$\d])/g;
 import { paths as iconPaths } from './icons.js';
 
 export const MARKER = /^\s*<!--\s*page\s+(\d+)\s*-->\s*$/;
-// A prefab picture on a line of its own: ![alt](data:image/svg+xml…). The URI runs to the line's
-// last ")" (older notes have unescaped parentheses inside it), and the alt may hold "]" (older
-// glosses such as "[Taiwan pr.]").
 const PREFAB_ALT = '((?:[^\\]\\n]|\\](?!\\())*)';
 export const PREFAB_LINE = new RegExp(`^\\s*!\\[${PREFAB_ALT}\\]\\((data:image\\/svg\\+xml\\S*)\\)\\s*$`);
-// An imported picture on a line of its own (PNG, JPEG, SVG data URI, or a file beside the
-// document). Prefabs keep their own detection above so their Edit menu still wins.
 export const PICTURE_LINE = new RegExp(`^\\s*!\\[${PREFAB_ALT}\\]\\((.+)\\)\\s*$`);
 const pictureSource = (src) => /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i.test(src) || /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(src);
 export const pictureLine = (line) => {
   const m = String(line || '').match(PICTURE_LINE);
   return m && pictureSource(m[2]) ? m : null;
 };
-// The same pictures anywhere in a text: the URI ends at a ")" followed by a space or the end.
 const prefabPattern = () => new RegExp(`!\\[${PREFAB_ALT}\\]\\((data:image\\/svg\\+xml\\S*?)\\)(?=\\s|$)`, 'g');
 
-// A TinyMDE toolbar button with a 24×24 icon path, running `run(editor)`.
 export const toolbarCommand = (name, title, path, run) => ({
   name,
   title,
   innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" style="fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round"/></svg>`,
   action: (editor) => { Promise.resolve(run(editor)).catch((e) => console.warn(`${name}:`, e)); },
 });
-// "Insert prefab" in the Markdown toolbar (the graph icon, as Insert prefab everywhere else): `insert(editor)` opens the picker and pastes.
 export const prefabCommand = (insert) => toolbarCommand('prefab', 'Insert prefab: UML diagram, chart, algorithm, stroke order… (also on right-click)', iconPaths.graph, insert);
 
-// A Markdown table to start from (the picker's Table card: Markdown has its own tables).
 export const MARKDOWN_TABLE = '| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |';
 
-// The Markdown for what the picker chose ({ spec } or { kind: "table" }, figures.js
-// chooseFigureSpec): a block on lines of its own, or '' when nothing could be drawn.
 export async function prefabMarkdown(chosen) {
   if (!chosen) return '';
   if (chosen.kind === 'table') return `\n\n${MARKDOWN_TABLE}\n`;
@@ -51,21 +32,15 @@ export async function prefabMarkdown(chosen) {
   return line ? `\n\n${line}\n` : '';
 }
 
-// Picks a prefab (`choose`, figures.js chooseFigureSpec) and pastes it into a TinyMDE `editor`
-// where its caret was (the picker takes the focus). Resolves true when one went in.
-// `place`: { row, col } to paste at instead (a right-click's place).
 export async function insertPrefabInto(editor, choose, after = () => {}, place = null) {
   if (!editor || !choose) return false;
   const at = place || editor.getSelection(false), anchor = place || editor.getSelection(true) || at;
   let block = await prefabMarkdown(await choose());
   if (!block) return false;
-  // After the line the caret (or the end of the selection) is on: a paragraph is not split.
   const end = at && anchor && (anchor.row > at.row || (anchor.row === at.row && anchor.col > at.col)) ? anchor : at;
   if (!end) { editor.paste(block); after(); return true; }
   const lines = String(editor.getContent?.() ?? '').split('\n'), line = lines[end.row] ?? '';
-  // On an empty line: a blank line before it only when the line above has text.
   if (!line.trim()) block = block.replace(/^\n+/, end.row > 0 && lines[end.row - 1].trim() ? '\n' : '');
-  // A blank line already follows: no second one.
   if (end.row + 1 < lines.length && !lines[end.row + 1].trim()) block = block.replace(/\n+$/, '');
   const spot = { row: end.row, col: line.length };
   editor.paste(block, spot, spot);
@@ -73,8 +48,6 @@ export async function insertPrefabInto(editor, choose, after = () => {}, place =
   return true;
 }
 
-// One formula as a white-background PNG data URI. MathML is drawn by the browser inside an
-// SVG foreignObject; KaTeX's own CSS/fonts are not needed for this. Bad TeX keeps its source.
 export async function latexToPng(tex, display = false, { scale = 3, fontSize = 20 } = {}) {
   const { loadKatex } = await import('./rich-text.js');
   const katex = await loadKatex();
@@ -105,21 +78,13 @@ export async function latexToPng(tex, display = false, { scale = 3, fontSize = 2
   return canvas.toDataURL('image/png');
 }
 
-// $…$ follows Pandoc's rule: the opening $ has no space after it, the closing one no space
-// before it and no digit after it. So `$1\;bit$` and `$1$` are formulas but "$5 and $6" is
-// money. (Refusing every formula that starts with a digit used to shift the pairing of all the
-// $ after it, and the text between two formulas was drawn as one.)
 
-// ==highlights== (Euro-Office's converter does not know them: they stayed as literal "=="),
-// taken off outside code and pictures.
 export function stripHighlightsForOffice(md) {
   const parts = String(md || '').split(/(```[\s\S]*?```|`[^`\n]+`|!\[[^\]\n]*\]\([^)\n]*\))/g);
   for (let i = 0; i < parts.length; i += 2) parts[i] = stripHighlights(parts[i]);
   return parts.join('');
 }
 
-// Markdown maths → PNG pictures. Code, prices ($5), escaped dollars and broken TeX stay as
-// they were; every distinct formula is drawn only once.
 export async function markdownMathForOffice(md, rasterize = latexToPng) {
   const parts = String(md || '').split(/(```[\s\S]*?```|`[^`\n]+`|!\[[^\]\n]*\]\([^)\n]*\))/g);
   const cache = new Map();
@@ -145,12 +110,6 @@ export async function markdownMathForOffice(md, rasterize = latexToPng) {
   return parts.join('');
 }
 
-// Markdown for Euro-Office: each prefab picture (an SVG data URI, which its converter does not
-// draw) becomes a PNG data URI of the same figure, so the converted document shows it. The
-// prefab's spec is carried in the Markdown alt text as `notecomplete-prefab:<json>` so
-// Euro-Office keeps it in the image's description and right-click → Edit prefab… can reopen it.
-// `rasterize(svgDataUri)` resolves to a PNG data URI or null (that picture then stays as it was).
-// The same figure is drawn once.
 export async function markdownForOffice(md, rasterize, { embedSpec = false, math = true, latexRasterizer = null } = {}) {
   let text = stripHighlightsForOffice(md);
   if (math) text = await markdownMathForOffice(text, latexRasterizer || undefined);
@@ -171,11 +130,10 @@ export async function markdownForOffice(md, rasterize, { embedSpec = false, math
   return out + text.slice(last);
 }
 
-// The size an SVG data URI says it is (width/height, else its viewBox), or null.
 export function svgUriSize(uri) {
   const raw = String(uri || ''), comma = raw.indexOf(',');
   let svg = raw.slice(comma + 1);
-  try { svg = /;base64/i.test(raw.slice(0, comma)) ? atob(svg) : decodeURIComponent(svg); } catch { /* As written. */ }
+  try { svg = /;base64/i.test(raw.slice(0, comma)) ? atob(svg) : decodeURIComponent(svg); } catch {   }
   const head = svg.match(/<svg\b[^>]*>/)?.[0] || '';
   const num = (name) => Number(head.match(new RegExp(`\\s${name}="([\\d.]+)(?:px)?"`))?.[1]) || 0;
   const [w, h] = [num('width'), num('height')];
@@ -184,8 +142,6 @@ export function svgUriSize(uri) {
   return box ? [Number(box[1]), Number(box[2])] : null;
 }
 
-// An SVG data URI drawn as a PNG data URI, `scale` times its size (sharp when printed), white
-// behind it (Word documents are white; a transparent figure would vanish in a dark theme).
 export async function svgUriToPng(uri, { scale = 2, maxSide = 4096 } = {}) {
   const { imageReady } = await import('./image-ready.js');
   const img = new Image();
@@ -205,45 +161,40 @@ export async function svgUriToPng(uri, { scale = 2, maxSide = 4096 } = {}) {
 
 export function decorateTinyMdeLines(root) {
   if (!root) return;
-  // ==highlights== in their colours (md-highlight.js).
   paintEditorHighlights(root);
   for (const line of root.children || []) {
-    const raw = line.textContent || '';
-    const page = raw.match(MARKER)?.[1];
-    if (page) line.dataset.page = page;
-    else delete line.dataset.page;
-    const prefab = raw.match(PREFAB_LINE);
-    if (prefab) {
-      line.dataset.prefab = (prefab[1] || 'Prefab').trim() || 'Prefab';
-      // The handle is an EMPTY button: TinyMDE copies line textContent back into the Markdown
-      // on every input, so a "⋯" text node here would end up in the saved note.
-      if (!line.querySelector?.(':scope > .md-prefab-more') && line.ownerDocument?.createElement) {
-        const more = line.ownerDocument.createElement('button');
-        more.type = 'button';
-        more.className = 'md-prefab-more';
-        more.contentEditable = 'false';
-        more.tabIndex = -1;
-        more.setAttribute('aria-label', 'Prefab menu');
-        more.setAttribute('aria-haspopup', 'menu');
-        line.append(more);
-      }
-    } else {
-      delete line.dataset.prefab;
-      const picture = pictureLine(raw);
-      if (picture) line.dataset.picture = (picture[1] || 'Picture').trim() || 'Picture';
-      else delete line.dataset.picture;
-      if (!picture) line.querySelector?.(':scope > .md-prefab-more')?.remove();
-      else if (!line.querySelector?.(':scope > .md-prefab-more') && line.ownerDocument?.createElement) {
-        const more = line.ownerDocument.createElement('button');
-        more.type = 'button';
-        more.className = 'md-prefab-more';
-        more.contentEditable = 'false';
-        more.tabIndex = -1;
-        more.setAttribute('aria-label', 'Picture menu');
-        more.setAttribute('aria-haspopup', 'menu');
-        line.append(more);
-      }
+    const raw = (line.textContent || '').trimStart();
+    const page = raw.startsWith('<!--') ? raw.match(MARKER)?.[1] : undefined;
+    if (line.dataset.page !== page) {
+      if (page) line.dataset.page = page;
+      else delete line.dataset.page;
     }
+    const isImage = raw.startsWith('![');
+    if (!isImage && !line.dataset.prefab && !line.dataset.picture) continue;
+    const prefab = isImage ? raw.match(PREFAB_LINE) : null;
+    const picture = isImage && !prefab ? pictureLine(raw) : null;
+    if (!prefab && line.dataset.prefab) delete line.dataset.prefab;
+    if (!picture && line.dataset.picture) delete line.dataset.picture;
+    const more = line.querySelector?.(':scope > .md-prefab-more');
+    if (!prefab && !picture) { more?.remove(); continue; }
+
+    const kind = prefab ? 'Prefab' : 'Picture';
+    const field = kind.toLowerCase();
+    const label = (prefab || picture)[1].trim() || kind;
+    if (line.dataset[field] !== label) line.dataset[field] = label;
+    if (more) {
+      if (more.getAttribute('aria-label') !== `${kind} menu`) more.setAttribute('aria-label', `${kind} menu`);
+      continue;
+    }
+    if (!line.ownerDocument?.createElement) continue;
+    const button = line.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = 'md-prefab-more';
+    button.contentEditable = 'false';
+    button.tabIndex = -1;
+    button.setAttribute('aria-label', `${kind} menu`);
+    button.setAttribute('aria-haspopup', 'menu');
+    line.append(button);
   }
 }
 
@@ -253,8 +204,6 @@ export function attachMarkdownPrefabContextMenu({
   getText,
   setText,
   editPrefab = null,
-  // The TinyMDE editor while it is open, and the picker (figures.js chooseFigureSpec): with
-  // both, a right-click in the text offers Insert prefab… there.
   getEditor = null,
   choosePrefab = null,
   afterInsert = () => {},
@@ -315,8 +264,6 @@ export function attachMarkdownPrefabContextMenu({
     ].filter(Boolean), { title: label.length > 42 ? `${label.slice(0, 42)}…` : label });
   };
   if (editorContainer && getEditor && choosePrefab) {
-    // Right-click in the text (not on a prefab, a selection or Chinese, which have their own
-    // menus): Insert prefab… at that place, and Paste (the browser's menu is not shown).
     editorContainer.addEventListener('contextmenu', (event) => {
       if (event.defaultPrevented || event.shiftKey || event.target.closest?.(':is([data-prefab], [data-picture])')) return;
       const root = editorContainer.querySelector('.TinyMDE');
@@ -335,8 +282,6 @@ export function attachMarkdownPrefabContextMenu({
       if (hit && root.contains(node)) { sel?.removeAllRanges(); sel?.addRange(hit); }
       const place = editor.getSelection(false);
       const { clientX: x, clientY: y } = event;
-      // Underline / highlight the word under the pointer (or the current selection) from the
-      // same pop-up menu, so formatting is available without reaching for the format bar.
       const mark = (tag) => {
         const focus = editor.getSelection(false), anchor = editor.getSelection(true);
         if (!focus) return;
@@ -365,9 +310,6 @@ export function attachMarkdownPrefabContextMenu({
     });
   }
   if (editorContainer) {
-    // A prefab line is one pill: the caret never edits its data. Typing or Enter on it goes to a
-    // new line after it, Backspace or Delete removes the whole picture (Ctrl Z brings it back),
-    // and a double-click opens its menu (Edit…, Copy Markdown, Delete).
     const pillAt = () => {
       const sel = getSelection();
       const node = sel?.anchorNode;
@@ -418,7 +360,6 @@ export function attachMarkdownPrefabContextMenu({
       event.preventDefault();
       if (type.startsWith('delete')) { removeAt(lineIndex(line)); return; }
       if (type.startsWith('history')) return;
-      // Text, a paste or Enter in the middle: on a new line after the picture, the caret after it.
       const data = type === 'insertParagraph' ? '' : (event.data ?? event.dataTransfer?.getData('text/plain') ?? '');
       const idx = lineIndex(line), cur = String(getText() || '').split('\n');
       if (idx < 0 || idx >= cur.length) return;
@@ -427,8 +368,6 @@ export function attachMarkdownPrefabContextMenu({
       const next = editorContainer.querySelector('.TinyMDE')?.children[idx + 1];
       if (next) caretToEnd(next);
     }, true);
-    // The pill's ⋯ opens the same menu as right-click, without moving the caret or injecting
-    // any text into the Markdown line.
     editorContainer.addEventListener('pointerdown', (event) => {
       if (event.target.closest?.('.md-prefab-more')) event.preventDefault();
     }, true);
@@ -491,7 +430,6 @@ export function attachMarkdownPrefabContextMenu({
       };
       return { alt, uri: src, replaceLine: (nextLine) => replaceOccurrence(nextLine), removeLine: () => replaceOccurrence(null) };
     };
-    // Clicking a picture opens the zoom/pan viewer; dblclick still edits prefabs.
     previewContainer.addEventListener('click', (event) => {
       const img = event.target.closest?.('img');
       if (!img || img.closest?.('a')) return;

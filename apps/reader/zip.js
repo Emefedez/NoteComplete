@@ -1,17 +1,13 @@
-// A small zip writer (stored, not compressed: pictures are compressed already), for handing a
-// converted document and its pictures folder to the browser as one download.
 const TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; }
   return table;
 })();
-// `previous`: the CRC of the bytes before these, to check a file read in pieces.
 export function crc32(bytes, previous = 0) {
   let c = (previous ^ 0xffffffff) >>> 0;
   for (let i = 0; i < bytes.length; i++) c = TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-// files: [{ name (with folders, "/"), bytes }] → the zip as bytes.
 export function zipFiles(files, now = new Date()) {
   const encoder = new TextEncoder(), parts = [], central = [];
   const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
@@ -20,7 +16,7 @@ export function zipFiles(files, now = new Date()) {
   for (const { name, bytes } of files) {
     const nameBytes = encoder.encode(name), crc = crc32(bytes);
     const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true); // UTF-8 names
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
     local.setUint16(10, time, true); local.setUint16(12, date, true);
     local.setUint32(14, crc, true); local.setUint32(18, bytes.length, true); local.setUint32(22, bytes.length, true); local.setUint16(26, nameBytes.length, true);
     const entry = new DataView(new ArrayBuffer(46));

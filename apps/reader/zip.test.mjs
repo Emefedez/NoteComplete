@@ -13,5 +13,4 @@ test('a zip written here is read back, with folders and accented names', async (
   assert.equal(new TextDecoder().decode(await zipEntry(bytes, 'Apuntes física.md')), '# Hola\n');
   assert.deepEqual([...await zipEntry(bytes, 'Apuntes física_files/image1.png')], [...png]);
   assert.equal(await zipEntry(bytes, 'otro'), null);
-  // The system's own unzip agrees (when there is one).
 });

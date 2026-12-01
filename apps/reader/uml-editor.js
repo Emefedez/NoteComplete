@@ -1,7 +1,3 @@
-// The UML diagram editor: a palette of the diagram's element and connector types (uml.js),
-// a canvas to place, move, resize and connect them, and a property panel built from each
-// type's fields. The same editor runs on its own page (uml.html) and in a full-window dialog
-// over a note (openUmlEditor), where Apply hands the diagram back to be drawn on the page.
 import { imageReady } from './image-ready.js';
 import { UML_VIEWS, UML_VIEW_KEY, CODE_DIAGRAMS, savedUmlView, HEADS, headsOf, DIAGRAMS, ELEMENTS, CONNECTORS, ENUMS, LISTS, normalizeModel, starterModel, renderUml, fitBounds, textScale, itemColor, connectorPath, makeElement, makeConnector, parseLine, formatLine, umlIcon, umlName, treeLayout, TEXT_STYLES, cleanStyle, toggleStyle, nameItalicReason, rowItalicReason, hasEndTexts, routeAround, endTextBox, compartmentAt, compartmentRow } from './uml.js';
 import { importUml, exportXmi, exportVp, detectFormat, vpDiagrams } from './uml-xml.js';
@@ -26,7 +22,6 @@ import { normalize as normalizeAnalysis } from './prefabs/textual-analysis/model
 import { groupAnalysisCandidates, makeClassFromCandidate, makeClassFromAttribute, makeAttributeLine, makeOperationLine, memberName, syncDiagramWithAnalysis } from './prefabs/textual-analysis/uml-from.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-// Whether a connector's two ends differ (an arrowhead, a diamond, roles at each end).
 const directed = (def) => !!def && (def.ends || def.message || def.start !== 'none' || def.end !== 'none' || !!def.keyword);
 const make = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -39,13 +34,10 @@ const PANEL_KEY = 'notecomplete.uml.panel';
 const NOTES_KEY = 'notecomplete.uml.notes';
 const PALETTE_COLLAPSED_KEY = 'notecomplete.uml.paletteCollapsed';
 const TA_KEY = 'notecomplete.uml.ta';
-// Which way diagrams are edited (uml.js): drawn, as PlantUML, or both.
 const VIEWS = UML_VIEWS, VIEW_KEY = UML_VIEW_KEY, CODE_KINDS = CODE_DIAGRAMS, savedView = savedUmlView;
 const fileName = (model, ext) => `${(model.name || umlName(model)).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'diagram'}.${ext}`;
 
-// Loads uml.css once (the reader's own page does not carry it).
 function ensureStyles() {
-  // The kit's shared rules (panel grips, the pen's ring) first.
   loadKitStyles();
   if (document.querySelector('link[data-uml-css]')) return;
   const link = make('link', { rel: 'stylesheet', href: new URL('./uml.css', import.meta.url).href });
@@ -53,7 +45,6 @@ function ensureStyles() {
   document.head.append(link);
 }
 
-// The model as a PNG (a Blob), drawn at `scale`.
 export async function umlPng(model, scale = 2) {
   const out = renderUml(model);
   const img = new Image();
@@ -63,22 +54,17 @@ export async function umlPng(model, scale = 2) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
-// Mounts the editor in `root`. `apply`/`cancel`: the buttons shown when it edits for a note.
-// Returns { model(), set(model), destroy() }.
-// `ignoreKey(ev)`: keys the page around the editor keeps for itself (a text document's N
-// opens its Notes there); `importAccept` adds file types to Import.
 export function mountUmlEditor(root, initial, { onApply = null, onCancel = null, onChange = null, applyLabel = 'Apply', markdown = null, ignoreKey = null, view: startView = null, preamble = [], draw: drawPlantuml = null, project = null } = {}) {
   ensureStyles();
   let model = normalizeModel(initial || starterModel('class'));
   let docPreamble = Array.isArray(preamble) && preamble.length ? [...preamble] : Array.isArray(model.preamble) ? [...model.preamble] : [];
-  let selected = null; // { kind: 'element' | 'connector', id }
-  let tool = { kind: 'select' }; // or { kind: 'element' | 'connector', type }
+  let selected = null;
+  let tool = { kind: 'select' };
   const undo = [], redo = [];
-  let view = null; // [x, y, w, h] in diagram units
-  let viewMoved = false; // zoomed or panned by hand: a resize keeps it, otherwise it fits again
+  let view = null;
+  let viewMoved = false;
   let lastSnap = { key: '', at: 0 };
 
-  // Remembers the state before a change; edits of one field within a moment are one step.
   function snapshot(key = '') {
     const now = Date.now();
     if (key && key === lastSnap.key && now - lastSnap.at < 1200) { lastSnap.at = now; return; }
@@ -97,10 +83,8 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     onChange?.(model);
   }
 
-  // --- Layout -------------------------------------------------------------------------
   root.classList.add('uml-editor');
   root.replaceChildren();
-  // A finger or a pen is the main pointer (or one is in use now): bigger handles.
   let lastPointerType = 'mouse';
   const coarse = () => lastPointerType !== 'mouse' || matchMedia('(pointer: coarse)').matches;
   const kindSelect = make('select', { className: 'uml-kind', title: 'Diagram type' }, ...Object.entries(DIAGRAMS).map(([k, d]) => make('option', { value: k, textContent: d.notRecommended ? `${d.label} — not recommended` : d.label })));
@@ -138,9 +122,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   taPane.append(taFileInput);
   const panel = make('div', { className: 'uml-panel' });
   const status = make('div', { className: 'uml-status', role: 'status' });
-  // Menus go inside the editor's dialog over a note (the page under a modal one is inert).
   const menu = (x, y, entries, opts = {}) => openMenu(x, y, entries, { ...opts, host: root.closest('dialog') || document.body });
-  // Notes beside the diagram (N): Markdown kept with it (`notes`), written or read rendered.
   const notes = figureNotes({
     get: () => model.notes || '',
     set: (text) => { snapshot('notes'); if (text.trim()) model.notes = text; else delete model.notes; updateButtons(); onChange?.(model); },
@@ -148,26 +130,22 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     placeholder: 'Notes on this diagram: what it shows, why it is drawn this way… Markdown: # heading, **bold**, - list.',
     className: 'uml-notes',
   });
-  // The PlantUML pane: the diagram as text, both ways (typing redraws it; drawing rewrites it).
   const code = make('textarea', { className: 'uml-code', spellcheck: false, ariaLabel: 'PlantUML' });
   const codeNote = make('p', { className: 'uml-code-note' });
   const codePane = make('div', { className: 'uml-code-pane' }, code, codeNote);
-  // Coloured as PlantUML (code-highlight.js); the textarea stays the one typed in.
   const codeColor = colorTextarea(code, 'plantuml');
   const renderPane = make('div', { className: 'uml-render-pane' });
   const work = make('div', { className: 'uml-work' }, canvas, codePane, renderPane);
   const main = make('div', { className: 'uml-main' }, palette, work, taPane, notes.pane, panel);
   root.append(bar, main, status);
-  // The tools, Textual Analysis, notes and properties, each as wide as dragged.
   const sides = resizablePanels(main, [
     { panel: palette, variable: '--u-left', side: 'left', key: 'uml-left', min: 120, max: 360 },
     { panel: taPane, variable: '--u-ta', side: 'right', key: 'uml-ta', min: 210, max: 520 },
     { panel: notes.pane, variable: '--u-notes', side: 'right', key: 'uml-notes', min: 200, max: 700 },
     { panel: panel, variable: '--u-panel', side: 'right', key: 'uml-panel', min: 220, max: 600 },
   ]);
-  // Collapsible left & right sidebar edge tabs (like the Pages panel tab).
   let paletteCollapsed = false;
-  try { paletteCollapsed = localStorage.getItem(PALETTE_COLLAPSED_KEY) === '1'; } catch { /* Optional. */ }
+  try { paletteCollapsed = localStorage.getItem(PALETTE_COLLAPSED_KEY) === '1'; } catch {   }
   const leftTab = make('button', { type: 'button', className: 'panel-collapse-tab' });
   leftTab.dataset.side = 'left';
   const rightTab = make('button', { type: 'button', className: 'panel-collapse-tab' });
@@ -175,7 +153,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   main.append(leftTab, rightTab);
   let lastRightPane = 'panel';
   let taOpen = false;
-  try { taOpen = localStorage.getItem(TA_KEY) === '1'; } catch { /* Optional. */ }
+  try { taOpen = localStorage.getItem(TA_KEY) === '1'; } catch {   }
   function rightSideOpen() { return panelOpen || notesOpen || taOpen; }
   function placeCollapseTabs() {
     const box = main.getBoundingClientRect();
@@ -209,7 +187,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   }
   leftTab.onclick = () => {
     paletteCollapsed = !paletteCollapsed;
-    try { localStorage.setItem(PALETTE_COLLAPSED_KEY, paletteCollapsed ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(PALETTE_COLLAPSED_KEY, paletteCollapsed ? '1' : '0'); } catch {   }
     syncCollapseTabs();
   };
   rightTab.onclick = () => {
@@ -230,31 +208,29 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   if (collapseObserver) {
     for (const el of [main, palette, taPane, notes.pane, panel]) collapseObserver.observe(el);
   }
-  // The properties panel: closed unless asked for (names change in place, on the canvas).
   let panelOpen = false;
-  try { panelOpen = localStorage.getItem(PANEL_KEY) === '1'; } catch { /* Optional. */ }
+  try { panelOpen = localStorage.getItem(PANEL_KEY) === '1'; } catch {   }
   function showPanel(on) {
     panelOpen = on;
     if (on) lastRightPane = 'panel';
     main.classList.toggle('with-panel', on);
     panelBtn.setAttribute('aria-pressed', String(on));
-    try { localStorage.setItem(PANEL_KEY, on ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(PANEL_KEY, on ? '1' : '0'); } catch {   }
     if (on) buildPanel();
     syncCollapseTabs();
   }
   let notesOpen = false;
-  try { notesOpen = localStorage.getItem(NOTES_KEY) === '1'; } catch { /* Optional. */ }
+  try { notesOpen = localStorage.getItem(NOTES_KEY) === '1'; } catch {   }
   function showNotes(on, focus = false) {
     notesOpen = on;
     if (on) lastRightPane = 'notes';
     main.classList.toggle('with-notes', on);
     notesBtn.setAttribute('aria-pressed', String(on));
-    try { localStorage.setItem(NOTES_KEY, on ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(NOTES_KEY, on ? '1' : '0'); } catch {   }
     if (on) notes.show().then(() => { if (focus) notes.focus(); }); else notes.hide();
     syncCollapseTabs();
   }
-  // --- Grab from Textual Analysis sidebar (linked prefab or loaded JSON file) ----------
-  const fileAnalyses = []; // standalone .json Textual Analysis files loaded in this session
+  const fileAnalyses = [];
   let activeTaKey = '';
   const allAnalyses = () => [
     ...(project?.getAnalyses?.() || []),
@@ -411,7 +387,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         );
         return det;
       };
-      // Classes with grouped owned + suggested attributes/operations
       const classRows = grouped.classes.map((entry) => {
         const c = entry.candidate;
         const existing = findElForCand(c);
@@ -443,7 +418,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         }
         return memberRows.length ? make('div', {}, row, make('div', { className: 'uml-ta-members' }, ...memberRows)) : row;
       });
-      // Unowned attributes / parameters (e.g. numeroTelefono, nombreCliente)
       const attrRows = grouped.looseAttributes.map((a) => {
         const dot = make('span', { className: 'uml-ta-dot' });
         dot.style.background = a.colour;
@@ -453,7 +427,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         asClassBtn.onclick = () => addCandidateElement(a, spec, 'attr-as-class');
         return make('div', { className: 'uml-ta-item' }, dot, make('span', { className: 'uml-ta-name', textContent: a.name, title: a.description || a.text }), toClassBtn, asClassBtn);
       });
-      // Unowned operations
       const opRows = grouped.looseOperations.map((o) => {
         const dot = make('span', { className: 'uml-ta-dot' });
         dot.style.background = o.colour;
@@ -461,7 +434,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         toClassBtn.onclick = () => { linkAnalysis(spec); addMemberToClass(targetClassElement(), o, 'operation'); };
         return make('div', { className: 'uml-ta-item' }, dot, make('span', { className: 'uml-ta-name', textContent: `${o.name}()`, title: o.description || o.text }), toClassBtn);
       });
-      // Actors & Use Cases
       const ucRows = [
         ...grouped.actors.map((a) => {
           const existing = findElForCand(a);
@@ -514,7 +486,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (on) lastRightPane = 'ta';
     main.classList.toggle('with-ta', on);
     taBtn.setAttribute('aria-pressed', String(on));
-    try { localStorage.setItem(TA_KEY, on ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(TA_KEY, on ? '1' : '0'); } catch {   }
     if (on) buildTaPane();
     syncCollapseTabs();
   }
@@ -526,7 +498,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   canvas.append(svg);
   const say = (text, error = false) => { status.textContent = text; status.classList.toggle('error', error); };
 
-  // --- Views: drawing, PlantUML, both, or PlantUML's own rendering ----------------------
   let currentView = 'visual', codeTimer = 0;
   let renderSeq = 0, renderUrl = '', renderZoom = 1, lastRender = { source: '', svg: '', naturalW: 0 };
   const releaseRenderUrl = () => { if (renderUrl) URL.revokeObjectURL(renderUrl); renderUrl = ''; };
@@ -571,16 +542,14 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   }
   for (const b of viewBtns) b.onclick = () => {
     setView(b.dataset.view);
-    if (VIEWS[b.dataset.view]) try { localStorage.setItem(VIEW_KEY, b.dataset.view); } catch { /* Optional. */ }
+    if (VIEWS[b.dataset.view]) try { localStorage.setItem(VIEW_KEY, b.dataset.view); } catch {   }
   };
-  // The text follows the drawing, except while it is being typed in (keeps layout comment).
   function syncCode(force = false) {
     if (!['code', 'split'].includes(currentView) || (!force && document.activeElement === code)) return;
     try { code.value = toPlantUml(model, { preamble: docPreamble }); codeNote.textContent = ''; codeNote.classList.remove('error'); }
     catch (e) { code.value = ''; codeNote.textContent = e.message; codeNote.classList.add('error'); }
     codeColor.paint();
   }
-  // Typed PlantUML redraws the diagram after a pause; boxes that were there keep their place.
   code.addEventListener('input', () => {
     clearTimeout(codeTimer);
     codeTimer = setTimeout(() => {
@@ -594,7 +563,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         const was = old.get(e.id);
         if (was) {
           if (!parsed.laidOut) e.bounds = [...was.bounds];
-          // The name's style is written in the text (Creole): taken from there, also when removed.
           const own = e.props.nameStyle;
           e.props = { ...was.props, ...e.props, color: was.props?.color, textScale: was.props?.textScale };
           if (!own) delete e.props.nameStyle;
@@ -631,9 +599,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   });
   code.addEventListener('keydown', (ev) => { if (ev.key === 'Tab' && !ev.shiftKey) { ev.preventDefault(); code.setRangeText('  ', code.selectionStart, code.selectionEnd, 'end'); code.dispatchEvent(new Event('input')); } });
 
-  // --- Palette ------------------------------------------------------------------------
-  // Elements and connectors in the order the person left them (palette-order.js), 1–9 and 0
-  // for the first ten; Select stays first (Escape).
   const orderName = () => `uml-${model.diagram}`;
   function paletteTools() {
     const d = DIAGRAMS[model.diagram];
@@ -658,18 +623,15 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     sel.onclick = () => setTool({ kind: 'select' });
     const list = make('div', { className: 'uml-tools' }, ...paletteTools().map(button));
     sortable(list, { items: '.uml-tool', key: (el) => `${el.dataset.kind}:${el.dataset.type}`, axis: 'auto', onReorder: (ids) => { saveOrder(orderName(), ids); buildPalette(); } });
-    // The full editor says what it gives up with a faint yellow tint on the palette, and a tooltip, not a box.
     const notRecommended = !!DIAGRAMS[model.diagram].notRecommended;
     palette.classList.toggle('uml-palette-warn', notRecommended);
     if (notRecommended) palette.title = 'Not recommended: every element of every diagram. The result follows no single kind of UML diagram and exports only as a picture or a NoteComplete diagram.';
     else palette.removeAttribute('title');
-    // A search box over the tools (tool-search.js).
     const find = toolSearch(list, { items: '.uml-tool', name: (b) => b.querySelector('span')?.textContent, state: toolQuery, className: 'uml-tool-search' });
     palette.replaceChildren(...[sel, make('h4', { textContent: 'Tools', title: 'Elements and connectors' }), find, list].filter(Boolean),
       make('p', { className: 'uml-hint', textContent: 'Keys 1–9 pick one, Shift S opens them at the pointer. Drag one to reorder them.' }));
     markTool();
   }
-  // Shift S: the tools in a ring at the pointer (editor-quick.js).
   const ring = editorQuickMenu(root, {
     entries: () => paletteTools().map((t) => ({ key: `${t.kind}:${t.type}`, label: t.label, icon: umlIcon(t.kind, t.type), active: () => tool.kind === t.kind && tool.type === t.type, run: () => setTool({ kind: t.kind, type: t.type }) })),
     onReorder: (ids) => { saveOrder(orderName(), ids); buildPalette(); },
@@ -684,7 +646,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     for (const b of palette.querySelectorAll('.uml-tool')) b.setAttribute('aria-pressed', String(b.dataset.kind === tool.kind && (tool.kind === 'select' || b.dataset.type === tool.type)));
   }
 
-  // --- Drawing ------------------------------------------------------------------------
   function contentBox() {
     const out = renderUml(model, { badge: false, margin: 40 });
     return out.box;
@@ -715,15 +676,12 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     applyView();
   }
   const center = () => (view ? [view[0] + view[2] / 2, view[1] + view[3] / 2] : [200, 150]);
-  // The arrow handle by an element's top right corner: drag it to another element to connect them, or to empty
-  // canvas to add a new element there, connected (how trees and automata grow).
   function connectHandle(e, k) {
     const [x, y, w, h] = fitBounds(e);
     const g = document.createElementNS(SVG, 'g');
     g.setAttribute('class', 'uml-connect');
     g.dataset.handle = 'connect';
     g.dataset.for = e.id;
-    // Just outside the top right corner (as in Visual Paradigm), clear of the element's words.
     const cx = x + w + 16 * k, cy = y + 9 * k, r = 9 * k;
     const dot = document.createElementNS(SVG, 'circle');
     Object.entries({ cx, cy, r }).forEach(([a, v]) => dot.setAttribute(a, v));
@@ -741,11 +699,9 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     const holder = document.createElement('div');
     holder.innerHTML = out.svg;
     const drawn = holder.firstElementChild;
-    drawn.querySelector(':scope > rect')?.remove(); // the white page: the canvas has its own
+    drawn.querySelector(':scope > rect')?.remove();
     svg.replaceChildren(...drawn.childNodes);
-    // Handles of the selection: a corner to resize an element, points to bend a connector.
     const kk = view ? view[2] / Math.max(1, canvas.getBoundingClientRect().width) : 1;
-    // Pointing at an element (Visual Paradigm's hover): its arrow handle, to connect it at once.
     const hovered = hoverId && hoverId !== selected?.id && model.elements.find((q) => q.id === hoverId);
     if (hovered && !ELEMENTS[hovered.type]?.container) svg.append(connectHandle(hovered, kk));
     if (selected?.kind === 'element') {
@@ -753,7 +709,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       if (e) {
         const [x, y, w, h] = fitBounds(e);
         const k = view ? view[2] / Math.max(1, canvas.getBoundingClientRect().width) : 1;
-        // Larger for a finger or a pen.
         const s = (coarse() ? 16 : 10) * k;
         const square = (cx, cy, name, cursor) => {
           const r = document.createElementNS(SVG, 'rect');
@@ -761,8 +716,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
           r.style.cursor = cursor;
           return r;
         };
-        // A narrow bar (an activation, a fork) grows along its length: handles at both ends.
-        // Anything else: a handle on every corner.
         const tall = ELEMENTS[e.type]?.shape === 'activation';
         const handles = tall
           ? [square(x + w / 2, y + h, 'resize', 'ns-resize'), square(x + w / 2, y, 'resizeTop', 'ns-resize')]
@@ -780,9 +733,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         svg.append(d);
       };
       if (pts) {
-        // A hollow point in the middle of each stretch: drag it to bend the line there.
         for (let i = 1; i < pts.length; i++) dot((pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2, 4.5 * k, 'uml-handle uml-mid', `mid:${i - 1}`, 'Drag to bend the line here');
-        // Its two ends: drag one onto another element to connect it there instead.
         dot(pts[0][0], pts[0][1], 5.5 * k, 'uml-handle uml-end', 'end:from', 'Drag onto another element to reconnect this end');
         if (!CONNECTORS[c.type]?.toConnector) dot(pts.at(-1)[0], pts.at(-1)[1], 5.5 * k, 'uml-handle uml-end', 'end:to', 'Drag onto another element to reconnect this end');
       }
@@ -791,14 +742,12 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (!view) fit();
   }
 
-  // --- Geometry and picking -----------------------------------------------------------
   function toModel(e) {
     const m = svg.getScreenCTM();
     if (!m) return [0, 0];
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     return [p.x, p.y];
   }
-  // The topmost element at a model point (containers last, so what they hold wins).
   function elementAt(pt, except = null) {
     const hits = model.elements.filter((e) => e.id !== except).filter((e) => { const [x, y, w, h] = fitBounds(e); return pt[0] >= x && pt[0] <= x + w && pt[1] >= y && pt[1] <= y + h; });
     hits.sort((a, b) => (ELEMENTS[a.type]?.container ? 1 : 0) - (ELEMENTS[b.type]?.container ? 1 : 0) || area(a) - area(b));
@@ -806,7 +755,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   }
   const area = (e) => { const b = fitBounds(e); return b[2] * b[3]; };
   const descendants = (id) => { const out = []; const walk = (p) => { for (const e of model.elements) if (e.parent === p && !out.includes(e)) { out.push(e); walk(e.id); } }; walk(id); return out; };
-  // The container an element sits in after a move (the smallest that holds its middle).
   function containerFor(e) {
     const [x, y, w, h] = fitBounds(e), mid = [x + w / 2, y + h / 2];
     const inside = new Set(descendants(e.id).map((q) => q.id));
@@ -815,7 +763,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     return holders[0]?.id || null;
   }
 
-  // --- Changes ------------------------------------------------------------------------
   function place(type, at) {
     snapshot();
     const def = ELEMENTS[type];
@@ -828,14 +775,11 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     changed();
     rename(e);
   }
-  // The connector a drag from an element's arrow handle makes: the last one used in this
-  // diagram, or the kind it already has, or the diagram's first (a note link from a note).
   let lastConnector = null;
   function connectorFor(from) {
     const list = DIAGRAMS[model.diagram].connectors;
     if (from?.type === 'note') return 'anchor';
     if (lastConnector && list.includes(lastConnector) && lastConnector !== 'anchor' && !CONNECTORS[lastConnector].toConnector) return lastConnector;
-    // Otherwise what it is already connected with (a tree goes on with lines), or the first.
     const own = [...model.connectors].reverse().find((c) => (c.from === from?.id || c.to === from?.id) && c.type !== 'anchor' && list.includes(c.type));
     return own?.type || list.find((t) => t !== 'anchor' && !CONNECTORS[t].toConnector) || list[0];
   }
@@ -855,10 +799,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     changed();
     if (!def.noName && !def.optionalName) rename(e);
   }
-  // Which way a new connector points, dragged from `a` to `b`: toward `b`, except one drawn
-  // back toward where the drag started («extend»: from the extension to the base use case).
   const ends = (type, a, b) => (CONNECTORS[type]?.drawnBack ? [b, a] : [a, b]);
-  // `exact`: from `from` to `to` as given (the Shift picker chose the direction).
   function connect(type, from, to, at = null, exact = false) {
     lastConnector = type;
     snapshot();
@@ -876,12 +817,10 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     snapshot();
     if (selected.kind === 'element') {
       const gone = new Set([selected.id]);
-      // What a container holds stays, out of it.
       for (const e of model.elements) if (e.parent === selected.id) e.parent = model.elements.find((q) => q.id === selected.id)?.parent || null;
       model.elements = model.elements.filter((e) => !gone.has(e.id));
       model.connectors = model.connectors.filter((c) => !gone.has(c.from) && !gone.has(c.to));
     } else model.connectors = model.connectors.filter((c) => c.id !== selected.id);
-    // An association class's link goes with its association.
     const lines = new Set(model.connectors.map((c) => c.id));
     model.connectors = model.connectors.filter((c) => !CONNECTORS[c.type]?.toConnector || lines.has(c.to));
     selected = null;
@@ -914,13 +853,9 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     clearAllBtn.disabled = !model.elements.length && !model.connectors.length;
   }
 
-  // --- Pointer ------------------------------------------------------------------------
   let drag = null;
   svg.addEventListener('pointerdown', (ev) => {
-    // A second finger is a pinch (below), not a press: it started a pan of its own here, which
-    // undid the zoom at every move.
     if (ev.pointerType === 'touch' && touches.size > 1) return;
-    // The middle button pans from anywhere, over elements too, as on the note's pages.
     if (ev.button === 1) {
       ev.preventDefault();
       svg.setPointerCapture(ev.pointerId);
@@ -929,7 +864,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     }
     if (ev.button > 0) return;
     canvas.focus({ preventScroll: true });
-    // Connecting from the menu: this click ends it.
     if (pending) { drag = pending; pending = null; return finish(ev); }
     const pt = toModel(ev);
     const handle = ev.target.closest?.('[data-handle]')?.dataset.handle;
@@ -954,14 +888,10 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (handle === 'resize' || handle === 'resizeTop' || handle?.startsWith('resize:')) {
       const e = model.elements.find((q) => q.id === selected.id);
       const corner = handle.startsWith('resize:') ? handle.slice(7) : 'se';
-      // From the box as drawn (it may be wider than its stored bounds, to fit its text), so the
-      // opposite corner stays exactly where it is seen.
       const tall = ELEMENTS[e.type]?.shape === 'activation';
       drag = { mode: 'resize', e, start: pt, bounds: tall ? [...e.bounds] : [...fitBounds(e)], snapped: false, top: handle === 'resizeTop', tall, west: corner.includes('w'), north: corner.includes('n') };
       return;
     }
-    // Shift and a press anywhere on an element: a connection from it, of the kind it takes,
-    // made where it is let go (no menu of kinds).
     if (ev.shiftKey && tool.kind === 'select' && (kind === 'element' || (!id && elementAt(pt)))) {
       const from = model.elements.find((q) => q.id === id) || elementAt(pt);
       if (from && !ELEMENTS[from.type]?.container) {
@@ -992,7 +922,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       changed();
       return;
     }
-    // Free text at a connector's end: dragged anywhere near it.
     if (kind === 'endText') {
       selected = { kind: 'connector', id };
       const c = model.connectors.find((q) => q.id === id), key = `${hit.dataset.umlEnd}TextOffset`;
@@ -1000,7 +929,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       changed();
       return;
     }
-    // A connector's label: dragged anywhere around its line (double-click to edit it).
     if (kind === 'label') {
       selected = { kind: 'connector', id };
       const c = model.connectors.find((q) => q.id === id);
@@ -1011,9 +939,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (kind === 'connector') {
       selected = { kind: 'connector', id };
       const c = model.connectors.find((q) => q.id === id);
-      // Dragging the line itself bends it where it was taken (a message moves up or down).
-      // With Shift, every bend moves together (the line keeps its shape); a level or upright
-      // stretch between two bends moves sideways, keeping its corners square.
       const seg = segmentAt(c, pt), pts = connectorPath(model, c) || [];
       const [p, q] = [pts[seg], pts[seg + 1]];
       const square = seg >= 1 && seg + 1 <= c.waypoints.length && p && q && (p[0] === q[0] || p[1] === q[1]);
@@ -1025,7 +950,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       changed();
       return;
     }
-    // Empty canvas: deselect and pan.
     if (selected) { selected = null; changed(); }
     drag = { mode: 'pan', start: [ev.clientX, ev.clientY], view: [...view] };
   });
@@ -1039,7 +963,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (!drag) {
       if (pending) return rubber(pending, toModel(ev));
       if (ev.pointerType === 'touch' || tool.kind !== 'select') return;
-      // The element under the pointer (or near it, on the way to its arrow handle).
       const pt = toModel(ev), k = view ? view[2] / Math.max(1, canvas.getBoundingClientRect().width) : 1;
       const onHandle = ev.target.closest?.('[data-for]')?.dataset.for;
       const near = onHandle || elementAt(pt)?.id || (hoverId && (() => { const e = model.elements.find((q) => q.id === hoverId); if (!e) return null; const [x, y, w, h] = fitBounds(e); return pt[0] > x - 10 * k && pt[0] < x + w + 34 * k && pt[1] > y - 10 * k && pt[1] < y + h + 10 * k ? hoverId : null; })());
@@ -1064,14 +987,12 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     } else if (drag.mode === 'resize') {
       once();
       if (drag.top) {
-        // The top end: the bar's bottom stays where it is.
         const h = Math.max(10, Math.round(drag.bounds[3] - dy));
         drag.e.bounds[1] = drag.bounds[1] + drag.bounds[3] - h;
         drag.e.bounds[3] = h;
       } else if (drag.tall) {
         drag.e.bounds[3] = Math.max(10, Math.round(drag.bounds[3] + dy));
       } else {
-        // Any corner: the opposite one stays where it is.
         const [bx, by, bw, bh] = drag.bounds;
         const w = Math.max(16, Math.round(bw + (drag.west ? -dx : dx)));
         const h = Math.max(6, Math.round(bh + (drag.north ? -dy : dy)));
@@ -1088,7 +1009,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     } else if (drag.mode === 'bend') {
       if (!drag.snapped && Math.hypot(dx, dy) < 3) return;
       once();
-      // A new bend where the line was taken; from now on it moves like any other.
       drag.c.waypoints.splice(drag.index, 0, [Math.round(pt[0]), Math.round(pt[1])]);
       Object.assign(drag, { mode: 'way' });
       drag.c.waypoints[drag.index] = snapBend(drag.c, drag.index, pt);
@@ -1130,7 +1050,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       draw();
     } else if (drag.mode === 'connect') rubber(drag, pt);
   });
-  // Which stretch of a connector's line is nearest `pt` (where a new bend goes in the waypoints).
   function segmentAt(c, pt) {
     const pts = connectorPath(model, c) || [];
     let best = 0, bestD = Infinity;
@@ -1142,13 +1061,11 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     }
     return Math.min(best, c.waypoints.length);
   }
-  // How many model units one pixel of the screen is now.
   const pixel = () => (view ? view[2] / Math.max(1, canvas.getBoundingClientRect().width) : 1);
   const toSegment = (pt, a, b) => {
     const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * (b[0] - a[0]) + (pt[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1)));
     return { t, d: Math.hypot(a[0] + t * (b[0] - a[0]) - pt[0], a[1] + t * (b[1] - a[1]) - pt[1]) };
   };
-  // The connector whose line passes within `px` pixels of `pt`, the nearest, or null.
   function connectorNear(pt, px = 9) {
     let best = null, bestD = px * pixel();
     for (const c of model.connectors) {
@@ -1157,13 +1074,10 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     }
     return best;
   }
-  // Pressed on nothing, or on a container (a system, a package…) behind a line: the line
-  // near the pointer takes it, so a line inside a box is easy to take, and to right-click.
   function lineInstead(hit, pt) {
     if (hit && !(hit.dataset.umlKind === 'element' && ELEMENTS[model.elements.find((q) => q.id === hit.dataset.umlId)?.type]?.container)) return null;
     return pt ? connectorNear(pt) : null;
   }
-  // Which part of its line `pt` is on: an end ('from' or 'to') or the middle.
   function partOfLine(c, pt) {
     const pts = connectorPath(model, c) || [];
     const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
@@ -1177,8 +1091,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     const zone = Math.min(70, total * 0.3);
     return along < zone ? 'from' : along > total - zone ? 'to' : 'middle';
   }
-  // A click on a line: its name in the middle, the text at an end near it (a multiplicity
-  // like 1..* on an association), its words when they were clicked.
   function clickedLine(d, ev) {
     const c = d.c, def = CONNECTORS[c.type];
     if (!c || ev.type !== 'pointerup') return;
@@ -1187,8 +1099,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (part !== 'middle' && (def.ends || hasEndTexts(c.type))) return rename(c, part);
     rename(c);
   }
-  // Drops bend `i` of `c` when it sits on (or a few pixels from) the point before or after it,
-  // or on the straight line between them.
   function mergeBend(c, i) {
     const pts = connectorPath(model, c) || [];
     const p = pts[i], q = pts[i + 1], r = pts[i + 2];
@@ -1196,16 +1106,13 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     const k = pixel();
     if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 10 * k || Math.hypot(q[0] - r[0], q[1] - r[1]) < 10 * k || toSegment(q, p, r).d < 3 * k) c.waypoints.splice(i, 1);
   }
-  // A bend lines up with its neighbours when it is nearly level or upright with them.
   function snapBend(c, i, pt) {
     const pts = connectorPath(model, c) || [];
-    // Next to an end, the element's middle (the end itself moves as the bend does).
     const middle = (id) => { const e = model.elements.find((q) => q.id === id); if (!e) return null; const [x, y, w, h] = fitBounds(e); return [x + w / 2, y + h / 2]; };
     const prev = i === 0 ? middle(c.from) || pts[0] : pts[i];
     const next = i === c.waypoints.length - 1 ? (CONNECTORS[c.type]?.toConnector ? pts.at(-1) : middle(c.to) || pts.at(-1)) : pts[i + 2];
     const k = pixel(), near = 8 * k;
     let [x, y] = pt;
-    // Nearly on the point next to it: onto it (let go there, the bend goes).
     const ends = [i === 0 ? pts[0] : pts[i], i === c.waypoints.length - 1 ? pts.at(-1) : pts[i + 2]];
     for (const q of ends) if (q && Math.hypot(x - q[0], y - q[1]) < 10 * k) return [Math.round(q[0]), Math.round(q[1])];
     let level = false;
@@ -1214,7 +1121,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       if (Math.abs(x - q[0]) < near) { x = q[0]; level = true; }
       if (Math.abs(y - q[1]) < near) { y = q[1]; level = true; }
     }
-    // Not level or upright with either: at 45° from one of them when nearly so.
     if (!level) {
       for (const q of [prev, next]) {
         if (!q) continue;
@@ -1224,7 +1130,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     }
     return [Math.round(x), Math.round(y)];
   }
-  // The connector line under the pointer (not an association class's own link).
   function connectorUnder(ev, except = null) {
     const hit = document.elementsFromPoint(ev.clientX, ev.clientY).map((n) => n.closest?.('[data-uml-kind="connector"],[data-uml-kind="label"],[data-uml-kind="endText"]')).find(Boolean);
     const c = hit && model.connectors.find((q) => q.id === hit.dataset.umlId);
@@ -1234,10 +1139,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (!drag) return;
     const d = drag;
     drag = null;
-    // A click on a line (not a drag): its words to type, by where it was clicked.
     if (d.click && !d.snapped) return clickedLine(d, ev);
-    // A bend let go on (or nearly on) the point before or after it, or on the straight line
-    // between them, is not needed: it goes, and the line runs straight there.
     if (d.mode === 'way' && d.snapped) mergeBend(d.c, d.index);
     if (d.mode === 'reconnect') {
       d.line?.remove();
@@ -1269,7 +1171,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       if (to && ev.shiftKey && !d.direct && to !== d.from) return pickLink(d, to, ev);
       if (to) return connect(d.type, d.from, to, d.start);
       if (!d.grow) return say('Let go on an element to connect to it.');
-      // Let go on empty space: a new element like the one it started from, connected to it.
       if (Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]) < 12) return;
       grow(d.from, d.type, pt, d.start);
       return;
@@ -1282,11 +1183,8 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   };
   svg.addEventListener('pointerup', finish);
   svg.addEventListener('pointerleave', () => { if (hoverId && !drag) { hoverId = null; draw(); } });
-  // No autoscroll circle or paste from the middle button over the canvas.
   for (const type of ['mousedown', 'auxclick']) svg.addEventListener(type, (ev) => { if (ev.button === 1) ev.preventDefault(); });
   svg.addEventListener('pointercancel', () => { drag?.line?.remove(); drag = null; draw(); });
-  // Double-clicks are told apart here, from the presses themselves: the first press redraws
-  // the canvas, and the browser's own dblclick does not come after that.
   let lastPress = null;
   svg.addEventListener('pointerdown', (ev) => {
     if (ev.button > 0 || ev.pointerType === 'touch' && touches.size > 1) return;
@@ -1308,7 +1206,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       const c = model.connectors.find((q) => q.id === hit.dataset.umlId);
       if (c) { selected = { kind: 'connector', id: c.id }; changed(); return rename(c); }
     }
-    // Free text at an end: edited in the properties, opened on its field.
     if (hit?.dataset.umlKind === 'endText') {
       const c = model.connectors.find((q) => q.id === hit.dataset.umlId);
       if (c) { selected = { kind: 'connector', id: c.id }; showPanel(true); changed(); panel.querySelector(`[data-end-text="${hit.dataset.umlEnd}"]`)?.focus(); }
@@ -1317,10 +1214,8 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     const near = lineInstead(hit, pt);
     if (near || hit?.dataset.umlKind === 'connector') {
       const c = near || model.connectors.find((q) => q.id === hit.dataset.umlId);
-      // On its words, or a message: rename it. Elsewhere on the line: a bend there.
       if (c && ((!near && ev.target.closest('text')) || CONNECTORS[c.type]?.message)) { selected = { kind: 'connector', id: c.id }; changed(); return rename(c); }
       if (!c) return;
-      // A bend where it was double-clicked, between the two points it falls between.
       snapshot();
       const pts = connectorPath(model, c) || [];
       let best = 0, bestD = Infinity;
@@ -1334,16 +1229,13 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       selected = { kind: 'connector', id: c.id };
       return changed();
     }
-    // (A click redraws the canvas, so the second one may land on the canvas itself.)
     const onEl = hit?.dataset.umlKind === 'element' ? model.elements.find((q) => q.id === hit.dataset.umlId) : !hit ? elementAt(pt) : null;
     if (onEl) {
-      // On a class: the part double-clicked (its name, or that attribute or operation line).
       const part = compartmentAt(onEl, pt);
       if (part?.list) { selected = { kind: 'element', id: onEl.id }; changed(); return editRow(onEl, part.part, part.index); }
       if (!ELEMENTS[onEl.type]?.noName) { selected = { kind: 'element', id: onEl.id }; changed(); rename(onEl); }
       return;
     }
-    // On empty canvas: a new element of the diagram's first kind (a node in a node graph).
     if (!hit && !elementAt(pt)) place(DIAGRAMS[model.diagram].elements[0], pt);
   }
   canvas.addEventListener('wheel', (ev) => {
@@ -1356,10 +1248,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     view[1] += (ev.shiftKey ? 0 : ev.deltaY) * k;
     applyView();
   }, { passive: false });
-  // Two fingers: zoom and pan the view, as on the note's pages, whatever is selected. The second
-  // finger takes the gesture over from the first: what the first one had begun (a move, a
-  // resize, a new element, a pan, the selection it changed) is put back as it was, and from then
-  // on both fingers only move the view. One finger left of a pinch goes on panning.
   const touches = new Map();
   let pinch = null, touchBefore = null;
   const pinchFrom = () => {
@@ -1371,11 +1259,9 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   };
   canvas.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType !== 'touch') return;
-    // A first finger starts a new gesture (a finger lifted where it was not seen is forgotten).
     if (ev.isPrimary || !touches.size) { touches.clear(); pinch = null; touchBefore = { model: JSON.stringify(model), undo: [...undo], redo: [...redo], selected }; }
     touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
     if (touches.size < 2) return;
-    // Not a press on the diagram: neither the element nor a handle under this finger sees it.
     ev.stopPropagation();
     ev.preventDefault();
     if (!pinch) {
@@ -1392,8 +1278,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         changed();
       } else draw();
     }
-    // Every finger of the pinch is followed here, not by what the first one pressed on.
-    for (const id of touches.keys()) { try { svg.releasePointerCapture(id); } catch { /* not held */ } try { canvas.setPointerCapture(id); } catch { /* a synthetic event */ } }
+    for (const id of touches.keys()) { try { svg.releasePointerCapture(id); } catch {   } try { canvas.setPointerCapture(id); } catch {   } }
     pinchFrom();
   }, true);
   canvas.addEventListener('pointermove', (ev) => {
@@ -1406,7 +1291,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     const d = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) : 0;
     const f = pinch.d > 0 && d > 0 ? pinch.d / Math.max(10, d) : 1;
     const W = Math.min(8000, Math.max(120, pinch.view[2] * f)), k0 = pinch.view[2] / r.width, k = W / r.width;
-    // The point of the diagram that was between the fingers stays between them.
     const ax = pinch.view[0] + (pinch.mid[0] - r.left) * k0, ay = pinch.view[1] + (pinch.mid[1] - r.top) * k0;
     view = [ax - (mid[0] - r.left) * k, ay - (mid[1] - r.top) * k, W, W];
     viewMoved = true;
@@ -1421,25 +1305,17 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   canvas.addEventListener('pointerup', lift, true);
   canvas.addEventListener('pointercancel', lift, true);
 
-  // --- Keys ---------------------------------------------------------------------------
-  // Keys pressed with nothing focused (focus left on the page after a menu or a button)
-  // still reach the editor.
-  // Also with the focus on the dialog that holds the editor (where it is when the editor opens).
   const stray = (ev) => { if (root.isConnected && !root.contains(ev.target) && !document.querySelector('.context-menu') && (ev.target === document.body || ev.target === document.documentElement || (ev.target instanceof Element && ev.target.contains(root)))) keys(ev); };
   document.addEventListener('keydown', stray);
   root.addEventListener('keydown', keys);
-  // Keys pressed in a field, the notes (TinyMDE) or a name being typed are words, never the
-  // editor's shortcuts (N, ?, the tools' numbers…).
   const typingIn = (t) => t instanceof Element && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || !!t.closest('.TinyMDE, [contenteditable]:not([contenteditable="false"])'));
   function keys(ev) {
     if (editing || typingIn(ev.composedPath?.()[0] || ev.target)) { if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.length === 1) return; }
     if (ignoreKey?.(ev)) return;
     const typing = typingIn(ev.composedPath?.()[0] || ev.target) || typingIn(document.activeElement) || !!editing;
     const mod = ev.ctrlKey || ev.metaKey;
-    // Arrow keys move the selected element (Shift: ten times as far), as in drawing programs.
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
     if (step && !typing && !mod && !ev.altKey && selected?.kind === 'element') { ev.preventDefault(); return nudge(step[0] * (ev.shiftKey ? 10 : 1), step[1] * (ev.shiftKey ? 10 : 1)); }
-    // The menu key or Shift F10: the selection's menu (what right-click opens).
     if (!typing && (ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey))) { ev.preventDefault(); return menuForSelection(); }
     if (mod && !ev.altKey && ['+', '=', '-', '_', '0'].includes(ev.key) && !typing) { ev.preventDefault(); ev.stopPropagation(); return ev.key === '0' ? fit() : zoom(ev.key === '-' || ev.key === '_' ? 1.25 : 1 / 1.25); }
     if (ev.key === 'Enter' && !typing && !mod && selected && !(selected.kind === 'element' && ELEMENTS[current()?.type]?.noName)) { ev.preventDefault(); return rename(current()); }
@@ -1466,7 +1342,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     }
   }
 
-  // Moves the selected element (and what it holds) by dx, dy; a run of presses is one undo step.
   function nudge(dx, dy) {
     const e = current();
     if (!e) return;
@@ -1477,7 +1352,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     e.parent = containerFor(e);
     changed({ panel: false });
   }
-  // The selection's right-click menu, opened from the keyboard beside it on screen.
   function menuForSelection() {
     const r = canvas.getBoundingClientRect();
     const node = selected && svg.querySelector(`[data-uml-id="${CSS.escape(selected.id)}"]`);
@@ -1486,13 +1360,9 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     menuAt(x, y, toModel({ clientX: x, clientY: y }));
   }
 
-  // --- Property panel -----------------------------------------------------------------
   function field(label, input, wide = false) {
     return make('label', { className: wide ? 'uml-field wide' : 'uml-field' }, make('span', { textContent: label }), input);
   }
-  // Bold, italic and underline for one text: obj[key] holds its style (uml.js TEXT_STYLES).
-  // `locked`: why italic is on whatever is chosen (abstract), shown checked and disabled.
-  // Every group of the same text is refreshed together (a label typed in several fields).
   const STYLE_KEYS = { bold: 'B', italic: 'I', underline: 'U' };
   const STYLE_NAMES = { bold: 'Bold', italic: 'Italic', underline: 'Underline' };
   let styleGroups = [];
@@ -1526,7 +1396,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     for (const g of styleGroups) if (g.obj === obj && g.key === key) g.refresh();
     changed({ panel: false });
   }
-  // Ctrl B / I / U in a text field: that field's style.
   function styleKeys(input, obj, key) {
     input.addEventListener('keydown', (ev) => {
       if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
@@ -1537,13 +1406,10 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     });
     return input;
   }
-  // A field with the style toggles beside its name (a div: in a label, a click on the words
-  // would press the first button).
   function styledField(label, input, obj, key, { wide = false, locked = '' } = {}) {
     styleKeys(input, obj, key);
     return make('div', { className: wide ? 'uml-field wide' : 'uml-field' }, make('div', { className: 'uml-field-head' }, make('span', { textContent: label }), styleToggles(obj, key, { locked, what: label.toLowerCase() })), input);
   }
-  // An input for a field kind, bound to obj[key].
   function inputFor(kindOf, obj, key, label) {
     const id = `${selected?.id || 'diagram'}:${key}`;
     const set = (v, redrawPanel = false) => { snapshot(id); obj[key] = v; changed({ panel: redrawPanel }); };
@@ -1571,7 +1437,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (kindOf && typeof kindOf === 'object' && kindOf.list) {
       const list = kindOf.list, def = LISTS[list];
       const area = make('textarea', { rows: Math.max(2, Math.min(10, (obj[key] || []).length + 1)), spellcheck: false, value: (obj[key] || []).map((r) => formatLine(list, r)).join('\n'), placeholder: `One per line, e.g. ${def.example}` });
-      // Each line's style (B / I / U) below the text, one row per line.
       const rows = make('div', { className: 'uml-rows' });
       const drawRows = () => {
         styleGroups = styleGroups.filter((g) => g.list !== rows);
@@ -1583,8 +1448,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         }));
       };
       area.oninput = () => {
-        // Lines that stay the same keep their style; with as many lines as before, a line
-        // edited in place keeps the style it had.
         const old = obj[key] || [], oldText = old.map((r) => formatLine(list, r)), used = new Set();
         const next = area.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => parseLine(list, l));
         next.forEach((r, i) => {
@@ -1598,7 +1461,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         set(next);
         drawRows();
       };
-      // Ctrl B / I / U: the style of the lines the cursor or selection is on.
       area.addEventListener('keydown', (ev) => {
         if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
         const which = { b: 'bold', i: 'italic', u: 'underline' }[ev.key.toLowerCase()];
@@ -1627,16 +1489,12 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     return field(label, inp);
   }
   const titleCase = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
-  // The words a connector's middle label is made of (one style for all of them).
   const LABEL_FIELDS = ['name', 'trigger', 'guard', 'effect', 'condition', 'args'];
-  // A plain text input bound to obj[key], undone as one step per field.
   function textInput(obj, key, placeholder = '') {
     const inp = make('input', { type: 'text', value: obj[key] ?? '', placeholder });
     inp.oninput = () => { snapshot(`${selected?.id}:${key}`); if (inp.value === '' && key.endsWith('Text')) delete obj[key]; else obj[key] = inp.value; changed({ panel: false }); };
     return inp;
   }
-  // Show direction: a triangle beside the name pointing along the line, toward its end or
-  // its start (props.reading: none, forward, backward).
   function readingInput(c) {
     const box = make('input', { type: 'checkbox', checked: c.props.reading === 'forward' || c.props.reading === 'backward' });
     const way = make('select', { title: 'Which way the triangle points' }, make('option', { value: 'forward', textContent: 'Toward the end ▶' }), make('option', { value: 'backward', textContent: 'Toward the start ◀' }));
@@ -1679,7 +1537,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         out.push(styledField(def.longName ? 'Text' : 'Name', name, e.props, 'nameStyle', { wide: def.longName, locked: nameItalicReason(e) }));
       }
       for (const [key, kindOf] of Object.entries(def.fields || {})) out.push(inputFor(kindOf, e.props, key, titleCase(key)));
-      // Fields that came from a file and have no input here: shown, so nothing is hidden.
       const extra = Object.keys(e.props).filter((k) => !(k in (def.fields || {})) && k !== 'nameStyle');
       if (extra.length) out.push(make('p', { className: 'uml-hint', textContent: `Also kept from the file: ${extra.join(', ')}.` }));
     } else {
@@ -1700,7 +1557,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       out.push(field('Kind', type));
       const from = model.elements.find((q) => q.id === c.from), to = model.elements.find((q) => q.id === c.to);
       out.push(make('p', { className: 'uml-hint', textContent: `From ${from?.name || ELEMENTS[from?.type]?.label || '?'} to ${to?.name || ELEMENTS[to?.type]?.label || '?'}.` }));
-      // The label's words: the first field carries the B / I / U toggles, every one Ctrl B / I / U.
       const firstLabel = LABEL_FIELDS.find((k) => def.fields?.[k] === 'text');
       for (const [key, kindOf] of Object.entries(def.fields || {})) {
         if (key === 'reading') { out.push(readingInput(c)); continue; }
@@ -1712,8 +1568,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
         }
         out.push(input);
       }
-      // What each end shows: role and multiplicity (one style for both, as drawn together),
-      // and free text on the other side of the line.
       const endText = (side, label) => {
         const inp = textInput(c.props, `${side}Text`, side === 'from' ? 'Shown by the start' : 'Shown by the end');
         inp.dataset.endText = side;
@@ -1732,26 +1586,19 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       }
       const swap = make('button', { type: 'button', textContent: 'Swap direction' });
       swap.onclick = () => { snapshot(); swapEnds(c); changed(); };
-      // The line's path: straight, with right angles, or around the other boxes.
       const shapes = (def.message ? pathEntries(c).slice(0, 1) : pathEntries(c)).map((e) => { const b = make('button', { type: 'button', textContent: e.short, title: e.label, disabled: !!e.disabled }); b.onclick = e.run; return b; });
-      // A plain line (no arrow, no ends) looks the same either way round: no Swap direction.
       if (directed(def)) out.push(make('div', { className: 'uml-row' }, swap));
       out.push(make('div', { className: 'uml-row' }, ...shapes));
     }
     panel.replaceChildren(...out);
   }
-  // Renames in place: a text box over the element (or the connector's label), as in Visual
-  // Paradigm. Enter keeps it (Shift Enter is a new line in a note), Escape leaves it as it was.
   let editing = null;
-  // `end` ('from' or 'to'): a connector's text at that end instead: the multiplicity of an
-  // association's end, or the free text at the end of other lines.
   function rename(target, end = null) {
     if (!target) return;
     const isEl = !!target.bounds;
     const def = isEl ? ELEMENTS[target.type] : CONNECTORS[target.type];
     if (end && (isEl || !def || !(def.ends || hasEndTexts(target.type)))) end = null;
     if (!def || (isEl && def.noName) || (!isEl && !end && !('name' in (def.fields || {})))) return;
-    // Where the words are kept: the name, or the end's multiplicity or text.
     const side = end && def.ends ? (target.props[`${end}End`] ||= { role: '', multiplicity: '', navigable: false }) : null;
     const read = () => (end ? (side ? side.multiplicity || '' : String(target.props[`${end}Text`] ?? '')) : isEl ? target.name : target.props.name || '');
     editing?.done(false);
@@ -1763,7 +1610,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       let box;
       if (isEl) {
         const [x, y, w, h] = fitBounds(target);
-        // Stick figures and the like keep their name under them; boxes have it inside.
         const below = ['stickman', 'dot', 'bullseye', 'flowFinal', 'diamond', 'node', 'actorLifeline'].includes(def.shape);
         const lane = def.shape === 'lane' || def.shape === 'boundary' || def.shape === 'folder' || def.shape === 'composite' || def.shape === 'compartments' || def.shape === 'lifeline' || def.shape === 'fragment';
         box = below ? [x + w / 2 - 80, y + h + 2, 160, 26] : lane ? [x + 4, y + 4, Math.max(120, w - 8), 26] : [x + 4, y + 4, w - 8, h - 8];
@@ -1779,7 +1625,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       const p = new DOMPoint(box[0], box[1]).matrixTransform(m);
       const area = make('textarea', { className: 'uml-rename', value: read(), spellcheck: false, placeholder: end ? (side ? '1..*' : 'Text') : '' });
       Object.assign(area.style, { left: `${p.x - r.left}px`, top: `${p.y - r.top}px`, width: `${Math.max(80, box[2] * k)}px`, height: `${Math.max(24, box[3] * k)}px`, fontSize: `${Math.max(11, 13 * k)}px` });
-      // The text's style while it is typed, and Ctrl B / I / U to change it (as in the panel).
       const styleObj = side || target.props, styleKey = side ? 'style' : end ? `${end}TextStyle` : isEl ? 'nameStyle' : 'labelStyle';
       const showStyle = () => {
         const st = styleObj[styleKey] || {};
@@ -1838,9 +1683,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       area.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     });
   }
-  // One line of a class's compartment (an attribute, an operation, a literal) typed in place,
-  // as written in the properties (- name: String [1]). `index` past the last: a new line.
-  // Enter keeps it and opens a new line under it, Escape leaves it, an emptied line goes.
   function editRow(e, key, index, fresh = false) {
     const list = { attributes: 'attribute', operations: 'operation', literals: 'literal' }[key];
     if (!list) return;
@@ -1850,7 +1692,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       if (!m) return;
       const rows = (e.props[key] ||= []);
       const adding = fresh || index >= rows.length;
-      // Where the line is drawn (a new one: where it will be).
       if (adding && !fresh) index = rows.length;
       const box = compartmentRow(e, key, index) || fitBounds(e);
       const r = canvas.getBoundingClientRect(), k = m.a || 1;
@@ -1880,7 +1721,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
           changed();
         }
         canvas.focus({ preventScroll: true });
-        // Enter: on to a new line under this one (not after an empty new line).
         if (next && (text || !adding)) editRow(e, key, index + 1, true);
         return changedRows;
       };
@@ -1912,8 +1752,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     selected = { kind: 'element', id: copies.get(e.id).id };
     changed();
   }
-  // Shift held when letting go: the connector's type and direction, picked from a menu (the
-  // type it would have been, pointing the way it would have, comes first).
   const nameOf = (e) => e.name || ELEMENTS[e.type]?.label || 'element';
   function pickLink(d, to, ev) {
     const from = d.from;
@@ -1929,12 +1767,9 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       };
     };
     const types = DIAGRAMS[model.diagram].connectors.filter((t) => !CONNECTORS[t].toConnector);
-    // After the click that ends this press, which would close a menu opened now.
     const [x, y] = [ev.clientX, ev.clientY];
     setTimeout(() => menu(x, y, [entry(d.type), '-', ...types.filter((t) => t !== d.type).map(entry)], { title: 'Connect as' }), 0);
   }
-  // The ways a connector's line can go, for its menu and its properties: one choice, from a
-  // plain straight line to one that finds its way around the other boxes.
   function pathEntries(c) {
     const toLine = !!CONNECTORS[c.type]?.toConnector;
     return [
@@ -1950,20 +1785,17 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     c.waypoints = way;
     changed();
   }
-  // Right-angled bends between a connector's two ends (one elbow, or two for a step).
   function rectilinear(c) {
     const box = (id) => { const e = model.elements.find((q) => q.id === id); return e && fitBounds(e); };
     const a = box(c.from), b = CONNECTORS[c.type]?.toConnector ? null : box(c.to);
     const end = b ? [b[0] + b[2] / 2, b[1] + b[3] / 2] : (connectorPath(model, c) || []).at(-1);
     if (!a || !end) return [];
     const [ax, ay] = [a[0] + a[2] / 2, a[1] + a[3] / 2], [bx, by] = end;
-    // Side by side: across, down, across; one above the other: down, across, down.
     const apart = (p, q) => Math.abs(p - q);
     if (b && b[0] > a[0] + a[2] || b && a[0] > b[0] + b[2]) { const mx = Math.round((ax + bx) / 2); return apart(ay, by) < 4 ? [] : [[mx, Math.round(ay)], [mx, Math.round(by)]]; }
     const my = Math.round((ay + by) / 2);
     return apart(ax, bx) < 4 ? [] : [[Math.round(ax), my], [Math.round(bx), my]];
   }
-  // A head as a small line with it at the right end (`start`: at the left, pointing back).
   function headIcon(kind, start = false) {
     const SVGNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(SVGNS, 'svg');
@@ -1986,7 +1818,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (line === 'dashed') svg.querySelector('path').setAttribute('stroke-dasharray', '3 2.5');
     return svg;
   }
-  // A connector turned the other way round: its ends, what each end shows, its bends.
   function swapEnds(c) {
     const def = CONNECTORS[c.type] || {}, p = c.props;
     [c.from, c.to] = [c.to, c.from];
@@ -1999,8 +1830,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (p.headFrom || p.headTo) { const h = headsOf(c); p.headFrom = h.end; p.headTo = h.start; }
     c.waypoints.reverse();
   }
-  // A connector made another type, keeping its name, label place and style, end texts, colour
-  // and text size.
   function retype(c, t) {
     if (c.type === t) return;
     snapshot();
@@ -2012,7 +1841,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     c.props = fresh.props;
     changed();
   }
-  // Text size and colour, for an element or a connector.
   const SIZES = [0.8, 1, 1.25, 1.5, 2];
   const COLORS = [['Ink', null], ['Blue', '#2563eb'], ['Green', '#16a34a'], ['Red', '#dc2626'], ['Orange', '#ea580c'], ['Purple', '#7c3aed'], ['Teal', '#0d9488'], ['Grey', '#64748b']];
   function setProp(item, key, value) {
@@ -2025,8 +1853,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     { label: 'Text size', icon: 'text', submenu: SIZES.map((k) => ({ label: k === 1 ? 'Normal' : `${Math.round(k * 100)} %`, checked: textScale(item) === k, run: () => setProp(item, 'textScale', k === 1 ? null : k) })) },
     { label: 'Colour', icon: 'draw', submenu: COLORS.map(([label, c]) => ({ label, swatch: c || '#1f2328', checked: itemColor(item) === c, run: () => setProp(item, 'color', c) })) },
   ];
-  // Copy, cut and paste of elements (or the whole diagram), shared across UML editors and
-  // notes through the clipboard (keeping positions, containers and connector waypoints).
   let clip = null, copyText = '', copyKeyAt = -Infinity, pastedAt = -Infinity;
   for (const type of ['copy', 'cut']) root.addEventListener(type, (ev) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || !!ev.target.isContentEditable;
@@ -2055,7 +1881,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     const res = writeUmlClip({ diagram: model.diagram, elements: group.map(clone), connectors: connectors.map(clone), preamble: docPreamble, whole: !e });
     clip = { ...res.clip, pastes: 0 };
     copyText = res.text;
-    try { navigator.clipboard?.writeText?.(res.text)?.catch?.(() => {}); } catch { /* Local clip still kept. */ }
+    try { navigator.clipboard?.writeText?.(res.text)?.catch?.(() => {}); } catch {   }
     return true;
   }
   async function pasteClip(at = null, parsedClip = null) {
@@ -2066,7 +1892,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       else source = clip;
     }
     if (!source?.elements?.length) {
-      try { const txt = await navigator.clipboard?.readText?.(); source = readUmlClipFromText(txt); } catch { /* Unavailable. */ }
+      try { const txt = await navigator.clipboard?.readText?.(); source = readUmlClipFromText(txt); } catch {   }
     }
     if (!source?.elements?.length) return say('Copy an element or diagram first (Ctrl C).');
     if (!clipFitsDiagram(source, model.diagram)) return say(`Cannot paste ${DIAGRAMS[source.diagram]?.label.toLowerCase() || 'those'} elements into a ${DIAGRAMS[model.diagram].label.toLowerCase()}.`, true);
@@ -2074,7 +1900,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       try {
         const drawn = await drawPlantuml(toPlantUml(source, { preamble: source.preamble || [], layout: false }));
         if (drawn?.svg) layoutFromPlantuml(source, drawn.svg);
-      } catch { /* Keep auto-laid-out coordinates. */ }
+      } catch {   }
     }
     const clean = normalizeModel({ diagram: source.diagram, elements: source.elements, connectors: source.connectors });
     snapshot();
@@ -2109,17 +1935,14 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     changed();
     if (empty) requestAnimationFrame(fit);
   }
-  // Starts a connection from `from` that follows the pointer; the next click ends it.
   let pending = null;
   function startConnect(from) {
     pending = { mode: 'connect', type: connectorFor(from), from, start: [from.bounds[0] + from.bounds[2] / 2, from.bounds[1] + from.bounds[3] / 2], line: null, grow: true };
     say('Click another element to connect to it, or empty space to add a connected one (Escape stops).');
   }
 
-  // --- Menu at the pointer: right-click, or a long press ------------------------------
   function menuAt(x, y, pt) {
     const hit = document.elementFromPoint(x, y)?.closest?.('[data-uml-id]');
-    // A line near the pointer comes before the system or package behind it.
     const near = lineInstead(hit, pt);
     const e = near ? null : hit?.dataset.umlKind === 'element' ? model.elements.find((q) => q.id === hit.dataset.umlId) : !hit && pt ? elementAt(pt) : null;
     const c = near || (['connector', 'label', 'endText'].includes(hit?.dataset.umlKind) ? model.connectors.find((q) => q.id === hit.dataset.umlId) : null);
@@ -2174,12 +1997,10 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       const def = CONNECTORS[c.type];
       return menu(x, y, [
         'name' in (def.fields || {}) && { label: 'Rename', icon: 'text', key: 'F2', run: () => rename(c) },
-        // The words at each end (also a click near that end of the line).
         ...((def.ends || hasEndTexts(c.type)) ? [['from', 'start'], ['to', 'end']].map(([end, where]) => ({ label: def.ends ? `Multiplicity at the ${where}` : `Text at the ${where}`, icon: 'text', run: () => rename(c, end) })) : []),
         props,
         !def.toConnector && { label: 'Type', icon: 'link', submenu: DIAGRAMS[model.diagram].connectors.filter((t) => !CONNECTORS[t].toConnector).map((t) => ({ label: CONNECTORS[t].label, iconEl: umlIcon('connector', t), checked: t === c.type, run: () => retype(c, t) })) },
         directed(def) && !def.toConnector && { label: 'Swap direction', icon: 'swap', run: () => { snapshot(); swapEnds(c); changed(); } },
-        // Any head at either end, and the line: an arrow of any kind from this connector.
         !def.message && { label: 'Start head', iconEl: headIcon(headsOf(c).start, true), submenu: () => Object.entries(HEADS).map(([h, label]) => ({ label, iconEl: headIcon(h, true), checked: headsOf(c).start === h, run: () => setProp(c, 'headFrom', h) })) },
         !def.message && { label: 'End head', iconEl: headIcon(headsOf(c).end), submenu: () => Object.entries(HEADS).map(([h, label]) => ({ label, iconEl: headIcon(h), checked: headsOf(c).end === h, run: () => setProp(c, 'headTo', h) })) },
         !def.message && { label: 'Line', iconEl: lineIcon(headsOf(c).line), submenu: () => ['solid', 'dashed'].map((l) => ({ label: l === 'solid' ? 'Solid' : 'Dashed', iconEl: lineIcon(l), checked: headsOf(c).line === l, run: () => setProp(c, 'line', l) })) },
@@ -2208,7 +2029,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     if (drag?.mode === 'connect') { drag.line?.remove(); drag = null; }
     menuAt(ev.clientX, ev.clientY, toModel(ev));
   });
-  // A finger held still for a moment: the same menu.
   let press = null;
   svg.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType !== 'touch') return;
@@ -2221,7 +2041,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   svg.addEventListener('pointerup', unpress, true);
   svg.addEventListener('pointercancel', unpress, true);
 
-  // --- Cheat sheet (?) ---------------------------------------------------------------------
   let help = null;
   function toggleHelp() {
     help ||= cheatSheet(root, {
@@ -2268,19 +2087,15 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   }
   helpBtn.onclick = toggleHelp;
 
-  // --- Bar ----------------------------------------------------------------------------
   kindSelect.onchange = () => {
     if (kindSelect.value === model.diagram) return;
     snapshot();
-    // An empty diagram starts from the example of the new kind; one with work keeps it.
     if (!model.elements.length) setModel({ ...starterModel(kindSelect.value), name: model.name });
     else { model.diagram = kindSelect.value; buildPalette(); changed(); }
     setView(currentView);
   };
   undoBtn.onclick = () => stepHistory(undo, redo);
   redoBtn.onclick = () => stepHistory(redo, undo);
-  // Fingers and pen as on the pages: two- and three-finger taps undo and redo, two fingers or
-  // the pen held still open the quick menu, a hovering pen shows where it points.
   canvas.addEventListener('pointerdown', (ev) => { lastPointerType = ev.pointerType || 'mouse'; }, true);
   const fingers = editorTouch(canvas, {
     undo: () => stepHistory(undo, redo),
@@ -2313,7 +2128,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
           const parsed = parsePlantUml(text);
           docPreamble = parsed.preamble;
           if (!parsed.laidOut && drawPlantuml) {
-            try { const drawn = await drawPlantuml(text); if (drawn?.svg) layoutFromPlantuml(parsed.model, drawn.svg); } catch { /* Auto-laid-out fallback. */ }
+            try { const drawn = await drawPlantuml(text); if (drawn?.svg) layoutFromPlantuml(parsed.model, drawn.svg); } catch {   }
           }
           next = parsed.model;
         } else {
@@ -2327,9 +2142,8 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
     };
     let text;
     try { text = await file.text(); } catch (e) { return say(e.message, true); }
-    // A Visual Paradigm project with several diagrams: which one.
     let list = [];
-    try { list = detectFormat(text) === 'vp-xml' ? vpDiagrams(text).filter((d) => d.shapes) : []; } catch { /* importUml says what is wrong. */ }
+    try { list = detectFormat(text) === 'vp-xml' ? vpDiagrams(text).filter((d) => d.shapes) : []; } catch {   }
     if (list.length < 2) return open(text);
     menu(...below(importBtn), list.map((d) => ({ label: `${d.name || DIAGRAMS[d.kind].label} · ${DIAGRAMS[d.kind].label.toLowerCase()}`, icon: 'uml', run: () => open(text, { diagram: d.index }) })), { title: `${file.name}: which diagram?` });
   };
@@ -2368,8 +2182,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   if (applyBtn) applyBtn.onclick = () => onApply(buildOutput());
   if (cancelBtn) cancelBtn.onclick = () => onCancel();
 
-  // The canvas gets its size once laid out (and again when the window changes): fit again
-  // until the view has been moved by hand.
   const resize = new ResizeObserver(() => { const r = canvas.getBoundingClientRect(); if (r.width < 40 || r.height < 40) return; if (viewMoved) applyView(); else fit(); });
   resize.observe(canvas);
   buildPalette();
@@ -2382,15 +2194,12 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   }
   changed();
   requestAnimationFrame(fit);
-  // Keys (N, 1–9, Shift S, Ctrl Z) go to the editor from the start, as in the chart editor.
   requestAnimationFrame(() => { if (root.isConnected && !root.contains(document.activeElement)) canvas.focus({ preventScroll: true }); });
   return {
     model: () => normalizeModel(model),
-    // What Apply would hand back now (with the PlantUML drawing and preamble when kept).
     output: () => buildOutput(),
     set: (m) => setModel(m),
     select: (id) => { const e = model.elements.find((q) => q.id === id); selected = e ? { kind: 'element', id } : null; changed(); },
-    // Zoom from the page around it: dir 1 in, −1 out, 0 the whole diagram.
     zoom: (dir) => (dir === 0 ? fit() : zoom(dir > 0 ? 1 / 1.25 : 1.25)),
     focus: () => canvas.focus({ preventScroll: true }),
     setView,
@@ -2400,11 +2209,6 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   };
 }
 
-// The editor over a note, full-window. Resolves with the new model, or null.
-// `workspace`: other diagrams of the note to open beside it in tabs (uml-workspace.js):
-// { catalog(), open: [keys open last time], projectFor(entry), onApply({ changes, added, openKeys }),
-// remember(openKeys) }. `key`: this diagram's key in the catalog. Apply hands this diagram back
-// (as without tabs) and the other changed or new ones to onApply first.
 export function openUmlEditor(model, { editing = false, markdown = null, view = null, draw = null, project = null, workspace = null, key = 'this' } = {}) {
   ensureStyles();
   return new Promise((resolve) => {
@@ -2428,14 +2232,12 @@ export function openUmlEditor(model, { editing = false, markdown = null, view = 
       dialog.remove();
       resolve(value);
     };
-    // Keys stay in the editor (the note's shortcuts are not for it).
     dialog.addEventListener('keydown', (e) => e.stopPropagation());
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); });
     dialog.showModal();
     const wrap = (p) => (p ? {
       ...p,
       jumpTo: (occ, currentOut) => {
-        // Another UML diagram of the note opens in a tab, at that element.
         const target = ws && occ?.module !== 'textual-analysis' && workspace.catalog().find((e) => e.data?.partId === occ.partId);
         if (target) {
           const ed = ws.open(target).editor;

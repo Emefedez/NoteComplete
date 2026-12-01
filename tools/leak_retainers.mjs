@@ -1,7 +1,3 @@
-// What keeps detached DOM nodes alive after a feature closes (Chromium, after a web build): runs
-// one of leak_bench.mjs's scenarios a few times, takes a heap snapshot, and prints, for the
-// largest groups of detached nodes, the chain of references that holds them (closest first).
-//   ONLY="Chart editor" node tools/leak_retainers.mjs
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
 const server = await startReader({ port: 0 });
@@ -41,7 +37,6 @@ async function snapshot() {
   await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
   return JSON.parse(chunks);
 }
-// DIFF=1: what grew between 5 and 25 runs, by object name, with the chain holding one of them.
 const tally = (sn) => {
   const mm = sn.snapshot.meta, f = mm.node_fields.length, t = mm.node_types[0];
   const out = new Map();
@@ -88,7 +83,6 @@ for (const i of detached) groups.set(name(i), [...(groups.get(name(i)) || []), i
 console.log(`${detached.length} detached DOM nodes`);
 for (const [n, list] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 4)) {
   console.log(`\n${list.length} × ${n}`);
-  // The shortest chain up to something attached (not detached), breadth first.
   const seen = new Map([[list[0], null]]);
   let queue = [list[0]], found = null;
   while (queue.length && !found) {
@@ -97,7 +91,6 @@ for (const [n, list] of [...groups.entries()].sort((a, b) => b[1].length - a[1].
       for (const [from, via] of retainers[i]) {
         if (seen.has(from)) continue;
         seen.set(from, [i, via]);
-        // Up to what holds the DOM: a function's scope, a collection, the window or a global.
         if (/^closure:|^object:(Map|Set|WeakRef|Window|Array|Object|Promise)\b|NativeContext|Global handles|^synthetic:\(Document DOM trees\)/.test(name(from)) && !/HTML|SVG/.test(name(from))) { found = from; break; }
         next.push(from);
       }

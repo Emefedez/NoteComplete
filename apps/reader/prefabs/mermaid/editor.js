@@ -1,5 +1,3 @@
-// Mermaid editor: the app's standard prefab window — source on the right, live figure in the
-// middle, Undo/Redo, help, Cancel and Apply/Insert, with Ctrl Enter and Escape.
 import { editorShell, field, make } from '../kit/index.js';
 import { normalize, render, hash } from './render.js';
 import { renderSource } from './browser-render.js';

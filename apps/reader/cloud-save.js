@@ -1,8 +1,3 @@
-// "Saving to cloud" in the Export menu: pick one of the clouds already connected in the app,
-// browse its folders (or make a new one), and save the exported file there. A browser button
-// opens the provider's own website in NoteComplete's internal browser for anything the API
-// cannot do (for example a provider that only allows uploads through its web interface).
-// Only the chosen destination is remembered — never credentials.
 const KEY = 'notecomplete-cloud-save-v1';
 const $ = (selector, root = document) => root.querySelector(/^[.#\[]/.test(selector) ? selector : `#${selector}`);
 
@@ -10,7 +5,7 @@ export function readCloudSaveSetting(store = globalThis.localStorage) {
   try { return JSON.parse(store?.getItem(KEY) || '{}') || {}; } catch { return {}; }
 }
 export function writeCloudSaveSetting(value, store = globalThis.localStorage) {
-  try { store?.setItem(KEY, JSON.stringify(value)); } catch { /* Storage is optional. */ }
+  try { store?.setItem(KEY, JSON.stringify(value)); } catch {   }
 }
 
 export function cloudSaveController({ providers = [], status = () => {}, openBrowser = () => {}, store = globalThis.localStorage, doc = globalThis.document }) {

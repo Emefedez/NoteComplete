@@ -88,7 +88,7 @@ test('records an animation without a microphone and captures stroke timings', as
   fakeNow = 2_250;
   added.recordTiming('stroke-1', 0, 0.4);
   added.pause();
-  fakeNow = 10_000; // paused duration must not advance animation elapsed time
+  fakeNow = 10_000;
   added.pause();
   fakeNow = 11_000;
   added.recordTiming('stroke-2', 2, 0.25);

@@ -20,7 +20,6 @@ describe('UML modelId preservation and Textual Analysis linkage', () => {
     assert.equal(e.modelId, 'c-cliente');
     const norm = normalizeModel({ type: 'uml', diagram: 'class', name: 'Dominio', elements: [e], connectors: [] });
     assert.equal(norm.elements[0].modelId, 'c-cliente');
-    // Invalid modelId is dropped.
     const bad = normalizeModel({ type: 'uml', diagram: 'class', elements: [{ id: 'e1', type: 'class', name: 'X', modelId: 'bad id with spaces!' }], connectors: [] });
     assert.equal(bad.elements[0].modelId, undefined);
   });
@@ -99,8 +98,6 @@ describe('buildProjectModel & reconciliation', () => {
     const classDiag = diagrams.find((d) => d.diagram === 'class');
     const ucDiag = diagrams.find((d) => d.diagram === 'useCase');
 
-    // A second class diagram referencing Cliente by name (without modelId yet) and a Sequence diagram
-    // with an actorLifeline for Recepcionista and a lifeline typed by Cliente.
     const secondClassDiag = {
       type: 'uml',
       version: 1,
@@ -143,7 +140,6 @@ describe('buildProjectModel & reconciliation', () => {
     assert.equal(pm.diagrams.length, 5);
     const cliente = pm.byId.get('c-cli');
     assert.ok(cliente, 'Cliente should keep candidate id c-cli');
-    // Appears in: TA (p.0), Class diagram 1 (p.1), Class diagram 2 (p.2), Sequence diagram lifeline (p.3)
     assert.equal(cliente.occurrences.length, 4);
     assert.deepEqual(
       cliente.occurrences.map((o) => [o.pageIndex, o.module, o.role]),
@@ -155,7 +151,6 @@ describe('buildProjectModel & reconciliation', () => {
       ]
     );
 
-    // Actor Recepcionista reconciled across TA, Use Case diagram, and Sequence actorLifeline.
     const recep = pm.byId.get('c-act');
     assert.ok(recep);
     assert.equal(recep.occurrences.length, 3);
@@ -168,14 +163,12 @@ describe('buildProjectModel & reconciliation', () => {
       ]
     );
 
-    // Attribute candidate `correo` has both TA occurrence and Class diagram member occurrence.
     const correo = pm.byId.get('c-mail');
     assert.ok(correo);
     assert.equal(correo.occurrences.length, 2);
     assert.equal(correo.occurrences[1].role, 'member');
     assert.equal(correo.occurrences[1].list, 'attributes');
 
-    // Lookup helpers work from both UML editor and Textual Analysis editor.
     const fromUml = findElementForUml(pm, { diagramId: classDiag.id, elementId: classDiag.elements[0].id });
     assert.equal(fromUml?.modelId, 'c-cli');
     const fromSeq = findElementForUml(pm, { diagramId: seqDiag.id, elementId: 's1' });
@@ -183,7 +176,6 @@ describe('buildProjectModel & reconciliation', () => {
     const fromCand = findElementForCandidate(pm, { analysisId: 'ta-reservas', candidateId: 'c-cli' });
     assert.equal(fromCand?.modelId, 'c-cli');
 
-    // otherOccurrences excludes the current diagram.
     const others = otherOccurrences(cliente, { partId: 'part-cls1' });
     assert.equal(others.length, 3);
     assert.ok(others.every((o) => o.partId !== 'part-cls1'));
@@ -196,7 +188,7 @@ describe('buildProjectModel & reconciliation', () => {
     const tree = modelTree(pm);
     assert.ok(tree.candidateFolders.some((f) => f.folder === 'Clases'));
     assert.ok(tree.candidateFolders.some((f) => f.folder === 'Actores'));
-    assert.ok(tree.groups.some((g) => g.id === 'class' && g.items.length === 3)); // Cliente, Reserva, Factura
+    assert.ok(tree.groups.some((g) => g.id === 'class' && g.items.length === 3));
     assert.ok(tree.groups.some((g) => g.id === 'actor' && g.items.length === 1));
     assert.ok(tree.groups.some((g) => g.id === 'usecase' && g.items.length === 1));
     assert.equal(tree.diagrams.length, 5);
@@ -215,7 +207,6 @@ describe('buildProjectModel & reconciliation', () => {
     const { prefabs } = sampleProject();
     const pm = buildProjectModel(prefabs);
 
-    // Rename Cliente -> Customer everywhere.
     const plan = planRename(prefabs, pm, 'c-cli', 'Customer');
     assert.equal(plan.oldName, 'Cliente');
     assert.equal(plan.newName, 'Customer');
@@ -224,7 +215,6 @@ describe('buildProjectModel & reconciliation', () => {
     const taUpdate = plan.updates.find((u) => u.partId === 'part-ta');
     assert.ok(taUpdate);
     assert.equal(taUpdate.afterSpec.candidates.find((c) => c.id === 'c-cli').name, 'Customer');
-    // Owner reference on `correo` attribute was updated too!
     assert.equal(taUpdate.afterSpec.candidates.find((c) => c.id === 'c-mail').owner, 'Customer');
 
     const cls1Update = plan.updates.find((u) => u.partId === 'part-cls1');
@@ -232,19 +222,16 @@ describe('buildProjectModel & reconciliation', () => {
 
     const cls2Update = plan.updates.find((u) => u.partId === 'part-cls2');
     assert.equal(cls2Update.afterSpec.elements[0].name, 'Customer');
-    // Stamps stable modelId on the previously unlinked diagram element!
     assert.equal(cls2Update.afterSpec.elements[0].modelId, 'c-cli');
 
     const seqUpdate = plan.updates.find((u) => u.partId === 'part-seq');
     assert.equal(seqUpdate.afterSpec.elements.find((e) => e.id === 's2').props.type, 'Customer');
 
-    // Rename an attribute candidate (`correo` -> `email`): updates TA and class diagram attribute list.
     const attrPlan = planRename(prefabs, pm, 'c-mail', 'email');
     assert.equal(attrPlan.totalDiagrams, 2);
     const clsAttrUpd = attrPlan.updates.find((u) => u.partId === 'part-cls1');
     assert.ok(clsAttrUpd.afterSpec.elements[0].props.attributes.some((a) => a.name === 'email'));
 
-    // Single-diagram rename via onlyDiagramKey leaves other diagrams untouched.
     const onlyOne = planRename(prefabs, pm, 'c-cli', 'ClientLocal', { onlyDiagramKey: 'p2:part-cls2' });
     assert.equal(onlyOne.totalDiagrams, 1);
     assert.equal(onlyOne.updates[0].partId, 'part-cls2');
@@ -253,8 +240,6 @@ describe('buildProjectModel & reconciliation', () => {
   it('survives renames via modelId / origin.candidates on subsequent scans', () => {
     const { prefabs } = sampleProject();
     const pm1 = buildProjectModel(prefabs);
-    // Suppose only Class diagram 1 was renamed from Cliente -> ClientA locally;
-    // because it has modelId: 'c-cli' and origin.candidates, it STILL stays linked to TA candidate c-cli!
     const mutated = prefabs.map((p) => {
       if (p.partId !== 'part-cls1') return p;
       const copy = structuredClone(p.spec);

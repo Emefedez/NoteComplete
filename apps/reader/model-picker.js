@@ -1,8 +1,3 @@
-// A model dropdown for an AI tool: the tool's default, the models it offers,
-// and "Other…" for a name typed by hand. The choice is remembered per tool.
-// The dropdown opens at once with the list kept on this device; the tool is asked
-// again in the background and its answer replaces the list, keeping the choice
-// when it is still offered (listing models can take many seconds, e.g. `agy models`).
 import { icon } from './icons.js';
 import { smallSetting, rememberSmall } from './small-model.js';
 
@@ -10,24 +5,18 @@ const OTHER = '__other';
 const storageKey = provider => `notecomplete-ai-model:${provider}`;
 const listKey = provider => `notecomplete-ai-models:${provider}`;
 
-// The options for a model list and a choice: [options, selected value, text for Other].
-// A typed name stays under Other unless the list now offers it; a listed model that
-// is gone falls back to the tool's default.
 export function modelOptions(models, choice, typed = false, defaultLabel = 'Tool default') {
   const options = [[defaultLabel, ''], ...models.map(m => [m.label, m.id]), ['Other…', OTHER]];
   if (!choice || models.some(m => m.id === choice)) return { options, value: choice, other: '' };
   return typed ? { options, value: OTHER, other: choice } : { options, value: '', other: '' };
 }
 
-// Models whose label or id contains every word typed (any order, any case).
 export function filterModels(models, query) {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   return models.filter(m => { const text = `${m.label} ${m.id}`.toLowerCase(); return words.every(w => text.includes(w)); });
 }
-const SEARCH_FROM = 8; // shorter lists need no search
+const SEARCH_FROM = 8;
 
-// A magnifier beside the dropdown: type to narrow a long list (OpenCode offers hundreds)
-// and pick from it. `pick(id)` selects it as the dropdown would.
 function searchButton(select, models, current, pick) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -109,14 +98,10 @@ function manageButton(after, open) {
   return button;
 }
 
-// Small model (small-model.js), beside every model list: the work split into
-// one page at a time. Remembered per tool; on by default for the model in this
-// app. The badge says when the chosen model cannot read page images.
 function smallControls(after) {
   const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
   const label = document.createElement('label');
   label.className = 'small-model';
-  // Named for what it does: it does not choose a model (the list beside it does).
   label.title = 'One page at a time: each page is read and worked on alone, in short steps, then merged. Best for small models such as the one in this app; for large AI tools it is slower and sees less at once.';
   label.append(box, ' One page at a time');
   const badge = Object.assign(document.createElement('span'), { className: 'text-only-badge', textContent: 'Text only', hidden: true });
@@ -125,8 +110,6 @@ function smallControls(after) {
   return { box, badge };
 }
 
-// Every picker gets the magnifier (it hides itself for short lists): study (quiz,
-// flashcards), explain, handwriting conversion and chat alike.
 export function modelPicker(select, other, ai, { search = true } = {}) {
   let provider = '', loads = 0, models = [];
   const finder = search ? searchButton(select, () => models, () => select.value, id => {
@@ -134,8 +117,6 @@ export function modelPicker(select, other, ai, { search = true } = {}) {
     if (select.value !== id) return;
     select.dispatchEvent(new Event('change'));
   }) : null;
-  // Tools whose models live on this device (the model in this app, local-ai.js)
-  // get a button to see and delete what is downloaded.
   const manage = typeof ai.manage === 'function' ? manageButton(finder?.button || select, () => ai.manage(provider)) : null;
   const small = smallControls(manage || finder?.button || select);
   const capabilities = () => ai.capabilities?.(provider, value()) || { vision: true, contextTokens: 0 };
@@ -143,7 +124,7 @@ export function modelPicker(select, other, ai, { search = true } = {}) {
   small.box.addEventListener('change', () => rememberSmall(provider, small.box.checked));
   const read = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
   function remember() {
-    try { localStorage.setItem(storageKey(provider), value()); } catch { /* Optional. */ }
+    try { localStorage.setItem(storageKey(provider), value()); } catch {   }
   }
   function value() {
     return select.value === OTHER ? other.value.trim() : select.value;
@@ -164,16 +145,14 @@ export function modelPicker(select, other, ai, { search = true } = {}) {
     small.box.checked = smallSetting(next, { ai });
     const mine = ++loads;
     let cached = [];
-    try { cached = JSON.parse(read(listKey(next), '[]')) || []; } catch { /* Kept list unreadable: start empty. */ }
-    // A saved name the kept list does not offer was typed by hand (or the list is not known yet).
+    try { cached = JSON.parse(read(listKey(next), '[]')) || []; } catch {   }
     const saved = read(storageKey(next), read('notecomplete-ai-model', '')) || '';
     fill(cached, saved, true);
     select.disabled = false;
-    // Ask the tool again; its answer replaces the list without closing anything.
     (async () => {
       const models = await (ai.models?.(next, { fresh: true }) ?? Promise.resolve(null)).catch(() => null);
       if (mine !== loads || !Array.isArray(models)) return;
-      if (models.length) { try { localStorage.setItem(listKey(next), JSON.stringify(models)); } catch { /* Optional. */ } }
+      if (models.length) { try { localStorage.setItem(listKey(next), JSON.stringify(models)); } catch {   } }
       const list = models.length ? models : cached;
       const typed = select.value === OTHER, choice = value();
       fill(list, choice, typed);
@@ -190,7 +169,6 @@ export function modelPicker(select, other, ai, { search = true } = {}) {
   return {
     load,
     get value() { return value(); },
-    // What a request needs to know: split into small steps, and whether the model reads images.
     get small() { return small.box.checked; },
     get vision() { return capabilities().vision !== false; },
     get contextTokens() { return capabilities().contextTokens || 0; },

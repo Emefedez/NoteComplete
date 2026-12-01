@@ -1,11 +1,6 @@
-// The exam's figures and SVG helpers live in the prefab modules (docs/PREFAB-MODULES.md);
-// they are re-exported here so the exam code and its importers stay as they were.
 import { escapeHtml, evalMathExpr, sanitizeSvg } from './prefabs/kit/svg.js';
 import { normalizeVisualSpec, renderVisualSvg } from './prefabs/charts/render.js';
 export { escapeHtml, evalMathExpr, sanitizeSvg, normalizeVisualSpec, renderVisualSvg };
-// AI Exam prompt, sanitizer, and A4 HTML builder styled after Examen_Extenso_Temario_1_ACII.html,
-// using visible answer/theory blocks tagged with [data-tape-answer] instead of <details> dropdowns
-// so generated PDF pages receive exact-fit Noteful Tape overlays.
 
 let katexMod = null;
 export async function ensureExamMathRenderer() {
@@ -41,7 +36,6 @@ const FOCUS_RULES = {
   random: 'Random sampling: pick an unpredictable, varied assortment of concepts from anywhere in the sources — mixing headline theorems with subtle details, edge cases, and atypical combinations.',
 };
 
-// Splits exam prose into plain text and $...$ / $$...$$ LaTeX segments without misreading prices like "$5 and $10".
 export function splitExamMath(text) {
   const source = String(text ?? '');
   const parts = [];
@@ -97,13 +91,8 @@ function formatInlinePlain(s) {
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
 }
 
-// Text with line breaks as separate lines and blank lines as paragraphs, each its own element
-// so a long solution can be split between pages (exam-pdf.js) and reads airy once the tape is off.
-// A step starts a line: "1." "2)" "a)" "Paso 3:" "Step 2 —"; its label goes bold.
 const STEP_RE = /^((?:\d{1,2}|[a-z])[.)]|(?:Paso|Step|Fase|Phase|Parte|Part|Caso|Case)\s+\w{1,3}\s*[:.)\u2014-])\s+/i;
 const BULLET_RE = /^[-*\u2022\u2013]\s+/;
-// A heading prefix ("Ejecución secuencial:", "Monolítico —") or a short line ending in ":"
-// goes bold, as section titles of a solution; formulas ("t = 0–4:") do not.
 const HEAD_RE = /^([\p{L}][\p{L}\p{N} ()'’/.,-]{0,38}?)(\s*(?::|\u2014|\u2013 ))(?=\s|$)/u;
 function boldHead(text, katex) {
   if (/\*\*/.test(text.slice(0, 4))) return renderRichExamHtml(text, katex);
@@ -116,7 +105,6 @@ export function renderExamParagraphs(value, katex = katexMod) {
   return paras.map((para) => {
     let inStep = false;
     const lines = para.split('\n').filter((l) => l.trim()).map((raw) => {
-      // Indent: spaces in the text (2 per level), or being a line under a step.
       const lead = Math.min(3, Math.floor((raw.match(/^ */)[0].length) / 2));
       const line = raw.trim();
       const step = line.match(STEP_RE);
@@ -135,7 +123,6 @@ export function renderExamParagraphs(value, katex = katexMod) {
   }).join('');
 }
 
-// Renders LaTeX ($...$, $$...$$) using bundled KaTeX MathML so formulas print natively in offline A4 PDFs.
 export function renderRichExamHtml(value, katex = katexMod) {
   const source = String(value ?? '');
   if (!source) return '';
@@ -157,11 +144,9 @@ export function renderRichExamHtml(value, katex = katexMod) {
   }).join('');
 }
 
-// ---- Structured Math / Engineering Visuals & Safe SVG Sanitizers ----
 
 
 
-/** Renders a normalized visual spec (inline `<svg>` or `cutout` `<img>`) into safe `.prob-visual` HTML. */
 export function renderVisualHtml(rawSpec) {
   const spec = normalizeVisualSpec(rawSpec);
   if (!spec) return '';
@@ -179,13 +164,11 @@ export function renderVisualHtml(rawSpec) {
   return (
     `<figure class="prob-visual">`
     + rendered.svg
-    // A caption that only repeats the figure's title (drawn inside it) is left out.
     + (rendered.caption && rendered.caption !== spec.title ? `<figcaption class="prob-visual-caption">${renderRichExamHtml(rendered.caption)}</figcaption>` : '')
     + `</figure>`
   );
 }
 
-/** Converts a visual spec into a NoteComplete MCP `!draw` block (or caption note for raster cutouts). */
 export function renderVisualMcpMarkdown(rawSpec) {
   const spec = normalizeVisualSpec(rawSpec);
   if (!spec) return '';
@@ -830,7 +813,6 @@ function wrapExamHtmlDocument(title, blocks, { interactiveFallback = false } = {
 </html>`;
 }
 
-// ---- Stage 1 / Stage 2 / Stage 3 parallel exam planning & solving ----
 
 export function buildSourceCatalog(docs = [], maxExcerptChars = 360) {
   return (docs || []).map((d, idx) => {
@@ -851,7 +833,6 @@ export function buildFallbackExamPlan(docs = [], { countMode = 'auto', count = 1
 
   const buckets = Array.from({ length: desiredChunks }, () => ({ docIndices: [], chars: 0 }));
   docs.forEach((d, idx) => {
-    // Place each doc into the lightest bucket so parallel subagents finish at similar times.
     let best = 0;
     for (let i = 1; i < buckets.length; i++) {
       if (buckets[i].chars < buckets[best].chars) best = i;
@@ -943,7 +924,6 @@ export function cleanExamPlan(raw, docs = [], { countMode = 'auto', count = 12 }
 
   if (!valid.length) return { title: '', subtitle: '', chunks: buildFallbackExamPlan(docs, { countMode, count }) };
 
-  // Ensure every document was assigned somewhere.
   const covered = new Set(valid.flatMap((c) => c.docIndices));
   for (let i = 0; i < (docs?.length || 0); i++) {
     if (!covered.has(i)) valid[i % valid.length].docIndices.push(i);
@@ -964,7 +944,6 @@ export function cleanExamPlan(raw, docs = [], { countMode = 'auto', count = 12 }
   };
 }
 
-// Deterministic Stage-3 Composer: stitches ordered parallel worker JSON results without extra LLM calls.
 export function mergeExamSections(chunkExams = [], { title = '', subtitle = '' } = {}) {
   const sections = [];
   const seenPrompts = new Set();
@@ -997,7 +976,6 @@ export function mergeExamSections(chunkExams = [], { title = '', subtitle = '' }
   };
 }
 
-// ---- Solve Fed Exam: Stage 1 Splitter -> Stage 2 Parallel Solvers -> Stage 3 Alternating Composer ----
 
 export function splitExamHeuristically(sourcesText = '', title = 'Solved Exam') {
   const text = String(sourcesText || '').trim();
@@ -1176,7 +1154,6 @@ export function cleanSolvedExercise(raw, fallbackEx = {}, index = 0) {
 
   const fallbackVisual = normalizeVisualSpec(fallbackEx.visual ?? fallbackEx.figure ?? null);
   const rawVisual = normalizeVisualSpec(raw?.visual ?? raw?.figure ?? null);
-  // Preserve resolved cutout dataUrl from fallbackEx if the LLM echoed cutout without dataUrl
   const visual = fallbackVisual?.type === 'cutout' && fallbackVisual.dataUrl && (!rawVisual || (rawVisual.type === 'cutout' && !rawVisual.dataUrl))
     ? fallbackVisual
     : (rawVisual || fallbackVisual);
@@ -1203,7 +1180,6 @@ export function cleanSolvedExercise(raw, fallbackEx = {}, index = 0) {
   };
 }
 
-// Deterministic Stage-3 Composer (A4 PDF): Exercise N (Steps a, b, c) -> NEW PAGE -> Solution (Exercise N) (a, b, c) -> NEW PAGE ...
 export function buildSolvedExamHtml(solvedExam, { showTheory = true, tapeSolutions = false, interactiveFallback = false } = {}) {
   const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
   const exercises = Array.isArray(solvedExam?.exercises) ? solvedExam.exercises : [];
@@ -1221,7 +1197,6 @@ export function buildSolvedExamHtml(solvedExam, { showTheory = true, tapeSolutio
   );
 
   exercises.forEach((ex, idx) => {
-    // 1. Exercise Question + Steps page
     const qParts = [];
     qParts.push(`<article class="prob-card solve-card-free">`);
     qParts.push(
@@ -1266,7 +1241,6 @@ export function buildSolvedExamHtml(solvedExam, { showTheory = true, tapeSolutio
     qParts.push(`</article>`);
     blocks.push(qParts.join('\n'));
 
-    // 2. NEW PAGE -> Worked Solution (Exercise N)
     blocks.push(`<div class="page-break"></div>`);
 
     const sParts = [];
@@ -1318,7 +1292,6 @@ export function buildSolvedExamHtml(solvedExam, { showTheory = true, tapeSolutio
   return wrapExamHtmlDocument(solvedExam.title || 'Solved Exam', blocks, { interactiveFallback: interactiveFallback && tapeSolutions });
 }
 
-// Deterministic Stage-3 Composer (MCP Ink Engine): emits NoteComplete dialect Markdown with \pagebreak, !tape, !draw, and $...$/$$...$$ native math boxes.
 export function buildSolvedExamMcpMarkdown(solvedExam, { tapeSolutions = false, showTheory = true } = {}) {
   const exercises = Array.isArray(solvedExam?.exercises) ? solvedExam.exercises : [];
   if (!exercises.length) throw Error('No solved exercises to compose.');

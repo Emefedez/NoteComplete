@@ -60,11 +60,9 @@ test("bounded by the SVG text held", () => {
   cache.put(2, view(2, 10), cache.generation);
   assert.equal(cache.get(0), null);
   assert.equal(cache.chars, 20);
-  // A page larger than the whole budget is not kept, and takes nothing out.
   cache.put(3, view(3, 30), cache.generation);
   assert.equal(cache.get(3), null);
   assert.equal(cache.views.size, 2);
-  // The same page again replaces its view.
   cache.put(1, view(1, 5), cache.generation);
   assert.equal(cache.chars, 15);
 });

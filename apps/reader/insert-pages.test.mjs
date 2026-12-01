@@ -13,7 +13,6 @@ test('A4 in Noteful page units matches the corpus size', () => {
 });
 
 test('PDF pages keep their scale and widen like Temas1+2 when space is added', () => {
-  // 720×540 pt slides, extra space to the right: 1320×990 PDF on a 2640-wide page.
   const pages = pdfPages('slides', [[720, 540], [720, 540], [595, 842]], 0, 1, 'right100');
   assert.equal(pages.length, 2);
   assert.ok(close(pages[0].size[0], 2640) && close(pages[0].size[1], 990));

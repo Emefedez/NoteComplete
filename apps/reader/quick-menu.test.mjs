@@ -10,7 +10,6 @@ test('the menu moves in from the edges so it stays whole on screen', () => {
   const view = { width: 400, height: 800 };
   assert.deepEqual(fitCentre(10, 790, 140, view), { x: 148, y: 652 });
   assert.deepEqual(fitCentre(200, 400, 140, view), { x: 200, y: 400 });
-  // Narrower than the menu: centred.
   assert.deepEqual(fitCentre(10, 400, 250, view), { x: 200, y: 400 });
 });
 
@@ -33,10 +32,10 @@ test('a crowded outer ring grows so its items keep a gap', () => {
 test('settings sit in the same places for every tool: colours on top, sizes below, small to large left to right', () => {
   const items = (n) => Array.from({ length: n }, (_, i) => ({ key: i }));
   for (const sections of [
-    { top: items(5), bottom: items(4), left: items(1), right: items(2) }, // pen
-    { top: items(5), bottom: items(4), left: items(3), right: items(2) }, // highlighter
-    { top: items(5), bottom: items(5), left: items(3), right: items(2) }, // shapes
-    { bottom: items(4), right: items(2) },                                // eraser
+    { top: items(5), bottom: items(4), left: items(1), right: items(2) },
+    { top: items(5), bottom: items(4), left: items(3), right: items(2) },
+    { top: items(5), bottom: items(5), left: items(3), right: items(2) },
+    { bottom: items(4), right: items(2) },
   ]) {
     const { radius, positions, size } = layoutSections(sections);
     const xs = (k) => positions[k].map((p) => p.x), ys = (k) => positions[k].map((p) => p.y);
@@ -57,7 +56,6 @@ test('settings sit in the same places for every tool: colours on top, sizes belo
 
 test('a crowded ring tightens its items before it grows', () => {
   const items = (n) => Array.from({ length: n }, (_, i) => ({ key: i }));
-  // Shapes with eight kinds, three fills, five colours, undo and redo.
   const crowded = { top: items(5), bottom: items(8), left: items(3), right: items(2) };
   const tight = layoutSections(crowded);
   assert.equal(tight.size, 32, 'smaller items');

@@ -1,4 +1,11 @@
-## What's new in 2.0.73
+## What's new in 2.0.74
+
+- **Markdown writer.** Line numbers use a slimmer shaded gutter with the active line highlighted. Secondary view controls move into a compact menu on narrower windows.
+- **Split preview and Find.** Preview refreshes keep the scroll position across table updates. Searching and mapping selections are faster in long documents, and wide tables fade where columns continue offscreen.
+- **Math calculator.** The calculator and LaTeX adapter share superscript parsing, including mixed forms such as `x⁽13)`.
+- **Markdown audio and images.** Timestamps at the end of recordings highlight correctly. Repeated local pictures share a file read, and late image loads stay scoped to the document that requested them.
+
+## 2.0.73
 
 - **ODT equations in Markdown.** Reopening an OpenDocument restores inline and display formulas, reusing original LaTeX where available.
 - **ODT text formatting.** Markdown exports and reimports highlight, underline, and text colors. Prefab descriptions supply a readable image caption in Markdown.

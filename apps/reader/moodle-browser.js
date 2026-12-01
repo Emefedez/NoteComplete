@@ -1,10 +1,3 @@
-// Moodle Cloud Browser & Student Sidebar for NoteComplete:
-//  - Lets you pick your Moodle (Moovi — UVIGO pre-configured with SAML2 SSO, or any custom Moodle).
-//  - Navigate Courses → Sections / Folders → Resources directly inside NoteComplete.
-//  - Normal download (click to open & save to library) AND bulk download (Queue / Select / Queue all).
-//  - "Open in browser" button opens the EXACT page you are viewing (dashboard, course, folder, or item).
-//  - Moodle Student Sidebar (floating panel): Upcoming deadlines, Grades, Announcements,
-//    Ask AI about your Moodle context, and MCP setup snippets (`open-moodle` / `moodle-student-bridge`).
 import { icon } from './icons.js';
 import { floatingWindow } from './floating.js';
 import { queueButton, markQueueDone, setQueueButton, selectionCheck, updateQueueControls as queueControls } from './queue-controls.js';
@@ -38,14 +31,14 @@ export function moodleBrowser({
 } = {}) {
   const $ = (id) => document.getElementById(id);
   const readCfg = () => { try { return JSON.parse(store?.getItem(CONFIG_KEY) || '{}') || {}; } catch { return {}; } };
-  const saveCfg = (c) => { try { store?.setItem(CONFIG_KEY, JSON.stringify(c)); } catch { /* Optional. */ } };
+  const saveCfg = (c) => { try { store?.setItem(CONFIG_KEY, JSON.stringify(c)); } catch {   } };
 
   const cfg = readCfg();
   let presets = FALLBACK_PRESETS;
   let session = null;
   let visible = false;
   let loading = false;
-  let view = 'courses'; // 'courses' | 'course' | 'folder'
+  let view = 'courses';
   let courses = [];
   let currentCourse = null;
   let currentCourseUrl = '';
@@ -95,7 +88,6 @@ export function moodleBrowser({
     else window.open(target, '_blank', 'noopener,noreferrer');
   }
 
-  // Adapter matching download-queue.js client contract: download(doc, signal, onProgress) -> Blob/File
   const moodleQueueClient = {
     async download(doc, _signal, onProgress) {
       onProgress?.(1, 3);
@@ -275,7 +267,7 @@ export function moodleBrowser({
     const base = raw.split('/').pop() || '';
     if (!base) return '';
     let decoded = base;
-    try { decoded = decodeURIComponent(base); } catch { /* ignore */ }
+    try { decoded = decodeURIComponent(base); } catch {   }
     const m = decoded.match(/\.([a-z0-9]{1,7})$/i);
     if (!m) return '';
     const ext = m[1].toLowerCase();
@@ -602,7 +594,6 @@ export function moodleBrowser({
         list.append(header);
       }
 
-      // Group items by file type in priority order (PDF first, then R, Office, Code, Images, Archives, Folders, Files, Activities).
       const byType = new Map();
       for (const item of filtered) {
         const cat = classifyMoodleItem(item);
@@ -776,7 +767,6 @@ export function moodleBrowser({
     }
   }
 
-  // ---- Moodle Student Sidebar (Deadlines, Grades, Announcements, Ask AI, MCP) ----
 
   function ensureSidebar() {
     if (sidebarDialog) return sidebarDialog;
@@ -996,7 +986,7 @@ export function moodleBrowser({
             ai.providers().catch(() => []),
           ]);
           let prov = '';
-          try { prov = store?.getItem('notecomplete-ai-provider') || ''; } catch { /* ignore */ }
+          try { prov = store?.getItem('notecomplete-ai-provider') || ''; } catch {   }
           if (!prov || !provs.some((p) => p.id === prov && p.available)) {
             prov = provs.find((p) => p.available)?.id || '';
           }
@@ -1158,7 +1148,6 @@ export function moodleBrowser({
     void renderSidebarTab();
   }
 
-  // ---- Wire DOM controls ----
   function wire() {
     const presetSel = $('moodlePreset');
     if (presetSel && !presetSel.options.length) {
@@ -1279,10 +1268,6 @@ export function moodleBrowser({
       if ($('moodleSearch')) $('moodleSearch').value = search;
       renderList();
     },
-    /**
-     * Searches documents in the currently chosen Moodle course (or folder / course list)
-     * for the Global Search Bar, returning structured matches with open & browser actions.
-     */
     searchDocs(rawQuery) {
       const q = String(rawQuery || '').trim().toLowerCase();
       if (!q || !session?.connected) return [];

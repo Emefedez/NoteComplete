@@ -1,6 +1,3 @@
-// The diagram module's hooks (prefabs/uml/module.json): UML diagrams of every kind and node
-// graphs, drawn by uml.js (or PlantUML's own SVG, kept in the spec, when that drawing was
-// chosen), named for menus, and its picker cards built from the diagram kinds.
 import { DIAGRAMS, renderUml, starterModel, umlName } from '../../uml.js';
 
 function svgSize(svg) {
@@ -21,7 +18,6 @@ export function render(spec) {
 
 export const name = (spec) => umlName(spec);
 
-// The node graph first, then every UML kind (the full editor last, marked not recommended).
 export function prefabs() {
   return [
     { id: 'tree', group: 'diagram', label: 'Tree or node graph', hint: 'Nodes and arrows: trees, automata, graphs. Drag from a node to connect or grow it', icon: 'share', spec: starterModel('graph') },

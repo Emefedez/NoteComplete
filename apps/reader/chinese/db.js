@@ -1,14 +1,8 @@
-// The IndexedDB database of Chinese mode, "notecomplete-chinese" (docs/CHINESE-INPUT.md §4.6,
-// §7.4), shared by user-dict.js (stores "chosen", "words"), practice.js ("practice") and anything
-// later. Opened without a version, so whoever opens it first never blocks the others; when a
-// store someone needs is missing, it is opened again one version up and the missing stores are
-// made. Every caller lists the stores it needs: `chineseDb(["practice"])`.
 export const DB_NAME = 'notecomplete-chinese';
-// Every store anyone uses, made together whenever one is missing: { name: keyPath options }.
 export const STORES = {
   chosen: {},
   words: {},
-  packs: {}, // packs.js: installed HSK expansions, key = pack id
+  packs: {},
   practice: { keyPath: 'id', autoIncrement: true },
 };
 const opening = new Map();
@@ -27,7 +21,6 @@ function open(version) {
   r.onblocked = () => console.warn(`${DB_NAME}: an older tab keeps the database open`);
   return request(r).then((db) => { db.onversionchange = () => { db.close(); opening.clear(); }; return db; });
 }
-// The database with `needs` (store names) present. Rejects where IndexedDB is missing.
 export function chineseDb(needs = Object.keys(STORES)) {
   const key = needs.join(',');
   if (!opening.has(key)) {
@@ -42,7 +35,6 @@ export function chineseDb(needs = Object.keys(STORES)) {
   }
   return opening.get(key);
 }
-// One transaction's work: `fn(store)` → a value or a request; resolves after it commits.
 export async function withStore(name, mode, fn) {
   const db = await chineseDb([name]);
   return new Promise((resolve, reject) => {

@@ -1,11 +1,3 @@
-// Browser check of translating Chinese and the Chinese overlays (docs/CHINESE-INPUT.md §16):
-// Chinese selected in a text box being typed shows the bar (Translate, Look up, Stroke order,
-// Listen); Translate shows the translation (the services are stand-ins here), es | en asks again,
-// Colours matches each word to its part; right-click and Shift + right-click inside the box being
-// typed open the character's panel and never remove the box; the panel's es | en shows Spanish
-// meanings; Chinese printed in a PDF opens its panel on Shift + right-click and shows the bar
-// when selected; the grab tool offers 中 over Chinese. Needs a web build with vendor/chinese.
-//   node tools/chinese_translate_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +10,6 @@ const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
 const TEXT = '我喜欢学中文';
-// The stand-in services: the sentence, each word alone, and dictionary meanings into Spanish.
 const ES = { [TEXT]: 'Me gusta aprender chino', 我: 'me', 喜欢: 'gustar', 学: 'aprender', 中文: 'chino', good: 'bueno', well: 'bien' };
 const EN = { [TEXT]: 'I like to learn Chinese', 我: 'I', 喜欢: 'like', 学: 'learn', 中文: 'Chinese' };
 const asked = [];
@@ -50,7 +41,6 @@ try {
   await p.keyboard.insertText(TEXT);
   await sleep(300);
 
-  // ── Right-click and Shift + right-click inside the box being typed: the panel, the box stays ──
   const area = p.locator('.text-editor');
   const charAt = (i) => area.evaluate((a, k) => {
     const r = a.getBoundingClientRect(), cs = getComputedStyle(a), c = document.createElement('canvas').getContext('2d');
@@ -73,7 +63,6 @@ try {
   assert.equal(await area.count(), 1);
   console.log('· right-click and Shift + right-click in the box being typed open 喜 / 中, the box stays');
 
-  // ── The panel's es | en ──
   await win.locator('.zh-lang button[data-lang="es"]').click();
   await p.waitForFunction(() => document.querySelector('.zh-lookup .zh-lang button[data-lang="es"]')?.getAttribute('aria-pressed') === 'true' && /\[|chino|bueno/.test(document.querySelector('.zh-lookup .zh-lk-meanings')?.textContent || ''), null, { timeout: 8000 });
   assert.ok(asked.some((a) => a.startsWith('en>es:')), 'meanings asked in Spanish');
@@ -83,8 +72,6 @@ try {
   await win.locator('.pk-window-close').click();
   console.log('· es | en in the panel');
 
-  // ── Selected Chinese: the bar, Translate, es | en, Colours ──
-  // (Pressing in the panel finished the box: typed again with the Text tool.)
   if (!(await area.count())) {
     await p.evaluate(() => document.querySelector('[data-tool=text]').click());
     await p.mouse.click(hx, hy);
@@ -114,7 +101,6 @@ try {
   await p.waitForFunction((t) => [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item] text')].some((e) => e.textContent.includes(t)), TEXT, { timeout: 8000 });
   assert.equal(await itemCount(p) >= 1, true, 'the box was written');
 
-  // ── Grab over the box: 中 → the bar ──
   await p.evaluate(() => document.querySelector('[data-tool=grab]')?.click());
   const box = await p.locator('.sheet[data-page="0"] .render [data-item] text').first().boundingBox();
   await p.mouse.move(box.x - 10, box.y - 10);
@@ -128,7 +114,6 @@ try {
   console.log('· grab: 中 shows the bar');
   await p.keyboard.press('Escape');
 
-  // ── Export: pinyin over the Chinese exactly as the view shows it, and the text in the first PNG ──
   await p.evaluate(() => document.querySelector('[data-tool=pan]')?.click());
   const exportOnce = async (kind) => {
     await p.evaluate(() => { document.getElementById('exportOpen').click(); document.getElementById('exportTabExport').click(); });
@@ -142,7 +127,6 @@ try {
     await sleep(200);
     return file;
   };
-  // Dark pixels (the text) and coloured ones (pinyin in tone colours) of a PNG.
   const inkOf = (file) => p.evaluate(async (data) => {
     const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
@@ -165,7 +149,6 @@ try {
   await p.evaluate(() => document.getElementById('zhRubyToggle').click());
   console.log('· export follows the pinyin shown or hidden; the first PNG has its text');
 
-  // ── A PDF with Chinese: Shift + right-click on a character, and the bar for a selection ──
   const tmp = mkdtempSync(path.join(tmpdir(), 'zh-pdf-'));
   const pdfPath = path.join(tmp, 'chinese.pdf');
   const maker = await ctx.newPage();
@@ -194,7 +177,6 @@ try {
   if (DIR) await q.screenshot({ path: `${DIR}/pdf-shift-right-click.png` });
   await q.locator('.zh-lookup .pk-window-close').click();
   console.log('· PDF: Shift + right-click on 学 opens its panel');
-  // Select the PDF's text with the mouse: the bar.
   await q.mouse.move(pt[0] - 70, pt[1]);
   await q.mouse.down();
   await q.mouse.move(pt[0] + 40, pt[1], { steps: 8 });

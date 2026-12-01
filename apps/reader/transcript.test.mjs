@@ -29,7 +29,6 @@ test('transcripts isolate recordings, click to seek, and stop workers on reset',
   controller.buttons[0].onclick(); controller.update();
   assert.deepEqual(seeks, [1]);
   assert.equal(controller.buttons[0].attrs['aria-current'], 'true');
-  // A running job survives switching recordings, shows its partial text greyed, and only Cancel or reset stops it.
   let terminated = false;
   controller.job = { asset: { id: 'c' }, partial: [{ text: 'parcial' }], worker: { terminate() { terminated = true; } } };
   controller.select({ id: 'b' });
@@ -107,7 +106,6 @@ test('cut audio text is merged and shown in the transcript dropdown', async () =
   controller.onwords = (asset, words) => reported.push([asset.id, words.map(w => w.text)]);
   controller.select({ id: 'a' });
   nodes.get('transcriptPanel').open = false;
-  // Simulate segment words being shown in the transcript dropdown (from audio cut).
   const seg = [{ text: 'corte', start: 10, end: 11 }, { text: 'aquí', start: 11, end: 12 }];
   controller.results.set('a', seg);
   controller.showRangeWords({ id: 'a' }, seg, seg, 'audio');
@@ -115,7 +113,6 @@ test('cut audio text is merged and shown in the transcript dropdown', async () =
   assert.deepEqual(controller.words.map(w => w.text), ['corte', 'aquí']);
   assert.equal(controller.buttons.length, 2);
   assert.equal(controller.full.has('a'), false);
-  // When a full transcript is present, transcribeRange pulls the range and scrolls the dropdown to that window.
   const many = Array.from({ length: 250 }, (_, i) => ({ text: `w${i}`, start: i, end: i + 0.8 }));
   controller.finish(many, { id: 'a' });
   assert.equal(controller.full.has('a'), true);

@@ -31,7 +31,6 @@ test('links written in handwriting become link targets; only web links and app a
 });
 
 test('PDF text keeps the file’s order: two columns read one after the other', () => {
-  // Left column "a b" / "c d", right column "x y" / "z", written column by column.
   const pdf = [word('a', 10, 100), word('b', 60, 100), word('c', 10, 120), word('d', 60, 120), word('x', 300, 100), word('y', 350, 100), word('z', 300, 120)];
   assert.deepEqual(textLines({ pdf }).map(l => l.words.map(w => w.text).join(' ')), ['a b', 'c d', 'x y', 'z']);
 });
@@ -57,8 +56,6 @@ test('pieces of one word that touch take no space between them', async () => {
 
 test('a spaced-out title read by glyph copies as its words', async () => {
   const { spaced } = await import('./text-layer.js');
-  // pdf-background.js textWords joins the letters ("ARQUITECTURA", "DE"); the PDF's space before
-  // "DE" keeps the space even where the gap is narrow, and none comes inside a joined word.
   const lines = textLines({ pdf: [
     { text: 'AC', box: [46, 32, 8, 5], space: false },
     { text: 'ARQUITECTURA', box: [64, 30, 76, 8], space: true },

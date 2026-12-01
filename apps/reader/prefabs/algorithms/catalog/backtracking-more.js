@@ -1,6 +1,3 @@
-// Backtracking (activity 9) on the activity's test data: give change, fill a flash drive,
-// subset sum (subgroups), sudoku, a word path through a grid (rehearseWords) and the puzzle
-// of cards. Each tries a choice, goes on, and undoes it when that way ends badly.
 import { lineFinder, ints, clampInt, rng } from './common.js';
 
 function rows(text, count, what) {

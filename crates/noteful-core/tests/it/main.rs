@@ -1,7 +1,3 @@
-//! The core's integration tests, built as one program: Cargo compiles and links every
-//! file directly under `tests/` separately, so each area is a module here instead.
-
-/// Sample notes, embedded once for every module.
 mod samples {
     pub static EXAM: &[u8] = include_bytes!("../../../../samples/Examen wuolah.noteful");
     pub static PRACTICE_BOOK: &[u8] =

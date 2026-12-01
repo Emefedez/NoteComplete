@@ -1,6 +1,3 @@
-//! Attributed text: run strings + attribute deltas + shared typed value pools.
-//! Wire keys 2/3/10/13/14 are confirmed by texto.noteful; decorations and pool
-//! types are backed by Ghidra functions 100a485ec / 100a49e04 (see spec/noteful-v0.1.md).
 use crate::{Error, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -140,7 +137,6 @@ fn apply(v: &Value, runs: &mut [TextRun]) -> Result<()> {
                         _ => return Err(Error::new(0, "Zero font size")),
                     }
                 }
-                // Consume background color / paragraph objects to keep pools aligned.
                 _ => {}
             }
         }
@@ -154,7 +150,6 @@ fn apply(v: &Value, runs: &mut [TextRun]) -> Result<()> {
     }
     Ok(())
 }
-/// Preserve visible characters even when a future attribute is unsupported.
 pub fn decode_rich_text(v: &Value) -> RichText {
     let mut runs: Vec<_> = array(&v["2"])
         .iter()
@@ -189,8 +184,6 @@ pub(crate) fn xml(s: &str) -> String {
 fn family(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
 }
-/// Faces for Chinese characters, after a text box's own: the bundled Noto Sans SC first, then
-/// those of iPadOS/macOS, Windows and Linux. Mirrored in the reader's fonts.js.
 const CJK_SANS: &str =
     "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans CJK SC'";
 const CJK_SERIF: &str = "'Noto Serif CJK SC', 'Songti SC', SimSun, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans CJK SC'";
@@ -215,8 +208,6 @@ pub fn text_svg(text: &RichText, width: f64) -> String {
     let mut output = String::new();
     let mut y = 8.;
     for line in lines {
-        // Lines are at least 15 units tall, as Noteful draws them; text with its own line
-        // height (from a PDF) keeps its true size, so its baselines land where the PDF had them.
         let own = line.iter().any(|(r, _)| r.line_height > 0.);
         let floor = if own { 0. } else { 15. };
         let size = line.iter().map(|(r, _)| r.font_size).fold(floor, f64::max);
@@ -237,7 +228,6 @@ pub fn text_svg(text: &RichText, width: f64) -> String {
                 (false, true) => "line-through",
                 _ => "none",
             };
-            // iPad fonts may be missing here: fall back to the same kind of face.
             let lower = run.font_family.to_lowercase();
             let generic = if lower.contains("courier") || lower.contains("mono") {
                 "'Courier New', monospace"
@@ -255,8 +245,6 @@ pub fn text_svg(text: &RichText, width: f64) -> String {
             } else {
                 "Arial, sans-serif"
             };
-            // Chinese after the Latin face, so Latin text keeps its font (mirrored in the
-            // reader's fonts.js CJK_SANS / CJK_SERIF; docs/CHINESE-INPUT.md §6.1).
             let cjk = if generic.ends_with("serif") && !generic.ends_with("sans-serif") {
                 CJK_SERIF
             } else {
@@ -270,8 +258,6 @@ pub fn text_svg(text: &RichText, width: f64) -> String {
             output.push_str(&format!("<tspan font-family=\"{}\" font-size=\"{}\" font-weight=\"{}\" font-style=\"{}\" text-decoration=\"{decoration}\" fill=\"{}\" fill-opacity=\"{}\">{}</tspan>",xml(&fonts),run.font_size,if run.bold {700}else{400},if run.italic {"italic"}else{"normal"},crate::scene::color(&run.rgba),run.rgba[3],xml(content)));
         }
         output.push_str("</text>");
-        // A line height (native key 11) is the whole distance to the next baseline, so it
-        // may be tighter than the usual spacing, which keeps at least 8 units between lines.
         let set = line.iter().map(|(r, _)| r.line_height).fold(0., f64::max);
         y += if set > 0. {
             (set - size).max(0.)

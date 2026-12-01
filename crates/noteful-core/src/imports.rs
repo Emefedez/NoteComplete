@@ -1,4 +1,3 @@
-//! Imported PDF pages and images use the same archive, renderer and edit history.
 use crate::{
     editor::Edit,
     export::{collection, f},
@@ -15,19 +14,12 @@ pub struct Image {
     pub mime: String,
     pub bounds: [f64; 4],
     pub layer: u32,
-    /// A typed text box instead of a picture (base64 and mime stay empty). It is
-    /// drawn, moved, locked and exported like an added image, as a native
-    /// kind-2 text object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextBox>,
-    /// Undone and redone with the edit before it (the labels of an inserted graph go with
-    /// its lines). Not part of the item.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joined: bool,
-    /// One part of a graph or table (part.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<crate::Part>,
-    /// Drawn below the page's imported ink (e.g. a sticky note card under handwriting).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub under: bool,
 }
@@ -41,33 +33,21 @@ pub struct TextBox {
     pub bold: bool,
     #[serde(default)]
     pub italic: bool,
-    /// Font family, as Noteful names it ("Helvetica", "Times New Roman", …).
     #[serde(default = "default_font")]
     pub font: String,
-    /// 0 left, 1 centre, 2 right.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub align: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub underline: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub strikethrough: bool,
-    /// LaTeX (docs/SHAPES-TABLES-MATH.md, M1): `$…$` and `$$…$$` parts among words, or the
-    /// whole text one formula when it has no `$`. Readers typeset it (KaTeX); the native
-    /// text box keeps the source, since Noteful has no math.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub math: bool,
-    /// Distance from one baseline to the next, in page units: native key 11 (line height,
-    /// pool 10). Text taken from a PDF keeps its own spacing; the usual one when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_height: Option<f64>,
-    /// Parts of the text in their own style (a bold word in a paragraph), in order, covering
-    /// the whole text by characters. Each says only what differs from the box. Written as
-    /// one native run each; empty, the box is one run as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spans: Vec<Span>,
 }
-/// A part of a text box's text with its own style: `len` characters (Unicode scalar values),
-/// and what differs from the box.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Span {
@@ -91,7 +71,6 @@ fn font_ok(font: &str) -> bool {
 fn rgba_ok(rgba: &[f64; 4]) -> bool {
     rgba.iter().all(|n| n.is_finite() && (0.0..=1.).contains(n))
 }
-/// One run of a text box as written: its text, font, bold, italic and colour.
 struct Part<'a> {
     text: String,
     font: &'a str,
@@ -126,7 +105,6 @@ impl TextBox {
             })
             && rgba_ok(&self.rgba)
     }
-    /// The runs to write: the whole text in the box's style, or one per span.
     fn parts(&self) -> Vec<Part<'_>> {
         let base = |text: String| Part {
             text,
@@ -150,16 +128,8 @@ impl TextBox {
             })
             .collect()
     }
-    /// Noteful's attributed text (object payload tag 4) for one styled run.
-    /// Layout follows texto.noteful: the run, then a zero-width space that
-    /// carries the typing attributes; keys 13 family, 10 size, 6 color, 2 bold,
-    /// 3 italic, 9 paragraph, with their values in pools 5, 10, 7, 6 and 9.
-    /// Underline, strikethrough and alignment (keys 4, 5, 8; pool 8) are added
-    /// only when set, so plain boxes keep the confirmed layout.
     fn rich_text(&self, clock: u64) -> Vec<crate::Field> {
         let floats = |v: &[f64]| V::Array(v.iter().map(|n| V::Float(*n)).collect());
-        // Each run's keys; with spans, every run repeats them, so its values come next in
-        // each pool. One run gives the confirmed layout exactly.
         let mut run_keys = vec![13, 10, 6, 2, 3];
         let mut decoration = vec![];
         for (key, value) in [
@@ -197,7 +167,6 @@ impl TextBox {
                 numbers.push(h);
             }
         }
-        // The zero-width space after the text, with the typing size (key 10).
         strings.push(V::Text("\u{200b}".into()));
         counts.push(V::UInt(1));
         keys.push(V::UInt(10));
@@ -224,8 +193,6 @@ impl Image {
         let valid = match self.mime.as_str() {
             "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
             "image/jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
-            // Kept as they came, so an animated GIF (or WebP / APNG) still moves on the page;
-            // Noteful's own notes hold these kinds too (package::picture_kind).
             "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
             "image/webp" => {
                 bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP"
@@ -240,7 +207,6 @@ impl Image {
         }
         Ok(bytes)
     }
-    /// The text box as the scene's JSON form of a native text object.
     fn text_json(&self, text: &TextBox) -> serde_json::Value {
         let [x, y, w, h] = self.bounds;
         let rich: Vec<_> = text.rich_text(0);
@@ -274,7 +240,6 @@ impl Image {
         let a = adjustment.cloned().unwrap_or_default();
         let [x, y, w, h] = self.bounds;
         if let Some(text) = &self.text {
-            // Field layout and types of a native text box (samples/texto.noteful).
             let clocked = |tag, ty, value| {
                 let mut field = f(tag, ty, value);
                 field.clock = Some(time);
@@ -390,7 +355,6 @@ impl Editor {
         self.commit(Edit::Image { page, image })
     }
     pub(crate) fn images(&self, page: usize) -> impl Iterator<Item = (String, &Image)> {
-        // Later Retext edits replace a text box's content and size.
         let mut edited = std::collections::HashMap::new();
         for edit in &self.history[..self.cursor] {
             if let Edit::Retext { page: p, id, image } = edit {
@@ -411,10 +375,6 @@ impl Editor {
                 _ => None,
             })
     }
-    /// Change a text box's text, size or style (one undo step). Its position
-    /// stays; the box grows or shrinks from its top-left corner. If `id` is a
-    /// Noteful-imported text box, converts it in place into an editable NoteComplete
-    /// (.nfedit) text box (supporting KaTeX math, runs, etc.) as one undo step.
     pub fn edit_text(
         &mut self,
         page: usize,
@@ -469,7 +429,6 @@ impl Editor {
         })?;
         self.commit(Edit::Image { page, image })
     }
-    /// A blank document, or a PDF whose dimensions were read by the host PDF parser.
     pub fn create_document(title: &str, sizes: &[[f64; 2]], pdf: &[u8]) -> Result<Self> {
         let pages: Vec<([f64; 2], Option<u64>)> = sizes
             .iter()
@@ -484,9 +443,6 @@ impl Editor {
             crate::native::NATIVE_VERSION,
         )
     }
-    /// A new document whose pages each show a page of `pdf` (by index) or
-    /// blank white pages generated as PDFs when `None`. `version` is the
-    /// package format written in the index (tag 1).
     pub fn create_document_with(
         title: &str,
         pages: &[([f64; 2], Option<u64>)],
@@ -526,7 +482,6 @@ impl Editor {
         let note_id = crate::native::deterministic_uuid(&note_seed);
         let cover_id = crate::native::deterministic_uuid(format!("cover:{note_id}").as_bytes());
 
-        // Deduplicate blank page sizes into one generated white PDF when any page has pdf_page == None.
         let mut blank_sizes: Vec<[f64; 2]> = Vec::new();
         for (size, pdf_page) in pages {
             if pdf_page.is_none() && !blank_sizes.contains(size) {

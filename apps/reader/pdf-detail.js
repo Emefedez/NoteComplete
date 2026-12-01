@@ -1,21 +1,10 @@
-// Fast zoom sharpening (Display quality; quality.js loadZoomDetail). A zoomed PDF page keeps
-// its raster at most window-wide, and the part of it on screen (with a margin) is drawn again
-// at the zoomed resolution, as a canvas: a few megapixels instead of a whole page.
-// app.js wires it in with pdfDetail(); `app` gives the open note and the display settings.
 import { backgroundPlacement } from "./pdf-background.js";
 
 export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
-  // Fast zoom sharpening (Display quality; quality.js loadZoomDetail). A zoomed PDF page keeps
-  // its raster at most window-wide, which zooming in never has to wait for, and the part of it on
-  // screen (with a margin) is drawn again at the zoomed resolution: a few megapixels instead of a
-  // whole page at up to 24, and as a canvas, where a whole zoomed page is too large for many
-  // Android GPUs and goes through a PNG first. Redrawn when a pan or zoom pauses, and every
-  // DETAIL_PAN_MS during a long pan.
   const DETAIL_PAUSE_MS = 90, DETAIL_PAN_MS = 350, DETAIL_MARGIN = 0.15;
   let detailTimer = 0, detailDue = 0, detailBusy = false, detailAgain = false;
   const rasterWidthFor = (width, viewportWidth) =>
     (app.zoomDetail ? Math.min(width, Math.max(1, viewportWidth ?? $("viewport").clientWidth)) : width);
-  // After a zoom step the sharp part waits longer, also when a scroll asks for it meanwhile.
   const ZOOM_DETAIL_PAUSE_MS = 220;
   let zoomHoldUntil = 0;
   function scheduleDetail(pause = DETAIL_PAUSE_MS) {
@@ -31,7 +20,6 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     if (detailBusy) { detailAgain = true; return; }
     detailBusy = true;
     try {
-      // Nearest the middle of the window first: a long pan shows those sooner.
       const middle = $("viewport").getBoundingClientRect(), y = (middle.top + middle.bottom) / 2;
       const order = app.panels.filter((p) => p.near).sort((a, b) => {
         const ra = a.el.getBoundingClientRect(), rb = b.el.getBoundingClientRect();
@@ -39,17 +27,14 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
       });
       for (const p of app.panels) if (!p.near) dropDetail(p);
       for (const p of order) {
-        // A pinch scales the pages with a transform; its end (setZoom) asks again.
         if (app.pinch || !app.zoomDetail) break;
-        await drawPageDetail(p).catch(() => { /* The page raster stays. */ });
+        await drawPageDetail(p).catch(() => {   });
       }
     } finally {
       detailBusy = false;
       if (detailAgain) { detailAgain = false; scheduleDetail(); }
     }
   }
-  // In two steps: as one selector list, a page without a detail tile (most) was searched to
-  // its last ink element, on every draw and every page taken down.
   const pageDetail = (p) => {
     const render = p.render;
     if (!render) return null;
@@ -61,7 +46,6 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     old.remove();
     if (old.localName === "image") URL.revokeObjectURL(old.getAttribute("href"));
   }
-  // The part of the window over the PDF's rectangle, as fractions of that rectangle.
   function detailBox(pdf, view, margin) {
     const mx = view.width * margin, my = view.height * margin;
     return [
@@ -85,7 +69,6 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const key = JSON.stringify([background, width, app.displayQuality, globalThis.devicePixelRatio || 1]);
     const have = pageDetail(p)?.detail;
     if (have?.key === key && have.box[0] <= seen[0] + 1e-3 && have.box[1] <= seen[1] + 1e-3 && have.box[2] >= seen[2] - 1e-3 && have.box[3] >= seen[3] - 1e-3) return;
-    // Under an SVG with its own paper (a picture-backed page, much ink) only a picture shows.
     const kind = render.dataset.paper && !(p.inkItems > INK_HEAVY) ? "canvas" : "url";
     const tile = await app.backgrounds.region(background, pdf.width, detailBox(pdf, view, DETAIL_MARGIN), app.displayQuality, kind, () => p.render === render && render.isConnected && p.near);
     if (p.render !== render || !render.isConnected || p.el.clientWidth !== width || !app.zoomDetail) {

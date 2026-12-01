@@ -45,8 +45,6 @@ test('renderHtmlToPdfWithTapes writes HTML to a temp file, measures tapes, print
   }
   const result = await renderHtmlToPdfWithTapes({ BrowserWindow: FakeWindow, html: '<html><body>Hi</body></html>' });
   assert.ok(destroyed);
-  // A big note exceeds the data: URL limit, so the HTML is printed from a temp file that is
-  // removed when the job ends.
   assert.match(loadedUrl, /^file:.*notecomplete-pdf-.*\/print\.html$/);
   assert.equal(loadedHtml, '<html><body>Hi</body></html>');
   await assert.rejects(() => stat(new URL(loadedUrl)), { code: 'ENOENT' });

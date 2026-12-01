@@ -55,7 +55,7 @@ test('renderVisualSvg & renderVisualHtml generate filled plots and blank graphs-
   assert.ok(filled);
   assert.match(filled.svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.match(filled.svg, /<path d="M/);
-  assert.match(filled.svg, /<polygon points="/); // shaded area + axis arrowheads
+  assert.match(filled.svg, /<polygon points="/);
   assert.match(filled.svg, /<circle /);
   assert.match(filled.svg, /Quadratic &amp; Integral/);
 
@@ -70,10 +70,10 @@ test('renderVisualSvg & renderVisualHtml generate filled plots and blank graphs-
     points: [{ x: 0, y: 1, label: 'P0' }],
   });
   assert.ok(blank);
-  assert.doesNotMatch(blank.svg, /<path d="M/); // curves omitted on blank graph-to-fill
+  assert.doesNotMatch(blank.svg, /<path d="M/);
   assert.doesNotMatch(blank.svg, /hidden answer curve/);
-  assert.match(blank.svg, /P0/); // given anchor point preserved
-  assert.match(blank.svg, /<line /); // axes & gridlines present
+  assert.match(blank.svg, /P0/);
+  assert.match(blank.svg, /<line /);
 });
 
 test('renderVisualSvg renders filled histograms and empty histograms-to-fill', () => {
@@ -102,7 +102,7 @@ test('renderVisualSvg renders filled histograms and empty histograms-to-fill', (
   assert.ok(blank);
   assert.match(blank.svg, /0-10/);
   assert.match(blank.svg, /20-30/);
-  assert.match(blank.svg, /fill-opacity="0.45"/); // empty slot guides
+  assert.match(blank.svg, /fill-opacity="0.45"/);
 });
 
 test('renderVisualSvg renders CPU scheduling Gantt timelines and blank scheduling grids', () => {
@@ -158,7 +158,7 @@ test('renderVisualSvg auto-layouts trees & FSM graphs and sanitizeSvg strips XSS
   assert.ok(tree);
   assert.match(tree.svg, />10</);
   assert.match(tree.svg, /&lt;/);
-  assert.match(tree.svg, /<polygon points="/); // directed arrowheads
+  assert.match(tree.svg, /<polygon points="/);
 
   const fsm = renderVisualSvg({
     type: 'fsm',
@@ -173,7 +173,7 @@ test('renderVisualSvg auto-layouts trees & FSM graphs and sanitizeSvg strips XSS
     ],
   });
   assert.ok(fsm);
-  assert.match(fsm.svg, /<path d="/); // curved reverse edge + self loop
+  assert.match(fsm.svg, /<path d="/);
 
   const dirty = `<svg viewBox="0 0 200 100" onload="alert(1)"><script>evil()</script><foreignObject><div>bad</div></foreignObject><image href="https://evil.test/x.png"/><rect x="10" y="10" width="50" height="30" fill="#bae6fd" onclick="hack()" style="fill:red;background:url(javascript:alert(1))"/><text x="35" y="28">OK</text></svg>`;
   const clean = sanitizeSvg(dirty);
@@ -219,7 +219,6 @@ test('cutout sanitizer rejects remote URLs, accepts data:image base64, and embed
   assert.match(html, /class="prob-visual prob-visual-cutout"/);
   assert.match(html, /data:image\/png;base64,/);
   assert.match(html, /Source Figure 1/);
-  // Solution visual sits inside [data-tape-answer="solution"]
   const solIdx = html.indexOf('data-tape-answer="solution"');
   assert.ok(solIdx > 0);
   assert.ok(html.indexOf('P1(0-2)') > solIdx);
@@ -284,14 +283,11 @@ test('source-extract bbox clamping, headless crop fallbacks, PDF figure page det
   assert.deepEqual(decoded.bytes, bytes);
   assert.equal(decoded.type, 'image/png');
 
-  // Headless cropCanvasRegion returns null gracefully when document is unavailable
   assert.equal(await cropCanvasRegion({ width: 100, height: 100 }, [0.1, 0.1, 0.5, 0.5]), null);
 
-  // Full-image cropImageBytes succeeds even in headless Node
   const fullImg = await cropImageBytes(bytes, 'image/png', [0, 0, 1, 1]);
   assert.equal(fullImg.dataUrl, url);
 
-  // Sub-bbox cropCanvasRegion with a mocked canvas & ownerDocument succeeds and clamps pixel bounds
   const drawCalls = [];
   const fakeOutCanvas = {
     width: 0,
@@ -312,12 +308,11 @@ test('source-extract bbox clamping, headless crop fallbacks, PDF figure page det
   assert.ok(cropped);
   assert.equal(cropped.width, 400);
   assert.equal(cropped.height, 160);
-  assert.equal(drawCalls[0][1], 200); // sx
-  assert.equal(drawCalls[0][2], 50);  // sy
-  assert.equal(drawCalls[0][3], 500); // sw
-  assert.equal(drawCalls[0][4], 200); // sh
+  assert.equal(drawCalls[0][1], 200);
+  assert.equal(drawCalls[0][2], 50);
+  assert.equal(drawCalls[0][3], 500);
+  assert.equal(drawCalls[0][4], 200);
 
-  // extractPdfText flags figurePages via operator list + low-text pages
   const fakePdf = {
     numPages: 2,
     getPage: async (p) => ({
@@ -328,7 +323,6 @@ test('source-extract bbox clamping, headless crop fallbacks, PDF figure page det
   const pdfRes = await extractPdfText(new Uint8Array([1, 2, 3]), async () => fakePdf);
   assert.deepEqual(pdfRes.figurePages, [1, 2]);
 
-  // collectVisualCandidates & resolveExamVisualCutouts work with preloaded images and renderPage mocks
   const docs = [
     {
       title: 'Slides',
@@ -381,14 +375,11 @@ test('process-state diagrams: states type, and timelines of states drawn that wa
   const svg = renderVisualSvg(spec).svg;
   assert.match(svg, /stroke-dasharray="6 4"/, 'ready is dashed');
   assert.ok(svg.indexOf('>A<') < svg.indexOf('>B<'), 'top to bottom as listed, as in the editor');
-  // A timeline with one row per process and state-named intervals becomes a state diagram.
   const tl = normalizeVisualSpec({ type: 'timeline', rows: [{ label: 'A', intervals: [{ label: 'CPU', start: 0, end: 4 }, { label: 'Espera', start: 4, end: 6 }] }] });
   assert.equal(tl.type, 'states');
-  // Resource rows (CPU, E/S) stay a bar timeline, overlapping bars on separate sub-lanes.
   const res = renderVisualSvg({ type: 'timeline', tEnd: 12, rows: [{ label: 'CPU', intervals: [{ label: 'A', start: 0, end: 4 }] }, { label: 'E/S', intervals: [{ label: 'A', start: 4, end: 10 }, { label: 'B', start: 7, end: 11 }] }] });
   const ys = [...res.svg.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="[\d.]+" rx="3"/g)].map((m) => Number(m[1]));
   assert.equal(new Set(ys).size, 3, 'two sub-lanes in the E/S row plus the CPU row');
-  // Steps bold, their parts indented, headings bold.
   const html = renderExamParagraphs('1. Ejecución secuencial:\n  A ocupa 12\nMonolítico — ventaja');
   assert.match(html, /<strong class="step-n">1\.<\/strong> <strong class="sp-head">Ejecución secuencial:<\/strong>/);
   assert.match(html, /class="ln in1">A ocupa 12/);

@@ -1,34 +1,23 @@
-// Pinyin over characters (docs/CHINESE-INPUT.md §6.4): a display layer, never stored in the
-// text. Readings come from the dictionary (client.js annotate) at display time, with readings
-// chosen for one place kept in the note (`chinese.readings`). On: View → "Pinyin over
-// characters", saved in the note (`chinese.ruby`) and remembered as the default for others.
-//   rubyElement(root)  Markdown preview, HTML views, cards, chat: <ruby class="zh-auto">字<rt>zì</rt></ruby>
-//   rubySvg(svg)       page text boxes: a <g class="zh-ruby"> over each line, placed from the
-//                      browser's own layout (getExtentOfChar), also on a detached SVG for exports
 import { HAN, chineseFontReady } from "./fonts.js";
 import { marksToNumbers } from "./pinyin.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const KEY = (k) => `notecomplete-zh-${k}`;
-// Global choices, in settings.js's format (JSON values under notecomplete-zh-<name>).
 export const RUBY_DEFAULTS = Object.freeze({ ruby: false, rubyFormat: "marks", rubyLevel: 0, toneColours: true });
 export function rubySettings(patch = null) {
   const ls = (() => { try { return globalThis.localStorage || null; } catch { return null; } })();
   if (patch && ls) {
-    for (const [k, v] of Object.entries(patch)) if (k in RUBY_DEFAULTS) try { ls.setItem(KEY(k), JSON.stringify(v)); } catch { /* Full or blocked. */ }
+    for (const [k, v] of Object.entries(patch)) if (k in RUBY_DEFAULTS) try { ls.setItem(KEY(k), JSON.stringify(v)); } catch {   }
     refreshRuby();
   }
   const out = { ...RUBY_DEFAULTS };
-  if (ls) for (const k of Object.keys(RUBY_DEFAULTS)) try { const v = ls.getItem(KEY(k)); if (v != null) out[k] = JSON.parse(v); } catch { /* Default. */ }
+  if (ls) for (const k of Object.keys(RUBY_DEFAULTS)) try { const v = ls.getItem(KEY(k)); if (v != null) out[k] = JSON.parse(v); } catch {   }
   return out;
 }
 
-// ---- The note's own settings ({mode, script, ruby, rubyMinLevel, readings}, §9) ----
 let host = {};
 let note = {};
 export let sawHan = false;
-// app.js: getNote() / setNote(chinese) through the core, changed() marks the note unsaved,
-// roots() the page renders to redraw the layer on.
 export function configureRuby(options) { host = { ...host, ...options }; }
 export async function noteOpened() {
   note = (await host.getNote?.().catch?.(() => null)) || {};
@@ -36,7 +25,6 @@ export async function noteOpened() {
   refreshRuby();
 }
 export const noteChinese = () => structuredClone(note);
-// Merges `patch` into the note's settings (null or "" removes a key) and saves them in the note.
 export async function setNoteChinese(patch) {
   const next = { ...note, ...patch };
   for (const [k, v] of Object.entries(next)) if (v == null || v === "" || v === 0 || (Array.isArray(v) && !v.length)) delete next[k];
@@ -46,36 +34,25 @@ export async function setNoteChinese(patch) {
   if (["ruby", "rubyMinLevel", "readings", "script"].some((k) => k in patch)) refreshRuby();
 }
 
-// The input mode kept in the note (`chinese.mode`), for ime.js: the note's, else `fallback`
-// (the device's remembered mode). Saved in the note when on, or when the note already has one.
 export const noteMode = (fallback) => note.mode || fallback;
 export function setNoteMode(mode) {
   if (host.getNote && (mode !== "off" || note.mode) && mode !== note.mode) setNoteChinese({ mode }).catch(() => {});
 }
-// The effective state: the note's own choice, else the global one.
 export const rubyOn = () => (note.ruby === "on" ? true : note.ruby === "off" ? false : !!rubySettings().ruby);
 export function setRuby(on) {
   rubySettings({ ruby: on });
-  // Kept in a note when it has Chinese or already had a note-specific choice, so
-  // switching notes does not get stuck in "off".
   if (sawHan || note.ruby) setNoteChinese({ ruby: on ? "on" : "off" }).catch(() => {});
   else refreshRuby();
 }
-// The Export dialog's "Pinyin over Chinese": the view's state unless changed there.
 let exportChoice = null;
 export const rubyForExport = () => exportChoice ?? rubyOn();
 export const chooseExportRuby = (on) => { exportChoice = on; };
 
-// ---- Pure parts ----
-// Tone 1–5 of a marked syllable.
 export function toneOf(syllable) {
   const d = /([1-4])$/.exec(marksToNumbers(syllable));
   return d ? Number(d[1]) : 5;
 }
 export const rubyLabel = (syllable, format = "marks") => (format === "numbers" ? (/[1-4]$/.test(marksToNumbers(syllable)) ? marksToNumbers(syllable) : `${syllable}5`) : syllable);
-// The characters of `text` that get pinyin: [{index (UTF-16), char, pinyin}]. Words at a level
-// below `minLevel` (HSK 1…) are left bare; words of no level always get it. `overrides`:
-// index → pinyin chosen for that place.
 export function rubyChars(text, annotations, { minLevel = 0, overrides = null } = {}) {
   const out = [];
   for (const a of annotations || []) {
@@ -89,7 +66,6 @@ export function rubyChars(text, annotations, { minLevel = 0, overrides = null } 
   }
   return out;
 }
-// `text` as plain strings and {char, pinyin} for building nodes.
 export function rubySegments(text, chars) {
   const out = [];
   let at = 0;
@@ -104,12 +80,10 @@ export function rubySegments(text, chars) {
 }
 export const TONE_COLOURS = ["", "#e53935", "#ef8a00", "#2e9d3a", "#1f6fd6", "#8a8a8a"];
 
-// ---- Readings ----
 let client = null;
 const cache = new Map();
 const loadClient = () => (client ||= import("./client.js").then((m) => m.chinese()).catch(() => { client = null; return null; }));
 const script = () => note.script || (() => { try { return JSON.parse(localStorage.getItem(KEY("script"))) || "simplified"; } catch { return "simplified"; } })();
-// client.js annotate(), remembered per text; [] where there is no Chinese or no dictionary.
 export function annotate(text) {
   if (!HAN.test(text)) return Promise.resolve([]);
   const key = `${script()}\u0000${text}`;
@@ -127,25 +101,24 @@ const options = () => {
   return { minLevel: note.rubyMinLevel || s.rubyLevel || 0, format: s.rubyFormat, colours: s.toneColours !== false };
 };
 
-// ---- HTML ----
 const SKIP = "code, pre, rt, rp, ruby, .katex, .math, script, style, textarea, [contenteditable], .md-page";
 const roots = new Set();
-// Wraps the Chinese in `root` in ruby (re-run after each render); removes it when off.
 export async function rubyElement(root) {
   if (!root?.querySelectorAll) return;
   for (const r of root.querySelectorAll("ruby.zh-auto")) r.replaceWith(r.firstChild?.textContent || "");
   root.normalize?.();
   const text = root.textContent || "";
   if (!HAN.test(text)) { roots.delete(root); return; }
-  roots.add(root);
+  if (root.isConnected) roots.add(root);
   sawHan = true;
   exportRow();
   chineseFontReady(text);
   if (!rubyOn()) return;
   const doc = root.ownerDocument, opts = options();
-  const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const walker = doc.createTreeWalker(root, 4  );
   const nodes = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) if (HAN.test(n.data) && !n.parentElement?.closest(SKIP)) nodes.push(n);
+  let changed = false;
   for (const node of nodes) {
     const chars = rubyChars(node.data, await annotate(node.data), opts);
     if (!chars.length || !node.isConnected || !rubyOn()) continue;
@@ -160,10 +133,11 @@ export async function rubyElement(root) {
       fragment.append(ruby);
     }
     node.replaceWith(fragment);
+    changed = true;
   }
+  return changed;
 }
 
-// ---- Page text boxes (SVG) ----
 const fontSizeAt = (text, index) => {
   let at = 0;
   for (const span of text.querySelectorAll("tspan")) {
@@ -172,14 +146,11 @@ const fontSizeAt = (text, index) => {
   }
   return { size: Number(text.getAttribute("font-size")) || 16, fill: "#000" };
 };
-// Readings chosen for one place in a text box: item id → Map(index in its text → pinyin).
 const overridesFor = (item) => {
   const list = (note.readings || []).filter((r) => r.item && r.item === item);
   return list.length ? new Map(list.map((r) => [r.index, r.pinyin])) : null;
 };
 const svgTokens = new WeakMap();
-// Draws pinyin over the Chinese in `svg`'s text boxes (an on-screen page, or a detached copy
-// for an export, measured in a hidden place in the document). Returns how many it placed.
 export async function rubySvg(svg, { force = false } = {}) {
   const myToken = (svgTokens.get(svg) || 0) + 1;
   svgTokens.set(svg, myToken);
@@ -201,8 +172,6 @@ export async function rubySvg(svg, { force = false } = {}) {
     doc.body.append(parked);
   }
   try {
-    // Each line is a <text>; a reading chosen for a place counts in the box's text, lines
-    // joined by line breaks.
     const lines = new Map();
     for (const text of texts) {
       const item = text.closest("[data-item]"), id = item.getAttribute("data-item");
@@ -236,7 +205,6 @@ export async function rubySvg(svg, { force = false } = {}) {
         label.setAttribute("fill", opts.colours ? TONE_COLOURS[toneOf(c.pinyin)] : fill);
         label.textContent = rubyLabel(c.pinyin, opts.format);
         g.append(label);
-        // Long syllables (zhuàng) over narrow characters are drawn narrower, not over the next.
         if (label.isConnected && label.getComputedTextLength() > extent.width * 0.96) {
           label.setAttribute("textLength", String(extent.width * 0.96));
           label.setAttribute("lengthAdjust", "spacingAndGlyphs");
@@ -253,7 +221,6 @@ export async function rubySvg(svg, { force = false } = {}) {
   return placed;
 }
 
-// ---- Redrawing and the controls ----
 export function refreshRuby() {
   const on = rubyOn();
   const doc = globalThis.document;
@@ -276,7 +243,6 @@ function exportRow() {
   box.closest("label")?.toggleAttribute("hidden", !sawHan);
   if (exportChoice == null) box.checked = rubyOn();
 }
-// The View menu item and the Export dialog's checkbox (index.html).
 export function wireRubyControls(doc = globalThis.document) {
   const toggle = doc.getElementById("zhRubyToggle"), viewToggle = doc.getElementById("viewRubyToggle"), box = doc.getElementById("exportRuby");
   if (toggle) toggle.onclick = () => setRuby(!rubyOn());

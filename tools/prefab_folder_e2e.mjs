@@ -1,9 +1,3 @@
-// Browser check of the folder of prefab modules (Chromium, after a web build): a stand-in for
-// the desktop bridge lists a folder whose number line module is a changed copy, served at
-// prefabs-user/ as the desktop serves it (kit/ from the app). It replaces the app's own: its
-// card is in Insert prefab, its editor (importing the kit from prefabs-user/kit) opens, and
-// Prefab modules… lists it as from the folder.
-//   node tools/prefab_folder_e2e.mjs
 import assert from 'node:assert/strict';
 import { mkdtemp, cp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

@@ -1,4 +1,3 @@
-// One narrow bridge per concern. The UI feature-detects these (window.appTabs etc.).
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('appWindows', {
@@ -16,7 +15,6 @@ contextBridge.exposeInMainWorld('appTabs', {
   onList: callback => ipcRenderer.on('tabs:list', (_event, list) => callback(list)),
   onCloseRequest: callback => ipcRenderer.on('tabs:close-request', () => callback()),
 });
-// AI through the user's own CLI tools (see references/ai.md). Streams with a per-request id.
 contextBridge.exposeInMainWorld('appAI', {
   providers: () => ipcRenderer.invoke('ai:providers'),
   run: (request, onDelta) => {

@@ -1,16 +1,9 @@
-// Text from part of a recording (the scissors in the audio panel): choose a segment on the
-// position bar (two handles, typed times, or "here" at the playing position), hear it, and get
-// only its text. With a transcript of the whole recording made before, its words in the segment
-// are taken at once; otherwise only that part of the audio is transcribed, with the panel's
-// engine and settings (TranscriptController.transcribeRange). The whole transcript and its cache
-// are left as they were.
 import { icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 export const RATE = 16000;
-const MIN = 0.5; // Shortest segment, in seconds.
+const MIN = 0.5;
 
-// m:ss, m:ss.s, h:mm:ss or plain seconds; NaN for anything else.
 export function parseClock(text) {
   const parts = String(text ?? '').trim().replace(',', '.').split(':');
   if (!parts[0] || parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return NaN;
@@ -21,7 +14,6 @@ export function formatClock(t) {
   const sec = (s % 60).toFixed(1).padStart(4, '0');
   return `${h}:${String(m).padStart(2, '0')}:${sec}`;
 }
-// A valid segment inside the recording: ordered, at least MIN long.
 export function clampRange(start, end, duration) {
   let a = Math.max(0, Math.min(start, end)), b = Math.min(duration, Math.max(start, end));
   if (b - a < MIN) {
@@ -30,7 +22,6 @@ export function clampRange(start, end, duration) {
   }
   return [a, b];
 }
-// Words of a transcript said in [start, end] (a word half inside counts).
 export function wordsInRange(words, start, end) {
   return (words || []).filter((w) => (w.end ?? w.start) > start && w.start < end);
 }
@@ -43,7 +34,6 @@ export function wordsText(words) {
 export function sliceSamples(samples, rate, start, end) {
   return samples.slice(Math.max(0, Math.floor(start * rate)), Math.min(samples.length, Math.ceil(end * rate)));
 }
-// Mono 16-bit PCM WAV, for engines that take a file (Voxtype, Gemini on the desktop).
 export function wavBytes(samples, rate = RATE) {
   const out = new DataView(new ArrayBuffer(44 + samples.length * 2));
   const text = (at, s) => { for (let i = 0; i < s.length; i++) out.setUint8(at + i, s.charCodeAt(i)); };
@@ -55,8 +45,6 @@ export function wavBytes(samples, rate = RATE) {
   return new Uint8Array(out.buffer);
 }
 
-// The panel. `audio`: the AudioController; `toNotes(text)` and `toTextBox(text)` put the text in
-// the note's notes or in a text box on the page.
 export function audioTrim({ audio, status = () => {}, toNotes, toTextBox }) {
   const transcript = () => audio.transcript;
   const duration = () => (Number.isFinite(audio.audio.duration) ? audio.audio.duration : 0);
@@ -69,14 +57,12 @@ export function audioTrim({ audio, status = () => {}, toNotes, toTextBox }) {
     b.onclick = action;
     return b;
   };
-  // The scissors in the transport row open and close the panel.
   const toggle = iconButton('scissors', 'Text from part of the recording: choose a segment and get only its text (Shift K)', () => (panel.hidden ? open() : close()));
   toggle.id = 'trimAudio';
   toggle.setAttribute('aria-pressed', 'false');
   toggle.setAttribute('aria-controls', 'trimPanel');
   $('forwardAudio').after(toggle);
 
-  // The band over the position bar, with a handle at each end.
   const seek = document.querySelector('.audio-seek');
   const band = document.createElement('div');
   band.className = 'trim-band';
@@ -161,7 +147,6 @@ export function audioTrim({ audio, status = () => {}, toNotes, toTextBox }) {
     };
     input.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') input.onchange(); };
   }
-  // Dragging a handle (mouse, finger or pen) moves that end; arrows move it 1 s (Shift: 10 s).
   for (const h of handles) {
     const end = h.dataset.which === 'end';
     h.onpointerdown = (e) => {
@@ -188,7 +173,6 @@ export function audioTrim({ audio, status = () => {}, toNotes, toTextBox }) {
     if (!duration()) return status('Choose a recording that has loaded first.');
     panel.hidden = band.hidden = false;
     toggle.setAttribute('aria-pressed', 'true');
-    // From the playing position, 30 s long, inside the recording.
     const at = audio.time;
     set(Math.min(at, Math.max(0, duration() - 30)), at + 30);
     say(transcript()?.full?.has(transcript()?.asset?.id) ? 'The transcript covers this recording: the text comes at once.' : 'Only this part will be transcribed, with the engine and language above.');
@@ -198,7 +182,6 @@ export function audioTrim({ audio, status = () => {}, toNotes, toTextBox }) {
     panel.hidden = band.hidden = true;
     toggle.setAttribute('aria-pressed', 'false');
   }
-  // Plays the segment and stops at its end.
   function play() {
     audio.seek(range[0]);
     playingTo = range[1];
@@ -237,7 +220,6 @@ export function audioTrim({ audio, status = () => {}, toNotes, toTextBox }) {
     go.lastChild.textContent = 'Get text';
     say('Cancelled.');
   }
-  // Another recording (its source is emptied first): the segment belonged to the one before.
   audio.audio.addEventListener('emptied', () => { if (!panel.hidden) close(); out.hidden = true; });
   return { close, get open() { return !panel.hidden; } };
 }

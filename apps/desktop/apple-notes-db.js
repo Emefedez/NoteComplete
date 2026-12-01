@@ -1,7 +1,3 @@
-// Desktop Apple Notes SQLite database (NoteStore.sqlite) reader for NoteComplete.
-// Uses built-in `node:sqlite` (DatabaseSync) + `node:zlib` (gunzipSync) — zero native deps.
-// Always copies the database to a temporary folder before reading so a live macOS Apple Notes
-// database is never locked or modified.
 import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -10,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const APPLE_EPOCH_MS = 978307200 * 1000; // 2001-01-01T00:00:00Z
+const APPLE_EPOCH_MS = 978307200 * 1000;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 let protoMod = null;
@@ -52,11 +48,6 @@ function maybeGunzip(buf) {
   return buf;
 }
 
-/**
- * Reads notes and folder hierarchy from an Apple Notes `NoteStore.sqlite` file.
- * @param {string} dbPath
- * @returns {Promise<{ notes: Array<{ title: string, folder: string, markdown: string, createdAt: number, modifiedAt: number, pinned: boolean }>, folders: string[], lockedCount: number, totalCount: number }>}
- */
 export async function readAppleNotesSqlite(dbPath) {
   if (!dbPath || !existsSync(dbPath)) throw Error('NoteStore.sqlite file not found.');
   const { decodeAppleNoteProto: decodeProto, decodeAppleNoteTableProto: decodeTable } = await getProtoMod();
@@ -73,7 +64,6 @@ export async function readAppleNotesSqlite(dbPath) {
 
     const db = new DatabaseSync(tmpDb, { readOnly: true });
     try {
-      // Discover columns on ZICCLOUDSYNCINGOBJECT so older and newer macOS/iOS schemas both work.
       const cols = new Set(db.prepare('PRAGMA table_info(ZICCLOUDSYNCINGOBJECT)').all().map((r) => r.name));
       if (!cols.size) throw Error('This SQLite file does not look like an Apple Notes NoteStore.sqlite database.');
 
@@ -87,7 +77,6 @@ export async function readAppleNotesSqlite(dbPath) {
       const hasCreated = cols.has('ZCREATIONDATE3') ? 'ZCREATIONDATE3' : (cols.has('ZCREATIONDATE1') ? 'ZCREATIONDATE1' : (cols.has('ZCREATIONDATE') ? 'ZCREATIONDATE' : null));
       const hasModified = cols.has('ZMODIFICATIONDATE1') ? 'ZMODIFICATIONDATE1' : (cols.has('ZMODIFICATIONDATE') ? 'ZMODIFICATIONDATE' : null);
 
-      // 1. Folder lookup map (id -> { title, parent })
       const folderMap = new Map();
       if (hasTitle2) {
         const fRows = db.prepare(
@@ -110,7 +99,6 @@ export async function readAppleNotesSqlite(dbPath) {
         return parts.length ? parts.join(' / ') : 'Apple Notes';
       };
 
-      // 2. Attachments lookup map (ZIDENTIFIER -> { title, filename, uti, altText, markdown })
       const attachments = {};
       if (cols.has('ZIDENTIFIER') && cols.has('ZTYPEUTI')) {
         const aCols = ['ZIDENTIFIER as id', 'ZTYPEUTI as uti'];
@@ -138,7 +126,6 @@ export async function readAppleNotesSqlite(dbPath) {
         }
       }
 
-      // 3. Query notes joined with ZICNOTEDATA
       const noteSelect = [
         'o.Z_PK as id',
         'o.ZTITLE1 as title',

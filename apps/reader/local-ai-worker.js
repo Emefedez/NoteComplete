@@ -1,7 +1,3 @@
-// The model in this app runs here, off the page's thread (local-ai.js). The
-// library has already been verified against its pinned SHA-256 on the main
-// thread; passing its bytes lets us create the module Blob URL inside this
-// worker realm (avoiding cross-context blob: restrictions on iOS WebKit).
 const RETRYABLE_NETWORK_ERROR = /Failed to fetch|Load failed|NetworkError|network/i;
 
 function installConstrainedFetch(maxConcurrent = 2) {
@@ -54,7 +50,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ notecomplete: 'error', message: String(error?.message || error) });
   } finally {
     if (localUrl) {
-      try { URL.revokeObjectURL(localUrl); } catch { /* Optional cleanup. */ }
+      try { URL.revokeObjectURL(localUrl); } catch {   }
     }
   }
 };

@@ -1,6 +1,3 @@
-// Selectable text over a page: PDF words and recognized (OCR) words as
-// transparent SVG text stretched over each word's box, so the cursor selects
-// them like text in a PDF viewer and Ctrl+C copies them in reading order.
 const ns = 'http://www.w3.org/2000/svg';
 
 const overlaps = (a, b) => {
@@ -13,8 +10,6 @@ const shape = w => ({ text: w.text, x: w.box[0], y: w.box[1], w: w.box[2], h: w.
 const sameLine = (a, b) => Math.abs(a.cy - b.cy) < Math.min(a.h, b.h) * 0.6;
 const box = w => [w.x, w.y, w.w, w.h];
 
-// Text a PDF draws twice at (nearly) one spot, for a fake bold or a shadow, once: copied
-// twice it was "double" text, and the second copy made a line of its own.
 function once(words) {
   const kept = [], cells = new Map();
   const cell = (w) => Math.round(w.cy / Math.max(4, w.h));
@@ -29,8 +24,6 @@ function once(words) {
   return kept;
 }
 
-// Words grouped by where they are: lines top to bottom, each left to right (recognized text,
-// and PDF text written in no useful order).
 function byPlace(words) {
   const lines = [];
   for (const word of [...words].sort((a, b) => a.cy - b.cy)) {
@@ -45,9 +38,6 @@ function byPlace(words) {
   return lines.sort((a, b) => a.cy - b.cy);
 }
 
-// PDF words in the order the file writes them, which is how it is read (a column to its end,
-// then the next; a table cell by cell): runs of words that follow each other along one line.
-// Null when that order is no order (words going back along their line too often): then by place.
 function byStream(words) {
   const runs = [];
   let back = 0;
@@ -66,19 +56,13 @@ function byStream(words) {
   return back > Math.max(2, words.length * 0.1) ? null : runs;
 }
 
-// Words grouped into lines in reading order, each line left to right: the selectable text,
-// what Ctrl+C copies, and what a text highlight follows. PDF text keeps the file's order (so
-// two columns copy one after the other, not mixed line by line); recognized (OCR) words go
-// where they are, and PDF text wins where an OCR reading covers the same spot.
 export function textLines({ pdf = [], ocr = [] }) {
   const printed = once(pdf.filter(valid).map(shape));
   const read = ocr.filter(w => valid(w) && !printed.some(p => overlaps(box(p), [w.box[0], w.box[1], w.box[2], w.box[3]]))).map(shape);
   const lines = byStream(printed) || byPlace(printed);
   for (const line of byPlace(read)) {
-    // On a PDF line's height, just after its end: the same line ("Sector" printed, "ink" written).
     const host = lines.filter(l => sameLine(l, line) && l.right <= line.x + line.h).sort((a, b) => b.right - a.right)[0];
     if (host) { host.words.push(...line.words); host.right = line.right; continue; }
-    // Else after the last line above it in its column, or by height.
     const above = lines.map((l, i) => [l, i]).filter(([l]) => l.cy < line.cy && l.x < line.right && line.x < l.right).sort((a, b) => b[0].cy - a[0].cy)[0];
     const at = above ? above[1] + 1 : lines.findIndex(l => l.cy > line.cy);
     lines.splice(at < 0 ? lines.length : at, 0, line);
@@ -86,11 +70,7 @@ export function textLines({ pdf = [], ocr = [] }) {
   return lines;
 }
 
-// Whether a space goes between two words of a line: not when the PDF wrote one word in pieces
-// that touch ("certi" "fi" "cados" around a ligature, "cursos" ","), nor between the letters
-// of a spaced-out title ("A R Q U I"), which copied as separate letters.
 export function spaced(word, next) {
-  // The PDF said (pdf-background.js textWords): its own spaces.
   if (next.space === true) return true;
   const gap = next.x - (word.x + word.w), h = Math.min(word.h, next.h);
   if (gap < h * 0.08) return false;
@@ -104,7 +84,6 @@ export function textLayer(size, sources) {
   svg.setAttribute('viewBox', `0 0 ${size.join(' ')}`);
   for (const line of textLines(sources)) {
     const text = document.createElementNS(ns, 'text');
-    // Where the line is, for joining the lines a selection copies (selectedText).
     text.dataset.cy = line.cy;
     text.dataset.h = line.h;
     text.dataset.x = line.words[0].x;
@@ -112,15 +91,12 @@ export function textLayer(size, sources) {
     line.words.forEach((word, i) => {
       const next = line.words[i + 1];
       const span = document.createElementNS(ns, 'tspan');
-      // The gap to the next word belongs to this word, so a drag across it
-      // selects the space and copies "a b", not "ab".
       for (const [k, v] of Object.entries({ x: word.x, y: word.y + word.h * 0.82, 'font-size': word.h, textLength: (next ? next.x : word.x + word.w) - word.x, lengthAdjust: 'spacingAndGlyphs' }))
         span.setAttribute(k, v);
       span.textContent = next && spaced(word, next) ? `${word.text} ` : word.text;
       text.append(span);
     });
     svg.append(text);
-    // Links written in the handwriting ([label](url) in Markdown): one target per word.
     for (const word of line.words) {
       if (!linkAllowed(word.link)) continue;
       const a = document.createElementNS(ns, 'a');
@@ -137,10 +113,8 @@ export function textLayer(size, sources) {
   }
   return svg;
 }
-// Web links, local file links (file://), and the app's own actions (notecomplete:install); nothing that runs script.
 export const linkAllowed = (link) => typeof link === 'string' && link.length <= 500 && /^(https?:\/\/|file:\/\/|notecomplete:)[^\s]*$/.test(link);
 
-// The selected part of a text layer as plain text, one line per row.
 export function selectedText(selection) {
   if (!selection?.rangeCount) return '';
   const range = selection.getRangeAt(0);
@@ -156,8 +130,6 @@ export function selectedText(selection) {
       line += node.data.slice(start, end);
     }
     if (!line.trim()) continue;
-    // Two runs on one line, the second after the first (a PDF that wrote a line in two
-    // pieces): one line, a space between.
     const at = { cy: Number(text.dataset.cy), h: Number(text.dataset.h), x: Number(text.dataset.x), right: Number(text.dataset.right) };
     const joined = previous && Number.isFinite(at.cy) && sameLine(previous, at) && at.x >= previous.right - at.h * 0.3;
     out += (out ? (joined ? ' ' : '\n') : '') + line.trim();

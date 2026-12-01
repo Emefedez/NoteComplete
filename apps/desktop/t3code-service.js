@@ -1,16 +1,3 @@
-// Cross-Platform T3 Code Background Service & Installer for NoteComplete,
-// modeled on R Commander Studio's t3code-service.js.
-//
-// Lifecycle:
-//  - Detects existing T3 Code installations (Omarchy AUR, NoteComplete managed,
-//    R Commander Studio managed, PATH, macOS .app, Windows .exe / WSL2).
-//  - Starts the headless backend on 127.0.0.1:3773 on demand for AI document
-//    generation or when the `t3code` harness is selected.
-//  - Tracks whether NoteComplete started the backend (`_startedBy`) and keeps
-//    an active-use refcount (`_activeUsers`). When all document-generation and
-//    T3 requests finish (after a short grace window) or when the app quits, it
-//    stops the backend ONLY if NoteComplete started it — never disturbing an
-//    already-running T3 Code desktop app.
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -132,7 +119,7 @@ export function httpPostChat(urlStr, bodyObj, { timeoutMs = 10 * 60 * 1000, head
                   fullText += delta;
                   onDelta(delta);
                 }
-              } catch { /* Ignore non-JSON SSE keepalives. */ }
+              } catch {   }
             }
           });
           res.on('end', () => done(null, { text: fullText }));
@@ -217,7 +204,7 @@ function findExecutableOnPath(names, extraDirs = []) {
       const candidate = path.join(dir, name);
       try {
         if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
-      } catch { /* ignore */ }
+      } catch {   }
     }
   }
   return null;
@@ -281,7 +268,6 @@ export class T3CodeService {
     ];
 
     if (process.platform === 'linux') {
-      // 1. Omarchy / AUR payload installations
       const omarchyBase = path.join(home, '.local', 'share', 'omarchy', 'aur-apps', 't3code-bin');
       if (fs.existsSync(omarchyBase)) {
         try {
@@ -293,10 +279,9 @@ export class T3CodeService {
               return { kind: 'unpacked', bin, serverEntry: fs.existsSync(serverEntry) ? serverEntry : null, source: 'omarchy' };
             }
           }
-        } catch { /* ignore */ }
+        } catch {   }
       }
 
-      // 2. Managed install dirs (NoteComplete or R Commander Studio)
       for (const { dir, source } of managedDirs) {
         const payloadBin = path.join(dir, 'payload', 't3code');
         const serverEntry = path.join(dir, 'payload', 'resources', 'app.asar', 'apps', 'server', 'dist', 'bin.mjs');
@@ -309,7 +294,6 @@ export class T3CodeService {
         }
       }
 
-      // 3. System / PATH
       const sysBin = findExecutableOnPath(['t3code', 't3-code'], [
         path.join(home, '.local', 'bin'),
         '/usr/local/bin',
@@ -369,7 +353,7 @@ export class T3CodeService {
           const data = JSON.parse(fs.readFileSync(file, 'utf8'));
           if (data && typeof data.token === 'string' && data.token.trim()) return data.token.trim();
         }
-      } catch { /* ignore */ }
+      } catch {   }
     }
     return null;
   }
@@ -427,10 +411,6 @@ export class T3CodeService {
     return this._lastStatus;
   }
 
-  /**
-   * Acquires T3 Code for an active document generation or T3 harness request.
-   * Cancels any pending idle shutdown and starts the backend on demand if installed.
-   */
   async acquire() {
     clearTimeout(this._idleTimer);
     this._idleTimer = null;
@@ -439,10 +419,6 @@ export class T3CodeService {
     return started;
   }
 
-  /**
-   * Releases an active T3 Code usage slot. When no requests remain and NoteComplete
-   * started the backend itself, schedules an automatic stop so T3 never lingers idle.
-   */
   release({ immediate = false } = {}) {
     this._activeUsers = Math.max(0, this._activeUsers - 1);
     if (this._activeUsers > 0 || !this._startedBy) return;
@@ -459,10 +435,6 @@ export class T3CodeService {
     }
   }
 
-  /**
-   * Stops the T3 Code backend, but ONLY if NoteComplete started it. A backend that
-   * was already running (e.g. the user's T3 Code desktop app) is left untouched.
-   */
   async stopBackendIfOwned() {
     clearTimeout(this._idleTimer);
     this._idleTimer = null;
@@ -473,7 +445,7 @@ export class T3CodeService {
       if (how === 'systemd') {
         await execFileAsync('systemctl', ['--user', 'stop', 't3code-backend.service'], { timeoutMs: 8000 });
       } else if (how === 'spawn' && this._daemonProc?.pid) {
-        try { process.kill(this._daemonProc.pid, 'SIGTERM'); } catch { /* already exited */ }
+        try { process.kill(this._daemonProc.pid, 'SIGTERM'); } catch {   }
       } else if (how === 'wsl' && process.platform === 'win32') {
         await execFileAsync('wsl.exe', ['-e', 'bash', '-lic', 'pkill -f "apps/server/dist/bin.mjs serve" || true'], { timeoutMs: 5000 });
       }
@@ -491,7 +463,6 @@ export class T3CodeService {
       return { ok: true, alreadyRunning: true, url: this.baseUrl, environment: initial.environment };
     }
 
-    // 1. On Linux, try systemd user service `t3code-backend.service` first
     if (process.platform === 'linux') {
       await execFileAsync('systemctl', ['--user', 'start', 't3code-backend.service'], { timeoutMs: 5000 });
       await new Promise((r) => setTimeout(r, 900));
@@ -502,7 +473,6 @@ export class T3CodeService {
       }
     }
 
-    // 2. Direct headless spawn if T3 Code is installed locally
     const install = this.findT3Installation();
     if (install) {
       const baseDir = path.join(os.homedir(), '.t3');
@@ -527,7 +497,7 @@ export class T3CodeService {
         const child = spawn(install.bin, args, { detached: true, stdio: 'ignore', env });
         child.unref();
         this._daemonProc = child;
-      } catch { /* fall through */ }
+      } catch {   }
 
       for (let i = 0; i < 12; i++) {
         await new Promise((r) => setTimeout(r, 400));
@@ -539,7 +509,6 @@ export class T3CodeService {
       }
     }
 
-    // 3. On Windows, try starting T3 Code backend inside WSL2
     if (process.platform === 'win32') {
       const wsl = await this.probeWslStatus();
       if (wsl.installed && wsl.t3InWsl) {
@@ -740,15 +709,11 @@ export class T3CodeService {
           const id = typeof m === 'string' ? m : m?.id || m?.name;
           if (id) push(id, `${id} (${tag})`);
         }
-      } catch { /* endpoint offline */ }
+      } catch {   }
     }
     return models;
   }
 
-  /**
-   * Executes a chat completion request against T3 Code's local OpenAI-compatible
-   * endpoint (`:3773/v1/chat/completions`, with fallback to `:11434`).
-   */
   async runChat({ prompt, images = [], model = '', onDelta = null, onActivity = null, signal = null } = {}) {
     onActivity?.('Starting T3 Code…');
     await this.acquire();

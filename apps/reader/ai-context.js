@@ -1,17 +1,10 @@
-// What the AI sees of a page: an image (tape lifted, since covered answers are
-// study material) and the page's text from Find: typed, PDF, OCR and audio.
 import { rememberAiFile } from './rich-text.js';
-// Transcripts are of live classes: the AI is told every time that some of it is noise.
 export const TRANSCRIPT_CAVEAT = 'automatic speech recognition of a live class: some phrases may be misheard, cut off, or not part of the lesson at all (students talking among themselves, remarks the microphone half caught). Ignore what is incoherent or irrelevant to the subject instead of explaining, summarizing or checking it; passages in [likely noise: …] were flagged as such';
 export const SOURCE_NAMES = { text: 'Typed text', pdf: 'PDF text', ocr: 'Recognized handwriting/scan text', audio: `Lecture transcript (${TRANSCRIPT_CAVEAT})`, document: 'Text' };
-// A page's text by source (find.js pageText) as one block, each part named, so the AI knows
-// which part is a transcript.
 export function labelledText(parts) {
   if (typeof parts === 'string') return parts.trim();
   return Object.entries(parts || {}).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => `${SOURCE_NAMES[k] || k}: ${v.trim()}`).join('\n');
 }
-// Transcript words as text for the AI: runs the user left flagged as likely noise (Revise
-// with AI, transcript.js) are marked rather than dropped, since the flag may be wrong.
 export function transcriptText(words) {
   let out = '', inNoise = false;
   for (const w of words || []) {
@@ -193,7 +186,7 @@ export function loadAiDraft(store, key) {
 
 export function clearAiDraft(store, key) {
   if (!store || !key) return;
-  try { store.removeItem(key); } catch { /* Optional. */ }
+  try { store.removeItem(key); } catch {   }
 }
 
 export function buildContinuationPrompt({ basePrompt = '', partialText = '', kind = 'exam' } = {}) {
@@ -218,8 +211,6 @@ export function buildContinuationPrompt({ basePrompt = '', partialText = '', kin
   ].filter(Boolean).join('\n\n');
 }
 
-// Extracts any complete problem objects already present in truncated exam JSON output so
-// resuming from partial output preserves completed questions seamlessly.
 export function extractCompletedObjects(rawText, arrayKey = 'problems') {
   const s = String(rawText || '');
   const out = [];
@@ -306,7 +297,7 @@ export async function canvasImage(canvas, label, width = 1400) {
   try {
     const page = /^page-(\d+)$/i.test(String(label || '')) ? Number(String(label).slice(5)) : undefined;
     rememberAiFile(label, { url: out.toDataURL('image/jpeg', 0.86), label, page });
-  } catch { /* Canvas may be mocked in unit tests. */ }
+  } catch {   }
   const blob = await new Promise(resolve => out.toBlob(resolve, 'image/jpeg', 0.86));
   out.width = out.height = 0;
   return { bytes: new Uint8Array(await blob.arrayBuffer()), type: 'image/jpeg', label };
@@ -334,23 +325,18 @@ export async function clipboardImages(clipboardData, readBlob = blob => new Prom
   return out;
 }
 
-// Text documents have sections instead of pages (text-study.js): `unit` names them.
 export function textBlock(page, parts, limit = 6000, unit = 'page') {
   const lines = Object.entries(parts).filter(([, v]) => v?.trim()).map(([k, v]) => `${SOURCE_NAMES[k] || k}:\n${v.trim().slice(0, limit)}`);
   return `--- ${unit === 'section' ? 'Section' : 'Page'} ${page + 1} ---\n${lines.join('\n') || (unit === 'section' ? '(empty)' : '(no extracted text; read the image)')}`;
 }
 
-// The user's own Markdown notes for the document, capped, as a prompt block.
 export function notesBlock(text, limit = 20000) {
   const notes = String(text || '').trim();
   if (!notes) return '';
   const cut = notes.length > limit ? `${notes.slice(0, limit)}\n[… ${notes.length - limit} more characters not included]` : notes;
-  // Batch transcribe can append transcripts to the notes ("## Transcript — …").
   const caveat = /^## Transcript\b/m.test(cut) ? `\nThe sections headed "Transcript" are ${TRANSCRIPT_CAVEAT}.` : '';
   return `The student's own Markdown notes for this document (lines like "[p. 3]" tie a section to a page):${caveat}\n${cut}`;
 }
-// Page images plus text for a list of display pages; text documents have no
-// image (pageCanvas gives null), only their sections' text.
 export async function pagesContext(pages, { pageCanvas, pageText, onProgress = () => {}, width = 2200, unit = 'page' }) {
   const images = [], texts = [];
   for (const [n, page] of pages.entries()) {

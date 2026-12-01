@@ -1,4 +1,3 @@
-//! Owned scene and SVG renderer. No platform APIs or reference PDF pixels.
 use crate::{Error, Field, Package, Result, Stroke, WireValue};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -34,15 +33,11 @@ pub(crate) struct Item {
     pub text: Option<crate::RichText>,
 }
 impl Item {
-    /// Payload tag 21: "lock in place" (owner notes: the table image on page 13 of
-    /// the ACII training exam). Locked items cannot be selected or edited.
     pub(crate) fn locked(&self) -> bool {
         self.object
             .as_ref()
             .is_some_and(|o| o["6"]["21"].as_u64() == Some(1))
     }
-    /// Tape: kind-3 objects with tool 9 = 2 (payload tag 15 is 1 while tapped
-    /// open), or ink in style 2 (stroke flag 4 while tapped open, per noteful-mcp).
     pub(crate) fn tape(&self) -> Option<bool> {
         if let Some(s) = &self.stroke {
             return (s.style.tool == 2).then_some(s.flags & 4 != 0);
@@ -111,7 +106,6 @@ pub(crate) fn color(c: &[f64; 4]) -> String {
         (c[2].clamp(0., 1.) * 255.).round()
     )
 }
-// Tool 0 is ink, 1 highlighter (multiplied), 2 tape (drawn as covering ink).
 fn composite(el: String, opacity: f64, tool: u64) -> Result<String> {
     if tool > 2 || !(0.0..=1.0).contains(&opacity) {
         return Err(Error::new(0, "Unsupported tool or opacity"));
@@ -149,7 +143,6 @@ pub(crate) fn stroke_svg(s: &Stroke) -> Result<String> {
     }
     let mut rgba = s.style.rgba;
     rgba[3] = 1.;
-    // Partially erased strokes draw only their remaining runs.
     let el: String = s
         .visible_runs()
         .iter()
@@ -168,12 +161,6 @@ pub(crate) fn run_svg(points: &[[f64; 2]], radii: &[f64], radius: f64, rgba: &[f
         )
     }
 }
-/// A stroke with a radius at each point, as one path: a disc at each point and the band
-/// between each pair of neighbouring discs, all wound the same way so that, filled
-/// (nonzero), they are their union. One path is antialiased once along its outline; drawn
-/// as separate circles and polygons, every piece blended its own edge and the line showed
-/// seams and a beaded edge (most of all in Safari on an iPad), and a page of handwriting
-/// was tens of thousands of elements.
 pub(crate) fn run_outline(points: &[[f64; 2]], radii: &[f64]) -> String {
     use std::fmt::Write;
     let mut d = String::new();
@@ -195,7 +182,6 @@ pub(crate) fn run_outline(points: &[[f64; 2]], radii: &[f64]) -> String {
         let dx = pp[1][0] - pp[0][0];
         let dy = pp[1][1] - pp[0][1];
         let dist = dx.hypot(dy);
-        // One disc inside the other: the larger one is already the union.
         if dist < 1e-9 || dist <= (rr[1] - rr[0]).abs() {
             continue;
         }
@@ -213,7 +199,6 @@ pub(crate) fn run_outline(points: &[[f64; 2]], radii: &[f64]) -> String {
             [pp[1][0] + rr[1] * bx, pp[1][1] + rr[1] * by],
             [pp[0][0] + rr[0] * bx, pp[0][1] + rr[0] * by],
         ];
-        // The discs above turn positively (shoelace > 0 with y down); the bands turn the same way.
         let area: f64 = (0..4)
             .map(|i| quad[i][0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * quad[i][1])
             .sum();
@@ -235,12 +220,8 @@ pub(crate) fn run_outline(points: &[[f64; 2]], radii: &[f64]) -> String {
     }
     d
 }
-/// Opacity of tape that has been tapped open.
 pub const TAPE_OPEN: f64 = 0.18;
-/// Washi-tape look: light diagonal stripes drawn over a copy of each tape (class
-/// `nc-tape-pattern`). Page SVGs define it once; the CSS overrides the copy's paint.
 pub(crate) const TAPE_DEFS: &str = "<defs><pattern id=\"ncTape\" width=\"14\" height=\"14\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"14\" fill=\"#fff\" fill-opacity=\"0.42\"/></pattern><style>.nc-tape-pattern path,.nc-tape-pattern rect,.nc-tape-pattern circle,.nc-tape-pattern polygon{fill:url(#ncTape)!important;stroke:none!important}.nc-tape-pattern polyline{stroke:url(#ncTape)!important}</style></defs>";
-/// A tape's own drawing plus its striped copy.
 pub(crate) fn tape_with_pattern(el: &str) -> String {
     format!("{el}<g class=\"nc-tape-pattern\">{el}</g>")
 }
@@ -251,8 +232,6 @@ struct Crop {
     height: f64,
     outline: String,
 }
-/// An image's crop (payload tag 12: an outline in the image's native size, with path commands
-/// as in shapes), mapped into the placement box [0, w] × [0, h], which holds the crop's bounds.
 fn image_crop(p: &Value, w: f64, h: f64, sw: f64, sh: f64) -> Result<Option<Crop>> {
     let coords: Vec<f64> = arr(&p["12"]["1"]).iter().map(|v| num(v, 0.)).collect();
     let cmds = arr(&p["12"]["2"]);
@@ -294,7 +273,6 @@ fn image_crop(p: &Value, w: f64, h: f64, sw: f64, sh: f64) -> Result<Option<Crop
         outline,
     }))
 }
-/// An image object drawn from its data URL with its crop, in its placement (for edits).
 pub(crate) fn cropped_image(o: &Value, href: &str) -> Result<String> {
     let [x, y, w, h, a] = floats::<5>(&o["2"]["1"])?;
     let [sw, sh] = floats::<2>(&o["6"]["2"])?;
@@ -347,13 +325,8 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
             "webp" => "image/webp",
             "heic" => "image/heic",
             "avif" => "image/avif",
-            // A picture in a format not known here: a labelled box in its place, so the rest of
-            // the page still shows (it used to fail the whole page).
             _ => "",
         };
-        // HEIC (an iPhone photo) and AVIF show where the browser reads them (Safari on iPad and
-        // iPhone); elsewhere the labelled box under them says what is there, and data-format
-        // lets the reader put a converted copy in its place.
         let unknown = mime.is_empty();
         let under = if unknown || matches!(b.kind, "heic" | "avif") {
             let label = if unknown {
@@ -387,8 +360,6 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
                 )
             );
             let picture = match image_crop(p, w, h, sw, sh)? {
-                // Cropped (Noteful's cutout): the placement box is the crop's bounding box, so the
-                // whole image is drawn larger and offset, and clipped to the crop outline.
                 Some(Crop { left, top, width, height, outline }) => {
                     let clip = format!("nc-crop-{}", text(&o["1"]));
                     format!("<clipPath id=\"{clip}\"><path d=\"{outline}\"/></clipPath><image x=\"{left}\" y=\"{top}\" width=\"{width}\" height=\"{height}\" preserveAspectRatio=\"none\" clip-path=\"url(#{clip})\"{format} href=\"{href}\"/>")
@@ -398,8 +369,6 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
             format!("{under}{picture}")
         }
     } else if kind == 2 || kind == 19 {
-        // Kind 19 (owner notes: "7- ELECTRÓNICA DIGITAL") is a tag such as "#SD I":
-        // the same rich text in tag 4, its names in tag 14, drawn as a pill.
         let parsed = crate::decode_rich_text(&p["4"]);
         let sx = if sw.abs() > 1e-9 { w / sw } else { 1. };
         let sy = if sh.abs() > 1e-9 { h / sh } else { 1. };
@@ -408,7 +377,6 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
         } else {
             String::new()
         };
-        // data-box: the text's own size, where a reader can lay typeset math over it.
         let svg = format!(
             "<g transform=\"scale({sx} {sy})\" data-box=\"{sw} {sh}\">{pill}{}</g>",
             crate::text_svg(&parsed, sw)
@@ -438,7 +406,6 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
         let attrs=format!("stroke=\"{}\" stroke-opacity=\"{}\" stroke-width=\"{width}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" {fill}",color(&rgba),rgba[3]);
         let sx = if sw.abs() > 1e-9 { w / sw } else { 1. };
         let sy = if sh.abs() > 1e-9 { h / sh } else { 1. };
-        // A point of the shape's own drawing on the page: what the eraser is tested against.
         let on_page = |gx: f64, gy: f64| {
             let (px, py) = (gx * sx - w / 2., gy * sy - h / 2.);
             [
@@ -466,8 +433,6 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
                 for v in &coords[cursor..cursor + n] {
                     path.push_str(&format!("{} ", num(v, 0.)));
                 }
-                // Every point a command ends on, so the eraser reaches every shape drawn as a
-                // path (triangles, arrows, recognised shapes), not only free-form ones.
                 if n >= 2 {
                     let point = on_page(
                         num(&coords[cursor + n - 2], 0.),
@@ -512,7 +477,6 @@ pub(crate) fn object(o: &Value, package: Option<&Package<'_>>, index: usize) -> 
         radius = width / 2. * sx.abs().max(sy.abs());
         let el = format!("<g transform=\"scale({sx} {sy})\">{geometry}</g>");
         if kind == 3 && o["9"].as_u64() == Some(2) {
-            // Tape covers what is under it; tapped open it stays as a faint band.
             let open = p["15"].as_u64() == Some(1);
             format!(
                 "<g data-tape=\"object:{index}\" data-revealed=\"{}\" opacity=\"{}\">{}</g>",
@@ -672,7 +636,6 @@ impl Scene {
                     let start = u64::from_be_bytes(s.header[18..26].try_into().unwrap());
                     for recording in &mut recordings {
                         let base: u64 = recording.start_us.parse().unwrap();
-                        // A trace belongs to a recording only if pen-down falls in its interval.
                         if start >= base && end >= start {
                             let relative = (start - base) as f64 / 1e6;
                             if relative <= recording.duration {
@@ -718,8 +681,6 @@ impl Scene {
                 }
                 if let Some(fs) = &b.fields {
                     for (i, o) in arr(&fields(fs)["5"]["0"]).iter().enumerate() {
-                        // Kind 23 groups flag-0x10 strokes, which already render as ink;
-                        // it has no drawable payload and stays untouched for export.
                         if o["6"]["1"].as_u64() == Some(23) {
                             continue;
                         }
@@ -781,7 +742,6 @@ mod tests {
         let svg = super::run_svg(&points, &radii, 1., &[0., 0., 0., 1.]);
         assert_eq!(svg.matches("<path").count(), 1);
         assert!(!svg.contains("<circle") && !svg.contains("<polygon"));
-        // Every band (four points, no arcs) turns the same way as the discs.
         let d = super::run_outline(&points, &radii);
         let bands: Vec<&str> = d
             .split('M')
@@ -802,7 +762,6 @@ mod tests {
     }
     #[test]
     fn image_crops_fill_the_placement_and_clip_to_the_outline() {
-        // Exercise 13 in the ACII exam: a 546 × 632 image cropped to rows 183–391.
         let p = serde_json::json!({"12":{"1":[0.0,183.0,546.0,183.0,546.0,391.0,0.0,391.0],"2":[0,1,1,1,4]}});
         let c = super::image_crop(&p, 1092.0, 416.0, 546.0, 632.0)
             .unwrap()
@@ -820,7 +779,6 @@ mod tests {
     }
     use super::object;
     use serde_json::json;
-    // Shapes of the owner's ACII training exam: tape (kind 3, tool 2) and a locked image.
     #[test]
     fn tape_and_locked_objects() {
         let tape = |open: u64| json!({"2":{"1":[544.4,982.8,1028.0,94.4,0.0]},"4":0,"5":1,"6":{"1":3,"2":[1028.0,94.4],"5":{"1":{"0":[0.9,0.8,0.9,1.0]},"2":0},"13":{"1":[0.0,0.0,1028.0,0.0,1028.0,94.4,0.0,94.4],"2":[0,1,1,1,4]},"15":open,"20":3.0},"8":1.0,"9":2});

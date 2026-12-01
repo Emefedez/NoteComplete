@@ -60,7 +60,6 @@ test('an exercise shows the answer on the page, empty at first, and the solution
   assert.ok(empty.processes.every((p) => p.segments.length === 0));
   assert.equal(empty.tEnd, 12, 'the axis is the solution\'s');
   assert.equal(displaySpec({ ...ex, reveal: true }).processes[0].segments.length, 2);
-  // Half an answer: drawn, not the solution.
   const a = answerGrid(ex);
   a.rows[0].cells.fill('run', 0, 4);
   const shown = displaySpec(withAnswer(ex, rowsData(a)));

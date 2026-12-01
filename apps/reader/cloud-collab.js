@@ -1,5 +1,3 @@
-// Unified Cloud section controller, GitHub (Auto-Chunked) & Nextcloud/WebDAV browsers,
-// multi-provider checkbox dropdown, and fixed-layout User/Creator guided setup dialog.
 import {
   GitHubCloudClient,
   WebDavCloudClient,
@@ -12,8 +10,64 @@ import { addExportMenu, exportable } from './download-queue.js';
 import { attachOpenWithMenu } from './open-with-ui.js';
 import { fileCoverSvg } from './file-covers.js';
 
-// Where each cloud keeps its connection (what the Home screen checks to show a connected cloud).
-// Dropbox and archive keys are dropbox-browser.js's and archive-browser.js's own.
+function renderCloudItems({ listEl, search, items, source, library, openFolder, openItem, exportRequest, onCards }) {
+  if (!listEl) return;
+  const q = (search || '').trim().toLowerCase();
+  const visible = q ? items.filter((it) => it.name.toLowerCase().includes(q)) : items;
+  const nodes = visible.map((it) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (it.isFolder) {
+      btn.className = 'folder-chip';
+      const meta = document.createElement('div');
+      meta.className = 'note-meta';
+      const title = document.createElement('strong');
+      title.textContent = it.name;
+      const sub = document.createElement('span');
+      sub.textContent = 'Folder';
+      meta.append(title, sub);
+      btn.append(meta);
+      btn.onclick = () => openFolder(it.path);
+    } else {
+      btn.className = 'note-card';
+      const github = source === 'github', chunked = github && it.chunked;
+      btn.note = { title: it.name.replace(/\.[^.]+$/, ''), name: it.name, source, size: it.size || 0, ...(!github && { modifiedTime: it.modifiedTime }) };
+      const img = document.createElement('img');
+      img.className = 'note-cover';
+      img.alt = '';
+      img.src = cardCoverSvg(it.name, github ? (chunked ? 'CHUNK' : 'GH') : 'DAV');
+      if (library) {
+        library.cover(library.coverKey(it)).then((url) => { if (url) img.src = url; }).catch(() => {});
+      }
+      const meta = document.createElement('div');
+      meta.className = 'note-meta';
+      const title = document.createElement('strong');
+      title.textContent = it.name.replace(/\.(noteful|nfedit|notecomp|notecomplete)$/i, '');
+      const sub = document.createElement('span');
+      sub.textContent = `${chunked ? 'Auto-chunked · ' : ''}${formatMb(it.size)}`;
+      const badge = document.createElement('span');
+      badge.className = 'note-badge';
+      badge.textContent = github ? (chunked ? 'Chunked' : 'GitHub') : 'WebDAV';
+      meta.append(title, sub, badge);
+      btn.append(img, meta);
+      btn.onclick = () => void openItem(it);
+      attachOpenWithMenu(btn, it.name, () => void openItem(it));
+      if (exportRequest && exportable(it.name)) {
+        addExportMenu(li, it.name, () => {
+          exportRequest(`${source}:${it.id}`);
+          void openItem(it);
+        });
+      }
+    }
+    li.append(btn);
+    return li;
+  });
+  listEl.replaceChildren(...nodes);
+  onCards?.();
+}
+
+
 export const CLOUD_CONFIG_KEYS = {
   dropbox: ['notecomplete-dropbox-session-v1', 'notecomplete-dropbox-config-v1'],
   moodle: ['notecomplete-moodle-config-v1'],
@@ -87,7 +141,6 @@ function cardCoverSvg(name, badgeLabel = 'NOTE') {
 
 const formatMb = (size) => (size > 0 ? `${(Number(size) / 1048576).toFixed(1)} MB` : 'Chunked');
 
-// --- GitHub Auto-Chunked Browser ---
 export function githubBrowser({
   open,
   library,
@@ -100,8 +153,8 @@ export function githubBrowser({
   const $ = (id) => document.getElementById(id);
   const [CONFIG_KEY] = CLOUD_CONFIG_KEYS.github;
   let config = { repo: '', branch: 'main', path: '', token: '', connected: false };
-  try { Object.assign(config, JSON.parse(storage?.getItem(CONFIG_KEY) || '{}')); } catch { /* Optional */ }
-  const saveConfig = () => { try { storage?.setItem(CONFIG_KEY, JSON.stringify(config)); } catch { /* Optional */ } };
+  try { Object.assign(config, JSON.parse(storage?.getItem(CONFIG_KEY) || '{}')); } catch {   }
+  const saveConfig = () => { try { storage?.setItem(CONFIG_KEY, JSON.stringify(config)); } catch {   } };
 
   let currentPath = config.path || '';
   const history = [];
@@ -135,64 +188,15 @@ export function githubBrowser({
   }
 
   function renderItems() {
-    const listEl = $('githubList');
-    if (!listEl) return;
-    const q = ($('githubSearch')?.value || '').trim().toLowerCase();
-    const visible = q ? itemsCache.filter((it) => it.name.toLowerCase().includes(q)) : itemsCache;
-    const nodes = visible.map((it) => {
-      const li = document.createElement('li');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      if (it.isFolder) {
-        btn.className = 'folder-chip';
-        const meta = document.createElement('div');
-        meta.className = 'note-meta';
-        const title = document.createElement('strong');
-        title.textContent = it.name;
-        const sub = document.createElement('span');
-        sub.textContent = 'Folder';
-        meta.append(title, sub);
-        btn.append(meta);
-        btn.onclick = () => {
-          history.push(currentPath);
-          currentPath = it.path;
-          void refresh();
-        };
-      } else {
-        btn.className = 'note-card';
-        btn.note = { title: it.name.replace(/\.[^.]+$/, ''), name: it.name, source: 'github', size: it.size || 0 };
-        const img = document.createElement('img');
-        img.className = 'note-cover';
-        img.alt = '';
-        img.src = cardCoverSvg(it.name, it.chunked ? 'CHUNK' : 'GH');
-        if (library) {
-          library.cover(library.coverKey(it)).then((url) => { if (url) img.src = url; }).catch(() => {});
-        }
-        const meta = document.createElement('div');
-        meta.className = 'note-meta';
-        const title = document.createElement('strong');
-        title.textContent = it.name.replace(/\.(noteful|nfedit|notecomp|notecomplete)$/i, '');
-        const sub = document.createElement('span');
-        sub.textContent = `${it.chunked ? 'Auto-chunked · ' : ''}${formatMb(it.size)}`;
-        const badge = document.createElement('span');
-        badge.className = 'note-badge';
-        badge.textContent = it.chunked ? 'Chunked' : 'GitHub';
-        meta.append(title, sub, badge);
-        btn.append(img, meta);
-        btn.onclick = () => void openItem(it);
-        attachOpenWithMenu(btn, it.name, () => void openItem(it));
-        if (exportRequest && exportable(it.name)) {
-          addExportMenu(li, it.name, () => {
-            exportRequest(`github:${it.id}`);
-            void openItem(it);
-          });
-        }
-      }
-      li.append(btn);
-      return li;
+    renderCloudItems({
+      listEl: $('githubList'), search: $('githubSearch')?.value, items: itemsCache,
+      source: 'github', library, openItem, exportRequest, onCards,
+      openFolder(path) {
+        history.push(currentPath);
+        currentPath = path;
+        void refresh();
+      },
     });
-    listEl.replaceChildren(...nodes);
-    onCards?.();
   }
 
   async function openItem(it) {
@@ -331,7 +335,6 @@ export function githubBrowser({
   };
 }
 
-// --- Nextcloud / WebDAV Shared Folder Browser ---
 export function webdavBrowser({
   open,
   library,
@@ -344,8 +347,8 @@ export function webdavBrowser({
   const $ = (id) => document.getElementById(id);
   const [CONFIG_KEY] = CLOUD_CONFIG_KEYS.webdav;
   let config = { url: '', password: '', connected: false };
-  try { Object.assign(config, JSON.parse(storage?.getItem(CONFIG_KEY) || '{}')); } catch { /* Optional */ }
-  const saveConfig = () => { try { storage?.setItem(CONFIG_KEY, JSON.stringify(config)); } catch { /* Optional */ } };
+  try { Object.assign(config, JSON.parse(storage?.getItem(CONFIG_KEY) || '{}')); } catch {   }
+  const saveConfig = () => { try { storage?.setItem(CONFIG_KEY, JSON.stringify(config)); } catch {   } };
 
   let currentPath = '';
   const history = [];
@@ -382,64 +385,15 @@ export function webdavBrowser({
   }
 
   function renderItems() {
-    const listEl = $('webdavList');
-    if (!listEl) return;
-    const q = ($('webdavSearch')?.value || '').trim().toLowerCase();
-    const visible = q ? itemsCache.filter((it) => it.name.toLowerCase().includes(q)) : itemsCache;
-    const nodes = visible.map((it) => {
-      const li = document.createElement('li');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      if (it.isFolder) {
-        btn.className = 'folder-chip';
-        const meta = document.createElement('div');
-        meta.className = 'note-meta';
-        const title = document.createElement('strong');
-        title.textContent = it.name;
-        const sub = document.createElement('span');
-        sub.textContent = 'Folder';
-        meta.append(title, sub);
-        btn.append(meta);
-        btn.onclick = () => {
-          history.push(currentPath);
-          currentPath = it.path;
-          void refresh();
-        };
-      } else {
-        btn.className = 'note-card';
-        btn.note = { title: it.name.replace(/\.[^.]+$/, ''), name: it.name, source: 'webdav', size: it.size || 0, modifiedTime: it.modifiedTime };
-        const img = document.createElement('img');
-        img.className = 'note-cover';
-        img.alt = '';
-        img.src = cardCoverSvg(it.name, 'DAV');
-        if (library) {
-          library.cover(library.coverKey(it)).then((url) => { if (url) img.src = url; }).catch(() => {});
-        }
-        const meta = document.createElement('div');
-        meta.className = 'note-meta';
-        const title = document.createElement('strong');
-        title.textContent = it.name.replace(/\.(noteful|nfedit|notecomp|notecomplete)$/i, '');
-        const sub = document.createElement('span');
-        sub.textContent = formatMb(it.size);
-        const badge = document.createElement('span');
-        badge.className = 'note-badge';
-        badge.textContent = 'WebDAV';
-        meta.append(title, sub, badge);
-        btn.append(img, meta);
-        btn.onclick = () => void openItem(it);
-        attachOpenWithMenu(btn, it.name, () => void openItem(it));
-        if (exportRequest && exportable(it.name)) {
-          addExportMenu(li, it.name, () => {
-            exportRequest(`webdav:${it.id}`);
-            void openItem(it);
-          });
-        }
-      }
-      li.append(btn);
-      return li;
+    renderCloudItems({
+      listEl: $('webdavList'), search: $('webdavSearch')?.value, items: itemsCache,
+      source: 'webdav', library, openItem, exportRequest, onCards,
+      openFolder(path) {
+        history.push(currentPath);
+        currentPath = path;
+        void refresh();
+      },
     });
-    listEl.replaceChildren(...nodes);
-    onCards?.();
   }
 
   async function openItem(it) {
@@ -564,7 +518,6 @@ export function webdavBrowser({
   };
 }
 
-// --- Guided User / Creator Setup Modal (Fixed-size, zero-scroll, stable footer buttons) ---
 export function setupCloudGuideDialog({
   drive,
   dropbox,
@@ -579,7 +532,7 @@ export function setupCloudGuideDialog({
   if (!dialog) return { open: () => {} };
 
   let currentProvider = 'github';
-  let currentRole = 'user'; // 'user' | 'creator'
+  let currentRole = 'user';
   let currentStep = 0;
   const draft = {
     inviteCode: '',
@@ -655,7 +608,6 @@ export function setupCloudGuideDialog({
           },
         ];
       }
-      // Creator for GitHub
       return [
         {
           title: '1. Repository & Fine-Grained Token',
@@ -762,7 +714,6 @@ export function setupCloudGuideDialog({
           },
         ];
       }
-      // Creator for WebDAV
       return [
         {
           title: '1. Create a Nextcloud shared folder link',
@@ -1116,7 +1067,6 @@ export function setupCloudGuideDialog({
       ];
     }
 
-    // Internet Archive
     if (role === 'user') {
       return [
         {
@@ -1239,7 +1189,6 @@ export function setupCloudGuideDialog({
     if (!dialog.open) dialog.showModal();
   }
 
-  // Wire all `[data-cloud-guide="provider:role"]` buttons across the page
   for (const btn of document.querySelectorAll('[data-cloud-guide]')) {
     btn.onclick = (e) => {
       e.stopPropagation();

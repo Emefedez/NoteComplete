@@ -1,8 +1,3 @@
-// Browser check of PDF pages (Chromium, after a web build): adding a page (and undoing and
-// redoing it) keeps the PDF on the pages around it, also when + is pressed while the last
-// page is still being drawn; and at the largest zoom the PDF is still shown, as a picture
-// once it is larger than a canvas some tablets can show (4096 px a side).
-//   node tools/pdf_pages_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath as sample } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -17,8 +12,6 @@ async function open(name, options = {}) {
   await p.waitForFunction(() => document.querySelector('.sheet .pdf-raster, .sheet [data-background] > image'), null, { timeout: 30000 });
   return { p, ctx };
 }
-// Every page drawn near the view, except blank ones (`blank`), shows its PDF: a canvas with
-// pixels or a picture whose URL still loads, laid out with a size. Waits for drawing to settle.
 async function pdfShown(p, blank, label) {
   await p.waitForFunction((blank) => {
     const drawn = [...document.querySelectorAll('.sheet')].filter((s) => s.querySelector(':scope > .render') && !blank.includes(Number(s.dataset.page)));
@@ -65,7 +58,6 @@ for (const name of ['Practice book (vol. 1).noteful', 'Examen wuolah.noteful']) 
 }
 
 {
-  // + pressed while the last page is still being drawn, on a slow device.
   const { p, ctx } = await open('Practice book (vol. 1).noteful');
   const count = await sheets(p);
   const cdp = await ctx.newCDPSession(p);
@@ -85,17 +77,14 @@ for (const name of ['Practice book (vol. 1).noteful', 'Examen wuolah.noteful']) 
 }
 
 {
-  // A 2× tablet screen at the largest zoom.
   const { p, ctx } = await open('Practice book (vol. 1).noteful', { deviceScaleFactor: 2 });
   const [fit] = await pdfShown(p, [], 'fit');
   assert.equal(fit.kind, 'canvas', 'a page with little ink is a canvas at fit');
-  // The largest zoom the app allows (400 %; beyond it the box keeps 400).
   await p.fill('#zoomValue', '900'); await p.press('#zoomValue', 'Enter');
   assert.equal(await p.inputValue('#zoomValue'), '400%');
   const zoomed = await pdfShown(p, [], 'largest zoom');
   const sizes = await p.evaluate(() => [...document.querySelectorAll('.sheet .render > canvas.pdf-raster')].map((c) => [c.width, c.height]));
   for (const [w, h] of sizes) assert.ok(w <= 4096 && h <= 4096, `no canvas larger than 4096 px a side (${w}×${h})`);
-  // Fast zoom sharpening keeps the page's raster window-wide and redraws only the part on screen.
   assert.ok(zoomed.length && zoomed.every((page) => page.ok), 'the zoomed page is shown');
   await scrollBy(p, 3000); await pdfShown(p, [], 'largest zoom, scrolled');
   console.log('· at the largest zoom the PDF is shown, within the canvas size limit');

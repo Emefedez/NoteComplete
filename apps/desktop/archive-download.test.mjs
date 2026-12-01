@@ -31,7 +31,6 @@ test('the announced size is read from the headers, in any of the shapes they com
   for (const none of [{}, null, undefined, { 'content-length': 'abc' }, { 'content-length': '-4' }, { 'content-length': '' }]) assert.equal(declaredLength(none), 0);
 });
 
-// A stand-in for Electron's net.request: `script(req)` plays the server's part.
 function fakeNet(script) {
   const seen = [];
   const request = options => {
@@ -82,7 +81,6 @@ test('a redirect outside Internet Archive stops the download without following i
   for (const target of ['https://evil.example/a.pdf', 'file:///etc/passwd', 'http://ia800000.us.archive.org/a.pdf', 'https://127.0.0.1/a']) {
     const net = fakeNet(req => {
       req.emit('redirect', 302, 'GET', target, {});
-      // Whatever arrives afterwards is not delivered.
       respond(req, { chunks: ['secret'] });
     });
     await assert.rejects(archiveDownload({ request: net.request, url: START }), /outside Internet Archive/);
@@ -103,7 +101,6 @@ test('a file above the limit is refused, from its announced size or from what ar
   const announced = fakeNet(req => respond(req, { headers: { 'content-length': '11' }, chunks: ['x'] }));
   await assert.rejects(archiveDownload({ request: announced.request, url: START, limit: 10 }), /larger than/);
   assert.ok(announced.seen[0].aborted);
-  // No size announced (or a false one): the running total decides.
   for (const headers of [{}, { 'content-length': '3' }]) {
     const progress = [];
     const silent = fakeNet(req => respond(req, { headers, chunks: ['12345', '67890', 'a', 'more'] }));
@@ -118,7 +115,6 @@ test('a file above the limit is refused, from its announced size or from what ar
 test('an error status and a broken transfer are reported', async () => {
   const missing = fakeNet(req => respond(req, { status: 404 }));
   await assert.rejects(archiveDownload({ request: missing.request, url: START }), /answered 404/);
-  // A redirect that was not followed must not be taken for the file.
   const moved = fakeNet(req => respond(req, { status: 302, chunks: ['x'] }));
   await assert.rejects(archiveDownload({ request: moved.request, url: START }), /answered 302/);
   const offline = fakeNet(req => req.emit('error', Error('net::ERR_INTERNET_DISCONNECTED')));
@@ -139,7 +135,6 @@ test('cancelling stops the transfer with an AbortError', async () => {
   const net = fakeNet(req => { response = respond(req, { chunks: ['ab'], end: false }); controller.abort(); });
   await assert.rejects(archiveDownload({ request: net.request, url: START, signal: controller.signal }), { name: 'AbortError' });
   assert.ok(net.seen[0].aborted);
-  // Late pieces of a cancelled download are ignored.
   response.emit('data', Buffer.from('late'));
   response.emit('end');
 });
@@ -151,7 +146,6 @@ test('downloads are cancelled by their tab and stream id, or all at once for a c
   registry.cancel(2, 'dl_b');
   registry.cancel(3, 'dl_a');
   assert.deepEqual([a, b, other].map(c => c.signal.aborted), [false, false, false]);
-  // Another tab cannot stop this one's download by guessing its id.
   registry.cancel(1, 'dl_a');
   assert.deepEqual([a, b, other].map(c => c.signal.aborted), [true, false, false]);
   registry.close(1, 'dl_a');

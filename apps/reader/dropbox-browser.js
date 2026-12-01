@@ -8,16 +8,13 @@ import { hideDuplicates, copyKey, copyGroups, copyCount, chooseCopy } from './du
 import { onlyEuroOffice } from './open-with.js';
 import { queueButton, markQueueDone, selectionCheck, updateQueueControls as queueControls } from './queue-controls.js';
 
-// The Dropbox tab of the home screen's Cloud section (docs/DROPBOX.md): sign in, browse or
-// search, and open a file, which is downloaded and kept on this device like a Drive note.
-// show()/hide() follow the home screen: hiding cancels listings, downloads, covers and sign-in.
 export function dropboxBrowser({ open, client = new DropboxClient(), identity = dropboxIdentity(), signIn = webSignIn, refresh = refreshAccess, thumbs = null, library = null, onCards = () => {}, queue = null, exportRequest = null }) {
   const $ = id => document.getElementById(id);
   const copies = copyGroups();
   const previews = thumbs || driveThumbnails(client, { library });
   const configKey = 'notecomplete-dropbox-config-v1', folderKey = 'notecomplete-dropbox-folder-v1', sessionKey = 'notecomplete-dropbox-session-v1';
   const stored = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
-  const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage is optional. */ } };
+  const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {   } };
   const config = stored(configKey) || {};
   const siteKey = document.querySelector('meta[name="dropbox-app-key"]')?.content?.trim() || '';
   let controller, generation = 0, loading = false, importing = false, visible = false, refreshToken = '';
@@ -34,7 +31,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
   function saveConfig() {
     store(configKey, { appKey: $('dropboxAppKey').value.trim(), connected: !!config.connected, email: config.email || '', everywhere });
   }
-  // Web: the short-lived access token survives a reload; the refresh token stays in memory.
   function persistSession(token) {
     if (identity.native) return;
     const seconds = Number(token?.expires_in);
@@ -57,8 +53,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
     config.connected = true; saveConfig();
     if (!config.email) client.userEmail().then(email => { if (email) { config.email = email; saveConfig(); } }, () => {});
   }
-  // Silent refresh: the desktop app's main process holds the refresh token; the web keeps it
-  // in memory for the session.
   let refreshTask = null;
   function silentRefresh({ force = false } = {}) {
     refreshTask ||= (async () => {
@@ -140,7 +134,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
   $('dropboxQueueAll').onclick = () => queue?.enqueue(downloadable().map(queueItem));
 
   const megabytes = size => `${(Number(size) / 1048576).toFixed(1)} MB`;
-  // Cards whose file has a current copy on this device say so.
   const cards = new Map();
   function badge(entry, file) {
     library?.cached(file).then(hit => {
@@ -151,7 +144,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
       entry.append(tag);
     }, () => {});
   }
-  // Covers and facts still to load; cancelled ones are asked for again when Home shows.
   const pending = new Map();
   let quick = false;
   function load(preview) {
@@ -172,7 +164,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
       settle();
     });
   }
-  // Same-named items share one card when "One of each" is on (duplicate-copies.js).
   const copyWhere = (f) => (f.pathDisplay || '').replace(/\/[^/]*$/, '') || '/';
   globalThis.addEventListener?.('notecomplete:duplicates', () => {
     if (!currentFiles.length) return;
@@ -250,7 +241,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
           : search ? 'No folders or notes match. Try another name, or clear the box to list the top level.'
             : 'Your Dropbox is empty.');
   }
-  // The folder trail is remembered so the next visit opens straight into it.
   const remember = () => store(folderKey, trail.map(({ id, name, path }) => ({ id, name, path })));
   function enter(file) {
     if (loading) return;
@@ -265,7 +255,7 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
         if (!valid()) return;
         trail = [...saved.slice(0, -1), last]; folder = last; filter = ''; box = ''; $('dropboxSearch').value = '';
         return await fetchList(signal, valid);
-      } catch (error) { if (error.name === 'AbortError') throw error; /* Moved or deleted: list the top level. */ }
+      } catch (error) { if (error.name === 'AbortError') throw error;   }
     }
     folder = null; trail = []; search = '';
     return fetchList(signal, valid);
@@ -322,7 +312,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
       const details = $('dropboxAppKey').closest('details'); details.hidden = false; details.open = true; $('dropboxAppKey').focus?.();
       return;
     }
-    // The popup has to open in the click itself, or the browser blocks it.
     const popup = identity.native ? null : window.open('about:blank', 'notecomplete-dropbox', 'popup,width=560,height=720');
     stop(); client.clear(); clearStoredSession(); resetList(); trail = []; folder = null; history = []; forwardHistory = [];
     const version = ++generation;
@@ -362,7 +351,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
     search = value; filter = ''; trail = []; folder = null; resetList();
     run((signal, valid) => fetchList(signal, valid));
   };
-  // A folder by its path ("/Noteful" or a dropbox.com/home/… address).
   $('dropboxUseFolder').onclick = () => run(async (signal, valid) => {
     const path = dropboxPath($('dropboxFolderPath').value);
     const selected = path ? await client.folder({ path }, signal) : { ...DROPBOX_ROOT };
@@ -380,7 +368,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
     $('dropboxSearch').value = box;
     resetList(); remember(); run((signal, valid) => fetchList(signal, valid));
   }
-  // Back returns to the previous view (before a search, filter or folder); without one it goes up a folder.
   function back() {
     if (!canGoBack()) return false;
     forwardHistory.push(view());
@@ -403,13 +390,12 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
     if (on) previews.cancel();
     else if (visible) for (const preview of [...pending.keys()]) load(preview);
   }
-  // For Recent: Dropbox files with this entry's name in its folder, and fetching one.
   async function newest(entry) {
     const parent = entry.parent ?? (client.connected ? await client.parentOf(entry.dropboxId || entry.path).catch(() => null) : null);
     if (parent === null && !client.connected) return [];
     if (parent !== null && entry.parent == null) {
       entry.parent = parent;
-      await library?.store.set('entries', entry.key, entry).catch(() => { /* Optional. */ });
+      await library?.store.set('entries', entry.key, entry).catch(() => {   });
     }
     return (await client.sameName(entry.name, parent)).filter(f => supportedDropboxFile(f));
   }
@@ -419,7 +405,6 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
       if (`dropbox:${file.id}` === item.id) { badge(entry, file); markQueueDone(entry.closest('li')?.querySelector('.card-queue-btn')); }
     }
   }
-  // Desktop: one Dropbox session for every tab (the main process keeps it, encrypted).
   function adopt(session) {
     try {
       if (session?.access_token) {
@@ -428,7 +413,7 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
           if (visible && !$('dropboxList').children.length) run(resume);
         }
       } else if (client.token) { client.clear(); config.connected = false; saveConfig(); resetList(); controls(); }
-    } catch { /* A stale session just means signing in again. */ }
+    } catch {   }
   }
   if (!identity.native) restoreSession();
   else if (identity.session) { identity.onSession?.(adopt); identity.session().then(adopt, () => {}); }

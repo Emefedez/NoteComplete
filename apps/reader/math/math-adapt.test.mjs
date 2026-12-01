@@ -44,7 +44,6 @@ test('Omarchy Unicode quirk repair and exponents', () => {
   assert.equal(adaptMathToLatex('x² + y³'), 'x^{2} + y^{3}');
   assert.equal(adaptMathToLatex('x₀ + x₁'), 'x_{0} + x_{1}');
 
-  // Parenthesized & simple ASCII exponents
   assert.equal(adaptMathToLatex('5^(-5)'), '5^{-5}');
   assert.equal(adaptMathToLatex('x^(n-1)'), 'x^{n-1}');
   assert.equal(adaptMathToLatex('(1-p)^(n-k)'), '(1-p)^{n-k}');
@@ -68,7 +67,6 @@ test('combinations with sobre and over', () => {
   assert.equal(adaptMathToLatex('C(5 sobre 8)'), '\\binom{5}{8}');
   assert.equal(adaptMathToLatex('C(5 over 8)'), '\\binom{5}{8}');
   assert.equal(adaptMathToLatex('(n-1 sobre k+1)'), '\\binom{n-1}{k+1}');
-  // Must NOT turn C_(5,6) into \binom
   assert.equal(adaptMathToLatex('C_(5,6)'), 'C_{5,6}');
 });
 
@@ -120,7 +118,6 @@ test('statistics / EST operators, conditional probability, and distributions', (
 
   assert.equal(adaptMathToLatex('P(X>8 / X>5)'), 'P(X > 8 \\mid X > 5)');
   assert.equal(adaptMathToLatex('P(A / B)'), 'P(A \\mid B)');
-  // Numeric fraction inside P(...) must stay a fraction, not \mid
   assert.equal(adaptMathToLatex('P(X = 1/2)'), 'P(X = 1/2)');
 
   assert.equal(adaptMathToLatex('X ~ N(0,1)'), 'X \\sim N(0,1)');
@@ -171,7 +168,6 @@ test('annotated equals and arrows (parenthesized, unparenthesized, and Omarchy �
     '\\overset{\\text{por def}}{\\longrightarrow}',
   );
 
-  // Regular inequalities/arrows must NOT be misparsed as annotations
   assert.equal(adaptMathToLatex('x <= 5 => y >= 3'), 'x \\le 5 \\Rightarrow y \\ge 3');
   assert.equal(adaptMathToLatex('a = b = c'), 'a = b = c');
 });
@@ -183,47 +179,39 @@ test('relations, Greek letters with strict word boundaries, operators, and fract
   assert.equal(adaptMathToLatex('A <=> B => C -> D <- E'), 'A \\iff B \\Rightarrow C \\to D \\leftarrow E');
   assert.equal(adaptMathToLatex('2*x + 3*y'), '2 \\cdot x + 3 \\cdot y');
 
-  // All Greek letters
   assert.equal(
     adaptMathToLatex('alpha beta gamma delta epsilon theta lambda mu pi rho sigma tau phi chi omega Sigma Omega Delta'),
     '\\alpha \\beta \\gamma \\delta \\epsilon \\theta \\lambda \\mu \\pi \\rho \\sigma \\tau \\phi \\chi \\omega \\Sigma \\Omega \\Delta',
   );
 
-  // Strict word boundaries: Spanish/English words must NOT be corrupted
   assert.equal(adaptMathToLatex('\\text{información pilas tema}'), '\\text{información pilas tema}');
   assert.equal(adaptMathToLatex('información pilas tema'), 'información pilas tema');
 
-  // Parenthesized fractions
   assert.equal(adaptMathToLatex('(a + b) / (c + d)'), '\\frac{a + b}{c + d}');
   assert.equal(adaptMathToLatex('(x - mu) / (sigma / sqrt(n))'), '\\frac{x - \\mu}{\\sigma / \\sqrt{n}}');
 });
 
 test('real EST boletin2.r and info.md snippets', () => {
-  // Binomial with Omarchy superscripts
   assert.equal(
     adaptMathToLatex('P(X = 5) = (8 sobre 5) * 0.82⁵ * (1-0.82)⁽8-5⁾'),
     'P(X = 5) = \\binom{8}{5} \\cdot 0.82^{5} \\cdot (1-0.82)^{8-5}',
   );
 
-  // Exponential memoryless property with Omarchy quirks & conditional probability
   assert.equal(
     adaptMathToLatex('P(X>8 / X>5) = e⁻^(lambda*15) = e⁻(0.1535*15)'),
     'P(X > 8 \\mid X > 5) = e^{-\\lambda \\cdot 15} = e^{-0.1535 \\cdot 15}',
   );
 
-  // Confidence interval for mean
   assert.equal(
     adaptMathToLatex('IC_(1-alpha) = -^X +- t_(n-1; alpha/2) * (S) / (sqrt(n))'),
     '\\text{IC}_{1-\\alpha} = \\bar{X} \\pm t_{n-1;\\,\\alpha/2} \\cdot \\frac{S}{\\sqrt{n}}',
   );
 
-  // MSE decomposition
   assert.equal(
     adaptMathToLatex('ECM(^^theta) = var(^^theta) + (E[^^theta] - theta)^2'),
     '\\operatorname{ECM}(\\hat{\\theta}) = \\operatorname{Var}(\\hat{\\theta}) + (E[\\hat{\\theta}] - \\theta)^{2}',
   );
 
-  // Sum / sample variance
   assert.equal(
     adaptMathToLatex('S^2 = (1) / (n-1) * sum(i=1, n) (X_i - -^X)^2'),
     'S^{2} = \\frac{1}{n-1} \\cdot \\sum_{i=1}^{n} (X_{i} - \\bar{X})^{2}',
@@ -236,20 +224,17 @@ test('adaptMath wrapping modes and delimiter unwrapping', () => {
   assert.equal(adaptMath('x^2', { wrap: 'block' }), '$$x^{2}$$');
   assert.equal(adaptMath('x^2'), '$x^{2}$');
 
-  // Multiline auto -> block with \begin{aligned}
   assert.equal(
     adaptMath('X ~ Bin(8, 0.82)\nP(X = 5) = (8 sobre 5) * 0.82⁵'),
     '$$\n\\begin{aligned}\nX \\sim Bin(8, 0.82) \\\\\nP(X = 5) = \\binom{8}{5} \\cdot 0.82^{5}\n\\end{aligned}\n$$',
   );
 
-  // Already wrapped in $...$ or $$...$$ -> unwrap, adapt, re-wrap cleanly
   assert.equal(adaptMath('$-^X +- Z_0.99$'), '$\\bar{X} \\pm Z_{0.99}$');
   assert.equal(adaptMath('$$-^X +- Z_0.99$$'), '$$\\bar{X} \\pm Z_{0.99}$$');
   assert.equal(adaptMath('$$-^X$$', { wrap: 'inline' }), '$\\bar{X}$');
   assert.equal(adaptMath('$-^X$', { wrap: 'block' }), '$$\\bar{X}$$');
   assert.equal(adaptMath('$$-^X$$', { wrap: 'none' }), '\\bar{X}');
 
-  // Empty input
   assert.equal(adaptMath(''), '');
   assert.equal(adaptMath('   '), '');
 });
@@ -305,7 +290,6 @@ test('isInsideMathDelimiters detects selections inside existing $...$ or $$...$$
   const start = inline.indexOf('5^(5-43)');
   assert.equal(isInsideMathDelimiters(inline, start, start + 8), true);
   assert.equal(isInsideMathDelimiters(inline, 0, 4), false);
-  // Selection that crosses a $ delimiter is not strictly inside
   assert.equal(isInsideMathDelimiters(inline, 5, start + 8), false);
 
   const block = 'Intro\n$$\n5^(5-43) + x\n$$\nOutro';

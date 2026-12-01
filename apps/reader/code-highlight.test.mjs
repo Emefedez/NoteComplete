@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { highlight, highlightLines, resolveLang, langFromName, langName } from './code-highlight.js';
 
-// The tokens of a highlight as [class, text] pairs (plain text left out).
 const tokens = (code, lang) => [...highlight(code, lang).matchAll(/<span class="tk-(\w+)">([^<]*)<\/span>/g)]
   .map(([, cls, text]) => [cls, text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')]);
 const has = (code, lang, cls, text) => assert.ok(tokens(code, lang).some(([c, t]) => c === cls && t === text), `${lang}: ${text} as tk-${cls} in ${JSON.stringify(tokens(code, lang))}`);
@@ -60,7 +59,6 @@ test('Python, shell, JSON, SQL', () => {
   has('for f in *.md; do echo "$f" ${HOME}; done # c', 'bash', 'kw', 'done');
   has('for f in *.md; do echo "$f" ${HOME}; done # c', 'shell', 'anno', '${HOME}');
   has('for f in *.md; do echo "$f" ${HOME}; done # c', 'zsh', 'com', '# c');
-  // A # inside a word is not a comment.
   assert.ok(!tokens('echo a#b', 'bash').some(([c]) => c === 'com'));
   has('{"key": [1, true, null, "v"]}', 'json', 'type', '"key"');
   has('{"key": [1, true, null, "v"]}', 'json', 'str', '"v"');
@@ -151,7 +149,6 @@ test('escaping: code is text, never markup', () => {
   for (const lang of ['java', 'js', 'html', 'markdown', 'python', 'bash', 'unknown', '']) {
     const html = highlight(evil, lang);
     assert.ok(!/<script|<img/i.test(html), `${lang}: ${html}`);
-    // Only our own spans are tags.
     assert.ok([...html.matchAll(/<[^>]*>/g)].every(([t]) => /^<span class="tk-\w+">$|^<\/span>$/.test(t)), lang);
     assert.equal(strip(html), evil, lang);
   }
@@ -177,9 +174,7 @@ test('unterminated strings and comments still come out whole', () => {
     assert.equal(strip(highlight(code, lang)), code, lang);
     assert.equal(strip(highlightLines(code, lang).join('\n')), code, lang);
   }
-  // A string not closed on its line ends there; the next line is code again.
   has('String s = "never closed\nint x = 1;', 'java', 'type', 'int');
-  // An open block comment runs to the end.
   assert.ok(tokens('/* open comment\nint x;', 'c').every(([c]) => c === 'com'));
 });
 
@@ -216,7 +211,7 @@ test('performance: 5 000 lines in under 1000 ms', () => {
   ];
   const code = Array.from({ length: 500 }, () => block.join('\n')).join('\n');
   assert.equal(code.split('\n').length, 5000);
-  highlight(code, 'java'); // warm up
+  highlight(code, 'java');
   for (const [lang, fn] of [['java', highlight], ['java', highlightLines], ['python', highlight], ['markdown', highlight], ['cpp', highlight]]) {
     const t0 = performance.now();
     fn(code, lang);

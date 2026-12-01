@@ -38,7 +38,6 @@ test('the notes get a heading, a page badge per page with findings, corrections,
   assert.match(md, /- ⚠️ \*\*Inconsistency with p\. 2:\*\* “páginas de 8 KB” — Page 2 says 4 KB/);
   assert.match(md, /✅ Nothing to correct on p\. 1\.$/);
   assert.doesNotMatch(md, /<!-- page 1 -->/);
-  // Text documents: sections, without page markers.
   const sections = findingsMarkdown([{ page: 4, issues: [{ kind: 'missing', quote: '', problem: 'No units', correction: 'Add ms', related: null, confidence: 'medium' }] }], { unit: 'section' });
   assert.match(sections, /\*\*§ 4\*\*\n- ➕ \*\*Missing:\*\* — No units/);
   assert.doesNotMatch(sections, /<!--/);

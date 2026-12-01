@@ -1,5 +1,3 @@
-// Prim's minimum spanning tree (greedy, activity 8): from one vertex, the lightest edge that
-// leaves the tree is added each time (a priority queue of edges).
 import { ACTIVITY_GRAPH } from './greedy-more.js';
 import { lineFinder, normalizeGraph, placed, adjacency, edgeKey, randomGraph, startOf, rng } from './common.js';
 

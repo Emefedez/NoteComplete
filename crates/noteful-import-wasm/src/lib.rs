@@ -1,5 +1,3 @@
-//! Goodnotes and Notability notebooks made into Noteful notes, for the reader. A module of its
-//! own (pkg/import), so the engine stays small for everyone who never opens a notebook.
 use wasm_bindgen::prelude::*;
 
 thread_local! {
@@ -7,13 +5,11 @@ thread_local! {
     static CANVAS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// `"goodnotes"` or `"notability"` when bytes are a notebook `convert_notebook` reads.
 #[wasm_bindgen]
 pub fn notebook_format(data: &[u8]) -> Option<String> {
     noteful_import::format_of(data).map(str::to_owned)
 }
 
-/// The Noteful note a notebook becomes; the engine opens it with `EditorSession.open_imported`.
 #[wasm_bindgen]
 pub fn convert_notebook(name: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     let converted = noteful_import::convert(name, data)?;
@@ -22,20 +18,16 @@ pub fn convert_notebook(name: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(converted.noteful)
 }
 
-/// Whether the last `convert_notebook` made infinite canvases (an Rnote infinite canvas).
 #[wasm_bindgen]
 pub fn notebook_is_canvas() -> bool {
     CANVAS.with(|c| c.get())
 }
 
-/// What the last `convert_notebook` could not bring over, as a JSON list of strings.
 #[wasm_bindgen]
 pub fn notebook_warnings() -> String {
     WARNINGS.with(|w| serde_json::to_string(&*w.borrow()).unwrap_or_default())
 }
 
-// Edit PDF mode (docs/PDF-EDITOR.md). The last PDF read is kept, keyed by the reader (its
-// resource id and size), so moving between its pages does not read it again.
 thread_local! {
     static PDF: std::cell::RefCell<Option<(String, noteful_import::pdf_edit::PdfEdit)>> = const { std::cell::RefCell::new(None) };
 }
@@ -49,13 +41,11 @@ fn with_pdf<T>(
     })
 }
 
-/// Whether the PDF `key` is the one kept (then `pdf_edit_open` is not needed).
 #[wasm_bindgen]
 pub fn pdf_edit_has(key: &str) -> bool {
     PDF.with(|p| p.borrow().as_ref().is_some_and(|(k, _)| k == key))
 }
 
-/// Reads a PDF for Edit PDF mode and keeps it as `key`, dropping the one kept before.
 #[wasm_bindgen]
 pub fn pdf_edit_open(key: &str, data: &[u8]) -> Result<(), String> {
     PDF.with(|p| *p.borrow_mut() = None);
@@ -64,14 +54,11 @@ pub fn pdf_edit_open(key: &str, data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// The printed text of a page (0-based) as blocks, in JSON (`PdfEdit::blocks`).
 #[wasm_bindgen]
 pub fn pdf_edit_blocks(key: &str, page: u32) -> Result<String, String> {
     with_pdf(key, |pdf| pdf.blocks(page).map(|v| v.to_string()))
 }
 
-/// The page alone as a new PDF, without the marks of the operators listed and the
-/// annotations listed (JSON arrays of indices; `annots` may be empty).
 #[wasm_bindgen]
 pub fn pdf_edit_without(key: &str, page: u32, ops: &str, annots: &str) -> Result<Vec<u8>, String> {
     let ops: Vec<usize> = serde_json::from_str(ops).map_err(|e| e.to_string())?;
@@ -83,8 +70,6 @@ pub fn pdf_edit_without(key: &str, page: u32, ops: &str, annots: &str) -> Result
     with_pdf(key, |pdf| pdf.without(page, &ops, &annots))
 }
 
-/// The page alone with only the marks of the operators and the annotations listed: one object,
-/// for the reader to draw as a picture.
 #[wasm_bindgen]
 pub fn pdf_edit_isolate(key: &str, page: u32, ops: &str, annots: &str) -> Result<Vec<u8>, String> {
     let ops: Vec<usize> = serde_json::from_str(ops).map_err(|e| e.to_string())?;
@@ -96,7 +81,6 @@ pub fn pdf_edit_isolate(key: &str, page: u32, ops: &str, annots: &str) -> Result
     with_pdf(key, |pdf| pdf.isolate(page, &ops, &annots))
 }
 
-/// An embedded font program (TrueType or OpenType) of page `page` (0-based), by hash.
 #[wasm_bindgen]
 pub fn pdf_edit_font(key: &str, page: u32, hash: &str) -> Result<Vec<u8>, String> {
     with_pdf(key, |pdf| {
@@ -105,13 +89,11 @@ pub fn pdf_edit_font(key: &str, page: u32, hash: &str) -> Result<Vec<u8>, String
     })
 }
 
-/// The characters of `text` the font program has no glyph for.
 #[wasm_bindgen]
 pub fn pdf_edit_font_missing(key: &str, hash: &str, text: &str) -> Result<String, String> {
     with_pdf(key, |pdf| Ok(pdf.font_missing(hash, text)))
 }
 
-/// Drops the kept PDF (Edit PDF mode left, or the note closed).
 #[wasm_bindgen]
 pub fn pdf_edit_close() {
     PDF.with(|p| *p.borrow_mut() = None);

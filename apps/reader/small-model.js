@@ -1,48 +1,29 @@
-// Small-model mode (docs/LOCAL-AI.md): the work split into the smallest steps,
-// so a small model (the one in this app) does it well. Each page's text is
-// taken (its handwriting recognized first by the app's OCR when it has none),
-// or, with a model that reads images, the page is read into its content and key
-// points; then each page is worked on alone with a short, single-purpose prompt,
-// and the pieces are merged here, in JS. A quiz question quotes the page, and
-// the quote is found among the page's word boxes: that is the hint's region.
-//
-// One module for every consumer: study (flashcards, quiz, fact check) calls
-// smallStudy(), questions (Ask AI, Clarify, card Ask AI, double checks) call
-// runAI(). Nothing here depends on WebLLM: with the box ticked, any tool gets
-// the same steps. No DOM: everything is unit-tested with a fake `ai`.
 
 const KEY = provider => `notecomplete-small-model:${provider}`;
 const STOPPED = 'The AI request was stopped.';
-// Pages with less content than this are packed with their neighbours.
 export const SHORT_PAGE = 400;
 export const MAX_PACK = 3;
-// Packing budget when the model's window is unknown (desktop tools).
 export const UNKNOWN_BUDGET = 12000;
 const READ_TOKENS = 1600;
 const HINT_CHARS = 1500;
 
-// ---- The setting, per provider ----
 
-// On by default for providers that say so (the model in this app), off for the
-// desktop tools; a choice made in any dialog is remembered for that provider.
 export function smallSetting(provider, { storage = globalThis.localStorage, ai = null } = {}) {
   let kept = null;
-  try { kept = storage?.getItem(KEY(provider)) ?? null; } catch { /* Optional. */ }
+  try { kept = storage?.getItem(KEY(provider)) ?? null; } catch {   }
   if (kept === '1' || kept === '0') return kept === '1';
   return !!ai?.smallByDefault?.(provider);
 }
 export function rememberSmall(provider, on, storage = globalThis.localStorage) {
-  try { storage?.setItem(KEY(provider), on ? '1' : '0'); } catch { /* Optional. */ }
+  try { storage?.setItem(KEY(provider), on ? '1' : '0'); } catch {   }
 }
 
-// ---- Reading a page ----
 
 const parseJson = text => {
   const s = String(text), start = s.indexOf('{'), end = s.lastIndexOf('}');
   if (start < 0 || end <= start) throw Error('The AI did not return the expected JSON.');
   return JSON.parse(s.slice(start, end + 1));
 };
-// A region as fractions of the page: inside it, and not a sliver (quiz.js uses it too).
 export const validBox = b => Array.isArray(b) && b.length === 4 && b.every(v => Number.isFinite(v) && v >= 0 && v <= 1) && b[2] - b[0] > 0.02 && b[3] - b[1] > 0.01;
 
 export const READ_SCHEMA = {
@@ -59,18 +40,13 @@ export function readPrompt({ extracted = '', unit = 'page' } = {}) {
     `Read this ${unit} of a student's notes. Write out everything on it as Markdown, in its own language and order: handwriting and printed text as written, formulas in LaTeX ($…$), tables as Markdown tables, and one line for each drawing or diagram saying what it shows.`,
     'Then list up to 8 important points (definitions, results, formulas, key facts), each as a short phrase with its region on the page as [x0, y0, x1, y1]: fractions of the page width and height, from the top-left corner.',
     hint && `Text already extracted from this ${unit} (it may be incomplete or wrong; what you see wins):\n${hint.slice(0, HINT_CHARS)}`,
-    // No numbers in the example: a small model copies them into every point.
     'Reply with ONLY JSON: {"content": "…", "points": [{"text": "…", "box": [x0, y0, x1, y1]}]}, where the box is where that point is written on this page.',
   ].filter(Boolean).join('\n\n');
 }
-// A reading as { content, points: [{ text, box|null }] }; an answer that is not
-// JSON is kept as the content.
 export function cleanReading(text, fallback = '') {
   let value;
   try { value = parseJson(text); } catch { return { content: String(text || fallback).trim(), points: [] }; }
   const content = typeof value?.content === 'string' && value.content.trim() ? value.content.trim() : String(fallback || '').trim();
-  // Small models repeat themselves: a point said twice is kept once, and a box
-  // given to three or more points is a placeholder, not a place on the page.
   const seen = new Set(), listed = (Array.isArray(value?.points) ? value.points : []).filter(p => {
     const key = typeof p?.text === 'string' ? p.text.trim().toLowerCase() : '';
     if (!key || seen.has(key)) return false;
@@ -84,8 +60,6 @@ export function cleanReading(text, fallback = '') {
   return { content, points };
 }
 
-// Readings are kept per page image for the session: a page is read once,
-// whatever is asked of it afterwards.
 const readings = new Map();
 const READINGS_KEPT = 64;
 export function imageKey(image) {
@@ -99,8 +73,6 @@ export function forgetReadings() { readings.clear(); }
 
 const call = (ai, request, onDelta) => (typeof onDelta === 'function' ? ai.run(request, onDelta) : ai.run(request));
 
-// The content of one page: read from its image when the model reads images,
-// otherwise its extracted text (no regions then).
 export async function readPage(ai, { provider, model = '', tag = '', notePath = '' }, { image = null, extracted = '', vision = false, unit = 'page' } = {}) {
   if (!vision || !image || !/^image\//.test(image.type || '')) return { content: String(extracted || '').trim(), points: [] };
   const key = `${provider}:${model}:${unit}:${imageKey(image)}`;
@@ -112,10 +84,7 @@ export async function readPage(ai, { provider, model = '', tag = '', notePath = 
   return reading;
 }
 
-// ---- Questions: read the image, then ask with text only ----
 
-// Instead of ai.run for any question. Off: unchanged. On: the first image is
-// read into text (vision) or left out (text only), then the question goes alone.
 export async function runAI(ai, request, onDelta = null, { small = false, vision = false } = {}) {
   if (!small) return call(ai, request, onDelta);
   const images = (request.images || []).filter(i => /^image\//.test(i?.type || ''));
@@ -129,7 +98,6 @@ export async function runAI(ai, request, onDelta = null, { small = false, vision
   return call(ai, { ...request, prompt, images: [] }, onDelta);
 }
 
-// ---- Where a quote is on the page ----
 
 const distance = (a, b) => {
   if (Math.abs(a.length - b.length) > 1) return 2;
@@ -141,15 +109,10 @@ const distance = (a, b) => {
   }
   return prev[b.length];
 };
-// OCR misreads a letter here and there: words match when one edit apart.
 const sameWord = (a, b) => a === b || (a.length > 3 && b.length > 3 && distance(a, b) <= 1);
-// The region of the page's words that best match a quote, as fractions of the
-// page; null when fewer than 60% of its words are found in order. `layout` is
-// { size: [w, h], words: [{ text, box: [x, y, w, h] }] } in page units.
 export function locateQuote(quote, layout) {
   const words = layout?.words || [], [W, H] = layout?.size || [];
   const wanted = norm(quote).split(' ').filter(Boolean);
-  // Too little to place: "6 - 2" or "255" match digits anywhere on a page of maths.
   const telling = wanted.filter(t => t.length >= 3).length;
   if ((wanted.length < 3 && telling < 2) || !words.length || !(W > 0) || !(H > 0)) return null;
   const tokens = words.map(w => norm(w.text));
@@ -157,7 +120,6 @@ export function locateQuote(quote, layout) {
   for (let start = 0; start < tokens.length; start++) {
     if (!wanted.some(t => sameWord(tokens[start], t))) continue;
     let at = start, matched = 0, first = -1, last = -1;
-    // In order, skipping at most two page words (OCR noise) or a quote word.
     for (const t of wanted) {
       const k = [at, at + 1, at + 2].find(i => i < tokens.length && sameWord(tokens[i], t));
       if (k === undefined) continue;
@@ -173,7 +135,6 @@ export function locateQuote(quote, layout) {
   const picked = words.slice(best.first, best.last + 1);
   const x0 = Math.min(...picked.map(w => w.box[0])), y0 = Math.min(...picked.map(w => w.box[1]));
   const x1 = Math.max(...picked.map(w => w.box[0] + w.box[2])), y1 = Math.max(...picked.map(w => w.box[1] + w.box[3]));
-  // A little room around the words, so the outline does not touch them.
   const pad = 0.01, f = v => Math.round(v * 1000) / 1000;
   const box = [f(Math.max(0, x0 / W - pad)), f(Math.max(0, y0 / H - pad)), f(Math.min(1, x1 / W + pad)), f(Math.min(1, y1 / H + pad))];
   if (box[2] - box[0] < 0.03) { const c = (box[0] + box[2]) / 2; box[0] = f(Math.max(0, c - 0.015)); box[2] = f(Math.min(1, c + 0.015)); }
@@ -181,10 +142,7 @@ export function locateQuote(quote, layout) {
   return validBox(box) ? box : null;
 }
 
-// ---- Study: each page alone, then merged ----
 
-// Whether a read page joins the pages waiting to be packed. Only near-empty
-// pages are packed, up to MAX_PACK and the budget; any other page goes alone.
 export function packStep(pending, entry, { budget = UNKNOWN_BUDGET, maxPages = MAX_PACK, short = SHORT_PAGE } = {}) {
   const size = e => e.content.length;
   if (size(entry) >= short) return 'alone';
@@ -194,8 +152,6 @@ export function packStep(pending, entry, { budget = UNKNOWN_BUDGET, maxPages = M
 }
 
 const unitName = unit => (unit === 'section' ? 'section' : 'page');
-// The material of a pack: each page's content and its numbered points (numbered
-// across the pack, so a question can cite one).
 export function packMaterial(pack, unit = 'page') {
   let n = 0;
   const label = unit === 'section' ? 'Section' : 'Page';
@@ -206,9 +162,6 @@ export function packMaterial(pack, unit = 'page') {
 }
 const pointsOf = pack => pack.flatMap(e => e.points.map(p => ({ ...p, page: e.page + 1 })));
 
-// Short, single-purpose prompts and their schemas; `count` items for the pack.
-// The language of some text, by its commonest short words; '' when unclear.
-// A small model told "the notes' own language" often answers in English.
 const STOP = {
   Spanish: ['de', 'la', 'que', 'el', 'en', 'los', 'se', 'las', 'por', 'un', 'una', 'para', 'con', 'no', 'es', 'si', 'del', 'al', 'como', 'puede'],
   English: ['the', 'of', 'and', 'to', 'in', 'is', 'that', 'for', 'it', 'with', 'as', 'are', 'this', 'be', 'by', 'on', 'not', 'or', 'can', 'if'],
@@ -244,8 +197,6 @@ export function packSchema(kind, pack) {
   if (kind === 'quiz') return { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: str, options: { type: 'array', items: str }, answer: { type: 'integer' }, page, quote: str, point: { type: 'integer' } }, required: ['question', 'options', 'answer', 'page', 'quote', 'point'] } } }, required: ['questions'] };
   return { type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: { page, issues: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['error', 'unclear', 'missing'] }, quote: str, problem: str, correction: str }, required: ['kind', 'problem', 'correction'] } } }, required: ['page', 'issues'] } } }, required: ['pages'] };
 }
-// Questions in the quiz's own shape. The hint's region (H) is where the quote is
-// among the page's words; failing that, the region of the key point it cites.
 export function questionsWithRegions(value, pack) {
   const points = pointsOf(pack);
   return {
@@ -260,13 +211,11 @@ export function questionsWithRegions(value, pack) {
   };
 }
 
-// De-duplication: the same normalised text, or (questions) most words shared.
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function similar(a, b, threshold = 0.8) {
   const x = norm(a), y = norm(b);
   if (!x || !y) return false;
   if (x === y) return true;
-  // Short words are noise, but numbers tell "page 1" from "page 3".
   const words = t => new Set(t.split(' ').filter(w => w.length > 2 || /\d/.test(w)));
   const wa = words(x), wb = words(y);
   if (!wa.size || !wb.size) return false;
@@ -274,7 +223,6 @@ export function similar(a, b, threshold = 0.8) {
   for (const w of wa) if (wb.has(w)) shared++;
   return shared / (wa.size + wb.size - shared) >= threshold;
 }
-// Items from all pages: duplicates dropped, then at most `perPage` per page.
 export function mergeItems(items, { kind = 'cards', perPage = 4 } = {}) {
   const textOf = item => (kind === 'cards' ? item.front : item.question);
   const pageOf = item => (kind === 'cards' ? item.page : item.source?.page) ?? 0;
@@ -289,9 +237,6 @@ export function mergeItems(items, { kind = 'cards', perPage = 4 } = {}) {
   return kept;
 }
 
-// Flashcards, quiz or fact check, page by page. `clean(kind, value, pages)` turns
-// one answer into items (the study module's own cleaners). Returns the merged
-// items and the pages that failed; a failed page never loses the others.
 export async function smallStudy({
   ai, provider, model = '', notePath = '', tag = 'study', kind, pages, amount = 4, language = '', title = '', unit = 'page', instructions = '',
   vision = false, contextTokens = 0, pageImage = async () => null, pageText = async () => '', pageWords = async () => null, clean, onProgress = () => {}, cancelled = () => false,
@@ -310,7 +255,6 @@ export async function smallStudy({
       const extra = kind === 'check' ? 0 : 1;
       const prompt = packPrompt(kind, pack, { count: amount * pack.length + extra, language, title, unit, instructions });
       const { text } = await call(ai, { ...base, images: [], prompt, schema: packSchema(kind, pack) });
-      // An answer that arrived is kept, even if Stop came meanwhile.
       const value = parseJson(text);
       items.push(...clean(kind, kind === 'quiz' ? questionsWithRegions(value, pack) : value, pagesOf));
       for (const p of pagesOf) done.add(p);
@@ -345,8 +289,6 @@ export async function smallStudy({
   return { items: merged, failures, done: [...done].sort((a, b) => a - b) };
 }
 
-// The dialect reference for handwriting conversion, cut to its core for a small
-// model: headings, emphasis, lists, cards, colours; no drawings, columns, maps or options.
 export function compactDialect(dialect) {
   const lines = String(dialect || '').split('\n');
   const end = lines.findIndex(l => /^Classic look:/.test(l));

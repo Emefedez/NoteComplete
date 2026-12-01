@@ -1,8 +1,3 @@
-// Browser check of copy, cut and paste of items, and of items dragged onto another page
-// (Chromium, after a web build): a stroke drawn, selected, copied with Ctrl C and pasted with
-// Ctrl V beside itself and with Paste here on page 2; cut with the menu and pasted back; then
-// dragged with Select from page 1 to page 2, which one undo moves back.
-//   node tools/clipboard_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -21,14 +16,12 @@ try {
   await p.setInputFiles('#file', samplePath('Examen wuolah.noteful'));
   await p.waitForFunction(() => document.querySelectorAll('.sheet [data-item]').length > 10);
   const added = (page) => p.evaluate((n) => document.querySelectorAll(`.sheet[data-page="${n}"] .render [data-item^="new:"]`).length, page);
-  // A stroke on page 1.
   await p.evaluate(() => document.querySelector('[data-tool=draw]').click());
   const s = await p.locator('.sheet[data-page="0"]').boundingBox();
   await p.mouse.move(s.x + 120, s.y + 140); await p.mouse.down();
   for (let i = 1; i <= 10; i++) await p.mouse.move(s.x + 120 + i * 12, s.y + 140 + (i % 2) * 6);
   await p.mouse.up();
   await p.waitForFunction(() => document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="new:"]').length === 1);
-  // Select it, Ctrl C, Ctrl V: a second one beside it.
   await p.evaluate(() => document.querySelector('[data-tool=select]').click());
   await p.mouse.click(s.x + 180, s.y + 143);
   await p.waitForSelector('.selection-overlay');
@@ -37,7 +30,6 @@ try {
   await p.keyboard.press('Control+v');
   await p.waitForFunction(() => document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="new:"]').length === 2);
   console.log('· Ctrl C, Ctrl V: a copy beside it');
-  // Paste here, on page 2.
   await p.locator('.sheet[data-page="1"]').scrollIntoViewIfNeeded();
   const s2 = await p.locator('.sheet[data-page="1"]').boundingBox();
   const before2 = await added(1);
@@ -45,7 +37,6 @@ try {
   await p.click('.context-menu button:has-text("Paste here")');
   await p.waitForFunction((n) => document.querySelectorAll('.sheet[data-page="1"] .render [data-item^="new:"]').length === n + 1, before2);
   console.log('· right-click → Paste here on another page');
-  // A stroke near the bottom of page 1, with page 2 in view under it, dragged onto page 2.
   await p.evaluate(() => { const v = document.getElementById('viewport'), t = document.querySelector('.sheet[data-page="1"]'); v.scrollTop += t.getBoundingClientRect().top - 600; });
   await sleep(400);
   await p.evaluate(() => document.querySelector('[data-tool=draw]').click());

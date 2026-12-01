@@ -1,4 +1,3 @@
-// One foreground command owns both servers; Ctrl-C stops both.
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';

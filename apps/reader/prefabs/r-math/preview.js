@@ -1,9 +1,3 @@
-// A small vector preview of each R preset, drawn here in JavaScript from the figure's own
-// parameters, for the card shown until the figure is run in R (render.js placeholderCard) and
-// in the prefab menu: the normal, t and chi-squared curves with their shaded region, the
-// binomial bars, the histogram with its density line, the two boxplots and the scatter with
-// its fitted line. It follows buildPresetRCode's defaults, so it looks like what R will draw.
-// Pure: returns SVG markup for the box [x0, y0, x1, y1], no DOM.
 import { escapeHtml } from '../kit/svg.js';
 
 const clamp = (v, lo, hi, d) => {
@@ -16,7 +10,6 @@ const nums = (raw, fallback) => {
 };
 const f = (n) => (Math.round(n * 10) / 10).toString();
 
-// log Γ(x) (Lanczos), for the t and chi-squared densities and the binomial coefficients.
 function lgamma(x) {
   const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
   if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
@@ -34,13 +27,11 @@ export const dbinom = (k, n, p) => {
   if (p >= 1) return k === n ? 1 : 0;
   return Math.exp(lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1) + k * Math.log(p) + (n - k) * Math.log(1 - p));
 };
-// R's default quantile (type 7).
 export function quantile(sorted, q) {
   const h = (sorted.length - 1) * q, lo = Math.floor(h);
   return sorted[lo] + (h - lo) * ((sorted[Math.min(lo + 1, sorted.length - 1)]) - sorted[lo]);
 }
 
-// A density curve over [lo, hi] scaled into the box, with the region [a, b] shaded.
 function curve(box, density, lo, hi, shade, col) {
   const [x0, y0, x1, y1] = box, n = 80;
   const xs = Array.from({ length: n + 1 }, (_, i) => lo + ((hi - lo) * i) / n);
@@ -58,7 +49,6 @@ function curve(box, density, lo, hi, shade, col) {
   }
   return `${area}<polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
 }
-// Vertical bars of `heights` across the box, as barplot and hist draw them.
 function bars(box, heights, col, { gap = 0.18, fill = 0.78 } = {}) {
   const [x0, y0, x1, y1] = box, top = Math.max(...heights) || 1, w = (x1 - x0) / heights.length;
   return heights.map((h, i) => {
@@ -82,7 +72,6 @@ function boxplot(box, values, cx, half, col) {
   };
 }
 
-// SVG for preset `s` (normalized) inside `box`, in colour `col`. Axes included.
 export function presetPreview(s, box, col = '#245dc4') {
   const p = s.params || {};
   const [x0, y0, x1, y1] = box;
@@ -105,7 +94,6 @@ export function presetPreview(s, box, col = '#245dc4') {
     const df = clamp(p.df, 1, 500, 5), hi = Math.max(12, Math.ceil(df + 5 * Math.sqrt(2 * df))), from = clamp(p.from, 0, hi, 11.07);
     const region = ['upper', 'lower', 'none'].includes(p.region) ? p.region : 'upper';
     const shade = region === 'none' ? null : region === 'lower' ? [0, from] : [from, hi];
-    // df 1 and 2 start at infinity / their maximum at 0: from a little after it.
     return axes + curve(box, (x) => dchisq(x, df), df <= 2 ? hi / 200 : 0, hi, shade, col) + label(`χ², df = ${df}`, x1, y0 + 10, 'end');
   }
   if (s.preset === 'binomial') {
@@ -119,13 +107,11 @@ export function presetPreview(s, box, col = '#245dc4') {
     for (const v of vals) counts[Math.min(bins - 1, Math.floor((v - lo) / width))]++;
     let svg = axes + bars(box, counts, col, { gap: 0, fill: 0.28 });
     if (p.density !== false && vals.length > 1) {
-      // A Gaussian kernel density with R's default bandwidth (bw.nrd0), over the bars.
       const m = vals.reduce((a, b) => a + b, 0) / vals.length;
       const sd = Math.sqrt(vals.reduce((a, b) => a + (b - m) ** 2, 0) / (vals.length - 1));
       const sorted = [...vals].sort((a, b) => a - b), iqr = quantile(sorted, 0.75) - quantile(sorted, 0.25);
       const bw = 0.9 * Math.min(sd, iqr / 1.34 || sd) * vals.length ** -0.2 || 1;
       const kde = (x) => vals.reduce((a, v) => a + dnorm(x, v, bw), 0) / vals.length;
-      // Density and bars share the vertical scale (probability = TRUE): counts / (n · width).
       const top = Math.max(...counts) / (vals.length * width);
       const X = (x) => x0 + ((x - lo) / (hi - lo || 1)) * (x1 - x0), Y = (y) => y1 - (y / (top * 1.08)) * (y1 - y0);
       const pts = Array.from({ length: 61 }, (_, i) => lo + ((hi - lo) * i) / 60).map((x) => `${f(X(x))},${f(Math.max(y0, Y(kde(x))))}`).join(' ');
@@ -148,7 +134,6 @@ export function presetPreview(s, box, col = '#245dc4') {
     const px = (x) => x0 + 8 + ((x - X0) / (X1 - X0 || 1)) * (x1 - x0 - 16), py = (y) => y1 - 8 - ((y - Y0) / (Y1 - Y0 || 1)) * (y1 - y0 - 16);
     let svg = axes + xs.slice(0, n).map((x, i) => `<circle cx="${f(px(x))}" cy="${f(py(ys[i]))}" r="3.2" fill="${col}"/>`).join('');
     if (p.fit !== false && n > 1) {
-      // Least squares, as lm(y ~ x).
       const mx = xs.slice(0, n).reduce((a, b) => a + b, 0) / n, my = ys.slice(0, n).reduce((a, b) => a + b, 0) / n;
       let sxy = 0, sxx = 0;
       for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; }
@@ -158,7 +143,6 @@ export function presetPreview(s, box, col = '#245dc4') {
     }
     return svg;
   }
-  // custom: the first lines of its R code, as a code card clipped to the box.
   const maxLines = Math.max(1, Math.floor((y1 - y0 - 16) / 15));
   const maxChars = Math.max(12, Math.floor((x1 - x0 - 20) / 6.8));
   const code = String(s.rCode || 'plot(1:10, main = "Custom R Plot")').split('\n').filter((l) => l.trim()).slice(0, maxLines);

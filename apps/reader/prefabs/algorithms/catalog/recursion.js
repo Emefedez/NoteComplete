@@ -1,5 +1,3 @@
-// Towers of Hanoi (recursion, activity 10), N queens (backtracking, activity 9), Fibonacci and
-// the 0/1 knapsack with tables (dynamic programming, activity 11).
 import { lineFinder, clampInt, rng } from './common.js';
 
 const hanoiSource = `public static void hanoi(int n, String from, String aux, String to) {
@@ -181,7 +179,6 @@ const knapSource = `public static List<String> knapsack(int capacity, String[] n
   return chosen;                                    // best value: table[n][capacity]
 }`;
 const kAt = lineFinder(knapSource);
-// Items as text: "name weight value", one per line.
 export function parseItems(text) {
   const items = [], problems = [];
   for (const raw of String(text || '').split(/[\n;]+/)) {

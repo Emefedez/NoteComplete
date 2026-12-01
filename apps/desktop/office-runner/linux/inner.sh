@@ -1,10 +1,7 @@
 #!/bin/sh
-# Runs as fake root inside the namespaces made by run.sh: mounts what the image needs and
-# hands off to the image's own /entrypoint.sh. usage: inner.sh <rootfs> <hostgw>
 set -eu
 R=$1; HOSTGW=$2
 hostname eo
-# Wait until pasta has configured the network namespace (an address on the tap device).
 i=0; until ip -4 addr show 2>/dev/null | grep -q 'scope global'; do i=$((i+1)); [ $i -gt 200 ] && { echo "no network" >&2; exit 1; }; sleep 0.1; done
 mount -t proc proc "$R/proc"
 mount --rbind /dev "$R/dev"

@@ -1,7 +1,3 @@
-// The menus at the pointer (context-menu.js): right-click on a page, a finger held still, or
-// a selection's ⋯ circle. The item menu restyles, edits, copies or exports what is under it;
-// the page menu inserts, pastes and acts on the page. Also pictures of items and pages
-// (PNG, JPEG, SVG, or sent by QR). app.js wires it in with itemMenus().
 import { stickyAt } from "./sticky-notes.js";
 import { rgbaOf } from "./text-box.js";
 import { imageReady } from "./image-ready.js";
@@ -14,8 +10,6 @@ import { pageZhEntries, pageZhPicture, pageZhLongPress } from "./chinese/zh-menu
 import { getSharedUmlClip } from "./uml-clipboard.js";
 
 export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, action, blankPageEntries, busy, call, cancelGesture, compoundLabel, copyItem, currentClip, editCompound, editTextItem, insertCompound, insertPrefab, insertShapeAt, insertUml, pageCanvas, palettes, pasteClip, pasteUmlIntoPage, patchItem, pickColor, pickWhole, point, quick, removeItem, restackItem, selection, setTapeMode, status, tapeOpen, textBox, toggleTape, app }) {
-  // Colours and thickness of a shape or stroke, from its menu: the same change as the selection's
-  // fields (one undo step). A closed shape's fill (rectangle, ellipse, triangle, star) changes too.
   const hexOf = (rgba) => "#" + rgba.slice(0, 3).map((n) => Math.round(n * 255).toString(16).padStart(2, "0")).join("");
   const COLOUR_NAMES = { "#1f2328": "Black", "#246bce": "Blue", "#d13b2f": "Red", "#2a9d63": "Green", "#8a4fd0": "Purple", "#ff9f1c": "Orange", "#ffdf38": "Yellow", "#e3c6e6": "Pink" };
   async function restyle(item, change) {
@@ -40,7 +34,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       "fill" in item && { label: "Fill", icon: "shape", submenu: () => fillEntries(item, rgba, colours) },
     ];
   }
-  // A closed shape's inside: none, a light tint or solid, in its colour or another one.
   function fillEntries(item, rgba, colours) {
     const fill = item.fill || null, base = fill ? fill.slice(0, 3) : rgba.slice(0, 3), now = fill && hexOf(fill);
     const tint = !!fill && fill[3] < 0.6, set = (rgb, alpha) => restyle(item, { fill: [...rgb, alpha] });
@@ -53,7 +46,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       { label: "Other colour…", icon: "settings", run: () => pickColor(now || hexOf(rgba), (v) => set(rgbaOf(v).slice(0, 3), fill ? fill[3] : 0.25)) },
     ];
   }
-  // The tape under page point `at`, the top one.
   function tapeAt(p, at) {
     return [...(p.view?.tapes || [])].reverse().find(({ bounds: [x, y, w, h] }) => at[0] >= x && at[0] <= x + w && at[1] >= y && at[1] <= y + h) || null;
   }
@@ -69,7 +61,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       ] },
     ];
   }
-  // A sticky note under the pointer: make it (and the ink and text on it) see-through, or solid.
   function stickyEntries(sticky) {
     if (!sticky) return [];
     const hidden = sticky.hidden();
@@ -77,15 +68,12 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       status(sticky.toggle() ? "Sticky note see-through: tap it with Pan or right-click to show it." : "Sticky note shown.");
     } }];
   }
-  // A picture of an item (as drawn, on nothing) or of a page, to download, copy, share or send by
-  // QR. `make(scale, type, quality)` draws it.
   const safeName = (name) => String(name || "NoteComplete").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 80);
   async function itemPicture(item, scale = 3, type = "image/png", quality, out = null) {
     const p = app.panels[item.page];
     const ids = new Set(item.compound ? item.compound.items : item.kind === "group" ? item.members.map((m) => m.id) : [item.id]);
     const svgNow = p?.render?.querySelector("svg");
     if (!svgNow) throw Error("The page is not shown.");
-    // Where it is now, from what is drawn (moves, turns and crops included).
     const frame = svgNow.getBoundingClientRect(), k = p.size[0] / frame.width;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const id of ids) {
@@ -102,7 +90,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     holder.innerHTML = view.svg;
     for (const el of holder.querySelectorAll("[data-item]")) if (!ids.has(el.dataset.item)) el.remove();
     holder.querySelector("[data-background]")?.replaceChildren();
-    // Tape as it is on the page now (lifted or covering).
     for (const tape of holder.querySelectorAll("[data-tape]")) tape.setAttribute("opacity", p.render.querySelector(`[data-tape="${CSS.escape(tape.dataset.tape)}"]`)?.dataset.revealed === "1" ? "0.18" : "1");
     const svg = holder.querySelector("svg"), w = Math.max(1, Math.round(box[2] * scale)), h = Math.max(1, Math.round(box[3] * scale));
     svg.setAttribute("viewBox", box.join(" "));
@@ -141,7 +128,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       { label: "Send by QR…", icon: "qr", run: () => sendPictureByQr(name, file, make).catch(fail) },
     ] };
   }
-  // Offline, as a stream of QR codes: small pictures only (the smallest of a few renderings).
   async function sendPictureByQr(name, file, make) {
     let blob = null, ext = "png";
     for (const [scale, type, quality] of [[1.5, "image/png"], [1, "image/png"], [1, "image/jpeg", 0.8], [0.7, "image/jpeg", 0.65]]) {
@@ -160,8 +146,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       status,
     });
   }
-  // Bring to front / Send to back, and for one item a step forward or backward (Ctrl ] and
-  // Ctrl [, with Shift all the way): the icons are two stacked sheets, the one moved solid.
   function arrangeEntries(item) {
     const one = item.kind !== "group";
     const run = (to) => () => restackItem(item, to);
@@ -175,15 +159,12 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
   function itemMenu(item, x, y, { tape = null, zh = [], sticky = null } = {}) {
     if (!app.doc || !item) return;
     const p = app.panels[item.page];
-    // The tape itself, or something under (or over) it.
     const isTape = tape && (p.render?.querySelector(`[data-tape="${CSS.escape(String(tape.id))}"]`)?.closest("[data-item]")?.dataset.item === String(item.id));
     const c = item.compound, name = c ? compoundLabel(c) : isTape ? "Tape" : ITEM_NAMES[item.kind] || "Item";
     let figure = null;
-    if (c?.kind === "prefab") { try { figure = JSON.parse(c.spec || "{}"); } catch { /* Not one. */ } }
+    if (c?.kind === "prefab") { try { figure = JSON.parse(c.spec || "{}"); } catch {   } }
     const chart = Boolean(editorKind(figure)), solvable = chart && canBeExercise(figure), exercise = solvable && Boolean(figure.exercise);
     const uml = c?.kind === "prefab" && /"type":\s*"uml"/.test(c.spec || "");
-    // "Edit histogram…", "Edit UML class diagram…": words in capitals stay so; a "Topic: Name"
-    // (an algorithm, "Greedy: Dijkstra") is kept as it is.
     const lower = name.includes(": ") ? name : name.split(" ").map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(" ");
     openContextMenu(x, y, [
       ...zh,
@@ -192,8 +173,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       ...stickyEntries(sticky),
       sticky && "-",
       solvable && { label: `${exercise ? "Fill in" : "Solve"} ${lower}…`, icon: "draw", run: () => editCompound(item, "answer") },
-      // A module's own entries (module.json "menu": [{ label, icon, mode }]): its editor opens
-      // in that mode (host.mode), as "Play…" for an algorithm.
       ...((figure && moduleOf(figure)?.manifest.menu) || []).filter((m) => m?.label && m.mode).map((m) => ({ label: String(m.label), icon: m.icon || "graph", run: () => editCompound(item, String(m.mode)) })),
       c && { label: `Edit ${lower}…`, icon: uml ? "uml" : c.kind === "table" ? "table" : "graph", run: () => editCompound(item) },
       chart && { label: "Edit its data as JSON…", icon: "note", run: () => editCompound(item, "json") },
@@ -211,7 +190,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       { label: "Delete", icon: "trash", danger: true, key: "⇧ Right-click", run: () => removeItem(item).catch((e) => status(e.message, true)) },
     ], { title: name });
   }
-  // The page menu's entries (menu-config.js keeps which, and their order).
   const PAGE_ACTIONS = [
     { id: "prefab", label: "Insert prefab here…", icon: "graph" },
     { id: "shape", label: "Insert shape", icon: "shape" },
@@ -252,8 +230,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     }
     return null;
   }
-  // The page menu's entries in the person's order; Prefab and Shape, Image and Text side by side
-  // on one line when they come one after the other (context-menu.js pair).
   const PAIRS = [["prefab", "shape"], ["image", "text"]];
   function pairUp(order, entryOf) {
     const out = [];
@@ -273,14 +249,11 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       prefabs: PREFABS.map((q) => ({ id: q.id, label: q.label, icon: q.icon })),
     })).then((order) => order && status("Page menu saved. Right-click the page to see it.")).catch((e) => status(e.message, true));
   }
-  // What is at page point `at` of `p`: its menu (and it selected), or the page's.
   async function pageMenu(p, at, x, y) {
     if (!app.doc || !p?.view) return;
     const args = { page: p.index, x: at[0], y: at[1], tolerance: 8 * p.size[0] / p.el.getBoundingClientRect().width };
     const tape = tapeAt(p, at);
     const sticky = stickyAt(p.render, at[0], at[1]);
-    // "Look up 你好" on top for Chinese under the pointer (chinese/zh-menu.js); on a picture with
-    // no text there, read in the background and added to the open menu once found.
     const zh = await pageZhEntries(p, x, y).catch(() => []);
     const fromPicture = zh.length ? null : pageZhPicture(p, x, y).catch(() => []);
     const addWhenRead = (menu) => fromPicture?.then((found) => found.length && extendContextMenu(menu, found));
@@ -311,8 +284,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     ], { title: tape ? "Tape" : `Page ${p.index + 1}` });
     addWhenRead(menu);
   }
-  // A finger held still for a moment opens the menu (as a right-click). Not while it draws: a
-  // finger that pans, selects or types does; a second finger (two-finger hold, pinch) cancels it.
   const longPress = (() => {
     let timer = 0, at = null;
     const end = () => { clearTimeout(timer); timer = 0; at = null; };
@@ -330,7 +301,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
           cancelGesture();
           selection.cancel?.();
           navigator.vibrate?.(12);
-          // On a Chinese character: its panel at once (chinese/zh-menu.js); else the menu.
           pageZhLongPress(a.p, a.x, a.y).catch(() => false).then((opened) => opened || pageMenu(a.p, point({ clientX: a.x, clientY: a.y }, a.p), a.x, a.y));
         }, 550);
       },

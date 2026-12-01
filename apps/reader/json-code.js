@@ -1,11 +1,5 @@
-// JSON text boxes in the figure editors: where a JSON error is, and a box with line numbers
-// that marks the line of an error behind its text.
 import { highlightLines } from './code-highlight.js';
 
-// Where JSON.parse stopped: { line, column, index, message } (1-based line and column), from
-// the error's own words ("at position 42", or "line 3 column 5"). Safari says neither
-// ("JSON Parse error: Unexpected identifier"), so where the words give no place the text is
-// read here to find it.
 export function jsonErrorAt(text, error) {
   const msg = String(error?.message || error || '');
   let index = null;
@@ -24,14 +18,11 @@ export function jsonErrorAt(text, error) {
   const before = text.slice(0, index);
   const line = before.split('\n').length;
   const column = index - before.lastIndexOf('\n');
-  // The reason without where (that is said separately), and without the text quoted back.
   let reason = msg.replace(/\s*\(line \d+ column \d+\)/i, '').replace(/\s*(in JSON )?at position \d+.*$/i, '').replace(/,\s*".*$/s, '').replace(/^JSON\.parse:\s*/i, '').replace(/^JSON Parse error:\s*/i, '');
-  // Safari's words are vague ("Unexpected identifier"): the scanner's say what was expected.
   if (found && (!reason || !/position|line \d+/i.test(msg))) reason = found.message;
   return { line, column, index, message: reason || 'Not valid JSON' };
 }
 
-// The first place `text` is not JSON: { index, message }, or null when it is.
 export function jsonProblem(text) {
   let i = 0;
   const fail = (message, at = i) => { throw { index: at, message }; };
@@ -114,9 +105,6 @@ const make = (tag, props = {}, ...children) => {
   return node;
 };
 
-// A JSON text box with line numbers, coloured (code-highlight.js), and the line of an error
-// marked behind its text. The coloured copy sits behind the textarea, whose own letters are
-// transparent (its caret, selection and editing stay native).
 export function codeBox(textarea) {
   const gutter = make('pre', { className: 'json-gutter' });
   gutter.setAttribute('aria-hidden', 'true');
@@ -128,7 +116,6 @@ export function codeBox(textarea) {
   let bad = null;
   const follow = () => {
     gutter.scrollTop = textarea.scrollTop;
-    // Moved rather than scrolled: the copy behind cannot always scroll as far as the textarea.
     lines.style.transform = `translate(${-textarea.scrollLeft}px, ${-textarea.scrollTop}px)`;
   };
   const paint = () => {
@@ -145,7 +132,6 @@ export function codeBox(textarea) {
     box,
     paint,
     mark(line) { bad = line; paint(); box.classList.toggle('has-error', !!line); },
-    // Puts the caret where the error is, with its line in view.
     go(index) {
       textarea.focus();
       textarea.setSelectionRange(index, Math.min(textarea.value.length, index + 1));

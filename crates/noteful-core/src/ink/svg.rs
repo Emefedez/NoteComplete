@@ -1,11 +1,3 @@
-//! SVG drawings into ink: outlines become hand-drawn pen strokes, fills become
-//! pastel highlighter colouring under the ink, `<text>` becomes handwriting.
-//! Supported: path (all commands, arcs included), rect (rx/ry), circle,
-//! ellipse, line, polyline, polygon, text, g/svg/a; transform (matrix,
-//! translate, scale, rotate, skewX, skewY); fill, stroke, stroke-width,
-//! opacity, fill-opacity, display, font-size, text-anchor, font-weight as
-//! attributes or inline style. Anything else is skipped with a warning.
-//! Ported from noteful-mcp's svgink.py (MIT).
 use super::{
     font::{bezier, FontName, Pt},
     hand::{self, highlight_line, text_style, text_width, write_line, Hand, Pen, Rgba},
@@ -101,7 +93,6 @@ fn parse_transform(s: &str) -> Matrix {
     m
 }
 
-/// SVG/CSS colour; None for none/transparent or unknown values.
 pub fn parse_color(v: &str) -> Option<Rgba> {
     let v = v.trim().to_ascii_lowercase();
     let named = match v.as_str() {
@@ -168,7 +159,6 @@ fn cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt) -> Vec<Pt> {
         .sum();
     bezier(p0, p1, p2, p3, ((len / 3.) as usize).clamp(4, 48))
 }
-/// An endpoint arc as points, excluding p0.
 fn arc(p0: Pt, rx: f64, ry: f64, phi: f64, large: bool, sweep: bool, p1: Pt) -> Vec<Pt> {
     if p0 == p1 {
         return vec![];
@@ -221,9 +211,7 @@ fn arc(p0: Pt, rx: f64, ry: f64, phi: f64, large: bool, sweep: bool, p1: Pt) -> 
         .collect()
 }
 
-/// Path data into (points, closed) sub-paths, in user units.
 pub fn path_subpaths(d: &str) -> Vec<(Vec<Pt>, bool)> {
-    // Tokens: command letters and numbers.
     let mut toks: Vec<Result<char, f64>> = Vec::new();
     let mut num = String::new();
     for c in d.chars() {
@@ -416,9 +404,6 @@ fn subtract(mut segs: Vec<(f64, f64)>, cuts: &[(f64, f64)]) -> Vec<(f64, f64)> {
     }
     segs
 }
-/// Colour shapes (polygons, highlighter colour) in painter's order with
-/// abutting highlighter strokes. Inside is even-odd; a later shape covers
-/// earlier ones, so two translucent colours never stack.
 pub fn fill_shapes(
     shapes: &[(Vec<Vec<Pt>>, Rgba)],
     band: f64,
@@ -481,7 +466,6 @@ pub fn fill_shapes(
     out
 }
 
-/// A placed drawing: ink on top, fills under it, and its size on the page.
 pub struct Drawing {
     pub strokes: Vec<Line>,
     pub under: Vec<Line>,
@@ -523,7 +507,6 @@ pub struct DrawOptions {
     pub pastel: bool,
 }
 
-/// Place an SVG drawing at (x, y) scaled to `width` (and at most `height`).
 pub fn drawing(
     svg: &str,
     x: f64,
@@ -604,7 +587,6 @@ fn attr_f(el: roxmltree::Node, k: &str) -> f64 {
 }
 fn style_of(el: roxmltree::Node, parent: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut st = parent.clone();
-    // Opacity multiplies down the tree; the rest inherits by replacement.
     st.remove("opacity");
     let mut own_opacity = None;
     for k in STYLE_KEYS {
@@ -802,7 +784,6 @@ fn walk(
     }
 }
 
-/// Fill colours become a highlighter wash: pale enough to write over.
 fn pastel(c: Rgba) -> Rgba {
     let light = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
     let mix = if light > 0.7 { 0. } else { 0.55 - light * 0.5 };
@@ -814,7 +795,6 @@ fn pastel(c: Rgba) -> Rgba {
     ]
 }
 
-/// Split an over-long polyline so every piece fits Noteful's point limit.
 pub fn split_long(line: Line, max: usize) -> Vec<Line> {
     if line.points.len() <= max {
         return vec![line];

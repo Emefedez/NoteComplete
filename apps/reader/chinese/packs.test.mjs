@@ -1,4 +1,3 @@
-// HSK expansion packs with a fake download and a Map store; the pack container round trip.
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';

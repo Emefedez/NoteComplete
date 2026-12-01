@@ -1,20 +1,3 @@
-// Stroke-order data for Chinese mode (docs/CHINESE-INPUT.md §7.1): the 3 000 most frequent
-// characters of hanzi-writer-data 2.0.1 (Make Me a Hanzi, Arphic Public License) into 64 shards
-// of compact JSON, apps/reader/vendor/chinese/strokes/NN.json, plus index.json and ARPHICPL.TXT.
-//
-// Frequency: every character of FrequencyWords zh_cn + zh_tw (OpenSubtitles 2018, pinned commit,
-// SHA-256 checked, cached in work/zh-src/) counted by the words it appears in, times their counts.
-// Shards are cut in frequency order (shard 0 = the 47 most frequent characters), so a sentence
-// usually needs one or two of them. JSON rather than a binary: the web host compresses JSON
-// (≈ 30 % of raw), installers compress anyway, and it stays readable data under its own licence.
-//
-// Shard  NN.json: {"你": {"s": ["M…Z", …], "m": [[x,y, x,y, …], …], "r": [i…]?}, …}
-//        s = stroke outlines (SVG paths, spaces around commands dropped), m = medians flattened,
-//        r = radical strokes; coordinates in the 1024 box, y up (Make Me a Hanzi).
-// Index  index.json: {version, source, shards: ["<chars of shard 0>", …], remote: "<chars>",
-//        hashes: "<12 hex of SHA-256 per remote char, in order>"}: the other characters are
-//        fetched from jsDelivr (hanzi-writer-data@2.0.1/<char>.json) and checked against these.
-//   node tools/build_chinese_strokes.mjs [--check]
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +28,6 @@ async function list(code) {
   if (sha(buf) !== LISTS[code]) throw Error(`${file}: SHA-256 ${sha(buf)}, expected ${LISTS[code]} (delete it to fetch again)`);
   return buf.toString('utf8');
 }
-// Path text without the spaces around commands: "M 330 202 Q 361 175" → "M330 202Q361 175".
 export const compactPath = (d) => d.trim().replace(/\s*([A-Za-z])\s*/g, '$1').replace(/\s+/g, ' ');
 export const compactChar = (j) => ({ s: j.strokes.map(compactPath), m: j.medians.map((m) => m.flat().map(Math.round)), ...(j.radStrokes?.length ? { r: j.radStrokes } : {}) });
 

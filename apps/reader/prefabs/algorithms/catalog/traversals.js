@@ -1,4 +1,3 @@
-// Graph traversals (activity 7): breadth first with a queue, depth first by recursion.
 import { lineFinder, normalizeGraph, placed, adjacency, edgeKey, randomGraph, startOf, rng } from './common.js';
 
 const GRAPH = {

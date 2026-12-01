@@ -1,11 +1,3 @@
-//! The MCP server's ink tools: new handwritten notebooks, handwritten pages
-//! added to a note, clean copies, marks on a page, the page layout for aiming
-//! them, example pages, the style guide as resources, and study prompts.
-//!
-//! Safety: the input note is never changed unless `in_place` is true, and
-//! then the previous file is kept as `<name>.bak`. Without `out` a copy goes
-//! to the NoteComplete folder's `ink/` subfolder under a free name; an `out`
-//! that exists is replaced only with `overwrite: true`.
 use super::*;
 use noteful_core::ink::{
     self, annotate, compose, insert_pages, layout_overlay, new_notebook, page_layout, paper_styles,
@@ -43,7 +35,6 @@ fn enum_err(key: &str, value: &str, allowed: &str) -> Box<dyn Error> {
     format!("{key} must be one of {allowed}, not '{value}'").into()
 }
 
-/// Composition options from tool arguments; `defaults` are (paper, hand, look).
 fn options(args: &Value, paper: Paper, hand: Option<Hand>, seed: u64) -> Res<ComposeOptions> {
     let dark = match opt_str(args, "theme").unwrap_or("light") {
         "light" => false,
@@ -115,7 +106,6 @@ fn ext(path: &Path) -> String {
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default()
 }
-/// A note opened for writing, with its bytes (for recordings kept in a .notecomp).
 fn open_for_edit(path: &Path) -> Res<(Editor, Vec<u8>)> {
     let data = std::fs::read(path)?;
     let editor = super::open_note(path, &data)?;
@@ -133,7 +123,6 @@ fn writable_ext(e: &str) -> Res<&'static str> {
         }
     })
 }
-/// Where to write: (path, backup of the original when replacing it in place).
 pub(super) fn destination(
     args: &Value,
     source: Option<&Path>,
@@ -168,8 +157,6 @@ pub(super) fn destination(
         }
         return Ok((out, None));
     }
-    // Default to .nfedit so interactive prefabs, KaTeX math text boxes, and searchable
-    // handwriting are preserved (Noteful's .noteful format flattens them).
     let e = writable_ext(&source.map(ext).map_or_else(
         || "nfedit".into(),
         |e| {
@@ -199,8 +186,6 @@ pub(super) fn destination(
     }
     Ok((path, None))
 }
-/// Whether the file keeps the text of the handwriting just written, so NoteComplete
-/// search and page_text find it without OCR.
 fn kept_text(out: &Path) -> &'static str {
     match ext(out).as_str() {
         "notecomp" | "notepart" | "nfedit" => "kept: searchable in NoteComplete and readable with page_text",
@@ -332,9 +317,6 @@ pub(super) fn tools() -> Vec<Value> {
     ]
 }
 
-/// add_prefab's description: the spec shapes come from the prefab modules' ai.md files
-/// (apps/reader/prefabs/<module>/ai.md, in their module.json "order"), so a new module is
-/// usable by AI without changing this crate. Without the reader's files, the shipped ones.
 fn add_prefab_description() -> String {
     const HEAD: &str = "Insert a NoteComplete prefab into a notebook page (.noteful/.notecomp/.nfedit), a notebook's Markdown notes (target='notes'), a Markdown file (.md/.markdown/.txt), an HTML page (.html/.htm), or a Euro-Office document (.docx, .pptx, .odt, .odp), written to a copy unless in_place. In notebooks and Markdown/HTML, users can double-click to edit the prefab in NoteComplete.\nSpec shapes:\n";
     let notes = find_prefabs_js()
@@ -428,7 +410,6 @@ impl Server {
         })
     }
 
-    /// A written note's page as an image, or why there is none.
     pub(super) fn preview(&mut self, path: &Path, display: usize, report: Value) -> Res<Value> {
         let mut content =
             vec![json!({"type":"text","text":serde_json::to_string_pretty(&report)?})];
@@ -463,7 +444,6 @@ impl Server {
         self.preview(&out, 0, report)
     }
 
-    /// The paper of a page, when it is generated paper.
     fn paper_of(editor: &Editor, display: usize) -> Option<Paper> {
         let v = editor.view(editor.slot(display).ok()?).ok()?;
         let bg = v["pdf_background"].as_object()?;
@@ -471,7 +451,6 @@ impl Server {
         styles.get(bg["page_index"].as_u64()? as usize).copied()
     }
 
-    /// add_pages, or clean_copy when `after` names the page to follow.
     fn add_pages(&mut self, args: &Value, after: Option<Res<usize>>) -> Res<Value> {
         let source = note_path(args)?;
         let markdown = markdown_arg(args)?;
@@ -761,7 +740,6 @@ impl Server {
         Ok(Value::Array(content))
     }
 
-    /// The example as a note in the server's temporary folder, for previews.
     fn example_file(&mut self, name: &str) -> Res<PathBuf> {
         let dir = std::env::temp_dir().join(format!("notecomplete-mcp-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
@@ -821,7 +799,6 @@ pub(super) fn examples_index() -> String {
     out
 }
 
-/// The generated paper of a page background, drawn as SVG (no PDF renderer needed).
 pub(super) fn paper_background(pdf: &[u8], index: u64, rect: [f64; 4]) -> Option<String> {
     let style = *paper_styles(pdf)?.get(index as usize)?;
     let [x, y, w, h] = rect;
@@ -833,8 +810,6 @@ pub(super) fn paper_background(pdf: &[u8], index: u64, rect: [f64; 4]) -> Option
     ))
 }
 
-/// `noteful convert notes.md -o notes.noteful [--paper dot] [--look classic] …`:
-/// Markdown into a handwritten notebook, with the same options as create_notebook.
 pub(crate) fn convert(args: &[String]) -> Res<String> {
     let mut input = None;
     let mut options = serde_json::Map::new();
@@ -953,8 +928,6 @@ pub(crate) fn convert(args: &[String]) -> Res<String> {
     }
     Ok(report)
 }
-/// A note's pages as SVG (vector, paper included), PNG or one PDF. `out` is the
-/// PDF file, or for images a folder or a name whose stem gets -1, -2, ….
 pub(crate) fn export_pages(
     editor: &Editor,
     kind: &str,
@@ -986,7 +959,6 @@ pub(crate) fn export_pages(
         std::fs::create_dir_all(&dir)?;
         let mut files = Vec::new();
         for (i, svg) in svgs.iter().enumerate() {
-            // Page units are 1.8333 per PDF point: size the page in points.
             let size = editor.view(editor.slot(i)?)?["size"].clone();
             let (w, h) = (
                 size[0].as_f64().unwrap_or(A4[0]) / ink::paper::PAGE_SCALE,
@@ -1059,7 +1031,6 @@ fn options_for(args: &Value, title: &str, markdown: &str) -> Res<ComposeOptions>
     )
 }
 
-// -- resources and prompts ----------------------------------------------------
 pub(super) fn resources() -> Value {
     let mut list = vec![
         json!({"uri":"noteful://style","name":"style-guide","description":"How to write a good handwritten page, and the Markdown dialect","mimeType":"text/markdown"}),
@@ -1192,7 +1163,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nc-ink-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut server = Server::default();
-        // A new notebook from study Markdown.
         let out = dir.join("new.noteful");
         let r = report(&call(
             &mut server,
@@ -1228,7 +1198,6 @@ mod tests {
                 == true
         );
 
-        // Pages added to a copy of a real note; the source stays as it was.
         let source = dir.join("exam.noteful");
         std::fs::copy(EXAM, &source).unwrap();
         let before = std::fs::read(&source).unwrap();
@@ -1265,7 +1234,6 @@ mod tests {
             "out cannot be the source"
         );
 
-        // Marks on page 1, in place: a .bak keeps the original.
         let items = json!([{"type":"check","x":900,"y":300,"color":"green"},{"type":"highlight","x":100,"y":500,"w":400,"h":30},{"type":"textbox","text":"4/5","x":800,"y":60}]);
         let r = report(&call(
             &mut server,
@@ -1293,7 +1261,6 @@ mod tests {
                 == true
         );
 
-        // A .notecomp keeps its notes when pages are added to it.
         let comp = dir.join("n.notecomp");
         std::fs::write(
             &comp,
@@ -1309,7 +1276,6 @@ mod tests {
         let (_, md) = unpack_notecomplete(&std::fs::read(&comp_out).unwrap()).unwrap();
         assert_eq!(md, "my notes");
 
-        // The layout numbers the handwriting and lists the text box.
         let layout = report(&call(
             &mut server,
             "page_layout",
@@ -1351,7 +1317,6 @@ mod tests {
             "no silent overwrite"
         );
         assert!(convert(&s(&[md.to_str().unwrap(), "--paper"])).is_err());
-        // Exports: vector SVG pages with their paper, and named PNGs.
         let svg_dir = dir.join("svg");
         let msg = convert(&s(&[
             md.to_str().unwrap(),
@@ -1424,10 +1389,7 @@ mod tests {
 
     #[test]
     fn shipped_prefab_notes_match_the_modules() {
-        // The compiled-in notes are every shipped module's ai.md, in order; the template
-        // (prefabs/_template) and the kit are not modules.
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/reader/prefabs");
-        // Line endings aside (a Windows checkout may write ai.md with CRLF).
         let notes = module_ai_notes(&dir).replace("\r\n", "\n");
         assert_eq!(notes, SHIPPED_PREFAB_NOTES.replace("\r\n", "\n"));
         assert!(notes.contains("\"type\":\"truthtable\""));

@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Chinese data packs for the reader (docs/CHINESE-INPUT.md §3, §4.3): downloads the pinned sources
-// of tools/chinese-data.lock.json into work/zh-src/ (kept between runs), checks their SHA-256, and
-// writes apps/reader/vendor/chinese/{ime-core.bin, chars.bin, opencc.bin} with their licence
-// files. Run by tools/build_web.py; on its own: node tools/build_chinese_data.mjs
-//   --update-lock  record the SHA-256 (and CC-CEDICT date) of the files in work/zh-src/ instead of failing
-//   --fixture      also write the small test packs in apps/reader/chinese/test-fixtures/
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gunzipSync, inflateRawSync, brotliCompressSync, constants } from 'node:zlib';
@@ -16,10 +10,9 @@ const SRC = new URL('work/zh-src/', ROOT), OUT = new URL('apps/reader/vendor/chi
 const FIXTURES = new URL('apps/reader/chinese/test-fixtures/', ROOT);
 const LOCK = new URL('tools/chinese-data.lock.json', ROOT);
 const args = new Set(process.argv.slice(2));
-const CORE_BUDGET = 900 * 1024; // brotli bytes (§15: frequent words + every character + HSK 1–3, with multi-sense definitions)
+const CORE_BUDGET = 900 * 1024;
 const GLOSS_MAX = 96, FREQ_SCALE = 32;
 
-// ---- sources -------------------------------------------------------------------------------
 const lock = JSON.parse(readFileSync(LOCK, 'utf8'));
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 let lockChanged = false;
@@ -42,7 +35,6 @@ async function source(name) {
   }
   return bytes;
 }
-// Entries of a zip file (Unihan.zip): central directory → local headers → inflate.
 function unzip(buf) {
   const files = {};
   let eocd = buf.length - 22;
@@ -75,7 +67,6 @@ const mmah = await text('mmah-dictionary'), hskJson = JSON.parse(await text('hsk
 const licences = { unicode: await text('unicode-license'), opencc: await text('opencc-LICENSE'), mmah: await text('mmah-COPYING') };
 if (lockChanged) { writeFileSync(LOCK, JSON.stringify(lock, null, 2) + '\n'); console.log('updated tools/chinese-data.lock.json'); }
 
-// ---- parsing -------------------------------------------------------------------------------
 const HAN = /^\p{Script=Han}+$/u;
 const chars = s => [...s];
 function frequencies(txt) {
@@ -91,7 +82,6 @@ function frequencies(txt) {
 }
 const freq = { s: frequencies(zhCn), t: frequencies(zhTw) };
 
-// Unihan: { cp: { field: value } } for the fields used here.
 const unihan = new Map();
 const FIELDS = new Set(['kMandarin', 'kHanyuPinlu', 'kTGHZ2013', 'kDefinition', 'kRSUnicode', 'kTotalStrokes', 'kSimplifiedVariant', 'kTraditionalVariant', 'kSemanticVariant', 'kSpecializedSemanticVariant', 'kZVariant']);
 for (const file of ['Unihan_Readings.txt', 'Unihan_IRGSources.txt', 'Unihan_Variants.txt']) {
@@ -103,21 +93,18 @@ for (const file of ['Unihan_Readings.txt', 'Unihan_IRGSources.txt', 'Unihan_Vari
     unihan.get(ch)[field] = value.trim();
   }
 }
-// "nǐ" → "ni3" for single syllables (Unihan readings); neutral → 5.
 const TONE = { '\u0304': 1, '\u0301': 2, '\u030c': 3, '\u0300': 4 };
 function numbered(marked) {
   let tone = 5, base = '';
   for (const ch of marked.normalize('NFD')) if (TONE[ch]) tone = TONE[ch]; else base += ch;
   return base.normalize('NFC') + tone;
 }
-// Per-reading counts of a character: kHanyuPinlu "xíng(2943) háng(218)" → {xing2: 2943, hang2: 218}.
 function pinlu(ch) {
   const v = unihan.get(ch)?.kHanyuPinlu, out = {};
   if (v) for (const m of v.matchAll(/(\S+?)\((\d+)\)/g)) out[numbered(m[1])] = (out[numbered(m[1])] || 0) + +m[2];
   return out;
 }
 
-// CC-CEDICT lines → entries merged by (simplified, traditional, lower-case pinyin).
 const merged = new Map();
 let cedictLines = 0, dropped = 0;
 for (const line of cedictText.split('\n')) {
@@ -140,8 +127,6 @@ const entries = [...merged.values()];
 const bySimp = new Map();
 for (const e of entries) { if (!bySimp.has(e.simp)) bySimp.set(e.simp, []); bySimp.get(e.simp).push(e); }
 
-// Clean multi-sense gloss: skips classifier-only lines, strips verbose parenthetical notes and
-// pinyin brackets, and keeps multiple senses separated by "; " without chopping mid-word.
 const WEAK = /^(surname |CL:|(old |archaic |Japanese )?variant of |see |used in |also written |abbr\. for |\(Tw\)|\(old\))/i;
 function cleanSense(raw) {
   let s = String(raw || '')
@@ -152,10 +137,8 @@ function cleanSense(raw) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!s || /^CL:/i.test(s)) return '';
-  // Drop verbose parenthetical commentary (> 24 chars) when real meaning remains outside it.
   const trimmed = s.replace(/\s*\([^)]{24,}\)/g, '').replace(/\s+/g, ' ').trim();
   if (trimmed && /[a-zA-Z]/.test(trimmed)) s = trimmed;
-  // Drop leading grammatical labels like "(third-person singular)" or "(bound form)" when meaning follows.
   const noLead = s.replace(/^(?:\((?:third-person[^)]*|bound form|before a [^)]*|after a [^)]*|of two [^)]*|verb complement[^)]*)\)\s*)+/i, '').trim();
   if (noLead && /[a-zA-Z]/.test(noLead)) s = noLead;
   return s.replace(/^[;,\s]+|[;,\s]+$/g, '');
@@ -165,7 +148,6 @@ function truncateClean(s, max) {
   let cut = s.slice(0, max - 1);
   const sp = cut.lastIndexOf(' ');
   if (sp > max * 0.45) cut = cut.slice(0, sp);
-  // Never leave an unclosed parenthesis.
   const open = cut.lastIndexOf('('), close = cut.lastIndexOf(')');
   if (open > close) cut = cut.slice(0, open);
   return cut.replace(/[\s;,(-]+$/, '') + '…';
@@ -187,8 +169,6 @@ function shortGloss(glosses, syls = []) {
     }
   }
   if (!cleaned.length) return '';
-  // If a sense is just the bare pinyin spelling itself (e.g. "ma" for 妈 ma1) and real translations
-  // exist, put the real meanings first so single-gloss previews and translations are meaningful.
   const barePy = syls.join('').toLowerCase();
   if (barePy && cleaned.length > 1) {
     const bare = [], real = [];
@@ -208,8 +188,6 @@ function shortGloss(glosses, syls = []) {
   return kept.join('; ');
 }
 
-// Reading share of one character's reading: kHanyuPinlu counts, else the kMandarin reading
-// first, else even; a reading only used as a surname counts little.
 const shareCache = new Map();
 function charShares(ch) {
   if (shareCache.has(ch)) return shareCache.get(ch);
@@ -225,10 +203,8 @@ function charShares(ch) {
   shareCache.set(ch, out);
   return out;
 }
-// Share of each reading of a written form (several readings of the same characters).
 function readingShare(e, form) {
   const same = bySimp.get(e.simp) || [e], list = form === 's' ? same : same.filter(o => o.trad === e.trad);
-  // A single-character reading only "used in" a compound (吗 mǎ in 吗啡) is not typed alone.
   const bound = e => e.syl.length === 1 && e.glosses.length && e.glosses.every(g => /^(used in|see )/i.test(g));
   const own = e => chars(e.simp).reduce((p, ch, i) => p * (charShares(ch)[e.syl[i] + e.tones[i]] ?? 0.1), 1) * (e.proper && e.syl.length === 1 ? 0.08 : 1) * (bound(e) ? 0.05 : 1);
   const readings = new Map();
@@ -236,27 +212,21 @@ function readingShare(e, form) {
   const sum = [...readings.values()].reduce((a, b) => a + b, 0);
   return sum ? own(e) / sum : 1 / readings.size;
 }
-// Log-frequency × FREQ_SCALE (u16; 1/32 of a doubling is plenty to rank and compresses well): words from FrequencyWords; single characters from their corpus count;
-// other words estimated from their characters, below the lists' smallest count.
 function logFreq(e, form) {
   const f = freq[form], other = freq[form === 's' ? 't' : 's'], ratio = f.total / other.total;
   const [word, alt] = form === 's' ? [e.simp, e.trad] : [e.trad, e.simp];
-  // Subtitles mix scripts: a form missing from its own list is looked up in the other one.
   let count = f.words.get(word) || f.words.get(alt) || (other.words.get(alt) || other.words.get(word) || 0) * ratio, estimated = false;
   const listed = count > 0;
-  // A character is typed for every word it starts in the input too, so its corpus count counts.
   if (e.syl.length === 1) count = Math.max(count, (f.perChar.get(word) || f.perChar.get(alt) || 0) / 8);
   if (!count) {
     estimated = true;
     const p = chars(word).reduce((p, ch) => p * ((f.perChar.get(ch) || 1) / f.total), 1);
     count = Math.min(f.min / 2, f.total * p * 0.05);
   }
-  // Forms only listed as "variant of …" (以 written 㕥) borrow their counts: they rank last.
   const variant = e.glosses.every(g => !g || WEAK.test(g)) && e.glosses.some(g => /variant of/i.test(g));
   return { lf: Math.min(65535, Math.round(Math.log2(1 + count * readingShare(e, form) / (variant ? 256 : 1)) * FREQ_SCALE)), estimated, listed };
 }
 
-// HSK 3.0 levels ("n1".."n7"; 7 = levels 7–9) by simplified + numbered pinyin, and by simplified.
 function hskWords(json) {
   const out = [];
   for (const w of json) {
@@ -281,8 +251,6 @@ for (const e of entries) {
   e.gloss = shortGloss(e.glosses, e.syl);
   e.variant = e.glosses.every(g => !g || WEAK.test(g)) && e.glosses.some(g => /variant of/i.test(g));
 }
-// HSK words whose reading differs from CC-CEDICT's: the level goes to that word's most frequent
-// entry; words CC-CEDICT lacks become entries of their own (flag 8).
 const hskOnly = [];
 for (const h of hsk) {
   if (hskExact.get(`${h.simp}\t${h.py}`) !== h.level) continue;
@@ -296,11 +264,6 @@ for (const h of hsk) {
   hskOnly.push(e);
 }
 
-// ---- IME pack ------------------------------------------------------------------------------
-// Sections (docs/CHINESE-INPUT.md §4.3): 0 meta, 1 syllable count u8, 2 keys u16 (syllable id << 3 |
-// tone, ids of meta.syllables), 3 log-frequency simplified u16, 4 traditional u16, 5 HSK level u8,
-// 6 flags u8, 7–8 simplified, 9–10 traditional ("" = same), 11–12 gloss, 13 first row per first
-// syllable rank u32. Rows are sorted by the syllables' alphabetical rank, then tones, then frequency.
 const FLAG = { proper: 1, variant: 2, estimated: 4, hsk: 8 };
 const ALPHA = [...SYLLABLE_LIST].sort();
 const rank = new Map(ALPHA.map((s, i) => [s, i]));
@@ -330,9 +293,6 @@ function imePack(list, id) {
 const all = [...entries, ...hskOnly];
 const core = all.filter(e => e.listed || e.syl.length === 1 || (e.level && e.level <= 3));
 
-// ---- character pack ------------------------------------------------------------------------
-// Sections: 0 meta, 1 code points u32 (sorted), 2 total strokes u8, then string columns
-// (lengths u16 + blob) in meta.fields order.
 const CHAR_FIELDS = ['readings', 'radical', 'definition', 'simplified', 'traditional', 'variants', 'decomposition', 'etymology'];
 const mmahChars = new Map();
 for (const line of mmah.split('\n')) if (line.trim()) { const j = JSON.parse(line); mmahChars.set(j.character, j); }
@@ -367,9 +327,6 @@ const charSet = new Set([...unihan.keys()].filter(ch => unihan.get(ch).kMandarin
 for (const ch of mmahChars.keys()) if (HAN.test(ch)) charSet.add(ch);
 for (const e of core) for (const ch of chars(e.simp + e.trad)) charSet.add(ch);
 
-// ---- OpenCC pack ---------------------------------------------------------------------------
-// Sections: 0 meta, then per table of meta.tables: keys (lengths u16 + blob), values (lengths u16 +
-// blob; alternatives separated by spaces, the first is OpenCC's default).
 const OPENCC_TABLES = ['STPhrases', 'STCharacters', 'TSPhrases', 'TSCharacters'];
 const openccRows = t => opencc[t].split('\n').map(l => l.split('\t')).filter(r => r.length === 2 && r[0] && !r[0].startsWith('#')).map(([k, v]) => [k, v.trim()]);
 function openccPack(filter = () => true) {
@@ -382,7 +339,6 @@ function openccPack(filter = () => true) {
   return writeContainer({ kind: 'opencc', version: 1, opencc: 'ver.1.4.2', tables: OPENCC_TABLES, counts }, cols);
 }
 
-// ---- write, check, measure -----------------------------------------------------------------
 const br = b => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } }).length;
 const kb = n => `${(n / 1024).toFixed(0)} KB`;
 mkdirSync(OUT, { recursive: true });
@@ -390,7 +346,6 @@ const outputs = { 'ime-core.bin': imePack(core, 'core'), 'chars.bin': charsPack(
 for (const [name, bytes] of Object.entries(outputs)) writeFileSync(new URL(name, OUT), bytes);
 writeLicences(OUT);
 
-// Self-checks (§11): every row decodes; a sample of CC-CEDICT lines round-trips; budgets.
 function check(bytes, source) {
   const p = readContainer(bytes), m = p.meta, n = m.rows;
   if (m.kind !== 'ime') throw new Error('not an IME pack');
@@ -423,7 +378,6 @@ console.log(`chars.bin: ${charSet.size} characters`);
 for (const [k, s] of Object.entries(sizes)) console.log(`  ${k.padEnd(14)} ${kb(s.raw).padStart(8)} raw  ${kb(s.br).padStart(7)} brotli`);
 if (sizes['ime-core.bin'].br > CORE_BUDGET) throw new Error(`ime-core.bin is ${kb(sizes['ime-core.bin'].br)} brotli, over the ${kb(CORE_BUDGET)} budget`);
 
-// Test fixtures: ≈ 200 entries around the characters the tests type, with real frequencies.
 if (args.has('--fixture')) {
   const set = new Set(chars('你好呢尼泥拟腻我不知道银行在哪里那先见现线县险西安马码蚂妈吗么的得地德后後以候厚头发干净部皇方案反感今天气很学习中文喜欢小明是了一个人'));
   const pick = all.filter(e => chars(e.simp).every(c => set.has(c)) && (e.syl.length === 1 || e.listed || e.level)).sort((a, b) => b.fs - a.fs);

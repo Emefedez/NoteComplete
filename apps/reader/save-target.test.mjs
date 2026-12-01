@@ -23,7 +23,6 @@ test('Ctrl+S overwrites desktop local: file when extension matches and never wri
     },
   };
 
-  // Matching .nfedit with worker string payload -> encoded to Uint8Array before writeOpened.
   const sameExt = await saveDocumentInPlace({
     bytes: '{"version":12}',
     suggestedName: 'Calc.nfedit',
@@ -36,7 +35,6 @@ test('Ctrl+S overwrites desktop local: file when extension matches and never wri
   assert.equal(sameExt.size, 14);
   assert.deepEqual(writes, [{ file: '/notes/Calc.nfedit', size: 14, text: '{"version":12}' }]);
 
-  // Mismatched .noteful saved as .nfedit -> must prompt Save dialog (never clobber .noteful).
   const switched = await saveDocumentInPlace({
     bytes: new Uint8Array([9, 8]),
     suggestedName: 'Calc.nfedit',
@@ -72,7 +70,6 @@ test('Ctrl+S overwrites browser FileSystemFileHandle and imported library entrie
   assert.equal(closed, true);
   assert.deepEqual([...written], [5, 6, 7]);
 
-  // Cancelling showSaveFilePicker returns cancelled cleanly without falling back to download.
   let downloaded = false;
   const cancelled = await saveDocumentInPlace({
     bytes: new Uint8Array([1]),
@@ -84,7 +81,6 @@ test('Ctrl+S overwrites browser FileSystemFileHandle and imported library entrie
   assert.equal(cancelled.cancelled, true);
   assert.equal(downloaded, false);
 
-  // Imported library copy with matching extension updates stored file in place.
   const library = new Library({ store: memoryStore(), storage: null });
   const imported = await library.rememberImported(new File([new Uint8Array([1])], 'HW.nfedit'), { origin: 'File picker' });
   const viaImported = await saveDocumentInPlace({
@@ -140,7 +136,6 @@ test('an imported .noteful saved as a project moves its Recent entry to the .nfe
   assert.equal(entry.filename, 'Tema 3.nfedit');
   assert.equal(entry.origin, 'WhatsApp');
   assert.equal(await (await library.location()).read('Tema 3.noteful'), null);
-  // Opening the original again keeps the edited copy and lists the original beside it.
   const reopened = await library.rememberImported(new File([new Uint8Array([7, 7])], 'Tema 3.noteful'), { origin: 'WhatsApp' });
   assert.notEqual(reopened.key, imported.key);
   assert.equal((await library.entry(imported.key)).filename, 'Tema 3.nfedit');

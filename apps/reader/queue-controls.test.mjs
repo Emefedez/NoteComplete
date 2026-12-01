@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { queueRow, queueItemLabel, queueStatusIcon, queueButtonState, setQueueButton, markQueueDone, queueButton, selectionCheck, updateQueueControls, queueWindow } from './queue-controls.js';
 
-// A stand-in for the page: elements that record what is set on them. Setting `innerHTML`
-// keeps the string as given, so a test can see whether a value was ever written as markup.
 function fakeDocument() {
   const element = (tag) => ({
     tag, className: '', title: '', innerHTML: '', textContent: '', children: [], attributes: {},
@@ -76,7 +74,6 @@ test('the card button has three looks: downloaded, waiting, not queued', () => {
   assert.equal(idle.className, 'card-queue-btn');
   assert.equal(idle.title, 'Queue for download');
   assert.equal(idle.icon, '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m-4-4 4 4 4-4M5 20h14"/></svg>');
-  // A failed download can be queued again, so it looks like a file that is not queued.
   assert.deepEqual(queueButtonState('error'), idle);
 });
 
@@ -87,7 +84,6 @@ test('the queue list keeps the exact icons it had', () => {
   assert.equal(queueStatusIcon('queued'), '<svg class="queue-status-svg is-queued" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="2 3"/><path d="M12 7v5l3 3"/></svg>');
 });
 
-// A queue that only remembers what is in it.
 function fakeQueue() {
   const status = new Map(), enqueued = [];
   return { status, enqueued, statusOf: (id) => status.get(id) || null, cancel: (id) => status.delete(id), enqueue: (item) => { enqueued.push(item); status.set(item.id, 'queued'); } };

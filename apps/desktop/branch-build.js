@@ -1,9 +1,3 @@
-// Beta updates from a branch (Help → Update from a branch…). Instead of a release built by CI,
-// this fetches one branch of the repository into a private clone, builds the AppImage on this
-// machine with that branch's own tools/update_appimage.py --no-install, and swaps it in the way
-// a release update does: the running copy stays beside it as .previous. Nothing is replaced
-// unless the whole build succeeds, so a failed or cancelled build leaves the install as it was.
-// Linux AppImage only: that is the one install that can replace itself.
 import { spawn as spawnProcess } from 'node:child_process';
 import { access, chmod, copyFile, mkdir, open, readFile, readdir, rename, rm, stat, writeFile, appendFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -12,13 +6,11 @@ import path from 'node:path';
 import { REPOSITORY, parseVersion } from './updater.js';
 
 export const REMOTE = `https://github.com/${REPOSITORY}.git`;
-// Tools the build needs on PATH (wasm-bindgen is installed into the clone when missing).
 export const NEEDED = ['git', 'cargo', 'node', 'npm', 'python3', 'mksquashfs', 'unsquashfs'];
 const ARCH = { arm64: 'arm64', x64: 'x64' };
 const GIT_TIMEOUT = 5 * 60_000;
 const GIT_NETWORK = ['-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=45', '-c', 'credential.interactive=false'];
 
-// A branch name as git accepts it, without anything a command line could take for an option.
 export function validBranch(name) {
   const b = String(name ?? '').trim();
   if (!b || b.length > 200 || b.startsWith('-') || b.startsWith('/') || b.endsWith('/') || b.endsWith('.') || b.endsWith('.lock')) return false;
@@ -26,15 +18,11 @@ export function validBranch(name) {
   return /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/.test(b);
 }
 
-// The version a branch build carries: the branch's own X.Y.Z, then "-branch.<name>.g<sha>", so
-// it shows in Help and never passes for a release. Identifiers are semver-safe (no leading
-// zeros: a numeric part gets a letter in front).
 export function branchVersion(base, branch, sha) {
   const core = parseVersion(base)?.parts.join('.') || '0.0.0';
   const slug = String(branch).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(p => /^\d+$/.test(p) ? `n${p}` : p).join('.').slice(0, 48).replace(/\.+$/, '');
   return `${core}-branch.${slug || 'x'}.g${String(sha).slice(0, 7).toLowerCase()}`;
 }
-// "1.2.92-branch.claude.perf.g1a2b3c4" → { base: '1.2.92', sha: '1a2b3c4' }, null for a release.
 export function branchOf(version) {
   const v = parseVersion(version);
   if (!v || !v.pre.startsWith('branch.')) return null;
@@ -42,7 +30,6 @@ export function branchOf(version) {
   return { base: v.parts.join('.'), sha: m ? m[1] : '' };
 }
 
-// `git ls-remote --heads` output → [{ name, sha }].
 export function parseHeads(text) {
   const heads = [];
   for (const line of String(text).split('\n')) {
@@ -52,9 +39,6 @@ export function parseHeads(text) {
   return heads.sort((a, b) => (a.name === 'main' ? -1 : b.name === 'main' ? 1 : a.name.localeCompare(b.name)));
 }
 
-// The environment for the build: without the AppImage's own mount (its libraries and helpers
-// must not leak into cargo, node or electron-builder), with the user's login-shell PATH and the
-// usual tool folders.
 export function buildEnv(env, loginPath = '', home = homedir()) {
   const clean = { ...env };
   const mount = env.APPDIR || '';
@@ -72,20 +56,18 @@ export function buildEnv(env, loginPath = '', home = homedir()) {
   return clean;
 }
 
-// Which of the needed tools are not on this PATH.
 export async function missingTools(PATH, needed = NEEDED, exists = async f => { await access(f, fsConstants.X_OK); return true; }) {
   const missing = [];
   for (const tool of needed) {
     let found = false;
     for (const dir of String(PATH).split(':').filter(Boolean)) {
-      try { if (await exists(path.join(dir, tool))) { found = true; break; } } catch { /* Not here. */ }
+      try { if (await exists(path.join(dir, tool))) { found = true; break; } } catch {   }
     }
     if (!found) missing.push(tool);
   }
   return missing;
 }
 
-// An AppImage is an ELF file with "AI\x02" at byte 8.
 export async function looksLikeAppImage(file) {
   const handle = await open(file, 'r');
   try {
@@ -102,14 +84,12 @@ export function branchBuilder({
 }) {
   const repo = path.join(workDir, 'NoteComplete');
   const logFile = path.join(workDir, 'build.log');
-  let job = null; // { branch, child, cancelled, lines }
+  let job = null;
   let envPromise = null, logWrites = Promise.resolve();
   const state = async () => { try { return JSON.parse(await readFile(stateFile, 'utf8')); } catch { return {}; } };
   const remember = async patch => { await writeFile(stateFile, JSON.stringify({ ...(await state()), ...patch })).catch(() => {}); };
   const supported = () => platform === 'linux' && !!appImage && !!ARCH[arch];
 
-  // One command; its output goes to the log and, line by line, to onLine. Resolves with stdout
-  // when asked for, rejects on a non-zero exit or a cancel.
   function writeLog(line) {
     logWrites = logWrites.then(() => appendFile(logFile, line + '\n')).catch(() => {});
     return logWrites;
@@ -158,7 +138,7 @@ export function branchBuilder({
   function stopProcess(child) {
     if (!child?.pid) return;
     const kill = signal => {
-      try { process.kill(-child.pid, signal); } catch { try { child.kill(signal); } catch { /* Gone. */ } }
+      try { process.kill(-child.pid, signal); } catch { try { child.kill(signal); } catch {   } }
     };
     const timer = setTimeout(() => kill('SIGKILL'), 4000);
     timer.unref?.();
@@ -166,14 +146,12 @@ export function branchBuilder({
     kill('SIGTERM');
   }
   async function discoverEnv() {
-    // The user's PATH as a login shell sets it (cargo and node are often only there when the
-    // app was started from the desktop). `env` prints it the same way from any shell.
     let loginPath = '';
     const shell = env.SHELL && path.isAbsolute(env.SHELL) ? env.SHELL : '/bin/sh';
     try {
       const out = await runCommand(shell, ['-l', '-c', 'env'], { cwd: homedir(), capture: true, quiet: true, commandEnv: buildEnv(env), timeout: 8000 });
       loginPath = (String(out).split('\n').find(l => l.startsWith('PATH=')) || '').slice(5);
-    } catch { /* Fall back to the app's PATH. */ }
+    } catch {   }
     return buildEnv(env, loginPath);
   }
   const prepareEnv = () => envPromise ||= discoverEnv();
@@ -188,8 +166,6 @@ export function branchBuilder({
   return {
     supported,
     logFile,
-    // What the dialog shows first: whether this install can do it, what it runs now, the last
-    // branch built, and a build in progress.
     async info() {
       const s = await state();
       return {
@@ -197,9 +173,7 @@ export function branchBuilder({
         running: branchOf(app.getVersion()), last: s.last || null, building: job ? job.branch : null,
       };
     },
-    // Branches on GitHub, by git itself (no API rate limit).
     branches: () => remoteHeads(),
-    // A branch's newest commit and whether it differs from what was last built from it.
     async status(branch) {
       if (!validBranch(branch)) throw Error('That is not a branch name.');
       const head = (await remoteHeads([`refs/heads/${branch}`])).find(h => h.name === branch);
@@ -210,7 +184,6 @@ export function branchBuilder({
       return { branch, sha: head.sha, built, current: !!running && head.sha.startsWith(running.sha) && s.last?.branch === branch };
     },
     async missing() { return missingTools((await prepareEnv()).PATH, NEEDED, toolExists); },
-    // Fetch, build, check and install. onLine gets each output line; onStep the stage.
     async build(branch, { onLine = () => {}, onStep = () => {} } = {}) {
       if (!supported()) throw Error('Branch builds need the Linux AppImage of NoteComplete.');
       if (!validBranch(branch)) throw Error('That is not a branch name.');
@@ -230,8 +203,6 @@ export function branchBuilder({
         await run('git', [...GIT_NETWORK, 'fetch', '--progress', '--depth', '1', '--no-tags', REMOTE, `refs/heads/${branch}`],
           { onLine, commandEnv: gitEnv(e), timeout: GIT_TIMEOUT });
         await run('git', ['checkout', '--force', '--detach', 'FETCH_HEAD'], { onLine });
-        // Build output kept from the last run (cargo's target, the wasm-bindgen install) makes the
-        // next build faster; everything else comes from the branch alone.
         await run('git', ['clean', '-ffdxq', '-e', '/target/', '-e', '/work/'], { onLine });
         const sha = (await run('git', ['rev-parse', 'HEAD'], { capture: true, onLine })).trim();
         const script = path.join(repo, 'tools/update_appimage.py');
@@ -248,7 +219,7 @@ export function branchBuilder({
         const bindgen = lock.match(/name = "wasm-bindgen"\nversion = "([^"]+)"/)?.[1];
         if (bindgen) {
           let have = '';
-          try { have = (await run(path.join(repo, 'work/wasm-tools/bin/wasm-bindgen'), ['--version'], { capture: true, quiet: true })).trim().split(/\s+/).pop(); } catch { /* Not yet. */ }
+          try { have = (await run(path.join(repo, 'work/wasm-tools/bin/wasm-bindgen'), ['--version'], { capture: true, quiet: true })).trim().split(/\s+/).pop(); } catch {   }
           if (have !== bindgen) {
             onStep(`Installing wasm-bindgen ${bindgen} (first build only)`);
             await run('cargo', ['install', 'wasm-bindgen-cli', '--version', bindgen, '--locked', '--root', 'work/wasm-tools'], { onLine });
@@ -292,7 +263,6 @@ export function branchBuilder({
         job = null;
       }
     },
-    // Stops the build: the whole process group (cargo and node spawn their own children).
     cancel() {
       if (!job) return false;
       job.cancelled = true;

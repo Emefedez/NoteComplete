@@ -1,7 +1,3 @@
-// Ask AI: a conversation about the open note through the user's own AI tool.
-// Each question carries the current page (image with tape lifted + its text),
-// a crop of the current selection, and, for tools that support it, the note
-// file through the bundled MCP server so the AI can look at other pages.
 import { scratchButton, newId, parseConversation, normalizeMessageImages, renderMessageImages, openImagePreview } from './scratchpad.js';
 import { canvasImage, textBlock, notesBlock, hasClipboardImage, clipboardImages } from './ai-context.js';
 import { modelPicker } from './model-picker.js';
@@ -12,8 +8,6 @@ import { parseHtmlTable } from './table-paste.js';
 import { icon } from './icons.js';
 import { makeDragScrollStrip } from './drag-strip.js';
 
-// Extract a Table prefab spec ({ cells, merges, header, background, tint, fit }) from a rendered
-// <table> element inside an AI chat answer, preserving KaTeX formulas as inline $…$ LaTeX.
 export function extractTableSpecFromElement(tableEl) {
   if (!tableEl) return null;
   const clone = tableEl.cloneNode(true);
@@ -47,7 +41,6 @@ export function tableSpecToMarkdown(spec) {
 
 const $ = id => document.getElementById(id);
 
-// Answers are shown as text: paragraphs, **bold** and `code`, never as HTML.
 export function renderAnswer(text) {
   const fragment = document.createDocumentFragment();
   for (const paragraph of text.trim().split(/\n{2,}/)) {
@@ -66,7 +59,6 @@ export function renderAnswer(text) {
   return fragment;
 }
 
-// Clone valid { role, content } conversation messages, falling back to Markdown if needed.
 export function normalizeThreadMessages(messages = [], fallbackText = '') {
   const source = Array.isArray(messages) && messages.length
     ? messages
@@ -83,16 +75,9 @@ export function normalizeThreadMessages(messages = [], fallbackText = '') {
   return out;
 }
 
-// Text documents (documentInfo().unit 'section') send the section being read and
-// the selected text instead of page images; their answers have no page to go on.
 export function chatController({ ai, pageCanvas, pageText, documentInfo, currentPage, selection, notePath, status, providers, markdown, toTextBox, toTablePrefab = null, notesText = async () => '', keep = null, selectedText = () => '', win = null, onNoteChanged = null }) {
   const sectioned = () => documentInfo().unit === 'section';
-  // `follow`: a conversation continued from a quiz question or flashcard keeps adding
-  // each answer to that item's saved explanation, until New.
   let history = [], busy = false, attachments = [], attachedDocs = [], topic = '', conversation = newId(), chatTitle = '', follow = null;
-  // The tool and model lists get a row of their own under the title and window buttons, before the
-  // picker adds its search and "One page at a time" beside the model list: in one wrapping row
-  // with the title they broke into two or three uneven lines as the window narrowed.
   {
     const panel = $('chatPanel');
     const head = panel?.querySelector?.('.chat-head');
@@ -106,9 +91,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
     if (context) makeDragScrollStrip(context);
   }
   const model = ai ? modelPicker($('chatModel'), $('chatModelOther'), ai) : null;
-  // The pen on a question of yours: it goes back into the box (its pictures attached again)
-  // to be changed, or sent as it is with another tool or model; sending drops it and every
-  // message after it, and asks again from there. `editing`: { item, at } (at: its place in history).
   let editing = null;
   function editBanner() {
     let bar = $('chatEditBar');
@@ -140,7 +122,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
     $('chatInput').focus();
     $('chatInput').setSelectionRange?.(content.length, content.length);
   }
-  // Puts the pen on a question bubble; `at` is where the question is (or would be) in history.
   function editable(item, at, content, images = []) {
     const pen = document.createElement('button');
     pen.type = 'button';
@@ -151,7 +132,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
     pen.onclick = () => startEditing(item, at, content, images);
     item.prepend(pen);
   }
-  // Sending an edit: that question and everything after it go, in the list and in history.
   function cutAtEdit() {
     if (!editing) return;
     const { item, at } = editing;
@@ -189,8 +169,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       tbl.after(bar);
     }
   }
-  // Answers render as Markdown (lists, tables, code, formulas). Under each, T
-  // puts its text in a text box on the current page; ⧉ copies it.
   function answer(item, content, { withTableButtons = false } = {}) {
     const body = item.querySelector('.chat-body') || item.appendChild(Object.assign(document.createElement('div'), { className: 'chat-body' }));
     return renderMarkdown(body, content, markdown)
@@ -212,7 +190,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
     copy.textContent = '⧉';
     copy.title = 'Copy this answer';
     copy.onclick = () => navigator.clipboard.writeText(plainText(content)).then(() => status('Answer copied.'), () => status('The clipboard is not available here.', true));
-    // Scratchpad: this conversation up to this answer, kept with the note.
     const snap = upto.slice(), id = conversation, title = chatTitle || snap.find(m => m.role === 'user')?.content || 'Ask AI';
     const bodyTables = typeof item.querySelectorAll === 'function' ? [...item.querySelectorAll('.chat-body table')] : [];
     let tableBtn = null;
@@ -292,11 +269,10 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       const saved = localStorage.getItem('notecomplete-ai-provider');
       if (saved && select.querySelector(`option[value="${saved}"]:not([disabled])`)) select.value = saved;
       else if (!select.value) select.value = select.querySelector('option:not([disabled])')?.value || '';
-    } catch { /* Optional. */ }
+    } catch {   }
     await model.load(select.value);
     $('chatNoteLabel').hidden = !notePath();
-    // My notes is on when the note has Markdown notes.
-    notesText().then(text => { if (!$('chatNotes').dataset.touched) $('chatNotes').checked = !!String(text || '').trim(); }).catch(() => { /* Optional. */ });
+    notesText().then(text => { if (!$('chatNotes').dataset.touched) $('chatNotes').checked = !!String(text || '').trim(); }).catch(() => {   });
     $('chatPanel').hidden = false;
     $('chatPageLabel').textContent = sectioned() ? 'This part' : 'This page';
     $('chatPage').parentElement.title = sectioned() ? 'The part of the document you are reading' : '';
@@ -308,7 +284,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
     $('chatInput').focus();
   }
   function close() { $('chatPanel').hidden = true; }
-  // A crop of the selected item from the page raster, with some margin.
   async function selectionImage(page) {
     const item = selection.item;
     if (sectioned() || !item || item.page !== page) return null;
@@ -324,7 +299,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
     canvas.width = canvas.height = 0;
     return { image: await canvasImage(crop, 'selection', 1200), kind: item.kind };
   }
-  // Images added from the Grab tool or a quiz question, sent with the next question.
   function attach(url, label) {
     attachments.push({ url, label });
     renderAttachments();
@@ -382,7 +356,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       ? `${question}${question ? '\n' : ''}${pendingDocs.map(d => `[Attached: ${d.name}]`).join(' ')}`
       : question;
     editable(add('user', userDisplay, '', sentImages), history.length, question, sentImages);
-    // Three dots pulse until the first words arrive.
     const waiting = add('assistant', '', 'Thinking');
     const dots = document.createElement('span');
     dots.className = 'typing-dots'; dots.setAttribute('aria-hidden', 'true');
@@ -398,7 +371,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
           images.push(await canvasImage(drawn.canvas, `page-${page + 1}`));
           drawn.canvas.width = drawn.canvas.height = 0;
         }
-        // Small model: a handwritten page is recognized first, so its text can be sent.
         context.push(textBlock(page, await pageText(page, { recognize: !!model?.small }), sections ? 12000 : 6000, unit));
       }
       if ($('chatNotes').checked) {
@@ -437,7 +409,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
         : (sections
           ? 'Focus on this section first; if something is not in the text, say so briefly and still help using general knowledge when useful.'
           : 'Focus on the content on this page first; if something is not on this page, say so briefly and still help using general knowledge when useful.');
-      // Small model: a shorter memory of the conversation.
       const transcript = history.slice(model?.small ? -4 : -10).map(m => `${m.role === 'user' ? 'Student' : 'You'}: ${m.content}`).join('\n\n');
       const prompt = [
         sections
@@ -449,8 +420,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       ].filter(Boolean).join('\n\n');
       const openNotePath = notePath();
       const beforeStat = openNotePath ? await globalThis.notecompleteFiles?.statLocalNote?.(openNotePath).catch(() => null) : null;
-      // The answer appears while it is written; Markdown is re-rendered at most
-      // every 120 ms so long answers stay cheap.
       let streamed = '', timer = 0, rendering = Promise.resolve();
       const show = () => { timer = 0; rendering = rendering.then(() => answer(waiting, streamed)).then(() => waiting.scrollIntoView({ block: 'end' })); };
       const { text } = await runAI(ai, { provider: $('chatProvider').value, model: model.value, prompt, images, attachedFiles: diskAttached.map(d => ({ path: d.path, name: d.name })), notePath: targetNotePath, tag: 'chat', label: 'Ask AI', peek: () => streamed }, delta => {
@@ -539,10 +508,9 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   $('chatClear').onclick = () => { stopEditing(); history = []; topic = ''; conversation = newId(); chatTitle = ''; follow = null; attachments = []; attachedDocs = []; renderAttachments(); $('chatMessages').replaceChildren(); setHeading(''); open(); };
   $('chatProvider').onchange = () => {
     $('chatNoteLabel').hidden = !notePath();
-    try { localStorage.setItem('notecomplete-ai-provider', $('chatProvider').value); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-ai-provider', $('chatProvider').value); } catch {   }
     model.load($('chatProvider').value);
   };
-  /** Load an existing conversation thread into #chatPanel without triggering an AI call. */
   async function openThread({ id = null, title = '', messages = [], text = '', big = false } = {}) {
     if (busy) ai?.cancel?.('chat');
     const normalized = normalizeThreadMessages(messages, text);
@@ -594,8 +562,6 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   return {
     attach,
     openThread,
-    // A conversation started in a quiz or flashcard window carries on here: its topic goes
-    // with every request until New, its turns join the history, then the new question is asked.
     async continueThread({ title, about, messages = [], image = null, label = 'the part of the notes it is about', extraImages = [], useNote = false, question, onAnswer = null }) {
       await open();
       history = messages.slice(-10);

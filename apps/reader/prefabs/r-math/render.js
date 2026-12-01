@@ -1,8 +1,3 @@
-// R Math & Statistics prefab renderer (docs/R-PREFABS-PLAN.md):
-// Pure, offline-safe, zero-DOM renderer. Never executes R!
-// Renders cached vector SVGs through strict sanitization (resolving Cairo <use href="#glyph">
-// references inline into safe <g><path/></g> elements), or draws a crisp vector preview card
-// when the figure has not been rendered in R yet.
 import { escapeHtml } from '../kit/svg.js';
 import { presetPreview } from './preview.js';
 
@@ -27,7 +22,6 @@ const safeColor = (c, fallback = '#245dc4') => (/^#[0-9a-fA-F]{6}$/.test(String(
 function parseNumList(raw, fallback) {
   const nums = String(raw ?? '')
     .split(/[\s,;]+/)
-    // An empty field is no value (Number('') would be 0): the preset's own data then.
     .filter(Boolean)
     .map((s) => Number(s))
     .filter(Number.isFinite);
@@ -62,7 +56,6 @@ export function normalize(raw = {}) {
   };
 }
 
-/** Generates clean, reproducible base-R plotting code for the selected preset. */
 export function buildPresetRCode(rawSpec) {
   const s = normalize(rawSpec);
   if (s.preset === 'custom') return s.rCode || 'plot(1:10, main = "Custom R Plot")';
@@ -185,7 +178,6 @@ export function buildPresetRCode(rawSpec) {
     ].join('\n');
   }
 
-  // scatter
   const xs = parseNumList(p.x, [1, 2, 3, 4, 5, 6, 7, 8]);
   const ys = parseNumList(p.y, [2.1, 3.8, 6.2, 7.9, 10.4, 11.7, 14.2, 15.8]);
   const n = Math.min(xs.length, ys.length);
@@ -245,13 +237,6 @@ function sanitizeStyle(raw) {
     .join(';');
 }
 
-/**
- * Strictly sanitizes R-generated SVG (`grDevices::svg` or `svglite`):
- * - Inlines local Cairo `<use xlink:href="#glyph-...">` into `<g transform="translate(x y)"><path .../></g>`
- *   so zero `<use>` elements remain and fonts render identically on every browser & PDF export.
- * - Preserves local `<clipPath id="...">` and `clip-path="url(#...)"` fragments only.
- * - Strips scripts, event handlers, foreignObject, images, style blocks, and external URLs.
- */
 export function sanitizeRPlotSvg(rawSvg) {
   const src = String(rawSvg ?? '').trim();
   if (!src) return '';
@@ -267,14 +252,12 @@ export function sanitizeRPlotSvg(rawSvg) {
     body = body.replace(new RegExp(`<${tag}\\b[^>]*\\/?>`, 'gi'), '');
   }
 
-  // Extract local glyph definitions (<g id="glyph-...">...</g>) emitted by Cairo grDevices::svg.
   const glyphs = new Map();
   body = body.replace(/<g\s+id="(glyph-[A-Za-z0-9_-]+)"[^>]*>([\s\S]*?)<\/g>/gi, (_, id, inner) => {
     glyphs.set(id, inner.trim());
     return '';
   });
 
-  // Inline local <use xlink:href="#glyph-..." x="..." y="..."/> references safely.
   if (glyphs.size) {
     body = body.replace(/<use\b([^>]*?)\/?>(?:\s*<\/use>)?/gi, (_, attrStr) => {
       const href = /(?:xlink:)?href\s*=\s*["']#(glyph-[A-Za-z0-9_-]+)["']/i.exec(attrStr)?.[1];
@@ -344,7 +327,6 @@ export function sanitizeRPlotSvg(rawSvg) {
 function placeholderCard(s) {
   const w = s.width, h = s.height;
   const title = s.title || PRESET_LABELS[s.preset] || 'R Figure';
-  // A small version of this preset's plot from its own parameters (preview.js), until R draws it.
   const plot = presetPreview(s, [52, 44, w - 28, h - 58], safeColor(s.params?.color, '#245dc4'));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="sans-serif">
     <rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="8" fill="#ffffff" stroke="#dce0e5" stroke-width="1.5"/>

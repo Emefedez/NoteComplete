@@ -1,8 +1,3 @@
-// UI latency benchmark: how long the interface takes to answer a tap, at a tablet-like CPU
-// (CDP CPU throttling, 4× by default). For menus, tool buttons, dialogs and tabs it measures
-// from the pointer going down to the first frame painted with the answer on screen (a menu
-// open, a tool pressed, a dialog showing), and lists them slowest first.
-//   node tools/ui_latency_bench.mjs [file] [--cpu 4] [--runs 3] [--json out.json] [--only text]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium, startReader } from './e2e_common.mjs';
 
@@ -24,15 +19,11 @@ await p.addInitScript(() => {
   let down = 0, taps = 0;
   addEventListener('pointerdown', (e) => { down = e.timeStamp; taps++; }, true);
   addEventListener('keydown', (e) => { down = e.timeStamp; taps++; }, true);
-  // Resolves with the time from the last pointer down (or key) to the paint of the first frame
-  // in which `test` holds.
   window.__until = (src, timeout = 15000) => new Promise((resolve) => {
     const test = new Function(`return (${src})`);
     const start = performance.now(), before = taps;
     const tick = () => {
-      // Only once the measured tap has come: what already held before it does not count.
       let ok = false; if (taps > before) try { ok = !!test(); } catch {}
-      // A message posted from the frame's callback arrives once that frame is painted.
       if (ok) return requestAnimationFrame(() => { const ch = new MessageChannel(); ch.port1.onmessage = () => resolve(Math.round(performance.now() - down)); ch.port2.postMessage(0); });
       if (performance.now() - start > timeout) return resolve(-1);
       requestAnimationFrame(tick);
@@ -57,7 +48,6 @@ await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
 const visible = (sel) => `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; })()`;
 const menu = (id) => `#${id} > summary`;
 const openMenu = (id) => async () => { await p.click(menu(id)); await p.waitForSelector(`#${id}[open] .menu-content`); await p.waitForTimeout(150); };
-// Escape, and then close what a dialog left open (some keep themselves open on Escape).
 const esc = async () => { for (let i = 0; i < 3; i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(60); } await p.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); }); await p.waitForTimeout(250); };
 
 async function clickAt(sel) {
@@ -71,12 +61,9 @@ async function clickAt(sel) {
   await p.mouse.down(); await p.mouse.up();
 }
 
-// One measured tap: `click` (a selector, or a function that clicks or presses keys) until `done` holds.
 async function tap(click, done) {
   const wait = p.evaluate((src) => window.__until(src), done);
   await p.waitForTimeout(30);
-  // Raw mouse events at the element's centre: Playwright's own click checks the hit target
-  // inside the page on pointer down, which a throttled CPU would count against the app.
   if (typeof click === 'string') await clickAt(click); else await click();
   return wait;
 }

@@ -1,23 +1,11 @@
-// Where the character panel opens from (docs/CHINESE-INPUT.md §8): "Look up 你好" on top of the
-// page and item menus (text boxes through the browser's own layout of their SVG <text>, the
-// PDF/OCR text layer likewise), and a menu of its own for Chinese in the Markdown preview, HTML
-// and text views, study cards and chat (the caret at the pointer), and for a selection of Chinese
-// in a text field or the notes (convert, vocabulary cards). A long press of a finger on a
-// character opens the panel straight away. A right-click on a picture (an image-only PDF, an
-// inserted image) reads the Chinese around the pointer in the background and adds those entries
-// to the menu once found (zh-picture.js). app.js: configureZh(host), pageZhEntries(…) and
-// pageZhPicture(…) in its page menu, pageZhLongPress(…) in its long press, installZhContext() once.
 import { openContextMenu } from '../context-menu.js';
 import { favoriteTranslateLangs, translateLangInfo } from './translate.js';
 
 export const HAN = /\p{Script=Han}/u;
 export const hasHan = (s) => HAN.test(String(s ?? ''));
 let host = {};
-// { status, decks(), addCards(cards, opts), insertFigure(spec), boxText(p, id), editBox(p, id, value) }
 export function configureZh(h) { host = { ...host, ...h }; }
 
-// ---- Pure parts ----
-// The character at UTF-16 `index` of `text` (a surrogate pair whole): { char, start, end } or null.
 export function charAround(text, index) {
   const s = String(text ?? '');
   if (index < 0 || index >= s.length) return null;
@@ -26,27 +14,19 @@ export function charAround(text, index) {
   const char = String.fromCodePoint(s.codePointAt(start));
   return { char, start, end: start + char.length };
 }
-// The annotate() run (a word) that holds UTF-16 `index`.
 export const wordAround = (runs, index) => (runs || []).find((r) => r.start <= index && index < r.end) || null;
-// A box's lines as drawn (wrapped, one <text> each) back to its text: the index in the box of
-// character `index` of line `line`, or -1.
 export function boxIndex(box, lines, line, index) {
   let cursor = 0;
   for (let k = 0; k < line; k++) { const at = box.indexOf(lines[k], cursor); if (at >= 0) cursor = at + lines[k].length; }
   const at = box.indexOf(lines[line] ?? '\u0000', cursor);
   return at < 0 ? -1 : at + index;
 }
-// The place of a reading chosen for a text box, as chinese/ruby.js counts it: lines joined by one character.
 export const rubyIndex = (lines, line, index) => lines.slice(0, line).reduce((n, t) => n + t.length + 1, 0) + index;
 export const lookupLabel = (t) => { const c = [...String(t)]; return `Look up ${c.length > 8 ? `${c.slice(0, 8).join('')}…` : c.join('')}`; };
-// A selection worth a look-up of its own (a word, not a paragraph).
 export const lookupable = (t) => { const s = String(t ?? '').trim(); return hasHan(s) && [...s].length <= 8 && !/\s/.test(s); };
 
-// ---- Finding the character at a point ----
 const svgTexts = (root) => [...root.querySelectorAll('[data-item] text, .text-layer text')].filter((t) => !t.closest('.zh-ruby'));
 const inside = (r, x, y, pad = 2) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
-// The SVG <text> line and character index at client (x, y) in `root`: page text boxes and the text
-// layer. { text, index, el, item?, lines?, line? } or null.
 export function svgHit(root, x, y) {
   for (const el of svgTexts(root)) {
     if (!HAN.test(el.textContent) || !inside(el.getBoundingClientRect(), x, y)) continue;
@@ -54,9 +34,8 @@ export function svgHit(root, x, y) {
     try {
       const m = el.getScreenCTM?.();
       if (m) { const pt = new DOMPoint(x, y).matrixTransform(m.inverse()); index = el.getCharNumAtPosition(pt); }
-    } catch { /* Not laid out. */ }
+    } catch {   }
     if (index < 0) {
-      // Between characters: the nearest one on the row.
       let best = Infinity;
       for (let i = 0, n = el.getNumberOfChars?.() || 0; i < n; i++) {
         let r;
@@ -79,14 +58,11 @@ export function svgHit(root, x, y) {
   return null;
 }
 const BLOCK = 'p, li, td, th, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pre, figcaption, .deck-card-front, .deck-card-back, .practice-front, .practice-back, div';
-// The text node and offset of the character under client (x, y) in HTML, with the text of its
-// block (pinyin over characters left out) for finding the word: { text, index, node, offset }.
 export function htmlHit(x, y, doc = document) {
   let node = null, offset = 0;
   const pos = doc.caretPositionFromPoint?.(x, y);
   if (pos) { node = pos.offsetNode; offset = pos.offset; } else { const r = doc.caretRangeFromPoint?.(x, y); if (r) { node = r.startContainer; offset = r.startOffset; } }
   if (!node || node.nodeType !== 3) return null;
-  // Pinyin over a character: its character.
   const rt = node.parentElement?.closest('rt');
   if (rt) { const base = rt.parentElement?.firstChild; if (!base || base.nodeType !== 3) return null; node = base; offset = 0; }
   const range = doc.createRange();
@@ -110,7 +86,6 @@ export function htmlHit(x, y, doc = document) {
   return index < 0 ? { text: node.data, index: c.start, node, offset: c.start } : { text, index, node, offset: c.start };
 }
 
-// ---- Menus ----
 const loadPanel = () => import('./lookup-panel.js');
 async function scriptNow() {
   try {
@@ -124,7 +99,6 @@ export async function lookUp(text, context = {}, near = null) {
   const { openLookup } = await loadPanel();
   return openLookup(text, { host: panelHost(), context, near });
 }
-// Says `text` (a character read `reading`, a word or a sentence), streamed (speech.js).
 export async function listen(text, reading = '') {
   const [{ speak }, script] = await Promise.all([import('./speech.js'), scriptNow()]);
   const ok = await speak(text, { reading: [...text].length === 1 ? reading : '', script });
@@ -221,8 +195,6 @@ export function extractPrefabSpecFromDataUri(src = '', alt = '') {
   return null;
 }
 
-// A data URI safe inside Markdown's ![alt](…): ( and ) escaped too (an SVG's transform="translate(…)"
-// would end the link early), and an alt text without brackets, short enough to read in a pill.
 const markdownUri = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg).replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
 const markdownAlt = (text, max = 90) => {
   const t = String(text || '').replace(/[[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -242,8 +214,6 @@ export async function markdownPrefabBlockForSpec(rawSpec) {
     const caption = [han, spec.pinyin, spec.gloss].filter(Boolean).join(' · ');
     return `![${markdownAlt(`Stroke order ${caption}`)}](${markdownUri(svgWithSpec)})`;
   }
-  // Any other prefab (UML, charts, algorithms…): drawn by its module, with what the module
-  // fetches first when the spec alone draws nothing.
   const { prefabSvg, prefabPrepare, prefabName } = await import('../prefabs.js');
   let out = prefabSvg(rawSpec);
   if (!out?.svg) out = prefabSvg(await prefabPrepare(rawSpec).catch(() => rawSpec));
@@ -267,12 +237,9 @@ export async function convertFrom(text, near = null) {
   const { convertDialog } = await import('./convert-dialog.js');
   return convertDialog(text, { near });
 }
-// The entries for the character (and its word) of `hit` ({ text, index }); `ctx(start, end,
-// reading)` gives the panel's context for that place (replace, setReading).
 async function hitEntries(hit, ctx = () => ({}), near = null) {
   const c = charAround(hit.text, hit.index);
   if (!c || !HAN.test(c.char)) return [];
-  // The character's look-up runs while the word is found, so the menu waits for one, not two.
   const charLookup = lookupQuick(c.char);
   const runs = await annotateQuick(hit.text);
   const w = wordAround(runs, c.start);
@@ -310,8 +277,6 @@ const selectionEntries = (text, near, replace = null, info = null) => {
   ].filter(Boolean);
 };
 
-// The page menu's entries for Chinese under (x, y) on page `p` (its element `p.el`): a text box
-// or the text layer. Empty when there is none.
 export async function pageZhEntries(p, x, y) {
   const root = p?.el;
   if (!root || !hasHan(root.textContent)) return [];
@@ -330,8 +295,6 @@ export async function pageZhEntries(p, x, y) {
   }
   return entries.length ? [...entries, '-'] : [];
 }
-// The panel's context for a place in a page text box: convert that occurrence; the reading
-// used there (chinese/ruby.js note readings, by item and index).
 function pageContext(p, hit, start, end, reading) {
   const ctx = { reading };
   if (!hit.item) return ctx;
@@ -343,7 +306,6 @@ function pageContext(p, hit, start, end, reading) {
       await host.editBox(p, hit.item, box.slice(0, i) + to + box.slice(i + from.length));
     };
   }
-  // A reading for one character (a word's characters each keep theirs).
   if ([...from].length === 1) {
     ctx.setReading = async (pinyin) => {
       const { noteChinese, setNoteChinese } = await import('./ruby.js');
@@ -354,9 +316,6 @@ function pageContext(p, hit, start, end, reading) {
   }
   return ctx;
 }
-// Chinese read from the picture under (x, y) on page `p` (no text there to hit): the same entries
-// as for text, or [] when there is none or no picture. Only where Chinese is in use (its mode was
-// turned on once, or the note has Chinese), so its recognition data is not downloaded for nothing.
 export async function pageZhPicture(p, x, y) {
   const root = p?.el;
   if (!root) return [];
@@ -366,7 +325,6 @@ export async function pageZhPicture(p, x, y) {
   const hit = await readPictureAt(root, x, y, { script: await scriptNow() }).catch(() => null);
   return hit ? hitEntries(hit, (start, end, reading) => ({ reading }), root) : [];
 }
-// A selection of text on a page (the PDF/OCR text layer): Chinese tools or universal Translate + Copy.
 export async function pageZhSelection(text, x, y) {
   const clean = String(text ?? '').trim();
   if (!clean) return;
@@ -377,7 +335,6 @@ export async function pageZhSelection(text, x, y) {
   }
   openContextMenu(x, y, [translateEntry(clean, null), '-', { label: 'Copy', icon: 'copy', key: 'Ctrl C', run: () => navigator.clipboard?.writeText(text) }], { title: 'Selection' });
 }
-// A finger held on a character of a page: the panel at once. True when it opened.
 export async function pageZhLongPress(p, x, y) {
   const root = p?.el;
   if (!root || !hasHan(root.textContent)) return false;
@@ -390,8 +347,6 @@ export async function pageZhLongPress(p, x, y) {
   return true;
 }
 
-// A character of text being typed (a page text box): its panel at once. `replace(start, end, from,
-// to)` puts another form in that place. False when there is no Chinese at `index`.
 export async function lookUpTyped(text, index, replace = null, near = null) {
   const c = charAround(text, index);
   if (!c || !HAN.test(c.char)) return false;
@@ -401,14 +356,11 @@ export async function lookUpTyped(text, index, replace = null, near = null) {
   return true;
 }
 
-// ---- Everywhere else: Markdown, HTML and text views, cards, chat, text fields ----
 const typing = (t) => t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && /^(text|search|)$/.test(t.type));
-// Resilient replacer for contenteditable (including TinyMDE, which may re-render line nodes on blur/focus).
 export function editableReplacer(editable, range, originalText = '') {
   if (!editable || !range || !editable.contains(range.commonAncestorContainer)) return null;
   const doc = editable.ownerDocument || document;
   const saved = range.cloneRange();
-  // Snapshot absolute character offsets within `editable` in case nodes detach before Replace is clicked.
   let absStart = -1, absEnd = -1, pos = 0;
   const walk = doc.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -461,7 +413,6 @@ export function editableReplacer(editable, range, originalText = '') {
     }
   };
 }
-// A text field's or editable element's selection, with how to replace it.
 function fieldSelection(target) {
   if (typing(target)) {
     const { selectionStart: a, selectionEnd: b } = target;
@@ -497,7 +448,6 @@ export function installZhContext(doc = document) {
         ].filter(Boolean), { title: 'Chinese', host: near.closest('dialog[open]') });
         return;
       }
-      // Universal translation right-click menu for ANY selected text (favorites + language search + replace).
       e.preventDefault();
       openContextMenu(cx, cy, [
         translateEntry(sel.text.trim(), near, sel.replace),
@@ -534,7 +484,6 @@ export function installZhContext(doc = document) {
     e.preventDefault();
     const { clientX: x, clientY: y } = e;
     const editable = t.closest('[contenteditable="true"], [contenteditable=""]');
-    // In editable text (the notes): that occurrence can be converted.
     const ctx = (start, end, reading) => {
       if (!editable) return { reading };
       const base = hit.offset - (hit.index - start), node = hit.node;
@@ -544,7 +493,6 @@ export function installZhContext(doc = document) {
         editable.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); doc.execCommand('insertText', false, to);
       } };
     };
-    // A long press of a finger: the panel straight away.
     if (e.pointerType === 'touch') {
       const c = charAround(hit.text, hit.index), runs = await annotateQuick(hit.text), w = wordAround(runs, c.start);
       return lookUp(c.char, ctx(c.start, c.end, (w && w.pinyin?.[[...hit.text.slice(w.start, c.start)].length]) || ''), near);

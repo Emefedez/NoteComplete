@@ -1,13 +1,8 @@
-// The parts of a character's look-up shared by the character panel (lookup-panel.js) and the
-// stroke order window (prefabs/hanzi/editor.js): pinyin whose syllables play their tone, the
-// listen button, and the rows of Forms and Structure. `link(t)` makes the element for a character
-// or part (the panel looks it up, the stroke window traces it).
 import { icon } from '../icons.js';
 import { speak, speakSyllable, canSpeak } from './speech.js';
 import { HAN } from './vocab.js';
 
 export const IDC = /[⿰-⿿]/u;
-// How the parts sit (the first Ideographic Description Character of the decomposition).
 const IDC_NAMES = { '⿰': 'left and right', '⿱': 'top and bottom', '⿲': 'left, middle and right', '⿳': 'top, middle and bottom', '⿴': 'enclosed', '⿵': 'open at the bottom', '⿶': 'open at the top', '⿷': 'open at the right', '⿸': 'from the top left', '⿹': 'from the top right', '⿺': 'from the bottom left', '⿻': 'overlaid' };
 const ETYMOLOGY = { ideographic: 'Ideographic', pictographic: 'Pictographic', pictophonetic: 'Sound and meaning' };
 
@@ -17,8 +12,6 @@ export const toneOf = (syllable) => {
 };
 export const el = (tag, cls = '', textContent = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (textContent) e.textContent = textContent; return e; };
 
-// say(text, { reading, button, slow, syllable }): plays it (one character: in its reading),
-// lighting `button` while it plays; `status(message, bad)` when it cannot.
 export function sayer({ script = () => 'simplified', status = () => {} } = {}) {
   return (t, { reading = '', button = null, slow = false, syllable = false } = {}) => {
     const opts = { script: script(), slow, onState: (on) => button?.classList.toggle('playing', on) };
@@ -26,7 +19,6 @@ export function sayer({ script = () => 'simplified', status = () => {} } = {}) {
     run.then((ok) => { if (!ok) status(navigator.onLine === false ? 'Offline, and the system has no Chinese voice.' : 'The pronunciation could not be played.', true); });
   };
 }
-// The 🔊 button for `t` (Shift: slower), or null where nothing can speak Chinese.
 export function listenButton(t, say, { reading = '', script = 'simplified', small = false } = {}) {
   if (!canSpeak(script)) return null;
   const b = el('button', `zh-lk-say${small ? ' small' : ''}`);
@@ -37,8 +29,6 @@ export function listenButton(t, say, { reading = '', script = 'simplified', smal
   b.onclick = (e) => say(t, { reading, button: b, slow: e.shiftKey });
   return b;
 }
-// Pinyin in tone colours; each syllable plays its tone when clicked (`chars`: the characters it
-// reads, spoken instead when there is no recording of that syllable).
 export function syllables(pinyin, chars, say) {
   const s = el('span', 'zh-lk-py');
   const han = [...chars].filter((c) => HAN.test(c));
@@ -56,7 +46,6 @@ export function syllables(pinyin, chars, say) {
   });
   return s;
 }
-// Simplified, traditional and other forms ([{ label, chars }], lookup-panel.js formsOf): a row each.
 export function formRows(forms, link) {
   return forms.map((f) => {
     const row = el('div', 'zh-lk-row');
@@ -64,7 +53,6 @@ export function formRows(forms, link) {
     return row;
   });
 }
-// The radical, the parts and how the character was made (`c`: a look-up's `char`): rows, or [].
 export function structureRows(c, link) {
   if (!c || !(c.radical || c.decomposition || c.etymology)) return [];
   const rows = [];

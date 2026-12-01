@@ -1,13 +1,7 @@
-//! Single-line handwriting fonts (SVG fonts whose glyphs are pen paths, not
-//! outlines) and the glyphs they lack: Greek letters and math signs drawn by
-//! hand, accented letters composed from their base letter and a drawn accent,
-//! and inverted ¿ ¡. Fonts are SIL OFL 1.1 (assets/fonts/OFL*.txt); the font
-//! files and the extra glyphs come from noteful-mcp (MIT).
 use std::{borrow::Cow, collections::HashMap, f64::consts::PI, sync::OnceLock};
 
 pub type Pt = [f64; 2];
 
-/// Paths in font units, y down (negative above the baseline).
 #[derive(Clone, Debug)]
 pub struct Glyph {
     pub adv: f64,
@@ -49,7 +43,6 @@ impl FontName {
             "allure" => Self::Allure,
             "elfin" => Self::Elfin,
             "nixish" => Self::Nixish,
-            // The block capitals font is not bundled; its titles use Patrick Hand.
             "block" => Self::Patrick,
             _ => return None,
         })
@@ -125,7 +118,6 @@ fn unescape(s: &str) -> String {
 fn number(s: &str) -> Option<f64> {
     s.trim().parse().ok()
 }
-/// `M x y L x y C x1 y1 x2 y2 x y` (absolute) into polylines, y flipped down.
 pub(crate) fn parse_path(d: &str) -> Vec<Vec<Pt>> {
     let mut paths = Vec::new();
     let mut cur: Vec<Pt> = Vec::new();
@@ -232,8 +224,6 @@ impl Font {
             let paths = attr(tag, "d").map(parse_path).unwrap_or_default();
             glyphs.insert(ch, Glyph { adv, paths });
         }
-        // The declared x-height is often off; measure the real one from "x"
-        // and the cap height from "H".
         let height = |c: char| {
             glyphs.get(&c).and_then(|g| {
                 let ys: Vec<f64> = g.paths.iter().flatten().map(|p| p[1]).collect();
@@ -254,7 +244,6 @@ impl Font {
             glyphs,
         }
     }
-    /// The glyph for a character, drawing what the font lacks when it can.
     pub fn glyph(&self, ch: char) -> Option<Cow<'_, Glyph>> {
         let ch = match ch {
             '−' | '–' | '—' if !self.glyphs.contains_key(&ch) => '-',
@@ -280,7 +269,6 @@ impl Font {
             return Some(Cow::Owned(g));
         }
         let (base, accent) = super::glyphs::decompose(ch)?;
-        // i and j lose their dot under an accent.
         let base = match base {
             'i' if self.glyphs.contains_key(&'ı') => 'ı',
             b => b,
@@ -297,7 +285,6 @@ impl Font {
         let g = self.glyphs.get(&source)?;
         let [x0, y0, x1, y1] = bbox(&g.paths)?;
         let (cx, cy) = ((x0 + x1) / 2., (y0 + y1) / 2.);
-        // Turned over, hanging a little below the baseline.
         let drop = self.xheight * 0.3;
         Some(Glyph {
             adv: g.adv,
@@ -328,11 +315,9 @@ impl Font {
                 stroke
                     .into_iter()
                     .map(|[x, y]| match accent {
-                        // Marks below the letter hang from the baseline.
                         super::glyphs::Accent::Cedilla | super::glyphs::Accent::Ogonek => {
                             [cx + x * k, -y * k]
                         }
-                        // A bar through the letter, across its box.
                         super::glyphs::Accent::Stroke => {
                             [x0 + (x1 - x0) * (x + 0.5), y1 + (y0 - y1) * (y + 0.5)]
                         }
@@ -363,7 +348,6 @@ pub(crate) fn bbox(paths: &[Vec<Pt>]) -> Option<[f64; 4]> {
     b[0].is_finite().then_some(b)
 }
 
-/// Points on an ellipse from a0 to a1 (degrees, counter-clockwise, y up).
 pub(crate) fn arc(cx: f64, cy: f64, rx: f64, ry: f64, a0: f64, a1: f64, n: usize) -> Vec<Pt> {
     (0..=n)
         .map(|i| {

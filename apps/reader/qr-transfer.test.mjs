@@ -55,10 +55,8 @@ test('multi-frame progressive QR handles out-of-order, duplicate, and concurrent
   assert.ok(encoded.total > 2, `expected multi-frame transfer, got ${encoded.total}`);
 
   const receiver = new QrReceiver();
-  // Unrelated non-NCQR codes are ignored without error.
   assert.deepEqual(await receiver.accept('https://example.com/hello'), { ignored: true });
 
-  // Feed in reverse order + duplicate frame + noise from another id.
   const oddFirst = [...encoded.frames.filter((_, i) => i % 2 === 1), ...encoded.frames.filter((_, i) => i % 2 === 0)];
   let finished = null;
   for (let i = 0; i < oddFirst.length; i++) {
@@ -66,7 +64,6 @@ test('multi-frame progressive QR handles out-of-order, duplicate, and concurrent
     if (i === 0) {
       assert.equal(step.done, false);
       assert.equal(step.received, 1);
-      // Duplicate scan reports duplicate: true without advancing received count.
       const dup = await receiver.accept(oddFirst[0]);
       assert.equal(dup.duplicate, true);
       assert.equal(dup.received, 1);
@@ -85,7 +82,6 @@ test('CRC verification rejects corrupted reassembled transfers', async () => {
     const step = await receiver.accept(encoded.frames[i]);
     assert.equal(step.done, false);
   }
-  // Flip one character in the final chunk while preserving header CRC.
   const parts = encoded.frames.at(-1).split('|');
   parts[4] = (parts[4][0] === 'A' ? 'B' : 'A') + parts[4].slice(1);
   const corrupted = parts.join('|');
@@ -142,7 +138,6 @@ test('multi-frame protocol starts with Info QR (0/N), keeps slots strictly order
   assert.equal(infoStep.received, 0);
   assert.match(infoStep.meta.title, /Calculus\.nfedit/);
 
-  // Scan segment 1, skip segment 2, scan segment 3: slot 2 MUST remain empty and be flagged skipped.
   const s1 = await rx.accept(encoded.frames[0]);
   assert.equal(s1.index, 1);
   assert.deepEqual(s1.skipped, []);
@@ -154,7 +149,6 @@ test('multi-frame protocol starts with Info QR (0/N), keeps slots strictly order
   assert.deepEqual(s3.skipped, [2]);
   assert.ok(s3.missing.includes(2));
 
-  // Cycle rest except segment 2, then return to segment 2 on next pass.
   for (let i = 3; i < encoded.frames.length; i++) await rx.accept(encoded.frames[i]);
   const s1Again = await rx.accept(encoded.frames[0]);
   assert.equal(s1Again.done, false);
@@ -171,7 +165,6 @@ test('ETA helpers format durations and estimate remaining QR stream seconds accu
   assert.equal(formatEtaSeconds(12.2), '~12s');
   assert.equal(formatEtaSeconds(95), '~1m 35s');
   assert.equal(formatEtaSeconds(120), '~2m');
-  // 50 total segments at 250ms per frame (4/s): full cycle ceil(12.5s)=13s; at index 10, 40 frames left = 10s; at end = 0s.
   assert.equal(estimateQrRemainingSeconds(0, 50, 250), 13);
   assert.equal(estimateQrRemainingSeconds(10, 50, 250), 10);
   assert.equal(estimateQrRemainingSeconds(50, 50, 250), 0);

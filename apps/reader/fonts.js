@@ -1,15 +1,6 @@
-// Fonts for typed text beyond the five built in: fonts the person imports (kept on this
-// device, offered in the text format bar) and the fonts embedded in a PDF whose text Edit PDF
-// turned into text boxes (pdf-edit.js). Both are registered with the document (FontFace)
-// under the family name the text box carries, so the core's SVG, which writes that name first
-// in its font-family, draws the box in it. Where a font is not registered (another device,
-// Noteful on the iPad), the same kind of face is used instead (fontStack).
 
-// Faces for Chinese characters after the Latin ones, so Latin text keeps its font: the bundled
-// Noto Sans SC (chinese/fonts.js) first, then the systems'. Mirrored in text.rs (a test checks).
 export const CJK_SANS = "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans CJK SC'";
 export const CJK_SERIF = `'Noto Serif CJK SC', 'Songti SC', SimSun, ${CJK_SANS}`;
-// A family stack for any font name, mirroring the core's fallback (text.rs text_svg).
 export function genericFor(font = "") {
   const lower = font.toLowerCase();
   if (lower.includes("courier") || lower.includes("mono")) return `'Courier New', monospace, ${CJK_SANS}`;
@@ -20,21 +11,15 @@ export function genericFor(font = "") {
 const quoted = (name) => `'${String(name).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 export const fontStack = (font) => `${quoted(font)}, ${genericFor(font)}`;
 
-// A name the core accepts for a text box's font (imports.rs TextBox::valid): letters, digits,
-// spaces and - _ . only, at most 64 characters.
 export function fontName(name, max = 64) {
   return String(name || "").replace(/[^\p{L}\p{N} ._-]+/gu, "-").replace(/\s+/g, " ").trim().slice(0, max).trim() || "Font";
 }
 
-// Text boxes from a PDF: the font's own name (subset prefix gone), then " pdf" and the short
-// hash of the embedded program, so two PDFs' different subsets of one font never share a name.
 export const PDF_FONT = / pdf([0-9a-f]{8})$/;
 export const pdfFontName = (base, hash) => `${fontName(base, 50)} pdf${hash}`;
 export const pdfFontHash = (font) => PDF_FONT.exec(font || "")?.[1] || null;
 
 const registered = new Map();
-// Registers `bytes` (TrueType, OpenType, WOFF) as `family`. Resolves true when the browser
-// accepted it, false when it refused it (the stack's other faces are used then).
 export function registerFont(family, bytes, descriptors = {}) {
   if (registered.has(family)) return registered.get(family);
   const done = (async () => {
@@ -53,7 +38,6 @@ export function registerFont(family, bytes, descriptors = {}) {
 }
 export const isRegistered = (family) => registered.has(family);
 
-// Imported fonts, kept in this browser (IndexedDB): { family, name, bytes }.
 const DB = "notecomplete-fonts";
 function store(mode, work) {
   return new Promise((resolve, reject) => {
@@ -71,8 +55,6 @@ function store(mode, work) {
 }
 export const importedFonts = () => store("readonly", (s) => s.getAll()).catch(() => []);
 
-// The family name inside a font file (its `name` table: typographic family 16, else family 1),
-// or null. TrueType/OpenType only; WOFF is compressed, so its name comes from the file name.
 export function familyInFont(bytes) {
   try {
     const v = new DataView(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength);
@@ -93,12 +75,10 @@ export function familyInFont(bytes) {
       }
       return found[16] || found[1] || null;
     }
-  } catch { /* Not a TrueType or OpenType font. */ }
+  } catch {   }
   return null;
 }
 
-// A font file chosen by the person: registered, kept, and its family returned. Throws with a
-// message when the browser cannot use it.
 export async function importFont(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.byteLength > 30 * 1024 * 1024) throw Error("That font file is too large (over 30 MB).");
@@ -111,7 +91,6 @@ export async function importFont(file) {
   return family;
 }
 
-// Imported fonts registered at start, so text in them shows as soon as a note opens.
 export async function loadImportedFonts() {
   const fonts = await importedFonts();
   await Promise.all(fonts.map((f) => registerFont(f.family, f.bytes)));

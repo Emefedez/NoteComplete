@@ -1,16 +1,10 @@
-// Drag to reorder a row of buttons (tools, tabs): the dragged item lifts and
-// follows the pointer, the others slide out of its way, and the new order is
-// reported when it is dropped. A press without a drag stays a normal click.
 const THRESHOLD = 6;
 
-// A drag counts as pulled out of the row once the pointer is this far above or
-// below it, or out of the window.
 const DETACH = 48;
 export function pulledOut({ x, y }, row, view) {
   return y < row.top - DETACH || y > row.bottom + DETACH || x < 0 || y < 0 || x > view.width || y > view.height;
 }
 
-// Where an item at `x` (its centre) belongs among the others' centres.
 export function slotFor(x, centres) {
   return centres.filter(c => c < x).length;
 }
@@ -30,15 +24,13 @@ export function sortable(container, { items, key, onReorder, onDetach = null, ig
         grab = startX - item.getBoundingClientRect().left;
         item.classList.add('dragging');
         container.classList.add('reordering');
-        try { item.setPointerCapture(pointer); } catch { /* Released already. */ }
+        try { item.setPointerCapture(pointer); } catch {   }
       }
-      // Pulled out of the row: it will open in a window of its own when dropped.
       if (onDetach) {
         out = siblings().length > 1 && pulledOut({ x: event.clientX, y: event.clientY }, container.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
         item.classList.toggle('detaching', out);
         if (out) return;
       }
-      // Lay the item where its centre now falls, animating the others (FLIP).
       item.style.transform = '';
       const others = siblings().filter(el => el !== item);
       const left = event.clientX - grab, centre = left + item.offsetWidth / 2;
@@ -70,7 +62,6 @@ export function sortable(container, { items, key, onReorder, onDetach = null, ig
       item.classList.remove('dragging', 'detaching');
       container.classList.remove('reordering');
       item.style.transform = '';
-      // The press became a drag: its click must not also choose the item.
       const swallow = e => { e.stopPropagation(); e.preventDefault(); };
       addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener('click', swallow, { capture: true }), 0);

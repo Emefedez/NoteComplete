@@ -1,9 +1,3 @@
-// Browser check of UML diagrams (Chromium, after a web build): Insert prefab → UML class
-// diagram opens the diagram editor; a class placed from the palette and Insert put the
-// diagram on the page as a picture with its frame; a right-click on it offers Edit UML class
-// diagram…, which reopens the editor with the diagram, and Apply redraws it in one undo step.
-// The editor's own page (uml.html) opens with no errors and keeps what is drawn.
-//   node tools/uml_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -24,14 +18,12 @@ try {
   const ADDED = '.sheet[data-page="0"] .render :is([data-item^="new:"], [data-item^="image:"])';
   const items = () => p.locator(ADDED).count();
 
-  // 1. The picker has a card per UML diagram kind; the class one opens the editor.
   await p.evaluate(() => document.getElementById('insertGraph').click());
   await p.waitForSelector('.prefab-grid');
   const cards = await p.locator('.prefab-card strong').allTextContents();
   for (const name of ['UML use case', 'UML class', 'UML state machine', 'UML activity', 'UML sequence']) assert.ok(cards.includes(name), `the picker offers ${name}: ${cards}`);
   if (DIR) await p.screenshot({ path: DIR + 'picker.png' });
   await p.click('.prefab-card:has-text("UML class")');
-  // A class diagram asks for its editor first (prefabs.js editorStep): the visual one.
   await p.click('.prefab-editor[data-view="visual"]');
   await p.waitForSelector('.uml-dialog .uml-canvas svg [data-uml-id]');
   await sleep(300);
@@ -39,13 +31,11 @@ try {
   await p.click('.uml-dialog .uml-tool[data-type="interface"]');
   const canvas = await p.locator('.uml-dialog .uml-canvas').boundingBox();
   await p.mouse.click(canvas.x + canvas.width * 0.7, canvas.y + canvas.height * 0.6);
-  // Named in place, on the canvas.
   await p.waitForSelector('.uml-dialog .uml-rename');
   await p.fill('.uml-dialog .uml-rename', 'Lendable');
   await p.keyboard.press('Enter');
   await p.locator('.uml-dialog text:text-is("Lendable")').waitFor();
   assert.equal(await p.locator('.uml-dialog [data-uml-kind="element"]').count(), before + 1, 'placed from the palette');
-  // Connect Book to the interface with a realization.
   await p.click('.uml-dialog .uml-tool[data-type="realization"]');
   const book = await p.locator('.uml-dialog [data-uml-kind="element"]:has(text:text-is("Book"))').boundingBox();
   const lend = await p.locator('.uml-dialog [data-uml-kind="element"]:has(text:text-is("Lendable"))').boundingBox();
@@ -55,7 +45,6 @@ try {
   await p.mouse.up();
   assert.equal(await p.locator('.uml-dialog [data-uml-kind="connector"]').count(), 3, 'connected');
   if (DIR) await p.screenshot({ path: DIR + 'editor.png' });
-  // Right-click on an element: its menu, in the dialog (the page under it is inert).
   const lendBox = await p.locator('.uml-dialog [data-uml-kind="element"]:has(text:text-is("Lendable"))').boundingBox();
   await p.mouse.click(lendBox.x + lendBox.width / 2, lendBox.y + lendBox.height - 6, { button: 'right' });
   await p.waitForSelector('.uml-dialog .context-menu');
@@ -63,7 +52,6 @@ try {
   for (const e of ['Rename', 'Properties…', 'Connect to…', 'Duplicate', 'Delete']) assert.ok(umlEntries.includes(e), `element menu: ${umlEntries}`);
   await p.click('.context-menu button:has-text("Duplicate")');
   assert.equal(await p.locator('.uml-dialog [data-uml-kind="element"]').count(), before + 2, 'duplicated');
-  // Delete, and fn + Backspace (Delete) or Backspace, remove the selection.
   await p.keyboard.press('Delete');
   assert.equal(await p.locator('.uml-dialog [data-uml-kind="element"]').count(), before + 1, 'Delete removes it');
   await p.click('.uml-dialog .uml-icon[aria-label="Undo"]');
@@ -71,14 +59,12 @@ try {
   await p.mouse.click(lendBox.x + lendBox.width / 2 + 20, lendBox.y + lendBox.height + 14);
   await p.keyboard.press('Backspace');
   assert.equal(await p.locator('.uml-dialog [data-uml-kind="element"]').count(), before + 1, 'Backspace removes it');
-  // Double-click: rename in place.
   await p.dblclick('.uml-dialog [data-uml-kind="element"]:has(text:text-is("Book"))');
   await p.waitForSelector('.uml-dialog .uml-rename');
   await p.keyboard.type('Volume');
   await p.keyboard.press('Enter');
   await p.locator('.uml-dialog text:text-is("Volume")').waitFor();
   console.log('· editor: right-click menu, Delete and Backspace, the undo icon, double-click to rename');
-  // N: notes on the diagram, in Markdown, read rendered and kept with it.
   await p.click('.uml-dialog .uml-canvas', { position: { x: 5, y: 5 } });
   await p.keyboard.press('n');
   await p.waitForSelector('.uml-dialog .uml-notes .TinyMDE', { timeout: 10000 });
@@ -97,7 +83,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'inserted.png' });
   console.log('· Insert prefab → UML class: drawn in the editor, then on the page');
 
-  // 2. Right-click: Edit UML class diagram… reopens it with what it is.
   const img = await p.locator('.sheet[data-page="0"] .render [data-item^="image:"]').first().boundingBox();
   const mid = [img.x + img.width / 2, img.y + img.height / 2];
   await p.mouse.click(...mid, { button: 'right' });
@@ -110,7 +95,6 @@ try {
   assert.equal(await p.locator('.uml-dialog [data-uml-kind="connector"]').count(), 3);
   await p.waitForSelector('.uml-dialog .uml-notes .TinyMDE');
   assert.match(await p.textContent('.uml-dialog .uml-notes .TinyMDE'), /Book\*\* is lent/, 'the notes are kept with the diagram');
-  // Nothing selected: the diagram's own settings, in the properties panel. A title, then Apply.
   await p.click('.uml-dialog .uml-tool[data-kind="select"]');
   if (await p.getAttribute('.uml-dialog .uml-icon[aria-label="Properties of the selection"]', 'aria-pressed') !== 'true') await p.click('.uml-dialog .uml-icon[aria-label="Properties of the selection"]');
   await p.fill('.uml-dialog .uml-panel input[placeholder^="Shown above"]', 'Library');
@@ -123,9 +107,6 @@ try {
   assert.equal(await items(), 2, 'one undo brings the one before back');
   console.log('· right-click → Edit UML class diagram…: reopened and redrawn in one undo step');
 
-  // 2b. Workspace tabs: "+" adds a use case diagram in a tab beside the class one; Apply puts
-  // it on the page too. Editing the class diagram again, the list button opens the use case
-  // one in a tab; its change is drawn on Apply, and the tabs are open again next time.
   const openClass = async () => {
     const at = await p.locator('.sheet[data-page="0"] .render [data-item^="image:"]').first().boundingBox();
     await p.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { button: 'right' });
@@ -175,7 +156,6 @@ try {
   await p.waitForFunction(() => !document.querySelector('.uml-dialog'));
   console.log('· workspace: the list opens another diagram of the note; its changes are drawn, and the tabs are remembered');
 
-  // 3. The editor's own page.
   const q = await b.newPage({ viewport: { width: 1100, height: 760 } });
   q.on('pageerror', (e) => errors.push(`uml.html: ${e.message}`));
   await q.goto(`${server.origin}/uml.html?diagram=state`);
@@ -191,8 +171,6 @@ try {
   assert.equal(await q.inputValue('.uml-kind'), 'sequence', 'kept between visits');
   console.log('· uml.html: every kind opens, and what is drawn is kept');
 
-  // 4. A node graph: drag a node's arrow handle to empty space (a new node, connected), and
-  // from the new node to another (a connection); Arrange as tree lays it out.
   await q.goto(`${server.origin}/uml.html?diagram=graph`);
   await q.waitForSelector('.uml-canvas [data-uml-id]');
   const nodes = () => q.locator('.uml-canvas [data-uml-kind="element"]').count();
@@ -226,8 +204,6 @@ try {
   if (DIR) await q.screenshot({ path: `${DIR}graph.png` });
   console.log('· node graph: arrows dragged out of a node connect or grow it');
 
-  // 5. A plain line has no Swap direction; the middle button pans over a node; Clear all
-  // empties the diagram and one undo brings it back.
   const lineBox = await q.locator('.uml-canvas [data-uml-kind="connector"]').first().boundingBox();
   await q.mouse.click(lineBox.x + lineBox.width / 2, lineBox.y + lineBox.height / 2, { button: 'right' });
   await q.waitForSelector('.context-menu');
@@ -250,7 +226,6 @@ try {
   assert.equal(await nodes(), n1, 'one undo brings it back');
   console.log('· plain lines have no direction; middle button pans; Clear all and undo');
 
-  // 6. Sequence: activation bars from the start, resized from either end.
   await q.goto(`${server.origin}/uml.html?diagram=sequence`);
   await q.waitForSelector('.uml-canvas svg [data-uml-id]');
   const bars = q.locator('.uml-canvas [data-uml-kind="element"] rect[width="14"]');

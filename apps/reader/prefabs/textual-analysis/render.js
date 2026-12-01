@@ -1,8 +1,3 @@
-// The Textual Analysis figure on the page (docs/PREFAB-MODULES-GUIDE.md): the problem
-// statement with every candidate's occurrences in its colour, and/or the candidate table as
-// Visual Paradigm shows it (No. | Candidate Class | Extracted Text | Type | Description |
-// Occurrence | Highlight), as `show` says. Pure SVG, no DOM, so it also runs in Node (MCP
-// add_prefab, the tests). Text is wrapped by an estimate of its width (no fonts here).
 import { escapeHtml } from '../kit/svg.js';
 import { highlightStyle } from '../../md-highlight.js';
 import { KINDS, normalize, occurrences, textBlocks } from './model.js';
@@ -12,11 +7,9 @@ export { normalize };
 const W = 760, PAD = 18, FONT = 14, INK = '#1f2733', MUTED = '#5b6573', RULE = '#d5dae1', HEAD = '#eef1f5';
 const FAMILY = 'system-ui, -apple-system, Segoe UI, sans-serif';
 
-// A sans-serif's widths, roughly, in ems.
 const charWidth = (c) => (c === ' ' ? 0.32 : /[il.,:;'|!()[\]{}]/.test(c) ? 0.29 : /[mwMW@]/.test(c) ? 0.86 : /[A-Z]/.test(c) ? 0.66 : /[0-9]/.test(c) ? 0.56 : /[ftjr]/.test(c) ? 0.36 : /[\u3000-\u9fff]/.test(c) ? 1 : 0.53);
 export const textWidth = (s, size = FONT, bold = false) => [...String(s)].reduce((w, c) => w + charWidth(c), 0) * size * (bold ? 1.07 : 1);
 
-// Words (and the spaces between them) laid in lines of at most `width`; each piece keeps its run.
 function layout(runs, width, size, boldAll = false, indent = 0) {
   const lines = [[]];
   let x = indent;
@@ -39,7 +32,6 @@ function layout(runs, width, size, boldAll = false, indent = 0) {
 }
 const wrapPlain = (text, width, size) => layout([{ text: String(text ?? '') }], width, size).map((l) => l.map((p) => p.text).join(''));
 
-// How a run looks: a candidate's colour, else its ==highlight=='s (fill, underline or text colour).
 function look(model, run) {
   if (run.cand >= 0 && model.candidates[run.cand]) return { fill: model.candidates[run.cand].colour };
   if (run.tag === undefined) return {};
@@ -56,7 +48,6 @@ function drawText(model, top) {
     const lines = layout(block.runs, W - 2 * PAD, size, block.heading, indent);
     if (block.bullet) parts.push(`<text x="${PAD + block.level * 18 + 3}" y="${y + size}" font-size="${size}" fill="${INK}">${escapeHtml(block.bullet)}</text>`);
     for (const line of lines) {
-      // Bands first (behind the words): one per run on the line, its spaces included.
       const spans = [];
       for (const p of line) {
         const last = spans.at(-1);
@@ -67,7 +58,6 @@ function drawText(model, top) {
         if (l.fill) parts.push(`<rect x="${x0.toFixed(1)}" y="${(y + 1.5).toFixed(1)}" width="${w.toFixed(1)}" height="${size + 4.5}" rx="4" fill="${l.fill}" fill-opacity="0.88"/>`);
         if (l.underline) parts.push(`<rect x="${x0.toFixed(1)}" y="${(y + size + 3).toFixed(1)}" width="${w.toFixed(1)}" height="2" rx="1" fill="${l.underline}"/>`);
       }
-      // Each run's words start where the estimate put them, so a band stays under its words.
       for (const s of spans) {
         const run = block.runs[s.run], l = looks[s.run];
         const words = line.filter((p) => p.run === s.run).map((p) => p.text).join('');
@@ -81,8 +71,6 @@ function drawText(model, top) {
   return { svg: parts.join(''), height: y - top };
 }
 
-// The type's little picture, as in Visual Paradigm's Type column: a class box, a stick
-// figure, an ellipse, a field, a method, a dot.
 export function kindIcon(kind, x, y) {
   const line = 'stroke="#4b5563" stroke-width="1.2"', s = `fill="none" ${line}`;
   switch (kind) {
@@ -95,7 +83,6 @@ export function kindIcon(kind, x, y) {
   }
 }
 
-// Columns: their titles and widths (they fill the figure's width).
 const COLUMNS = [['No.', 34], ['Candidate Class', 130], ['Extracted Text', 150], ['Type', 92], ['Description', 0], ['Occurrence', 74], ['Highlight', 62]];
 COLUMNS[4][1] = W - 2 * PAD - COLUMNS.reduce((n, [, w]) => n + w, 0);
 
@@ -134,7 +121,6 @@ function drawTable(model, top) {
     parts.push(`<rect x="${cx + Math.round((COLUMNS[6][1] - 28) / 2)}" y="${y + 7}" width="28" height="14" rx="7" fill="${c.colour}" stroke="#00000024"/>`);
     y += h;
   });
-  // Column rules and the frame.
   let rx = PAD;
   for (const [, w] of COLUMNS.slice(0, -1)) { rx += w; parts.push(`<line x1="${rx}" y1="${top}" x2="${rx}" y2="${y}" stroke="${RULE}"/>`); }
   parts.push(`<rect x="${PAD}" y="${top}" width="${W - 2 * PAD}" height="${y - top}" fill="none" stroke="${RULE}"/>`);

@@ -1,25 +1,12 @@
-// Chinese inside a picture (a scanned or image-only PDF, an inserted image): what a right-click
-// on it can look up although there is no text to select. A small snapshot around the pointer is
-// read with Tesseract (ocr.js, Chinese data fetched once and kept by the browser) in the
-// background while the menu is already open; when it finds a Chinese character there, zh-menu.js
-// adds its look-up, Listen and Stroke order entries to that menu. Nothing loads before
-// Chinese is used (zh-menu.js decides), and the engine is let go after a while unused.
 import { HAN } from './vocab.js';
 
-// A symbol read below this confidence (0–100) is not offered.
 export const MIN_CONFIDENCE = 55;
-// How far around the pointer the snapshot reaches: a few lines' worth, sized to the page, so the
-// character under it is whole even in a heading.
 export const snapshotSize = (pageHeight) => {
   const height = Math.max(96, Math.min(260, Math.round(pageHeight * 0.1)));
   return { width: height * 3, height };
 };
-// White around the snapshot, in its own pixels (Tesseract misreads print touching the edge).
 const MARGIN = 24;
 
-// The Chinese line read in a snapshot and the character at `point` ([x, y] in its pixels):
-// { text, index } (index: UTF-16 offset of that character in text), or null. `data`: Tesseract's
-// blocks. A character counts when the point is inside it or within half its height.
 export function hanAt(data, [x, y], minConfidence = MIN_CONFIDENCE) {
   let best = null;
   for (const block of data?.blocks || [])
@@ -38,8 +25,6 @@ export function hanAt(data, [x, y], minConfidence = MIN_CONFIDENCE) {
   return { text: chars.join(''), index: chars.slice(0, best.k).join('').length };
 }
 
-// The picture under client (x, y) in `root` (a page): the PDF raster (its sharper zoom tile when
-// there is one) or an image, as { source, rect, scale } (scale: source pixels per CSS pixel).
 async function pictureAt(root, x, y) {
   const inside = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   let best = null;
@@ -60,8 +45,6 @@ async function pictureAt(root, x, y) {
   return best;
 }
 
-// A canvas of the picture around client (x, y), white behind it, at least twice the size it is
-// shown (Tesseract reads small print better larger), and the pointer in its pixels.
 export async function snapshotAt(root, x, y) {
   const pic = await pictureAt(root, x, y);
   if (!pic) return null;
@@ -81,7 +64,6 @@ export async function snapshotAt(root, x, y) {
   return { canvas, point: [MARGIN + (x - left) * out, MARGIN + (y - top) * out] };
 }
 
-// One engine per script, let go after a minute and a half unused.
 const IDLE_MS = 90_000;
 let engine = null, idle = 0;
 async function reader(script) {
@@ -100,7 +82,6 @@ async function reader(script) {
   return mine.worker;
 }
 
-// The Chinese at client (x, y) of a picture in `root`: { text, index } as hanAt, or null.
 export async function readPictureAt(root, x, y, { script = 'simplified' } = {}) {
   const shot = await snapshotAt(root, x, y);
   if (!shot) return null;

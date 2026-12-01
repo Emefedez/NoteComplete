@@ -1,20 +1,9 @@
-// PlantUML text ↔ the UML editor's model (uml.js), for class, package and use case diagrams:
-// a .puml file opens in the same editor as the UML prefabs and is saved back as PlantUML.
-//
-// What PlantUML cannot hold (where each box sits, the bends of a line) is kept in one comment
-// line, `' notecomplete-layout {…}`, which PlantUML ignores. Lines that only style the drawing
-// (skinparam, !include, hide…) are kept as they were, above the diagram.
 import { ELEMENTS, CONNECTORS, DIAGRAMS, CODE_DIAGRAMS, normalizeModel, parseLine, formatLine, UML_VERSION, headsOf, cleanStyle, hasEndTexts, nameItalicReason, rowItalicReason } from './uml.js';
 
 const LAYOUT = /^'\s*notecomplete-layout\s+(\{.*\})\s*$/;
-// Lines kept verbatim: they style or configure the drawing and mean nothing to the model.
 const KEPT = /^(!|skinparam\b|hide\b|show\b|left to right direction|top to bottom direction|scale\b|set\b|allowmixing\b|allow_mixing\b|header\b|footer\b|caption\b|newpage\b)/i;
-// Lines of diagrams this does not turn into a model (activity, sequence, state…): those files
-// stay as PlantUML, drawn as a picture.
 const OTHER = /^(start|stop|end|if\s*\(|else|endif|while\s*\(|endwhile|repeat|fork|split|partition\b|\|[^|]+\||:.*;$|participant\b|boundary\b|control\b|database\b|collections\b|queue\b|activate\b|deactivate\b|alt\b|loop\b|state\b|\[\*\]|object\b|map\b|json\b|component\b|node\b|artifact\b|frame\b|cloud\b|storage\b|folder\b|file\b|card\b|agent\b|stack\b|label\b|@startmindmap|@startgantt|@startwbs)/i;
 
-// Text styles as PlantUML's Creole: **bold**, //italic//, <u>underline</u> (also read: __x__,
-// <b>, <i>), around a whole name, member or label; each line on its own for several lines.
 export function creole(text, style) {
   const s = cleanStyle(style), t = String(text ?? '');
   if (!s || !t.trim()) return t;
@@ -26,7 +15,6 @@ export function creole(text, style) {
   return out;
 }
 const WRAPS = [['**', '**', 'bold'], ['<b>', '</b>', 'bold'], ['//', '//', 'italic'], ['<i>', '</i>', 'italic'], ['<u>', '</u>', 'underline'], ['__', '__', 'underline']];
-// The text without the Creole around all of it, and the style that was: { text, style }.
 export function uncreole(text) {
   const raw = String(text ?? '');
   if (raw.includes('\n')) {
@@ -52,24 +40,20 @@ const unquote = (s) => String(s ?? '').trim().replace(/^"(.*)"$/s, '$1');
 const spaced = (s) => unquote(s).replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
 const slug = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '') || 'X';
 
-// One relation's arrow: [left head][line][direction or style][line][right head].
 const ARROW = /^(<\||<|\*|o|\+|#|\^|\})?(-+|\.+|=+)(?:(left|right|up|down|le|ri|do|up|l|r|u|d|\[[^\]]*\])(-+|\.+|=+))?(\|>|>|\*|o|\+|#|\^|\{)?$/i;
-// A relation line: one end, optional multiplicity, the arrow, optional multiplicity, the other end, label.
 const END = String.raw`(\([^)]*\)|:[^:]+:|"[^"]+"|[\w.$À-￿]+)`;
 const RELATION = new RegExp(String.raw`^${END}\s*(?:"([^"]*)"\s*)?(\S+?)\s*(?:"([^"]*)"\s*)?${END}\s*(?::\s*(.*))?$`, 'u');
 const ASSOCIATION_CLASS = /^\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)\s*\.+\s*(\S+)$|^(\S+)\s*\.+\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)$/;
 
-// The text → { model, preamble } or an Error saying what it cannot read.
 export function parsePlantUml(text) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
   const preamble = [];
   const elements = [], connectors = [], byKey = new Map();
   let name = '', title = '', layout = null, kind = '';
-  const stack = []; // open packages / boundaries
+  const stack = [];
   let i = 0;
   const parentId = () => stack.at(-1) || null;
   const add = (type, key, rawLabel, props = {}) => {
-    // A name in Creole (//Shape//): the words, and the style kept as the name's own.
     const { text: label, style } = rawLabel == null ? { text: rawLabel, style: null } : uncreole(rawLabel);
     if (style) props = { ...props, nameStyle: style };
     if (byKey.has(key)) { const e = byKey.get(key); if (label && e.name === e.id) e.name = label; Object.assign(e.props, props); return e; }
@@ -79,7 +63,6 @@ export function parsePlantUml(text) {
     byKey.set(key, e);
     return e;
   };
-  // An end of a relation: (Use case), :Actor:, "Quoted" or a name; made if not declared.
   const endOf = (raw) => {
     const s = raw.trim();
     if (/^\(.*\)$/.test(s)) { kind ||= 'useCase'; const label = spaced(s.slice(1, -1)); return add('useCase', slug(label), label); }
@@ -89,14 +72,12 @@ export function parsePlantUml(text) {
   };
   const stereo = (s) => [...String(s || '').matchAll(/<<\s*([^>]+?)\s*>>/g)].map((m) => m[1]);
   const declaration = (rest) => {
-    // "Shown name" as Alias  |  Alias as "Shown name"  |  Name  — then <<stereotypes>>, then {
     const m = rest.match(/^("[^"]*"|\S+?)(?:\s+as\s+("[^"]*"|\S+?))?(\s*<<.*?>>)*\s*(\{.*)?$/s);
     if (!m) return null;
     let [label, alias] = [m[1], m[2]];
     if (alias && /^".*"$/.test(alias) && !/^".*"$/.test(label)) [label, alias] = [alias, label];
     return { key: unquote(alias || label), label: spaced(label), stereotypes: stereo(rest), open: (m[4] || '').trim() };
   };
-  // A class body: attributes, operations, literals; until the closing brace.
   const body = (e, first) => {
     const out = [];
     let rest = first.replace(/^\{/, '');
@@ -111,7 +92,6 @@ export function parsePlantUml(text) {
       if (!raw || /^(--|==|\.\.|__)/.test(raw) || raw.startsWith("'")) continue;
       if (e.type === 'enumeration') { const { text, style } = uncreole(raw.replace(/[,;]$/, '')); literals.push(withStyle({ name: text }, 'style', style)); continue; }
       const isStatic = /\{(static|classifier)\}/i.test(raw), isAbstract = /\{abstract\}/i.test(raw);
-      // The visibility stays outside the Creole (+ //draw(): void//), so PlantUML still sees it.
       const bare = raw.replace(/\{(static|classifier|abstract|field|method)\}\s*/gi, '');
       const vis = /^([+\-#~])\s*/.exec(bare);
       const { text, style } = uncreole(vis ? bare.slice(vis[0].length) : bare);
@@ -127,7 +107,7 @@ export function parsePlantUml(text) {
     const raw = lines[i], line = raw.trim();
     if (!line) continue;
     const lay = line.match(LAYOUT);
-    if (lay) { try { layout = JSON.parse(lay[1]); } catch { /* A broken layout is laid out again. */ } continue; }
+    if (lay) { try { layout = JSON.parse(lay[1]); } catch {   } continue; }
     if (line.startsWith("'")) continue;
     if (/^\/'/.test(line)) { while (i < lines.length && !lines[i].includes("'/")) i++; continue; }
     let m;
@@ -136,7 +116,7 @@ export function parsePlantUml(text) {
     if (/^@start/i.test(line)) throw Error('This PlantUML file is not a UML diagram the editor reads.');
     if ((m = line.match(/^title\s+(.*)$/i))) { title = m[1].trim(); continue; }
     if (/^skinparam\b.*\{\s*$/i.test(line)) { preamble.push(raw); for (i++; i < lines.length; i++) { preamble.push(lines[i]); if (/^\s*\}/.test(lines[i])) break; } continue; }
-    if (/^(legend|note\s+as)\b/i.test(line) && !/:/.test(line)) { /* A block with no anchor: kept as styling. */ preamble.push(raw); for (i++; i < lines.length; i++) { preamble.push(lines[i]); if (/^\s*end\s*(legend|note)/i.test(lines[i])) break; } continue; }
+    if (/^(legend|note\s+as)\b/i.test(line) && !/:/.test(line)) {   preamble.push(raw); for (i++; i < lines.length; i++) { preamble.push(lines[i]); if (/^\s*end\s*(legend|note)/i.test(lines[i])) break; } continue; }
     if (KEPT.test(line)) { preamble.push(raw); continue; }
     if (line === '}') { stack.pop(); continue; }
     if ((m = line.match(/^(package|namespace|rectangle)\s+(.*?)\s*\{\s*$/i))) {
@@ -206,7 +186,6 @@ export function parsePlantUml(text) {
     && connectors.every((c) => pkgConnectors.has(c.type));
   const diagram = layout?.d && DIAGRAMS[layout.d] ? layout.d : useCase ? 'useCase' : isPackage ? 'package' : 'class';
   const model = { type: 'uml', version: UML_VERSION, diagram, name, title, badge: false, elements, connectors: [] };
-  // Connectors get ids now; an association class names its association by the two classes.
   let n = 0;
   const made = [];
   for (const c of connectors) {
@@ -226,20 +205,15 @@ export function parsePlantUml(text) {
   return { model, preamble, laidOut: Boolean(layout?.e) };
 }
 
-// What reads as a multiplicity at a relation's end (1, 0..*, 1..n, *, 2,4).
 const MULTIPLICITY = /^\s*(\d+|\*|[nm])(\s*\.\.\s*(\d+|\*|[nm]))?(\s*,\s*(\d+|\*|[nm])(\s*\.\.\s*(\d+|\*|[nm]))?)*\s*$/i;
 
-// "+ lend(to: Member) : void" (PlantUML) → "+ lend(to: Member): void" (the editor's line form).
 function operationLine(line) {
   return line.replace(/\)\s*:\s*/, '): ');
 }
 
-// A relation's type and direction from its arrow. The model's connectors point from → to:
-// generalization from the child, a diamond at `from` (the whole), «extend» from the extension.
 function relation(left, right, arrow, leftMult, rightMult, label, kind) {
   const [, lh = '', line, , , rh = ''] = arrow;
   const dashed = line.startsWith('.');
-  // A note's link to what it is about.
   if (left.type === 'note' || right.type === 'note') return { type: 'anchor', from: (left.type === 'note' ? left : right).id, to: (left.type === 'note' ? right : left).id, props: {} };
   let type, from = left, to = right, flipped = false;
   if (lh === '<|' || rh === '|>') { type = dashed ? 'realization' : 'generalization'; if (lh === '<|') { from = right; to = left; flipped = true; } }
@@ -266,7 +240,6 @@ function relation(left, right, arrow, leftMult, rightMult, label, kind) {
     text = text.replace(/\s*>$/, '').replace(/^<\s*/, '').trim();
   }
   const named = uncreole(spaced(text));
-  // The quoted text at each end: a multiplicity, free text, or both (one per line).
   const [fromQuote, toQuote] = flipped ? [rightMult, leftMult] : [leftMult, rightMult];
   const ends = CONNECTORS[type]?.ends;
   const endParts = (q) => {
@@ -296,7 +269,6 @@ function relation(left, right, arrow, leftMult, rightMult, label, kind) {
   return { type, from: from.id, to: to.id, props };
 }
 
-// Positions saved in the file's layout comment: elements by id, bends by connector key.
 function applyLayout(model, layout) {
   for (const e of model.elements) {
     const b = layout.e?.[e.id];
@@ -312,7 +284,6 @@ function applyLayout(model, layout) {
     if (Array.isArray(t)) ['from', 'to'].forEach((side, k) => { if (Array.isArray(t[k]) && t[k].length === 2 && t[k].every(Number.isFinite)) c.props[`${side}TextOffset`] = t[k]; });
   }
 }
-// A connector's key in the layout comment: its ends and type, numbered when repeated.
 function connectorKeys(model) {
   const seen = new Map(), out = new Map();
   for (const c of model.connectors) {
@@ -324,7 +295,6 @@ function connectorKeys(model) {
   return out;
 }
 
-// Where PlantUML drew each element (its SVG: <g id="elem_X"> and <g id="cluster_X">), as boxes.
 const decodeEntities = (s) => String(s || '').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
 function tracePath(d, grow) {
   let cx = 0, cy = 0, sx = 0, sy = 0;
@@ -366,7 +336,6 @@ export function plantumlBoxes(svg) {
     if (Number.isFinite(x0)) {
       const box = [x0, y0, x1 - x0, y1 - y0];
       out.set(id, box);
-      // PlantUML gives `note left/right/top/bottom of X` an auto id (`GMN…`); key it by its text too.
       if (id.startsWith('GMN')) {
         const text = [...m[2].matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((t) => decodeEntities(t[1]).trim()).filter(Boolean).join('\n');
         if (text) out.set(`note:${text.split('\n')[0]}`, box);
@@ -376,10 +345,8 @@ export function plantumlBoxes(svg) {
   return out;
 }
 
-// Places a model's elements where PlantUML drew them (the first time a .puml opens here).
 export function layoutFromPlantuml(model, svg) {
   const boxes = plantumlBoxes(svg);
-  // A package is keyed by its alias, or by its name when it has none; notes may use GMN… ids.
   let placed = 0;
   for (const e of model.elements) {
     const firstLine = e.type === 'note' ? String(e.name || '').split('\n')[0].trim() : '';
@@ -388,23 +355,18 @@ export function layoutFromPlantuml(model, svg) {
     const def = ELEMENTS[e.type];
     if (def?.container || ['class', 'interface', 'enumeration', 'note'].includes(e.type)) e.bounds = b.map((v) => Math.round(v));
     else {
-      // An actor or use case: its own size, centred where PlantUML put it.
       const w = Math.max(def.size[0], Math.round(b[2])), h = Math.max(def.size[1], Math.round(b[3]));
       e.bounds = [Math.round(b[0] + b[2] / 2 - w / 2), Math.round(b[1] + b[3] / 2 - h / 2), w, h];
     }
     placed++;
   }
-  // Packages get a band on top for their name tab.
   for (const e of model.elements) if (ELEMENTS[e.type]?.container && Number.isFinite(e.bounds[0])) { e.bounds[1] -= 10; e.bounds[3] += 10; }
   return placed;
 }
 
-// ---------------------------------------------------------------------------------------
-// Model → PlantUML
 
 const quoted = (s) => `"${String(s ?? '').replace(/"/g, "'").replace(/\n/g, '\\n')}"`;
 const plainId = (id) => /^[A-Za-z_][\w]*$/.test(id);
-// A use case's or actor's long name over two lines (PlantUML does not wrap them).
 function wrapped(name, at = 20) {
   const s = String(name || '');
   if (s.length <= at || s.includes('\n')) return s;
@@ -416,18 +378,14 @@ export function toPlantUml(input, { preamble = [], layout: withLayout = true } =
   const model = normalizeModel(input);
   if (!CODE_DIAGRAMS.has(model.diagram)) throw Error('Saving as PlantUML covers class, package and use case diagrams. Export this one as a picture or a NoteComplete diagram.');
   const ids = new Map(model.elements.map((e) => [e.id, plainId(e.id) ? e.id : slug(e.name || e.id)]));
-  // Ids made from names stay unique.
   const used = new Set();
   for (const [k, v] of ids) { let id = v, n = 2; while (used.has(id)) id = `${v}_${n++}`; used.add(id); ids.set(k, id); }
   const out = [`@startuml${model.name ? ` ${model.name}` : ''}`, ...preamble];
   if (model.title) out.push(`title ${model.title}`);
   const kids = (parent) => model.elements.filter((e) => (e.parent || null) === parent && e.type !== 'note');
   const pad = (depth) => '  '.repeat(depth);
-  // `Name` alone when the name is the id, else `"Shown name" as Id`.
-  // A name in its chosen style (italic is left out where UML makes it italic anyway).
   const nameIn = (e, name = e.name) => creole(name, nameItalicReason(e) ? { ...e.props?.nameStyle, italic: false } : e.props?.nameStyle);
   const named = (e, id, name = e.name) => { const shown = nameIn(e, name); return shown === id && plainId(id) ? id : `${quoted(shown)} as ${id}`; };
-  // A member: modifiers and visibility, then the rest in its style.
   const member = (list, r) => {
     const st = rowItalicReason(list, r) ? { ...r.style, italic: false } : r.style;
     const rest = formatLine(list, { ...r, visibility: '' }, { keywords: false });
@@ -468,7 +426,6 @@ export function toPlantUml(input, { preamble = [], layout: withLayout = true } =
   const byConnector = new Map(model.connectors.map((c) => [c.id, c]));
   for (const c of model.connectors) {
     const p = c.props || {}, a = ids.get(c.from), b = ids.get(c.to);
-    // The quoted text at an end: its multiplicity and its free text, one per line.
     const m = (side) => {
       const parts = [CONNECTORS[c.type]?.ends ? creole(p[`${side}End`]?.multiplicity, p[`${side}End`]?.style) : '', hasEndTexts(c.type) ? creole(String(p[`${side}Text`] ?? '').trim(), p[`${side}TextStyle`]) : ''].filter(Boolean);
       return parts.length ? ` ${quoted(parts.join('\n'))}` : '';
@@ -485,7 +442,6 @@ export function toPlantUml(input, { preamble = [], layout: withLayout = true } =
       association: p.toEnd?.navigable ? '-->' : '--', aggregation: 'o--', composition: '*--', generalization: '--|>', realization: '..|>',
       dependency: '..>', include: '..>', extend: '..>', anchor: '..',
     }[c.type] || '--';
-    // Heads or a line chosen by hand (right-click): written as PlantUML draws them.
     if (p.headFrom || p.headTo || p.line) {
       const h = headsOf(c);
       const left = { none: '', open: '<', filled: '<', hollowTriangle: '<|', hollowDiamond: 'o', filledDiamond: '*' }[h.start];
@@ -497,7 +453,6 @@ export function toPlantUml(input, { preamble = [], layout: withLayout = true } =
     if (c.type === 'extend') label = ` : <<extend>>${p.condition ? `\\n(${p.condition})` : ''}`;
     out.push(`${a}${m('from')} ${arrow}${m('to')} ${b}${['generalization', 'realization', 'anchor'].includes(c.type) ? '' : label}`);
   }
-  // Where everything sits in the editor, for the next time it opens (PlantUML ignores it).
   if (!withLayout) { out.push('@enduml', ''); return out.join('\n'); }
   const keys = connectorKeys(model);
   const layout = { e: Object.fromEntries(model.elements.map((e) => [ids.get(e.id), e.bounds.map(Math.round)])) };
@@ -511,7 +466,6 @@ export function toPlantUml(input, { preamble = [], layout: withLayout = true } =
   out.push(`' notecomplete-layout ${JSON.stringify(layout)}`, '@enduml', '');
   return out.join('\n');
 }
-// A layout key written with the ids the file uses.
 function keyFor(key, ids) {
   return key.replace(/:([^>]+)>([^#]+)/, (_, a, b) => `:${ids.get(a) || a}>${ids.get(b) || b}`);
 }

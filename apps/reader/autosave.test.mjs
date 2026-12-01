@@ -40,7 +40,6 @@ test('slot times read as today, yesterday or a date', () => {
 
 test('a slot records the size of a project given as text, in UTF-8 bytes', async () => {
   const store = autosaveStore(memoryBackend());
-  // The reader's case: the engine's `save` answers with a string.
   const text = '{"title":"Año","ink":"…"}';
   const slot = await store.save({ key: 'exam', title: 'Exam', project: text, time: 1000 });
   assert.equal(slot.size, bytes(text).length);
@@ -136,13 +135,11 @@ test('autosaveController saves changed notes, offers recovery only when differen
   assert.equal(saved.content, 'c1');
   assert.equal(await ctrl.now(), null, 'no duplicate save at the same revision');
 
-  // Reopening with the same content digest suppresses the recovery dialog.
   mark = { edits: 0, digest: 'reopened' };
   project = '{"v":2}';
   await ctrl.opened(null);
   assert.ok(!elements.get('recoverDialog').shown);
 
-  // A newer slot with different content offers recovery.
   await store.save({ key: 'fp-physics', title: 'Physics', project: '{"v":3}', time: Date.now() + 5000, mark: { edits: 4, digest: 'h4' }, content: 'c4' });
   await ctrl.opened(null);
   assert.equal(elements.get('recoverDialog').shown, true);

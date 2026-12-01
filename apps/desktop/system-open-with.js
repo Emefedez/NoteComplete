@@ -1,8 +1,3 @@
-// The system's "Open with" chooser for a file NoteComplete does not open itself.
-// Linux: xdg-desktop-portal OpenFile with ask=true (the desktop's app chooser), through
-// PyGObject, which can hand the portal a file descriptor; the helper stays until the
-// chooser answers, because the portal drops requests whose caller has gone.
-// Windows: shell32's Open With dialog. Elsewhere, or when that fails: the default app.
 import { spawn } from 'node:child_process';
 
 export const PORTAL_SCRIPT = `
@@ -23,7 +18,6 @@ GLib.timeout_add_seconds(600, loop.quit)
 loop.run()
 `;
 
-// Resolves once the chooser is up (true) or could not be shown (false).
 export function systemOpenWith(file, { platform = process.platform, run = spawn } = {}) {
   return new Promise((resolve) => {
     let child;

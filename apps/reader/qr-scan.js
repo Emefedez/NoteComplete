@@ -1,13 +1,9 @@
-// Reads one or a progressive sequence of QR codes with the camera, using native
-// `BarcodeDetector` when available and falling back to offline `jsQR` frame decoding so
-// desktop Electron and browsers without `BarcodeDetector` scan QR streams reliably.
 import { icon } from './icons.js';
 
 const MAX_SCAN_DIM = 960;
 let cameraPermissionId = 0;
 let jsQrLoading = null;
 
-/** Whether the current environment exposes a camera capture API. */
 export function canScanQr(nav = globalThis.navigator) {
   return Boolean(nav?.mediaDevices?.getUserMedia);
 }
@@ -54,7 +50,6 @@ function formatCameraOpenError(error) {
   return Error('The camera is not available (allow camera permission, or import a file instead).');
 }
 
-/** Opens a video stream with rear-camera preference and falls back to any available webcam. */
 export async function openCameraStream(mediaDevices = globalThis.navigator?.mediaDevices) {
   if (!mediaDevices?.getUserMedia) {
     throw Error('The camera is not available on this device (import a file or paste the code instead).');
@@ -77,7 +72,6 @@ export async function openCameraStream(mediaDevices = globalThis.navigator?.medi
   }
 }
 
-/** Builds a detector using native `BarcodeDetector` when supported, else canvas + `jsQR`. */
 export async function createQrDetector({ doc = globalThis.document, Detector = globalThis.BarcodeDetector, loadJsQr = defaultLoadJsQr } = {}) {
   if (typeof Detector === 'function') {
     try {
@@ -85,7 +79,7 @@ export async function createQrDetector({ doc = globalThis.document, Detector = g
       if (!Array.isArray(supported) || supported.includes('qr_code')) {
         return new Detector({ formats: ['qr_code'] });
       }
-    } catch { /* Fall back to jsQR when native BarcodeDetector cannot initialize qr_code. */ }
+    } catch {   }
   }
   const jsQR = await loadJsQr();
   let canvas = null;
@@ -115,10 +109,6 @@ export async function createQrDetector({ doc = globalThis.document, Detector = g
   };
 }
 
-/**
- * Scans QR frames until `onCode(rawValue, helpers)` returns a truthy result `{ done: true, value }`
- * or the user cancels / times out.
- */
 export async function scanQrFrames(onCode, statusEl, { initialText = 'Point the camera at the QR code…', timeoutMs = 120000 } = {}) {
   const allowed = await requestNativeCameraPermission();
   if (!allowed) {
@@ -144,7 +134,7 @@ export async function scanQrFrames(onCode, statusEl, { initialText = 'Point the 
   const stopCamera = () => {
     cancelled = true;
     for (const track of stream.getTracks()) {
-      try { track.stop(); } catch { /* Already stopped. */ }
+      try { track.stop(); } catch {   }
     }
   };
   const cancelBtn = document.createElement('button');
@@ -230,7 +220,6 @@ export async function scanQrFrames(onCode, statusEl, { initialText = 'Point the 
   }
 }
 
-/** Legacy single-QR helper returning the first detected QR string. */
 export async function scanQr(statusEl) {
   return scanQrFrames(
     (raw) => ({ done: true, value: raw }),

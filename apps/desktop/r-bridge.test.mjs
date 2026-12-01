@@ -67,7 +67,6 @@ test('r-bridge connects to authenticated Studio HTTP server and rejects invalid 
     assert.equal(opened.connected, true);
     assert.ok(seen.some((r) => r.url === '/open-script' && r.body.title === 'Test.R'));
 
-    // Bad token in discovery file must not connect
     await writeFile(discoveryFile, JSON.stringify({ protocolVersion: 1, port, token: 'b'.repeat(40), pid: process.pid }));
     const badStatus = await bridge.status();
     assert.equal(badStatus.studioConnected, false);

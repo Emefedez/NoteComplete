@@ -1,5 +1,3 @@
-// Zero-server peer-to-peer note transfer over WebRTC DataChannel with QR/copyable signaling.
-// Works across Web browsers, iOS Safari, Android, and Desktop with no account or backend server.
 import { base64UrlDecode, base64UrlEncode, deflateRaw, inflateRaw } from './qr-transfer.js';
 
 const SIGNAL_PREFIX = 'NCW1';
@@ -14,7 +12,6 @@ export const DEFAULT_ICE_SERVERS = [
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Strips media/extmap bloat so DataChannel SDPs fit comfortably into one QR code. */
 export function minifyDataChannelSdp(sdp) {
   const dropPrefixes = ['a=extmap', 'a=rtcp', 'a=rtpmap', 'a=fmtp', 'a=max-message-size:'];
   return String(sdp || '')
@@ -23,7 +20,6 @@ export function minifyDataChannelSdp(sdp) {
     .join('\r\n') + '\r\n';
 }
 
-/** Encodes an SDP offer or answer into a compact QR-safe string (`NCW1|<o|a>|<z|r><b64url>`). */
 export async function encodeWebRtcSignal({ type, sdp }) {
   if (type !== 'offer' && type !== 'answer') throw Error('Signal type must be offer or answer.');
   const cleanSdp = minifyDataChannelSdp(sdp);
@@ -36,11 +32,10 @@ export async function encodeWebRtcSignal({ type, sdp }) {
       mode = 'z';
       body = zipped;
     }
-  } catch { /* Fall back to uncompressed SDP if deflate-raw is unavailable. */ }
+  } catch {   }
   return `${SIGNAL_PREFIX}|${type === 'offer' ? 'o' : 'a'}|${mode}${base64UrlEncode(body)}`;
 }
 
-/** Decodes a `NCW1|...` WebRTC signaling string back into `{ type, sdp }`. */
 export async function decodeWebRtcSignal(text) {
   const trimmed = String(text || '').trim();
   const parts = trimmed.split('|');
@@ -96,10 +91,6 @@ function createPeerConnection(iceServers = DEFAULT_ICE_SERVERS, PeerCtor = globa
   return new PeerCtor({ iceServers });
 }
 
-/**
- * Starts a P2P WebRTC sender session for one exported note `{ name, mime, bytes }`.
- * Returns `{ offerSignal, acceptAnswer(answerSignal, onProgress), close() }`.
- */
 export async function createWebRtcNoteSender({ name, mime, bytes, iceServers = DEFAULT_ICE_SERVERS, PeerCtor = globalThis.RTCPeerConnection } = {}) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
   const hash = await sha256Hex(data);
@@ -116,8 +107,8 @@ export async function createWebRtcNoteSender({ name, mime, bytes, iceServers = D
   });
 
   const close = () => {
-    try { channel.close?.(); } catch { /* Ignore. */ }
-    try { pc.close?.(); } catch { /* Ignore. */ }
+    try { channel.close?.(); } catch {   }
+    try { pc.close?.(); } catch {   }
   };
 
   async function acceptAnswer(answerText, onProgress) {
@@ -191,10 +182,6 @@ export async function createWebRtcNoteSender({ name, mime, bytes, iceServers = D
   return { offerSignal, acceptAnswer, close, byteLength: data.byteLength };
 }
 
-/**
- * Joins a P2P WebRTC transfer from a sender's `NCW1|o|...` signal.
- * Returns `{ answerSignal, receive(onProgress), close() }` where `receive` resolves to `{ name, mime, bytes }`.
- */
 export async function createWebRtcNoteReceiver(offerText, { iceServers = DEFAULT_ICE_SERVERS, PeerCtor = globalThis.RTCPeerConnection } = {}) {
   const offerDesc = await decodeWebRtcSignal(offerText);
   if (offerDesc.type !== 'offer') throw Error('Scan or paste the sender’s offer code.');
@@ -214,8 +201,8 @@ export async function createWebRtcNoteReceiver(offerText, { iceServers = DEFAULT
   let channelRef = null;
 
   const close = () => {
-    try { channelRef?.close?.(); } catch { /* Ignore. */ }
-    try { pc.close?.(); } catch { /* Ignore. */ }
+    try { channelRef?.close?.(); } catch {   }
+    try { pc.close?.(); } catch {   }
   };
 
   const fail = (err) => {
@@ -254,7 +241,7 @@ export async function createWebRtcNoteReceiver(offerText, { iceServers = DEFAULT
             if (out.byteLength !== meta.size) throw Error('Received note size does not match.');
             const actualHash = await sha256Hex(out);
             if (meta.sha256 && actualHash !== meta.sha256) throw Error('Received note checksum mismatch.');
-            try { channel.send(JSON.stringify({ type: 'ack' })); } catch { /* Best-effort ack. */ }
+            try { channel.send(JSON.stringify({ type: 'ack' })); } catch {   }
             if (!settled) {
               settled = true;
               resolveFile({ name: meta.name, mime: meta.mime, bytes: out });
@@ -269,7 +256,7 @@ export async function createWebRtcNoteReceiver(offerText, { iceServers = DEFAULT
         receivedBytes += chunk.byteLength;
         progressCb?.({ received: receivedBytes, total: meta?.size || receivedBytes, name: meta?.name || '' });
       } catch (err) {
-        try { channel.send(JSON.stringify({ type: 'error', message: err.message })); } catch { /* Ignore. */ }
+        try { channel.send(JSON.stringify({ type: 'error', message: err.message })); } catch {   }
         fail(err);
       }
     };

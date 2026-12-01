@@ -1,6 +1,3 @@
-// Back and forward navigation history for a reader tab (mouse buttons 3 and 4,
-// BrowserBack / BrowserForward keys, and Alt+Left / Alt+Right).
-// Tracks in-note page jumps, Home <-> Document transitions, and document switches.
 
 export function sameStop(a, b) {
   if (!a || !b || a.view !== b.view) return false;
@@ -16,7 +13,6 @@ export class NavHistory {
     this. navigating = false;
   }
 
-  // Record the current stop before moving to `next`.
   record(current, next) {
     if (this.navigating || !current) return;
     if (next && sameStop(current, next)) return;
@@ -70,7 +66,6 @@ export class NavHistory {
   }
 }
 
-// Mouse button 3 is Browser Back; button 4 is Browser Forward.
 export function mouseNavDirection(event) {
   if (!event) return 0;
   if (event.button === 3) return -1;
@@ -78,7 +73,6 @@ export function mouseNavDirection(event) {
   return 0;
 }
 
-// Keyboard Back / Forward: dedicated BrowserBack / BrowserForward keys, or Alt+ArrowLeft / Alt+ArrowRight.
 export function keyNavDirection(event) {
   if (!event) return 0;
   if (event.key === 'BrowserBack') return -1;

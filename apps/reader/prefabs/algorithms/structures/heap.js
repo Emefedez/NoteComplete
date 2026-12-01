@@ -1,13 +1,9 @@
-// A binary heap as the course draws it: the tree (the parent of position i is i/2) over its
-// array (position 0 unused, null). Marks and changes by position (1-based). A swap slides the
-// two values in the tree and in the array at once.
 import { esc, markStyle, badge, changeText, keyed, r1, show, FONT, textWidth } from './theme.js';
 import * as array from './array.js';
 
 const R = 16, DY = 50, SLOT = 40;
 const depthOf = (n) => (n > 0 ? Math.floor(Math.log2(n)) + 1 : 1);
 
-// The largest heap of the run sets the tree's width, so nodes stay put from step to step.
 export function hint(snaps) {
   const n = Math.max(1, ...snaps.map((s) => (s.items || []).length));
   const cell = Math.max(38, ...snaps.flatMap((s) => (s.items || []).map((v) => textWidth(show(v), 13, true) + 14)));

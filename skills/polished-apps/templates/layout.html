@@ -6,8 +6,6 @@
 <link rel="stylesheet" href="./tokens.css" />
 <link rel="stylesheet" href="./components.css" />
 
-<!-- Top bar: menubar · title/tabs · jobs · assistant · command search -->
-<!-- Icon set: 24×24, stroke currentColor (class="icon"). The sparkle marks AI everywhere. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm7 11 .9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14Z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4-4"/></symbol>
@@ -26,7 +24,6 @@
         <button role="menuitem">Open…<kbd>Ctrl O</kbd></button>
         <button role="menuitem">New window<kbd>Ctrl Shift N</kbd></button>
         <hr />
-        <!-- Export rows: label = what, buttons = format (references/export-and-focus.md, templates/export-row.js) -->
         <div class="menu-row" role="group" aria-label="Export project">
           <span>Export</span>
           <button id="exportWav" disabled data-palette="Export as WAV" title="WAV, 32-bit float">WAV</button>
@@ -58,7 +55,6 @@
   <button class="bar-command" data-open="palette" aria-keyshortcuts="Control+K Meta+K"><svg class="icon"><use href="#i-search"/></svg>Search<kbd>Ctrl K</kbd></button>
 </header>
 
-<!-- Toolbar: tools | transport/actions | readouts | view controls -->
 <div class="toolbar" role="toolbar" aria-label="Tools">
   <div class="segmented" role="group" aria-label="Tool">
     <button aria-pressed="true" title="Select (V)">Select</button>
@@ -75,7 +71,6 @@
   <button class="icon-button" aria-label="Redo" title="Redo (Ctrl Shift Z)"><svg class="icon"><use href="#i-redo"/></svg></button>
 </div>
 
-<!-- Workspace: explorer | main view | inspector, bottom dock. Floating panels sit over the main view. -->
 <main class="workspace">
   <aside class="dock dock-left" aria-label="Explorer">
     <div class="dock-title">Channels</div>
@@ -88,7 +83,7 @@
 
   <section class="main-view" aria-label="Main view">
     <canvas id="view" tabindex="0" aria-label="Plot of the selected channels; arrow keys move the cursor"></canvas>
-    <div class="view-overlay"><!-- cursor, selection, handles, labels as DOM/SVG --></div>
+    <div class="view-overlay"> </div>
     <div class="find-bar" role="search" hidden><input type="search" aria-label="Find" /></div>
     <aside class="side-panel" aria-label="Assistant" hidden>
       <div class="panel-head"><strong>Assistant</strong><button aria-label="Close">×</button></div>
@@ -114,17 +109,15 @@
       <button role="tab" aria-selected="true">Measurements</button>
       <button role="tab" aria-selected="false">Console</button>
     </div>
-    <div role="tabpanel" style="padding:8px 10px;font-size:12px" class="num"><!-- virtualized table --></div>
+    <div role="tabpanel" style="padding:8px 10px;font-size:12px" class="num"> </div>
   </section>
 </main>
 
-<!-- Status line: only live readouts -->
 <footer class="status" aria-label="Status">
   <span class="readout">x 12.300 ms</span><span class="readout">y −3.20 dB</span>
   <span class="spacer"></span><span>48 kHz · 2 ch</span>
 </footer>
 
-<!-- Dialog: wide, labels left, choices as a row, actions bottom-right -->
 <dialog class="sheet" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Export</h2>
   <fieldset class="field" style="border:0;padding:0;margin:0 0 10px">
@@ -145,17 +138,14 @@
   <ul id="paletteList" role="listbox"></ul>
 </dialog>
 
-<!-- Side menu (drawer): settings, history, navigation on narrow screens -->
 <aside id="drawer" class="drawer" aria-label="Side menu" data-open="false">
   <div class="panel-head"><strong>Project</strong><button class="icon-button" aria-label="Close">×</button></div>
-  <div class="panel-body"><!-- recent projects, settings sections as <details> --></div>
+  <div class="panel-body"> </div>
 </aside>
 
 <div class="toast" role="status" aria-live="polite"></div>
 
 <script type="module">
-// Main view pattern: colours from tokens, drawn at devicePixelRatio, redrawn only
-// when its size or data changes (no loop while idle). Decimate to ≤ 2 points per column.
 const canvas = document.getElementById('view'), ctx = canvas.getContext('2d');
 const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const data = Float32Array.from({ length: 200000 }, (_, i) => Math.sin(i / 900) * 0.6 + Math.sin(i / 37) * 0.15);

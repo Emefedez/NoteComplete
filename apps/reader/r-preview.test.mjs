@@ -14,7 +14,6 @@ test('R preview densities are the distributions R draws', () => {
   const pmf = Array.from({ length: 16 }, (_, k) => dbinom(k, 15, 0.4));
   assert.ok(Math.abs(pmf.reduce((a, b) => a + b, 0) - 1) < 1e-9);
   assert.ok(Math.abs(dbinom(6, 15, 0.4) - 0.2065976) < 1e-6, 'dbinom(6, 15, 0.4) in R');
-  // quantile(c(14,15,16,17,18,19,21), c(.25,.5,.75)) in R: 15.5 17 18.5
   assert.deepEqual([0.25, 0.5, 0.75].map((q) => quantile([14, 15, 16, 17, 18, 19, 21], q)), [15.5, 17, 18.5]);
 });
 
@@ -38,7 +37,6 @@ test('each preset previews its own plot, from its parameters', () => {
   assert.equal((scatter.match(/<circle/g) || []).length, 3);
   assert.match(scatter, /y = 0 \+ 2x/, 'the fitted line, as lm gives it');
   assert.match(of('custom', {}, { rCode: 'curve(sin, 0, pi)\nabline(h = 0)' }), /curve\(sin, 0, pi\)/, 'custom: its code');
-  // Every number in the markup is finite.
   for (const preset of ['normal', 't', 'chisq', 'binomial', 'histogram', 'boxplot', 'scatter', 'custom']) assert.doesNotMatch(of(preset), /NaN|Infinity/, preset);
 });
 

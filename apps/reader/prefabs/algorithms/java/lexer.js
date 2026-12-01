@@ -1,6 +1,3 @@
-// Java subset: the lexer. Pure (no DOM), turns source text into tokens with 1-based line and
-// column. Literals keep Java's kinds: int (number), long (BigInt), double/float, char, string,
-// text blocks. Comments are skipped.
 
 export class CompileError extends Error {
   constructor(message, line, column, file) {
@@ -21,7 +18,6 @@ export const KEYWORDS = new Set([
   'volatile', 'while', 'true', 'false', 'null',
 ]);
 
-// Longest first, so ">>>=" wins over ">>" and ">".
 const OPS = [
   '>>>=', '<<=', '>>=', '>>>', '...', '->', '::', '++', '--', '&&', '||', '==', '!=', '<=', '>=',
   '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '>>',
@@ -43,7 +39,6 @@ export function tokenize(src, file) {
     toks.push({ t, v, line: sl, col: sc, pos: start, end: i, ...extra });
   };
   const readEscape = () => {
-    // at a backslash inside a char or string literal
     i++;
     const c = src[i];
     const map = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', s: ' ', '0': '\0', "'": "'", '"': '"', '\\': '\\' };
@@ -199,7 +194,6 @@ export function tokenize(src, file) {
       raw += src[i];
       i++;
     }
-    // strip incidental indentation (the minimum over non-blank lines and the closing line)
     const lines = raw.split('\n');
     const closingOnOwnLine = /^[ \t]*$/.test(lines[lines.length - 1]);
     const ind = lines

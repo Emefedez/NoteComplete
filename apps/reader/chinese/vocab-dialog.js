@@ -1,7 +1,3 @@
-// "Make vocabulary cards" (docs/CHINESE-INPUT.md §10): every word of a Chinese text as a card,
-// front 汉字, back "pinyin — meaning · HSK n" (vocab.js), with the words to keep ticked and the
-// HSK levels to keep as chips, into a new deck or one of the note's decks (study.js).
-//   vocabDialog(text, { host: { status, decks(), addCards(cards, opts), openDeck(deck) }, near })
 import { zhWindow } from './zh-window.js';
 import { vocabWords, vocabCard, levelLabel, LEVELS } from './vocab.js';
 import { toneOf } from './lookup-panel.js';

@@ -1,8 +1,3 @@
-// Memory check of opening and closing the reader's heavier features (Chromium, after a web
-// build): each one is opened and closed many times; after garbage collection, what is still
-// alive (JS heap, DOM nodes, event listeners, documents) should not grow with the count.
-// A feature whose leftovers grow by more than a small margin per cycle is reported.
-//   node tools/leak_bench.mjs [cycles=12]
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
 const CYCLES = Number(process.argv[2]) || 12;
@@ -30,7 +25,6 @@ const escape = async (n = 2) => { for (let i = 0; i < n; i++) { await p.keyboard
 const sheet = async () => p.locator('.sheet[data-page="1"]').boundingBox();
 
 const scenarios = {
-  // What driving the page costs by itself (the protocol's own objects): the baseline.
   'Baseline (Escape only)': async () => { await p.keyboard.press('Escape'); await sleep(150); },
   'Insert prefab picker': async () => {
     await p.evaluate(() => document.getElementById('insertGraph').click());
@@ -112,7 +106,7 @@ const report = [];
 for (const [name, run] of Object.entries(scenarios)) {
   if (only && !only.test(name)) continue;
   try {
-    for (let i = 0; i < 3; i++) await run();   // warm up: caches, lazy modules
+    for (let i = 0; i < 3; i++) await run();
     const before = await alive();
     for (let i = 0; i < CYCLES; i++) await run();
     const after = await alive();

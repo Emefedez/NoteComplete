@@ -1,13 +1,7 @@
-// Java subset library: the course's TADs (es.uvigo.esei.aed1.tads.* and es.uvigo.esei.aed2.*),
-// following the owner's replicas in "Taller de TADs AED2" and "Taller de Mapas y Grafos" and the
-// published jars (tads 1.0.12 and 2.2.0): same method names, same exceptions, and the same
-// iteration order (getVertices()/getAdjacentsVertex() build java.util.HashSets, the course's
-// HashMap keeps 50 buckets of pairs indexed by Math.abs(hashCode % 50)).
 
 import { LibObject, JIterator, listString } from './base.js';
 import { JSet, JList } from './util.js';
 
-// ── aed1: List (LinkedList), Queue (LinkedQueue), Stack (LinkedStack) ──
 export class AedList extends LibObject {
   constructor(rt) { super(rt); this.a = []; this.modCount = 0; }
   get _jname() { return 'LinkedList'; }
@@ -83,7 +77,6 @@ export class LinkedStack extends LibObject {
   toString() { return listString(this.rt, this.a.slice().reverse()); }
 }
 
-// ── aed2: graphs ──────────────────────────────────────────────────
 export class Vertex extends LibObject {
   constructor(rt, value) {
     super(rt);
@@ -96,7 +89,7 @@ export class Vertex extends LibObject {
   getValue() { return this.value; }
   equals(o) { return o instanceof Vertex && this.rt.equals(this.value, o.value); }
   hashCode() { return this.rt.hash(this.value); }
-  toString() { return ' ' + this.rt.str(this.value); } // the jar's Vertex prints " " + value
+  toString() { return ' ' + this.rt.str(this.value); }
 }
 
 export class Edge extends LibObject {
@@ -117,8 +110,6 @@ export class Edge extends LibObject {
   toString() { return this.rt.str(this.source) + '-' + this.rt.str(this.target) + ': ' + this.rt.str(this.label); }
 }
 
-// Graph<T,E> as the course's AdjacencyList: a list of sources, each with a list of
-// (target, label). One edge per ordered pair of vertices.
 export class AdjacencyList extends LibObject {
   constructor(rt) { super(rt); this.list = []; }
   get _jname() { return 'AdjacencyList'; }
@@ -194,13 +185,11 @@ export class AdjacencyList extends LibObject {
   _show() { return '{' + this.list.map((s) => this.rt.str(s.v) + '=[' + s.adj.map((a) => this.rt.str(a.t) + (a.l === null ? '' : '(' + this.rt.str(a.l) + ')')).join(', ') + ']').join(', ') + '}'; }
 }
 
-// MapOfMap: Map<Vertex, Map<Vertex, E>> with the course's HashMap (activity 6 exercise)
 export class MapOfMap extends AdjacencyList {
   constructor(rt) { super(rt); this.mapOfVertices = new CourseHashMap(rt); }
   get _jname() { return 'MapOfMap'; }
   get _pkg() { return 'es.uvigo.esei.aed2.activity6.mapofmap'; }
   get _types() { return ['MapOfMap', 'Graph', 'Object']; }
-  // keep the AdjacencyList list for snapshots, but iterate like a map of maps
   getVertices() { return this.mapOfVertices.getKeys(); }
   getAdjacentsVertex(v) { this._nn(v); const m = this.mapOfVertices.get(v); return m ? m.getKeys() : JSet.fromItems(this.rt, [], 'hash'); }
   addVertex(v) {
@@ -227,7 +216,6 @@ export class MapOfMap extends AdjacencyList {
   clear() { super.clear(); this.mapOfVertices.clear(); }
 }
 
-// ── aed2: Map<K,V> and its HashMap (50 buckets of pairs) ──────────
 export class CoursePair extends LibObject {
   constructor(rt, k, v) { super(rt); this.k = k; this.v = v; }
   get _jname() { return 'HashMap.Pair'; }
@@ -282,7 +270,6 @@ export class CourseHashMap extends LibObject {
   _show() { return '{' + this._entries().map((p) => this.rt.str(p.k) + '=' + this.rt.str(p.v)).join(', ') + '}'; }
 }
 
-// Pair as in the owner's simulators (value1/value2, also first/second and key/value)
 export class Pair extends LibObject {
   constructor(rt, a, b) { super(rt); this.value1 = a; this.value2 = b; }
   get _jname() { return 'Pair'; }
@@ -301,7 +288,6 @@ export class Pair extends LibObject {
   toString() { return '(' + this.rt.str(this.value1) + ',' + this.rt.str(this.value2) + ')'; }
 }
 
-// ── aed2: trees ───────────────────────────────────────────────────
 export class LinkedBinaryTreeNode extends LibObject {
   constructor(rt, value = null, left = null, right = null) { super(rt); this.value = value; this.leftNode = left; this.rightNode = right; }
   get _jname() { return 'LinkedBinaryTreeNode'; }
@@ -452,7 +438,7 @@ export class LinkedTree extends LibObject {
     if (a[0] === null || a[0] === undefined) rt.throwJava('NullPointerException', 'value cannot be null');
     this.rootNode = new LinkedTreeNode(rt, a[0]);
     let last = null;
-    const children = a.length === 2 && a[1] && a[1].a && Array.isArray(a[1].a) && a[1].t ? a[1].a : a.slice(1); // varargs array
+    const children = a.length === 2 && a[1] && a[1].a && Array.isArray(a[1].a) && a[1].t ? a[1].a : a.slice(1);
     for (const c of children) {
       if (c === null || c === undefined) rt.throwJava('NullPointerException', null);
       if (c.rootNode === null) continue;
@@ -523,7 +509,6 @@ export class LinkedTree extends LibObject {
   toString() { return showT(this.rt, this.rootNode); }
 }
 
-// ── aed2: BinaryMaxHeap (arrayHeap with null at index 0) ──────────
 export class BinaryMaxHeap extends LibObject {
   constructor(rt) { super(rt); this.arrayHeap = new JList(rt, 'ArrayList', [null]); }
   get _jname() { return 'BinaryMaxHeap'; }

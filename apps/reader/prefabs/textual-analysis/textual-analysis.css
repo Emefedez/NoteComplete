@@ -1,5 +1,3 @@
-/* The Textual Analysis editor (editor.js), inside the kit's shell: the text on top and the
-   candidate table under it, in the kit's colours (--k-*), light and dark. */
 .pk-canvas.ta-canvas { display: flex; flex-direction: column; place-items: stretch; padding: 0; touch-action: pan-y; }
 .ta-split { --ta-table: 34%; flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(120px, 1fr) 7px minmax(70px, var(--ta-table)); }
 .ta-split[hidden], .ta-page[hidden] { display: none; }

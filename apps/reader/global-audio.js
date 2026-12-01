@@ -1,5 +1,3 @@
-// Global bar MP3 player: appears directly on #commandBar whenever an .mp3 file is opened
-// (from a folder, File -> Open, drag & drop, archive, or cloud storage) without closing the open note.
 import { icon } from './icons.js';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -44,7 +42,7 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
   try {
     const saved = Number(localStorage.getItem(SPEED_KEY));
     if (SPEEDS.includes(saved)) rate = saved;
-  } catch { /* Optional */ }
+  } catch {   }
 
   bar.replaceChildren();
 
@@ -195,7 +193,7 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
     const i = SPEEDS.indexOf(rate);
     const step = e.shiftKey ? -1 : 1;
     rate = SPEEDS[((i < 0 ? 2 : i) + step + SPEEDS.length) % SPEEDS.length];
-    try { localStorage.setItem(SPEED_KEY, String(rate)); } catch { /* Optional */ }
+    try { localStorage.setItem(SPEED_KEY, String(rate)); } catch {   }
     syncSpeed();
   };
   speedBtn.onwheel = (e) => {
@@ -204,7 +202,7 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
     const i = SPEEDS.indexOf(rate);
     const step = e.deltaY < 0 ? 1 : -1;
     rate = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 2 : i) + step))];
-    try { localStorage.setItem(SPEED_KEY, String(rate)); } catch { /* Optional */ }
+    try { localStorage.setItem(SPEED_KEY, String(rate)); } catch {   }
     syncSpeed();
   };
   seek.oninput = () => {
@@ -259,7 +257,6 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
 
   function attachExternal(adapter) {
     if (!adapter) return;
-    // Pause any standalone MP3 if we are docking note audio to the top bar.
     if (url) {
       audio.pause();
       audio.removeAttribute('src');

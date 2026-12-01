@@ -1,15 +1,3 @@
-// Java subset: runtime values.
-//
-//   int, short, byte  → JS number (always a 32-bit integer)
-//   long              → BigInt (kept in 64 bits)
-//   double, float     → JDouble { v }   (so 5.0 / 2 stays a double division)
-//   char              → JChar { c }     (cached: one object per code unit)
-//   boolean           → JS boolean
-//   String            → JS string for literals (interned) or a String object for strings made
-//                       at run time, so == compares references like Java while equals() compares
-//                       the text
-//   arrays            → JArray { t: element type, a: [] }
-//   objects           → JObject { cls, f: fields } (user classes) or a library object (lib/*.js)
 
 export class JDouble {
   constructor(v, isFloat) { this.v = v; if (isFloat) this.f = true; }
@@ -32,7 +20,6 @@ export const flt = (v) => new JDouble(Math.fround(v), true);
 let nextId = 1;
 export function newIdentity() {
   const id = nextId++;
-  // Java identity hash codes look random; this keeps them deterministic per run
   let h = Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d);
   h ^= h >>> 15;
   return { id, hash: h & 0x7fffffff };
@@ -41,13 +28,13 @@ export function resetIdentities() { nextId = 1; }
 
 export class JArray {
   constructor(t, a) {
-    this.t = t; // element type node ({ name, dims })
+    this.t = t;
     this.a = a;
     const ident = newIdentity();
     this.id = ident.id;
     this.hash = ident.hash;
-    this._sid = null; // structure id when tracked
-    this._owner = null; // outer tracked matrix
+    this._sid = null;
+    this._owner = null;
   }
 }
 
@@ -62,7 +49,6 @@ export class JObject {
   }
 }
 
-// a lambda or method reference (functional interface instance)
 export class JLambda {
   constructor(params, body, expr, scope, frame, line) {
     this.params = params;
@@ -77,7 +63,6 @@ export class JLambda {
   }
 }
 
-// a reference to a class used as a value (static access target, X.class)
 export class ClassRef {
   constructor(cls, lib) { this.cls = cls; this.lib = lib; }
 }
@@ -85,7 +70,6 @@ export class ClassRef {
 export const isStr = (v) => typeof v === 'string' || v instanceof String;
 export const sv = (v) => (typeof v === 'string' ? v : v.valueOf());
 
-// numeric kind: i int, l long, d double, c char
 export function nkind(v) {
   if (typeof v === 'number') return 'i';
   if (typeof v === 'bigint') return 'l';
@@ -101,7 +85,6 @@ export function toNumber(v) {
   return NaN;
 }
 
-// Java's Double.toString
 export function doubleToString(d) {
   if (Number.isNaN(d)) return 'NaN';
   if (d === Infinity) return 'Infinity';
@@ -112,14 +95,12 @@ export function doubleToString(d) {
     const s = String(d);
     return s.includes('.') ? s : s + '.0';
   }
-  // scientific: 1.0E10, 1.234E-5
-  let s = d.toExponential(); // "1.234e-5"
+  let s = d.toExponential();
   let [m, e] = s.split('e');
   if (!m.includes('.')) m += '.0';
   return m + 'E' + (e.startsWith('+') ? e.slice(1) : e);
 }
 
-// Java's Float.toString: the shortest decimal that reads back as the same float
 export function floatToString(d) {
   if (!Number.isFinite(d) || d === 0) return doubleToString(d);
   for (let p = 1; p <= 9; p++) {
@@ -129,8 +110,6 @@ export function floatToString(d) {
   return doubleToString(d);
 }
 
-// Java's String.valueOf / implicit toString in concatenation. User objects are handed to `user`
-// (the interpreter, which may call their toString()).
 export function jstr(v, user) {
   if (v === null || v === undefined) return 'null';
   switch (typeof v) {
@@ -159,7 +138,6 @@ function arrayTypeCode(arr) {
   return '['.repeat((t.dims || 0) + 1) + inner;
 }
 
-// ── hashing and equality (as Java's equals/hashCode) ───────────────
 export function stringHash(s) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
@@ -171,7 +149,6 @@ const u32 = new Uint32Array(f64.buffer);
 export function doubleHash(d) {
   if (d === 0 && !Object.is(d, -0)) return 0;
   f64[0] = Number.isNaN(d) ? NaN : d;
-  // little-endian: u32[0] low, u32[1] high
   return (u32[0] ^ u32[1]) | 0;
 }
 export function longHash(b) {
@@ -179,7 +156,6 @@ export function longHash(b) {
   return Number(BigInt.asIntN(32, x ^ (x >> 32n)));
 }
 
-// `rt` gives access to user-defined equals/hashCode (and to library objects' own methods)
 export function javaHash(v, rt) {
   if (v === null || v === undefined) return 0;
   switch (typeof v) {
@@ -204,7 +180,6 @@ export function javaEquals(a, b, rt) {
   if (isStr(a)) return isStr(b) && sv(a) === sv(b);
   const ka = nkind(a);
   if (ka) {
-    // boxed equals: same box type and same value
     const kb = nkind(b);
     if (ka !== kb) return false;
     if (ka === 'd') return a.v === b.v || (Number.isNaN(a.v) && Number.isNaN(b.v));
@@ -218,7 +193,6 @@ export function javaEquals(a, b, rt) {
   return false;
 }
 
-// natural ordering (Comparable.compareTo)
 export function javaCompare(a, b, rt) {
   if (a === null || a === undefined || b === null || b === undefined) {
     if (rt) rt.throwJava('NullPointerException', 'Cannot invoke "Comparable.compareTo(Object)" because a value is null');

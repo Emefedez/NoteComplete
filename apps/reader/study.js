@@ -1,7 +1,3 @@
-// Study: flashcards and quizzes made by the user's own AI tool from the
-// note's pages (images with tape lifted, plus typed/PDF/OCR/audio text).
-// Decks are kept per note, reviewed and edited here, practised as flip cards
-// and exported to Anki's text import.
 import { factCheckPrompt, cleanFindings, findingsMarkdown, referenceText } from './fact-check.js';
 import { pagesContext, jsonFrom, notesBlock, hasClipboardImage, clipboardImages, canvasImage, labelledText } from './ai-context.js';
 import { quizPrompt, prepareQuestions, quizCards, isRight, DEFAULT_QUIZ_PROMPT } from './quiz.js';
@@ -19,34 +15,27 @@ import { openContextMenu } from './context-menu.js';
 const $ = id => document.getElementById(id);
 const BATCH = 6, PARALLEL = 3;
 
-// Anki text import, same layout as the MCP server's write_anki_deck.
 export function ankiText(deck, cards) {
   const cell = s => String(s).replace(/\t/g, '    ').replace(/\r?\n/g, '<br>');
   return [`#separator:tab`, `#html:true`, `#deck:${cell(deck).replace(/<br>/g, ' ')}`, `#tags column:3`,
     ...cards.map(c => `${cell(c.front)}\t${cell(c.back)}\t${c.page ? `p${c.page}` : ''}`)].join('\n') + '\n';
 }
 
-// Cards keep their line breaks (lists split by listLines) when shown as Markdown.
 export function cardMarkdown(text) {
   return String(text ?? '').replace(/([^\n])\n(?!\n)/g, '$1  \n');
 }
-// Several decks in one Anki file: the deck goes in a column ("Note::Deck").
 export function ankiDecks(groups) {
   const cell = s => String(s).replace(/\t/g, '    ').replace(/\r?\n/g, '<br>');
   return ['#separator:tab', '#html:true', '#tags column:3', '#deck column:4',
     ...groups.flatMap(({ deck, cards }) => cards.filter(c => String(c.front).trim() && String(c.back).trim())
       .map(c => `${cell(c.front)}\t${cell(c.back)}\t${c.page ? `p${c.page}` : ''}\t${cell(deck).replace(/<br>/g, ' ')}`))].join('\n') + '\n';
 }
-// A note's flashcard decks and quizzes as Anki decks named "Note::Deck".
 export function studyGroups(note, decks = [], quizzes = []) {
   const name = String(note || 'NoteComplete').replace(/::/g, ':');
   return [...decks.map(d => ({ deck: `${name}::${d.title || 'Flashcards'}`, cards: d.cards || [] })),
     ...quizzes.map(q => ({ deck: `${name}::${q.title || 'Quiz'}`, cards: quizCards(q) }))].filter(g => g.cards.length);
 }
 
-// Models often write an enumeration inline ("… 1) a. 2) b. 3) c."); put each
-// numbered item on its own line. Only a run that counts up from 1 or a) is split,
-// so "(8,4)" or a lone "2)" stay where they are.
 export function listLines(text) {
   const markers = [...text.matchAll(/(^|[\s:;.])(\d{1,2}|[a-h])\)\s/g)];
   const value = m => /\d/.test(m[2]) ? Number(m[2]) : m[2].charCodeAt(0) - 96;
@@ -88,14 +77,10 @@ export function cleanQuestions(value) {
     .map(q => ({ question: q.question.trim(), options: q.options.map(String), answer: q.answer, explanation: String(q.explanation || ''), page: Number.isInteger(q.page) ? q.page : undefined }));
 }
 
-// Double check of one flashcard while practising: the AI re-reads the card's
-// page and keeps or fixes the answer (and the question only if it must).
-// withPage: true for a note page (image and text), 'section' for a text document's section.
 const fromWords = withPage => (withPage === 'section' ? ' (the attached text is the section of the document it comes from)' : withPage ? ' (the attached image and text are the page it comes from)' : '');
 export function cardCheckPrompt(card, withPage) {
   return `A student practising a flashcard made from their notes thinks it may be wrong${fromWords(withPage)}. Using the notes, check the answer and fix it if it is wrong, incomplete or misleading: keep it short and put each item of a list on its own line (\\n). Change the question only if it is ambiguous or does not match the answer. Write in the card's language.\nQuestion: ${card.front}\nAnswer: ${card.back}\nReply with ONLY JSON: {"correct": true or false, "front": "the question", "back": "the answer", "reason": "two or three sentences that cite the notes"}`;
 }
-// Ask AI about a card while practising: a short tutor explanation, then follow-ups.
 export function cardAskPrompt(card, withPage, history = [], question = '') {
   const talk = history.map(m => `${m.role === 'user' ? 'Student' : 'You'}: ${m.content}`).join('\n\n');
   return [
@@ -110,8 +95,6 @@ export function cardVerdict(value, card) {
   return { correct: value?.correct === true, front: text(value?.front, card.front), back: text(value?.back, card.back), reason: typeof value?.reason === 'string' ? value.reason.trim() : '' };
 }
 
-// The JSON shapes the prompts ask for, as JSON Schema. The model in this app
-// (local-ai.js) is constrained to them; the desktop tools ignore the field.
 export function studySchema(kind) {
   const page = { type: 'integer' };
   if (kind === 'cards') return { type: 'object', properties: { cards: { type: 'array', items: { type: 'object', properties: { front: { type: 'string' }, back: { type: 'string' }, page }, required: ['front', 'back', 'page'] } } }, required: ['cards'] };
@@ -131,7 +114,6 @@ export function prompts(kind, { amount, language, title, unit = 'page', pages = 
   const multiQuestions = count > 1
     ? `This request covers ${count} ${unit}s (${pageNums.join(', ')}). Write about ${amount} questions per ${unit}, for a TOTAL of about ${total} questions across these ${count} ${unit}s. Distribute the questions evenly across all ${count} ${unit}s; do NOT stop at only ${amount} questions.`
     : `Write about ${amount} multiple-choice questions per ${unit} that test understanding, each with 4 plausible options and exactly one correct.`;
-  // Text documents come as numbered sections of text, without images.
   if (unit === 'section') {
     const intro = `You are helping a student study their own text document, "${title}". You get its text split into numbered sections. Cover all the material in each section evenly.`;
     if (kind === 'cards')
@@ -158,7 +140,7 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     for (const p of providers) select.add(new Option(p.available ? p.label : `${p.label} (not installed)`, p.id, false, false));
     const first = providers.find(p => p.available);
     let saved = '';
-    try { saved = localStorage.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
+    try { saved = localStorage.getItem('notecomplete-ai-provider') || ''; } catch {   }
     select.value = providers.some(p => p.id === saved && p.available) ? saved : first?.id || providers[0]?.id;
     select.onchange = () => model.load(select.value);
     await model.load(select.value);
@@ -173,10 +155,8 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     const { pages, unit } = documentInfo(), text = unit === 'section';
     $('studyTitle').textContent = kind === 'cards' ? 'Generate flashcards' : kind === 'check' ? 'Fact check' : 'Generate quiz (AI)';
     $('studyAmountLabel').firstChild.textContent = `${kind === 'cards' ? 'Cards' : 'Questions'} per ${text ? 'section' : 'page'} `;
-    // A fact check has no amount: it reports what it finds, and adds it to the notes.
     $('studyAmountLabel').hidden = kind === 'check';
     $('studyGo').textContent = kind === 'check' ? 'Check in background' : 'Generate in background';
-    // A text document is split into sections; the one being read is the current one.
     $('studyScopePage').textContent = text ? 'Section being read' : 'Current page';
     $('studyScopeRange').textContent = text ? `Sections (${pages})` : 'Pages';
     $('studyScopeAll').textContent = text ? 'Whole document' : 'Whole note';
@@ -208,10 +188,9 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     if (jobs.busy('ai')) return;
     const provider = $('studyProvider').value, chosen = model.value;
     const providerName = $('studyProvider').selectedOptions[0].textContent;
-    try { localStorage.setItem('notecomplete-ai-provider', provider); localStorage.setItem('notecomplete-ai-model:' + provider, chosen); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-ai-provider', provider); localStorage.setItem('notecomplete-ai-model:' + provider, chosen); } catch {   }
     const pages = chosenPages(), { title, unit } = documentInfo(), kind = mode;
     const amount = $('studyAmount').value, language = $('studyLanguage').value;
-    // Small model (small-model.js): each page read and worked on alone, then merged.
     const small = model.small, vision = model.vision, contextTokens = model.contextTokens;
     const batches = [];
     for (let i = 0; i < pages.length; i += BATCH) batches.push(pages.slice(i, i + BATCH));
@@ -219,16 +198,13 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     cancelled = false;
     const job = jobs.start(kind === 'cards' ? 'Flashcards' : kind === 'check' ? 'Fact check' : 'Quiz', { pages: small ? 0 : pages.length, batches: small ? 1 : batches.length, kind: 'ai', cancel: () => { cancelled = true; ai.cancel('study'); } });
     (async () => {
-      // A few batches at a time: each request mostly waits on the AI service,
-      // and page preparation for the next batch overlaps the ones in flight.
       const answers = [];
       let prepared = 0, next = 0, failure = null;
       let avoid = [], texts = [];
       try {
         avoid = kind === 'quiz' ? (await quizzes.disputed()).slice(0, 40) : [];
-      } catch { /* Optional. */ }
+      } catch {   }
       let failed = [];
-      // A fact check over several batches compares each with the text of all the others.
       if (!small && kind === 'check' && batches.length > 1) {
         for (const p of pages) {
           if (cancelled) break;
@@ -256,7 +232,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
             answers[b] = kind === 'cards' ? cleanCards(parsed, batch) : kind === 'check' ? cleanFindings(parsed, batch) : prepareQuestions(parsed, batch);
             job.answered(b);
           } catch (error) {
-            // One failed batch stops the rest; what came back is still kept.
             failure ||= error;
             cancelled = true;
             ai.cancel('study');
@@ -290,7 +265,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
         const results = answers.flatMap(a => a || []);
         if (failure && !results.length) throw failure;
         if (failed.length && !results.length && !cancelled) throw Error(failed[0].error);
-        // Small model: pages that failed are skipped, the others kept.
         const word = unit === 'section' ? 'section' : 'page';
         const skipped = failed.length ? ` (${failed.length} ${word}${failed.length === 1 ? '' : 's'} failed: ${failed[0].error})` : '';
         if (kind === 'check') {
@@ -325,17 +299,15 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     $('quizPromptDialog').showModal();
   };
   $('quizPromptSave').onclick = () => {
-    try { localStorage.setItem('notecomplete-quiz-prompt', $('quizPromptText').value.trim() || DEFAULT_QUIZ_PROMPT); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-quiz-prompt', $('quizPromptText').value.trim() || DEFAULT_QUIZ_PROMPT); } catch {   }
     $('quizPromptDialog').close();
   };
   $('quizPromptReset').onclick = () => { $('quizPromptText').value = DEFAULT_QUIZ_PROMPT; };
   $('quizPromptCancel').onclick = () => $('quizPromptDialog').close();
 
-  // Deck review: every card editable, then save, practise or export.
   function showDeck(value, unsaved = false, customKey = null) {
     activeDeckKey = customKey || null;
     deck = structuredClone(value);
-    // Decks saved before list items were split get the same line breaks.
     for (const card of deck.cards) { card.front = listLines(card.front); card.back = listLines(card.back); }
     $('deckTitle').value = deck.title;
     $('deckSaved').textContent = unsaved ? 'Not saved yet' : (activeDeckKey ? 'Saved study deck' : 'Saved with this note');
@@ -344,8 +316,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     if ($('deckDialog').classList.contains('floating')) { $('deckDialog').close(); $('deckDialog').classList.remove('floating', 'minimized'); for (const p of ['left', 'top', 'width', 'height', 'right', 'bottom', 'margin']) $('deckDialog').style[p] = ''; }
     if (!$('deckDialog').open) $('deckDialog').showModal();
   }
-  // Cards read like cards: question over answer. Clicking one edits it in place,
-  // with fields that grow to their text instead of scrolling.
   const grow = area => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; };
   function renderCards(editing = -1) {
     $('deckCount').textContent = `${deck.cards.length} cards`;
@@ -400,7 +370,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     $('deckCards').replaceChildren(fragment);
     if (editing >= 0) requestAnimationFrame(() => $('deckCards').children[editing]?.querySelector('textarea')?.focus());
   }
-  // Chinese decks: writing practice over their characters (chinese/writing.js), in the dialog.
   const zhWriting = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Writing practice', title: 'Write the characters of this deck stroke by stroke', hidden: true });
   const zhWritingBox = Object.assign(document.createElement('div'), { className: 'deck-writing', hidden: true });
   $('deckPracticeStart').before(zhWriting);
@@ -436,7 +405,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
       status(error?.message || 'Could not share via QR.', true);
     }
   };
-  // A deck with Chinese words: its Anki layout chosen first (chinese/vocab.js ankiChinese).
   const ankiExport = async (title, cards, format = null) => {
     const name = fileName(title), kept = cards.filter(c => c.front?.trim() && c.back?.trim());
     await download(format ? ankiChinese(name, kept, format) : ankiText(name, kept), `${name}.txt`, 'text/plain');
@@ -478,7 +446,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     });
   }
   $('deckQr').onclick = () => qrDeck({ ...deck, title: $('deckTitle').value.trim() || deck.title || 'Flashcards' }, () => $('deckExport').onclick());
-  // Quizzes export the same way: the open one from Study, any one from the saved list.
   async function exportQuiz(quiz) {
     quiz ||= quizzes.current || (await quizzes.list())[0];
     if (!quiz) return status('No quiz for this note yet.', true);
@@ -488,21 +455,18 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   }
   $('deckClose').onclick = () => $('deckDialog').close();
   $('deckDialog').addEventListener('close', () => { closeFix(); closeAsk(); });
-  // Flip-card practice: unknown cards come back once more at the end. It runs in a
-  // floating window, like the quiz, so the pages stay visible and usable beside it.
   function floatDeck(on) {
     const dialog = $('deckDialog');
     if (dialog.open) dialog.close();
     dialog.classList.toggle('floating', on);
     dialog.classList.remove('minimized', 'in-tray');
-    // Place and size come from the floating window (floating.js) while it floats.
     for (const p of ['left', 'top', 'width', 'height', 'right', 'bottom', 'margin']) dialog.style[p] = '';
     if (on) { dialog.show(); if (document.activeElement === $('deckTitle')) $('deckTitle').blur(); } else dialog.showModal();
   }
   $('deckMinimize').onclick = () => $('deckDialog').classList.toggle('minimized');
   $('deckFloatClose').onclick = () => $('deckDialog').close();
   let cardShuffle = false;
-  try { cardShuffle = localStorage.getItem('notecomplete-cards-shuffle') === '1'; } catch { /* Optional. */ }
+  try { cardShuffle = localStorage.getItem('notecomplete-cards-shuffle') === '1'; } catch {   }
   const syncCardShuffle = () => {
     const btn = $('deckShuffle');
     if (btn) btn.setAttribute('aria-pressed', String(cardShuffle));
@@ -511,7 +475,7 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   if ($('deckShuffle')) {
     $('deckShuffle').onclick = () => {
       cardShuffle = !cardShuffle;
-      try { localStorage.setItem('notecomplete-cards-shuffle', cardShuffle ? '1' : '0'); } catch { /* Optional. */ }
+      try { localStorage.setItem('notecomplete-cards-shuffle', cardShuffle ? '1' : '0'); } catch {   }
       syncCardShuffle();
       if (!$('deckPractice').hidden && practice?.queue?.length > 1) {
         if (cardShuffle) practice.queue.sort(() => Math.random() - 0.5);
@@ -558,11 +522,8 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     $('practiceEdit').hidden = $('practiceCheck').hidden = $('practiceDiscard').hidden = $('practiceAsk').hidden = false;
     showExplained();
   };
-  // 2 / I knew it: the card is done. 1 / Not yet: it comes back once more at the end.
   $('practiceKnow').onclick = () => { const card = practice.queue.shift(); if (!practice.again.has(card)) practice.known++; practice.seen++; showCard(); };
   $('practiceAgain').onclick = () => { const card = practice.queue.shift(); if (!practice.again.has(card)) { practice.again.add(card); practice.queue.push(card); } practice.seen++; showCard(); };
-  // Correcting a card while practising, as quizzes do: edit it, have the AI
-  // double check it against its page, or discard it. Changes are saved at once.
   async function saveDeck() {
     deck.title = $('deckTitle').value.trim() || deck.title;
     const targetKey = deckKey();
@@ -572,7 +533,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     await library.store.set('settings', targetKey, decks);
     $('deckSaved').textContent = activeDeckKey ? 'Saved study deck' : 'Saved with this note';
   }
-  // The AI tool and model for card requests, chosen in the Ask AI box and remembered.
   const cardModel = ai ? modelPicker($('practiceAskModel'), $('practiceAskModelOther'), ai) : null;
   let providersLoaded = null;
   function loadProviders() {
@@ -580,9 +540,9 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
       const select = $('practiceAskProvider'), providers = await ai.providers();
       for (const p of providers) select.add(new Option(p.available ? p.label : `${p.label} (not installed)`, p.id));
       let saved = '';
-      try { saved = localStorage.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
+      try { saved = localStorage.getItem('notecomplete-ai-provider') || ''; } catch {   }
       select.value = providers.some(p => p.id === saved && p.available) ? saved : providers.find(p => p.available)?.id || providers[0]?.id || 'claude';
-      select.onchange = () => { try { localStorage.setItem('notecomplete-ai-provider', select.value); } catch { /* Optional. */ } cardModel.load(select.value); };
+      select.onchange = () => { try { localStorage.setItem('notecomplete-ai-provider', select.value); } catch {   } cardModel.load(select.value); };
       await cardModel.load(select.value);
     })().catch(error => { providersLoaded = null; throw error; });
   }
@@ -591,24 +551,21 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     const provider = $('practiceAskProvider').value || 'claude';
     return { provider, model: cardModel?.value || '', label: $('practiceAskProvider').selectedOptions[0]?.textContent || 'your AI tool' };
   }
-  // What goes with a card request: its page (image and text), the page's source PDF,
-  // and the whole note through the note's MCP tools (slower: the tool may read other pages).
   const pressed = id => $(id).getAttribute('aria-pressed') === 'true';
   const material = () => ({ page: pressed('practiceAskPage'), pdf: pressed('practiceAskPdf'), notes: pressed('practiceAskNotes'), note: pressed('practiceAskNote') });
   for (const id of ['practiceAskPage', 'practiceAskPdf', 'practiceAskNotes', 'practiceAskNote']) {
     $(id).onclick = () => {
       $(id).setAttribute('aria-pressed', String($(id).getAttribute('aria-pressed') !== 'true'));
-      try { localStorage.setItem('notecomplete-card-material', JSON.stringify(material())); } catch { /* Optional. */ }
+      try { localStorage.setItem('notecomplete-card-material', JSON.stringify(material())); } catch {   }
     };
   }
   try {
     const saved = JSON.parse(localStorage.getItem('notecomplete-card-material') || 'null');
     if (saved) for (const [id, on] of [['practiceAskPage', saved.page], ['practiceAskPdf', saved.pdf], ['practiceAskNotes', saved.notes], ['practiceAskNote', saved.note]]) $(id).setAttribute('aria-pressed', String(!!on));
-  } catch { /* Optional. */ }
+  } catch {   }
   const contexts = new Map();
   async function cardContext(card, want) {
     const out = { images: [], text: '', notes: [] };
-    // The user's Markdown notes go as text, whatever the page.
     const own = want.notes ? notesBlock(await notesText().catch(() => '')) : '';
     if (!card.page) { out.text = own; return out; }
     const page = card.page - 1, { unit } = documentInfo();
@@ -681,13 +638,9 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   };
   $('practiceFixCancel').onclick = closeFix;
 
-  // The card's last explanation is kept with the deck: shown folded under the
-  // answer (the arrow opens it), editable, and reused instead of asking again.
-  // Card text: Markdown and formulas like the chat; a single line break stays a line break.
   const cardText = (element, text) => renderInto(element, cardMarkdown(text));
   let shownExplanation = null;
   const renderInto = (element, text) => markdown ? renderMarkdown(element, text, markdown).catch(() => element.replaceChildren(renderAnswer(text))) : Promise.resolve(element.replaceChildren(renderAnswer(text)));
-  // The saved explanation opens from its own button beside Ask AI, not by asking again.
   const syncExplainedToggle = () => {
     $('practiceExplainedToggle').hidden = $('practiceExplained').hidden;
     $('practiceExplainedToggle').setAttribute('aria-expanded', String(!$('practiceExplained').hidden && $('practiceExplained').open));
@@ -730,8 +683,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   $('practiceExplainedCancel').onclick = showExplained;
   $('practiceExplainedAsk').onclick = () => ask();
 
-  // Ask AI (C): the explanation streams in under the card, with the tool, model and
-  // material chosen in the box; follow-ups keep the thread. The last answer is saved.
   let asking = null;
   function closeAsk() {
     if (asking?.busy) ai?.cancel('card-ask');
@@ -750,7 +701,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     growWindow();
     $('practiceExplained').hidden = true;
     loadProviders().then(growWindow, error => status(error.message, true));
-    // A saved explanation opens as the thread's first answer: no new request.
     if (card.explanation?.text) {
       const reply = Object.assign(document.createElement('div'), { className: 'practice-ask-answer chat-body' });
       $('practiceAskThread').append(reply);
@@ -760,8 +710,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     }
     return false;
   }
-  // Ask AI opens the box and waits for the student's question; Enter with nothing typed
-  // asks for an explanation.
   const askHint = () => { $('practiceAskInput').placeholder = asking?.history.length ? (continueInChat ? 'Ask a follow-up (it continues in Ask AI; the answer is kept here too)' : 'Ask something else about this card') : "What isn't clear about this card? Enter alone explains it"; };
   async function ask(question = '', { again = false, send = false } = {}) {
     if (!ai) return unavailable();
@@ -799,7 +747,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
       const context = await cardContext(card, want);
       if (asking !== thread) return;
       const prompt = [cardAskPrompt(card, want.page && card.page ? (documentInfo().unit === 'section' ? 'section' : true) : false, thread.history, question), ...context.notes.map(n => n || 'This page has no source PDF.'), context.text].filter(Boolean).join('\n\n');
-      // Re-rendered at most every 120 ms while it streams, like the chat.
       let timer = 0, rendering = Promise.resolve();
       const show = () => { timer = 0; rendering = rendering.then(() => asking === thread && renderInto(reply, streamed)).then(growWindow); };
       const mine = await Promise.all(sentPasted.map(async (a, i) => ({ bytes: new Uint8Array(await (await fetch(a.url)).arrayBuffer()), type: a.url.startsWith('data:image/png') ? 'image/png' : 'image/jpeg', label: `pasted-${i + 1}` })));
@@ -821,7 +768,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
         row.append(scratchButton(keep, () => ({ id: thread.id, title: `From a flashcard: ${card.front}`, messages: upto })));
         reply.append(row);
       }
-      // Follow-ups are added under what is kept; the first answer keeps its question.
       const entry = question ? `**${question}**\n\n${answer}` : answer;
       card.explanation = { text: card.explanation?.text && !again ? `${card.explanation.text}\n\n${entry}` : entry, provider: label, at: Date.now() };
       await saveDeck();
@@ -834,12 +780,10 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     }
   }
   $('practiceAsk').onclick = () => ask();
-  // A follow-up moves the conversation to Ask AI with its thread, the card and its page.
   $('practiceAskForm').onsubmit = async event => {
     event.preventDefault();
     const rawQ = $('practiceAskInput').value.trim(), q = rawQ || (pastedCards.length ? 'Explain this image.' : ''), card = practice?.queue[0];
     if (!card) return;
-    // The first question is answered here; follow-ups move to Ask AI.
     if (!(asking?.card === card && asking.history.length)) return ask(rawQ, { send: true });
     if (!q) return;
     if (!continueInChat) return ask(q);
@@ -851,7 +795,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
       const { canvas } = await pageCanvas(card.page - 1, 1400, { liftTape: true }).catch(() => ({}));
       if (canvas) { image = canvas.toDataURL('image/jpeg', 0.85); canvas.width = canvas.height = 0; }
     }
-    // Every answer in that Ask AI conversation is still kept with the card.
     const onAnswer = async (question, answer) => {
       if (!answer) return;
       card.explanation = { ...card.explanation, text: card.explanation?.text ? `${card.explanation.text}\n\n**${question}**\n\n${answer}` : `**${question}**\n\n${answer}`, provider: card.explanation?.provider || 'Ask AI', at: Date.now() };
@@ -875,7 +818,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   $('practiceAskAgain').onclick = () => ask('', { again: true });
   $('practiceAskStop').onclick = () => ai?.cancel('card-ask');
   $('practiceAskClose').onclick = closeAsk;
-  // Discard needs a second press: the card leaves the deck for good.
   $('practiceDiscard').onclick = async () => {
     const card = practice?.queue[0];
     if (!card) return;
@@ -888,10 +830,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     status('Card discarded from the deck.');
     showCard();
   };
-  // Practice keys, asked first by the app's key handler (the window floats, so the
-  // pages keep their own keys otherwise): Space/Enter show the answer, 1 not yet,
-  // 2 I knew it, E edit, V double check, X (twice) discard, C ask AI, M minimize.
-  // Esc closes an open box.
   function onKey(e) {
     if (!$('deckDialog').open || $('deckPractice').hidden) return false;
     if (e.key === 'Escape' && (fixing || asking)) { closeFix(); closeAsk(); return true; }
@@ -905,7 +843,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   }
   $('practiceBackToList').onclick = () => { closeFix(); closeAsk(); $('deckPractice').hidden = true; $('deckList').hidden = false; floatDeck(false); renderCards(); };
 
-  // Saved resources: open the unified wide dialog when wired, with fallback to #deckPickerDialog.
   async function openSaved() {
     if (openSavedResources) return openSavedResources();
     const decks = await savedDecks(), saved = await quizzes.list();
@@ -979,7 +916,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     }));
     if (!$('deckPickerDialog').open) $('deckPickerDialog').showModal();
   }
-  // Import a deck exported as JSON (one deck, a list of decks, or {cards}) into this note.
   $('deckImport').onclick = () => $('deckFile').click();
   $('deckFile').onchange = async () => {
     const file = $('deckFile').files[0];
@@ -998,7 +934,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     } catch (error) { status(`Could not import: ${error.message}`, true); }
   };
   $('deckPickerClose').onclick = () => $('deckPickerDialog').close();
-  // File → Study as Anki: every deck and quiz of this note in one Anki file.
   async function exportAll() {
     const title = documentInfo().title || 'NoteComplete', groups = studyGroups(title, await savedDecks(), await quizzes.list());
     if (!groups.length) return status('This note has no flashcards or quizzes yet.', true);
@@ -1017,7 +952,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
       fallbackLabel: 'Export Anki .txt instead',
     });
   }
-  // From Study → All quizzes and decks: a deck of the open note or a standalone imported one.
   async function openDeck(id, fp = '') {
     const customKey = fp ? `decks:${fp}` : null;
     const d = (await savedDecks(customKey || key())).find(x => x.id === id);
@@ -1028,8 +962,6 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     if (anchor instanceof Element) return chooseAnki(anchor, d.title || 'Flashcards', d.cards || []);
     return ankiExport(d.title || 'Flashcards', d.cards || []);
   }
-  // Cards from elsewhere (Chinese vocabulary, the character panel): into a deck of this note,
-  // or a new one. Cards whose front the deck has already are left out. Returns the deck.
   async function addCards(cards, { deckId = null, title = 'Flashcards' } = {}) {
     const decks = await savedDecks(key());
     let d = deckId && decks.find(x => x.id === deckId);

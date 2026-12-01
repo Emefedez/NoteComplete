@@ -1,6 +1,5 @@
 const READER_MEDIA_TYPES = new Set(['audio', 'video', 'unknown']);
 
-/** Whether the reader shell (`home` origin) may receive a requested Chromium permission. */
 export function readerPermissionAllowed(home, permission, url = '', media = []) {
   const value = String(url);
   const normalized = value.endsWith('/') ? value : `${value}/`;

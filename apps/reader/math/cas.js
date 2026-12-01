@@ -1,6 +1,3 @@
-// Pure, CSP-safe symbolic & numeric math engine for NoteComplete Math Mode (no eval/Function).
-// Parses LaTeX or plain expressions into an AST supporting numeric evaluation, exact symbolic
-// differentiation, algebraic simplification, adaptive Simpson definite integration, and root solving.
 
 import { normalizeUnicodeMath } from './unicode-math.js';
 
@@ -31,7 +28,6 @@ function binom(n, k) {
   return Math.round(r);
 }
 
-// Convert common LaTeX constructs into a clean expression token stream.
 function preprocessLatex(raw) {
   let s = normalizeUnicodeMath(raw)
     .replace(/^\s*\$+|\$+\s*$/g, '')
@@ -67,15 +63,12 @@ function tokenize(raw) {
       continue;
     }
     if (/[a-zA-Z]/.test(c)) {
-      // Recognize multi-letter function names like sin, cos, sqrt, ln, log, exp, abs, pi, binom
       const wordMatch = /^[a-zA-Z][a-zA-Z0-9]*/.exec(s.slice(i));
       const word = wordMatch[0];
       if (ALL_FUNCS.has(word) || word === 'pi' || word === 'tau') {
         tokens.push({ t: word === 'pi' || word === 'tau' ? 'const' : 'func', v: word });
         i += word.length;
       } else {
-        // Single-letter variables so `2xy` parses as `2 * x * y`; an index stays on its
-        // letter, so x_1 (or x₁) and x_{12} are variables of their own.
         const index = /^_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9])/.exec(s.slice(i + 1));
         const name = index ? `${c}_{${index[0].replace(/^_\{?|\}$/g, '')}}` : c;
         tokens.push({ t: 'var', v: name });
@@ -177,7 +170,6 @@ export function parseAst(raw) {
     return [parsePower()];
   }
 
-  // log_b(x), log₂ x, \log_{10} x: the change of base ln x / ln b.
   function parseLogBase() {
     next();
     const base = parseGroup();
@@ -228,7 +220,6 @@ export function parseAst(raw) {
         return { type: 'call', name: 'sqrt', args: [body] };
       }
       if (ALL_FUNCS.has(tok.v)) {
-        // Optional subscript on \log_b(x)
         if (tok.v === 'log' && peek()?.t === '_') return parseLogBase();
         return { type: 'call', name: tok.v, args: parseFuncArg() };
       }
@@ -358,7 +349,6 @@ export function simplifyAst(node) {
       if (isNum(r, 1)) return l;
       if (isNum(l, -1)) return simplifyAst(neg(r));
       if (isNum(r, -1)) return simplifyAst(neg(l));
-      // Combine numeric coefficients: (a * (b * x)) -> (a*b) * x
       if (isNum(l) && r.type === 'bin' && r.op === '*' && isNum(r.left)) {
         return simplifyAst(bin('*', N(l.value * r.left.value), r.right));
       }
@@ -406,7 +396,6 @@ export function diffAst(node, v = 'x') {
             const lnF = f.type === 'const' && f.name === 'e' ? N(1) : call('ln', [f]);
             return bin('*', bin('*', bin('^', f, g), lnF), dg);
           }
-          // General f(x)^g(x)
           return bin('*', bin('^', f, g), bin('+', bin('*', dg, call('ln', [f])), bin('*', g, bin('/', df, f))));
         }
         default: throw new Error(`Cannot differentiate operator ${node.op}.`);
@@ -494,7 +483,6 @@ export function formatNumber(value, precision = 6) {
   return String(rounded);
 }
 
-// Simple continued-fraction rational approximation when close to a small fraction.
 export function asSimpleFraction(value) {
   if (!Number.isFinite(value) || Math.abs(value) > 1e6 || Math.abs(value - Math.round(value)) < 1e-9) return null;
   const sign = value < 0 ? -1 : 1;
@@ -564,7 +552,6 @@ export function solveEquation(input, { angleUnit = 'rad', precision = 6, min = -
     if (!roots.some((existing) => Math.abs(existing - clean) < 1e-5)) roots.push(clean);
   };
 
-  // Scan [min, max] for sign changes and near-zero minima, then refine via bisection.
   const samples = 400;
   const step = (max - min) / samples;
   let prevX = min, prevY = f(min);

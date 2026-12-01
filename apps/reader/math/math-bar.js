@@ -1,14 +1,10 @@
-// NoteComplete Math Mode toolbar (math/math-bar.js):
-// Compact bar styled with NoteComplete's native chrome tokens (--chrome, --surface, --line, --accent).
-// Offers quick LaTeX/plain formula entry with live KaTeX preview, numeric & symbolic CAS
-// (= Evaluate, d/dx Derivative, ∫ Integral, Solve), 1-click Plot to Function Graph, Insert as
-// Math Text Box, R Math & Statistics prefabs, and Launch/Connect R Commander Studio.
 import { icon } from '../icons.js';
 import { loadKatex } from '../rich-text.js';
 import { evaluateMath, symbolicDerivative, numericIntegral, solveEquation, isPlottable } from './cas.js';
 import { mathSettings, openMathSettings } from './settings.js';
 import { adaptMathToLatex } from './math-adapt.js';
 import { openMathAdaptSheet } from './math-adapt-sheet.js';
+import { normalizeScriptNotation } from './unicode-math.js';
 
 export function createMathBar({
   container,
@@ -55,6 +51,7 @@ export function createMathBar({
   `;
 
   const input = container.querySelector('.math-bar-input');
+  const readFormula = () => normalizeScriptNotation(input.value.trim());
   const preview = container.querySelector('.math-bar-preview');
   const intRow = container.querySelector('.math-bar-int');
   const intA = container.querySelector('.math-int-a');
@@ -69,9 +66,10 @@ export function createMathBar({
   let lastResultLatex = '';
   let lastPreviewLatex = '';
   let katexMod = null;
+  let previewRevision = 0;
 
   async function copyPreview() {
-    const tex = (lastPreviewLatex || lastResultLatex || input.value.trim()).trim();
+    const tex = lastPreviewLatex || lastResultLatex || readFormula();
     if (!tex || preview.classList.contains('is-error')) return;
     try {
       await navigator.clipboard.writeText(tex);
@@ -88,6 +86,7 @@ export function createMathBar({
   });
 
   async function renderPreview(latex, note = '', isError = false) {
+    const revision = ++previewRevision;
     preview.classList.toggle('is-error', isError);
     lastPreviewLatex = isError ? '' : String(latex || '').trim();
     if (!latex && !note) {
@@ -100,15 +99,16 @@ export function createMathBar({
     }
     try {
       katexMod ||= await loadKatex();
+      if (revision !== previewRevision) return;
       preview.innerHTML = katexMod.renderToString(latex, { throwOnError: false, displayMode: false })
         + (note ? `<span class="math-bar-note">${note}</span>` : '');
     } catch {
-      preview.textContent = note ? `${latex} ${note}` : latex;
+      if (revision === previewRevision) preview.textContent = note ? `${latex} ${note}` : latex;
     }
   }
 
   function liveUpdate() {
-    const raw = input.value.trim();
+    const raw = readFormula();
     lastResultLatex = '';
     if (!raw) {
       renderPreview('');
@@ -121,7 +121,7 @@ export function createMathBar({
         lastResultLatex = `${raw} = ${res.latex}`;
         renderPreview(lastResultLatex);
         return;
-      } catch { /* Expression may contain x; render raw LaTeX cleanly. */ }
+      } catch {   }
     }
     renderPreview(raw);
   }
@@ -182,7 +182,7 @@ export function createMathBar({
   };
 
   container.querySelector('[data-ma="eval"]').onclick = () => {
-    const raw = input.value.trim();
+    const raw = readFormula();
     if (!raw) return;
     const cfg = mathSettings();
     try {
@@ -195,7 +195,7 @@ export function createMathBar({
   };
 
   container.querySelector('[data-ma="diff"]').onclick = () => {
-    const raw = input.value.trim();
+    const raw = readFormula();
     if (!raw) return;
     try {
       const res = symbolicDerivative(raw, 'x');
@@ -212,7 +212,7 @@ export function createMathBar({
   };
   container.querySelector('[data-ma="int-cancel"]').onclick = () => { intRow.hidden = true; };
   container.querySelector('[data-ma="int-go"]').onclick = () => {
-    const raw = input.value.trim();
+    const raw = readFormula();
     if (!raw) return;
     const cfg = mathSettings();
     try {
@@ -226,7 +226,7 @@ export function createMathBar({
   };
 
   container.querySelector('[data-ma="solve"]').onclick = () => {
-    const raw = input.value.trim();
+    const raw = readFormula();
     if (!raw) return;
     const cfg = mathSettings();
     try {
@@ -239,7 +239,7 @@ export function createMathBar({
   };
 
   container.querySelector('[data-ma="plot"]').onclick = () => {
-    const raw = input.value.trim();
+    const raw = readFormula();
     if (raw && !isPlottable(raw)) {
       renderPreview('', 'Plot expects an expression in x (e.g. x^2 - 1 or sin(x)).', true);
       return;
@@ -248,7 +248,7 @@ export function createMathBar({
   };
 
   container.querySelector('[data-ma="insert"]').onclick = () => {
-    const tex = (lastResultLatex || input.value.trim());
+    const tex = lastResultLatex || readFormula();
     if (!tex) {
       status('Type a formula in the Math bar first.');
       input.focus();

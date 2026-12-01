@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { textLines } from './text-layer.js';
 import { readingOrder, nearestWord, bandsFor, bandLine } from './text-highlight.js';
 
-// Two lines of a PDF page: "El modelo OSI" and "tiene siete capas".
 const word = (text, x, y, w = 40, h = 12) => ({ text, box: [x, y, w, h] });
 const page = [word('El', 20, 100, 16), word('modelo', 44, 100, 50), word('OSI', 102, 100, 30), word('tiene', 20, 120, 40), word('siete', 68, 120, 40), word('capas', 116, 120, 44)];
 const words = readingOrder(textLines({ pdf: page }));
@@ -23,7 +22,7 @@ test('the nearest word is the one under the point, else the closest on the line 
 });
 
 test('a selection is one band per line, from the first word to the last, in either direction', () => {
-  const across = bandsFor(words, 1, 4);   // modelo OSI / tiene siete
+  const across = bandsFor(words, 1, 4);
   assert.equal(across.length, 2);
   assert.deepEqual(across[0], { line: 0, x0: 44, x1: 132, y0: 100, y1: 112 });
   assert.deepEqual(across[1], { line: 1, x0: 20, x1: 108, y0: 120, y1: 132 });
@@ -41,7 +40,6 @@ test('a band becomes the highlighter\'s own square line, the later ones joined t
   assert.equal(first.joined, undefined);
   assert.equal(second.joined, true);
   assert.deepEqual(first.rgba, [1, 0.9, 0.2, 1]);
-  // Along the middle of the text, as wide as the text is tall (a little over).
   assert.ok(first.points[0][0] < 44 && first.points[1][0] > 132);
   assert.equal(first.points[0][1], 106);
   assert.ok(first.width >= 12 && first.width < 14);

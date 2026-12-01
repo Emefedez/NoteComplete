@@ -1,4 +1,3 @@
-//! Absolute adjustments relative to immutable item geometry. One history entry per gesture.
 use crate::{
     editor::{edit_index, Edit},
     scene::Item,
@@ -16,26 +15,14 @@ pub struct Adjustment {
     pub rotation: f64,
     pub width: Option<f64>,
     pub rgba: Option<[f64; 4]>,
-    /// Lock in place, set by the Lock tool. `None` keeps the item's own state
-    /// (Noteful's payload tag 21 for objects, unlocked otherwise).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<bool>,
-    /// Images only: the visible part, `[x0, y0, x1, y1]` in the image's native size
-    /// (payload tag 2), as Noteful's crop outline (payload tag 12). Set by `crop_item`,
-    /// which also moves and scales the item so its box is the visible part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[f64; 4]>,
-    /// Closed drawn shapes only: their inside colour (RGBA 0–1). An alpha of 0 takes
-    /// the fill away, leaving the outline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<[f64; 4]>,
-    /// Its place in its layer's stack, set by Bring to front, Send to back and the steps
-    /// between: `[band, value]` as `stack_place` gives (`None` keeps the place it was
-    /// made in). Moves and restyles keep it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<[f64; 2]>,
-    /// Undo and redo this edit together with the one before it (moving a group of
-    /// items is one adjustment per item, undone as one). Not part of the item's state.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joined: bool,
 }
@@ -82,7 +69,6 @@ pub(crate) fn bounds(points: &[[f64; 2]]) -> [f64; 4] {
     };
     [b[0], b[1], b[2] - b[0], b[3] - b[1]]
 }
-/// Visual bounding box of a stroke ribbon, including perpendicular thickness and caps.
 pub(crate) fn stroke_ribbon_bounds(points: &[[f64; 2]], width: f64, square_ends: bool) -> [f64; 4] {
     if points.is_empty() {
         return [0.; 4];
@@ -185,26 +171,17 @@ pub(crate) fn item_geometry(item: &Item) -> Geometry {
         }
     }
 }
-/// Bands of a layer's stack, bottom to top: additions under the ink (highlighter fills,
-/// sticky note cards), the page's own imported items, then the pictures, text boxes and ink
-/// added over the ink. Within a band an addition's value is its edit's place in the
-/// history (so later ones are higher) and an imported item's its place in the page.
 pub(crate) const UNDER: f64 = 0.;
 pub(crate) const IMPORTED: f64 = 1.;
 pub(crate) const OVER: f64 = 2.;
-/// Where an item is drawn in its layer: the place Bring to front and the like gave it,
-/// else `made`, the one it was made in.
 pub(crate) fn stack_place(made: [f64; 2], a: Option<&Adjustment>) -> [f64; 2] {
     a.and_then(|a| a.z).unwrap_or(made)
 }
-/// Sorts `(place, made, entry)` bottom to top; equal places keep the order they were made in.
 pub(crate) fn sort_stack<T>(entries: &mut [([f64; 2], [f64; 2], T)]) {
     let cmp = |a: [f64; 2], b: [f64; 2]| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]));
     entries.sort_by(|a, b| cmp(a.0, b.0).then(cmp(a.1, b.1)));
 }
-/// `(place, made, (id, item))`, as `sort_stack` takes it.
 type StackEntry<'a> = ([f64; 2], [f64; 2], (String, Stacked<'a>));
-/// One item of a layer's stack.
 pub(crate) enum Stacked<'a> {
     Line(&'a Line),
     Image(&'a crate::Image),
@@ -272,7 +249,6 @@ pub(crate) fn adjusted_line(line: &Line, a: &Adjustment) -> Line {
     let mut line = line.clone();
     line.points = line.points.iter().map(|p| point(m, *p)).collect();
     if let Some(w) = a.width {
-        // A ballpoint's pressure is its drawn radius: scale it with the width.
         if let Some(pressure) = &mut line.pressure {
             let factor = if line.width > 0. { w / line.width } else { 1. };
             for p in pressure.iter_mut() {
@@ -345,8 +321,6 @@ pub(crate) fn adjusted_object(item: &Item, a: &Adjustment) -> Value {
     }
     o
 }
-/// An image's native size (payload tag 2) and its visible part: the crop outline's
-/// bounds, or the whole image.
 pub(crate) fn image_frame(o: &Value) -> ([f64; 2], [f64; 4]) {
     let sw = o["6"]["2"][0].as_f64().unwrap_or(1.);
     let sh = o["6"]["2"][1].as_f64().unwrap_or(1.);
@@ -372,7 +346,6 @@ pub(crate) fn item_svg(item: &Item, a: Option<&Adjustment>) -> Result<String> {
         return crate::scene::stroke_svg(&adjusted_stroke(s, a));
     }
     if item_geometry(item).kind == "image" && a.crop.is_some() {
-        // A new crop changes which part of the image shows: draw it again from its bytes.
         let href = item
             .svg
             .split("href=\"")
@@ -408,8 +381,6 @@ impl Editor {
         }
         map
     }
-    /// A drawn rectangle, ellipse, triangle or star: its fill as drawn (`Some(None)` for
-    /// an outline), or `None` for anything else.
     fn closed_shape(&self, page: usize, id: &str) -> Option<Option<[f64; 4]>> {
         self.additions(page)
             .find(|(key, _)| key == id)
@@ -429,8 +400,6 @@ impl Editor {
             .map(|(_, l)| line_geometry(l))
             .ok_or_else(|| Error::new(0, "Item not found"))
     }
-    /// Whether an item is locked in place: the Lock tool's choice, else the
-    /// native lock of imported objects.
     pub(crate) fn is_locked(&self, page: usize, id: &str) -> bool {
         self.adjustments(page)
             .get(id)
@@ -442,7 +411,6 @@ impl Editor {
                     .is_some_and(|i| i.locked())
             })
     }
-    /// The layer of a live item, if that layer is visible and unlocked.
     fn item_layer(&self, page: usize, id: &str) -> Result<u32> {
         if self.deleted(page).contains(id) {
             return Err(Error::new(0, "Item was erased"));
@@ -480,7 +448,6 @@ impl Editor {
         }
         Ok(layer)
     }
-    /// Lock or unlock one item in place, as one undoable edit.
     pub fn set_locked(&mut self, page: usize, id: &str, locked: bool) -> Result<()> {
         if self.is_locked(page, id) == locked {
             return Ok(());
@@ -502,11 +469,9 @@ impl Editor {
             .copied()
             .cloned()
             .unwrap_or_default();
-        // Moves and restyles leave the lock as it was; a lock change is its own edit.
         if adjustment.locked.is_none() {
             adjustment.locked = current.locked;
         }
-        // ...and the place in the stack (an adjustment sent without one keeps it).
         if adjustment.z.is_none() {
             adjustment.z = current.z;
         }
@@ -563,9 +528,6 @@ impl Editor {
             joined,
         })
     }
-    /// Show only part of an image: `rect` is `[x0, y0, x1, y1]` in the image's native size,
-    /// clamped to the image. One undoable edit that also moves and scales the item so its box
-    /// is the visible part; a rect covering the whole image shows all of it again.
     pub fn crop_item(&mut self, page: usize, id: &str, rect: [f64; 4]) -> Result<()> {
         let frame = |item: &Item| (item_geometry(item), item.object.as_ref().map(image_frame));
         let (g, frame) = if let Some(item) = self.page(page)?.items.iter().find(|i| i.id == id) {
@@ -594,7 +556,6 @@ impl Editor {
         if !(r[2] - r[0] > 1e-3 && r[3] - r[1] > 1e-3) {
             return Err(Error::new(0, "The crop is empty"));
         }
-        // Native units to page units along the item's own axes, from the current crop.
         let kx = g.bounds[2] * a.scale[0] / (current[2] - current[0]);
         let ky = g.bounds[3] * a.scale[1] / (current[3] - current[1]);
         let d = [
@@ -623,8 +584,6 @@ impl Editor {
             joined: false,
         })
     }
-    /// Several items in one edit (a graph or table being drawn again); `joined` undoes it
-    /// with the edit before it.
     pub fn remove_items(&mut self, page: usize, ids: &[String], joined: bool) -> Result<()> {
         let unique: std::collections::HashSet<_> = ids.iter().collect();
         if ids.is_empty() || unique.len() != ids.len() {
@@ -649,7 +608,6 @@ impl Editor {
         let adjustments = self.adjustments(page);
         let a = adjustments.get(id).copied().cloned().unwrap_or_default();
         let mut out = json!({"id":id,"page":page,"bounds":g.bounds,"base_rotation":g.rotation,"base_width":g.width,"base_rgba":g.rgba,"styled":g.styled,"kind":g.kind,"adjustment":a});
-        // Closed drawn shapes: their fill now (null for an outline), for the menu.
         if let Some(fill) = self.closed_shape(page, id) {
             out["fill"] =
                 json!(a
@@ -657,7 +615,6 @@ impl Editor {
                     .filter(|f| f[3] > 0.)
                     .or(if a.fill.is_some() { None } else { fill }));
         }
-        // Images: their native size and visible part, for the crop handles.
         if g.kind == "image" {
             let object = if let Some(item) = self.page(page)?.items.iter().find(|i| i.id == id) {
                 item.object.clone()
@@ -702,15 +659,12 @@ impl Editor {
             None => Ok(None),
         }
     }
-    /// The topmost item under a point, locked ones included, for the Lock tool.
     pub fn pick_lockable(&self, page: usize, p: [f64; 2], tolerance: f64) -> Result<Option<Value>> {
         Ok(self.pick(page, p, tolerance, true)?.map(|id| {
             let locked = self.is_locked(page, &id);
             json!({"id": id, "page": page, "locked": locked, "bounds": self.current_bounds(page, &id).ok()})
         }))
     }
-    /// The topmost visible timed stroke under a point, including strokes on locked layers
-    /// or locked in place, for jumping to the audio recorded when it was written.
     pub fn pick_timed(&self, page: usize, p: [f64; 2], tolerance: f64) -> Result<Option<String>> {
         if p.iter().any(|n| !n.is_finite())
             || !tolerance.is_finite()
@@ -752,7 +706,6 @@ impl Editor {
         }
         Ok(None)
     }
-    /// Axis-aligned bounds of an item as it now sits (adjustments applied).
     pub(crate) fn current_bounds(&self, page: usize, id: &str) -> Result<[f64; 4]> {
         let g = self.geometry(page, id)?;
         let adjustments = self.adjustments(page);
@@ -782,8 +735,6 @@ impl Editor {
         let skip = |id: &str, native: bool| {
             !include_locked && adjustments.get(id).and_then(|a| a.locked).unwrap_or(native)
         };
-        // Top to bottom as drawn: a picture laid over a text box or over ink is found before
-        // them, whichever kind of item each one is.
         for layer in self
             .layers()
             .iter()
@@ -834,8 +785,6 @@ impl Editor {
         }
         Ok(None)
     }
-    /// A page's live items in one layer, bottom to top as they are drawn, each with its place
-    /// in the stack (`stack_place`). Tape is listed where it sits, though drawn over the rest.
     pub(crate) fn layer_stack<'a>(
         &'a self,
         page: usize,
@@ -880,14 +829,9 @@ impl Editor {
             .map(|(place, _, (id, entry))| (id, place, entry))
             .collect())
     }
-    /// Bring an item to the front of its layer (`front`), send it to the back (`back`), or
-    /// move it one step: over the next item above it that it overlaps (`forward`), or under
-    /// the next one below (`backward`). One undoable edit; nothing when it is already there.
     pub fn restack_item(&mut self, page: usize, id: &str, to: &str) -> Result<()> {
         self.restack(page, id, to, false)
     }
-    /// Several items (a group, a graph) to the front or the back, keeping their order among
-    /// themselves. One undoable edit.
     pub fn restack_items(&mut self, page: usize, ids: &[String], to: &str) -> Result<()> {
         if let [id] = ids {
             return self.restack(page, id, to, false);
@@ -898,8 +842,6 @@ impl Editor {
         for id in ids {
             self.editable_layer(page, id)?;
         }
-        // Bottom to top as drawn; the bottom one goes to the front first, the top one to the
-        // back first, so they end in the order they were in.
         let mut ordered = Vec::new();
         for layer in self.layers() {
             for (id, ..) in self.layer_stack(page, layer.id)? {
@@ -938,7 +880,6 @@ impl Editor {
                 self.current_bounds(page, id),
                 self.current_bounds(page, &stack[k].0),
             ) {
-                // Boxes are `[x, y, width, height]`.
                 (Ok(a), Ok(b)) => {
                     a[0] <= b[0] + b[2]
                         && b[0] <= a[0] + a[2]
@@ -948,7 +889,6 @@ impl Editor {
                 _ => false,
             }
         };
-        // Between two places: halfway when they share a band, else just past the first.
         let between = |from: [f64; 2], to: Option<[f64; 2]>, step: f64| match to {
             Some(t) if t[0] == from[0] => [from[0], (from[1] + t[1]) / 2.],
             _ => [from[0], from[1] + step],
@@ -967,7 +907,6 @@ impl Editor {
             "front" | "back" => return Ok(()),
             _ => return Err(Error::new(0, "Unknown place in the stack")),
         };
-        // Halving the gap between two neighbours many times runs out of room.
         if stack.iter().any(|(key, place)| key != id && *place == z) {
             return Err(Error::new(0, "This item cannot move further this way"));
         }

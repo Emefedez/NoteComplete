@@ -1,15 +1,8 @@
-// The kit's editor shell (docs/PREFAB-MODULES-GUIDE.md): what a custom module's editor is
-// built in, the same frame as the chart and diagram editors. A bar (undo, redo, the editor's
-// title, help, Cancel and Insert/Apply), an optional palette on the left, the canvas, the
-// properties panel on the right (both panels resizable and remembered), and a status line.
-// Keys: Esc cancels, Ctrl Enter applies, Ctrl Z / Ctrl Shift Z undo and redo; fingers and pen
-// as on the pages (two- and three-finger taps undo and redo; a hovering pen shows a ring).
 import { icon } from '../../icons.js';
 import { resizablePanels } from '../../panel-resize.js';
 import { cheatSheet } from '../../cheat-sheet.js';
 import { editorTouch } from '../../editor-touch.js';
 
-// The kit's stylesheet, once (over a note and on an editor's own page alike).
 export function loadKitStyles() {
   if (typeof document === 'undefined' || document.querySelector('link[data-prefab-kit]')) return;
   const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./kit.css', import.meta.url).href });
@@ -30,10 +23,6 @@ export function button(iconName, label, { primary = false, iconOnly = false, tit
   return b;
 }
 
-// `root`: an empty element filling its window. `title`: the editor's name. `applyLabel`:
-// "Insert" or "Apply". `onApply()`, `onCancel()`. `undo`/`redo`: functions, or null for no
-// history. `palette`/`panel`: whether those columns exist. `help`: cheat sheet sections
-// (cheat-sheet.js), or null. `id`: names the remembered panel widths.
 export function editorShell(root, { id = 'module', title = '', applyLabel = 'Insert', onApply, onCancel, undo = null, redo = null, palette = false, panel = true, help = null } = {}) {
   loadKitStyles();
   root.classList.add('pk-editor');
@@ -57,11 +46,10 @@ export function editorShell(root, { id = 'module', title = '', applyLabel = 'Ins
     ...(paletteEl ? [{ panel: paletteEl, variable: '--pk-left', side: 'left', key: `${id}-left`, min: 110, max: 360 }] : []),
     ...(panelEl ? [{ panel: panelEl, variable: '--pk-right', side: 'right', key: `${id}-right`, min: 200, max: 640 }] : []),
   ]);
-  // Collapsible edge tabs (little arrow tabs hugging each sidebar's inner edge, like Pages).
   const collapseTabs = [];
   const makeCollapseTab = (side, cls, targetEl, storeKey, label) => {
     let open = true;
-    try { open = localStorage.getItem(`notecomplete-panel-collapsed:${storeKey}`) !== '1'; } catch { /* Optional. */ }
+    try { open = localStorage.getItem(`notecomplete-panel-collapsed:${storeKey}`) !== '1'; } catch {   }
     const tab = make('button', { type: 'button', className: 'panel-collapse-tab' });
     tab.dataset.side = side;
     const place = () => {
@@ -86,7 +74,7 @@ export function editorShell(root, { id = 'module', title = '', applyLabel = 'Ins
     };
     tab.onclick = () => {
       open = !open;
-      try { localStorage.setItem(`notecomplete-panel-collapsed:${storeKey}`, open ? '0' : '1'); } catch { /* Optional. */ }
+      try { localStorage.setItem(`notecomplete-panel-collapsed:${storeKey}`, open ? '0' : '1'); } catch {   }
       sync();
     };
     main.append(tab);
@@ -119,8 +107,6 @@ export function editorShell(root, { id = 'module', title = '', applyLabel = 'Ins
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); return redo?.(); }
     if (e.key === '?' && help) { e.preventDefault(); toggleHelp(); }
   };
-  // Keys reach the editor also when the focus fell out of it (a list redrawn under the
-  // pointer leaves it on the page): pressed with the focus on the page or on the editor's window.
   const stray = (e) => {
     if (!root.isConnected || root.contains(e.target)) return;
     if (e.target === document.body || e.target === document.documentElement || (e.target instanceof Element && e.target.contains(root))) { keys(e); if (e.defaultPrevented) e.stopPropagation(); }
@@ -131,20 +117,17 @@ export function editorShell(root, { id = 'module', title = '', applyLabel = 'Ins
   let sayTimer = 0;
   return {
     bar, palette: paletteEl, canvas, panel: panelEl, status, applyBtn,
-    // A message in the status line; an error stays until the next one.
     say(text, error = false) {
       clearTimeout(sayTimer);
       status.textContent = text || '';
       status.classList.toggle('error', !!error);
       if (text && !error) sayTimer = setTimeout(() => { status.textContent = ''; }, 6000);
     },
-    // Undo/redo buttons follow the history: `canUndo`, `canRedo`.
     history(canUndo, canRedo) { if (undoBtn) undoBtn.disabled = !canUndo; if (redoBtn) redoBtn.disabled = !canRedo; },
     destroy() { clearTimeout(sayTimer); tabObserver?.disconnect(); sheet?.destroy?.(); fingers.destroy(); sides.destroy(); root.removeEventListener('keydown', keys); document.removeEventListener('keydown', stray, true); root.replaceChildren(); root.classList.remove('pk-editor'); },
   };
 }
 
-// Properties: a labelled field, and the usual inputs, each calling `change(value)` as it changes.
 export const field = (label, input, hint = '') => make('label', { className: 'pk-field' }, make('span', { textContent: label }), input, hint && make('small', { textContent: hint }));
 export function textInput(value, change, { placeholder = '' } = {}) {
   const i = make('input', { type: 'text', value: value ?? '', placeholder, spellcheck: false });
@@ -168,12 +151,9 @@ export function selectInput(options, value, change) {
   s.onchange = () => change(s.value);
   return s;
 }
-// A list of rows (points, bars…): `row(item, update, i)` builds a row's inputs; rows can be
-// added (`blank()` gives a new item), moved and removed. `change(list)` after each change.
 export function listInput(items, { row, blank, change, addLabel = 'Add' }) {
   const box = make('div', { className: 'pk-list' });
   let list = structuredClone(items || []);
-  // Redrawn after a row is added, moved or removed; the focus goes back to that button's place.
   const draw = (focus = null) => {
     box.replaceChildren(...list.map((item, i) => {
       const update = (next) => { list[i] = { ...list[i], ...next }; change(structuredClone(list)); };

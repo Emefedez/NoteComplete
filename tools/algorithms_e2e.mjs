@@ -1,10 +1,3 @@
-// Browser check of the algorithms module (apps/reader/prefabs/algorithms; Chromium, after a
-// web build): Insert prefab lists the algorithms as "Topic: Algorithm" cards; a card opens the
-// player in a movable window; play, step, the keys and the timeline move through the steps
-// with the code line, variables and changes following; the catalog is grouped and searched;
-// a new input runs it again; "Show this step on the page" puts that step on the page; its menu
-// opens it again at that step.
-//   node tools/algorithms_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -24,7 +17,6 @@ try {
   await sleep(500);
   const IMAGES = '.sheet[data-page="0"] .render [data-item^="image:"]';
 
-  // 1. The picker: an Algorithms group, cards named "Topic: Algorithm".
   await p.evaluate(() => document.getElementById('insertGraph').click());
   await p.locator('.prefab-grid').waitFor();
   await p.click('.prefab-picker [data-group="algorithms"]');
@@ -35,7 +27,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'picker.png' });
   console.log('· Insert prefab → Algorithms: the cards, by topic and name');
 
-  // 2. The player in a movable window.
   await p.click('.prefab-card:has(strong:text-is("Greedy: Dijkstra"))');
   const win = p.locator('.pk-window.pk-module-window');
   await win.locator('.alg-stage svg').waitFor();
@@ -60,7 +51,6 @@ try {
   assert.match(await caption(), /^Done\. Shortest distances from A: A 0, B 3, C 2, D 8, E 10, F 12/);
   await p.keyboard.press('Home');
   assert.match(await count(), /^1 \//);
-  // Play, then pause with Space.
   await win.locator('.alg-speed select').selectOption('4');
   await p.keyboard.press('Space');
   await sleep(1300);
@@ -69,7 +59,6 @@ try {
   assert.ok(played > 2, `it played (${played})`);
   await sleep(500);
   assert.equal(Number((await count()).split('/')[0]), played, 'and paused');
-  // Scrub the timeline to step 14.
   await win.locator('.alg-timeline').evaluate((el) => { el.value = '13'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   assert.match(await count(), /^14 \//);
   assert.ok(await win.locator('.alg-vars dt').count() > 0, 'variables shown');
@@ -77,7 +66,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'player-dijkstra.png' });
   console.log('· the player: step, arrows, Home/End, play/pause, speed, scrub; code line and variables follow');
 
-  // 3. The catalog: search, topics, and another algorithm.
   await win.locator('.alg-search').fill('heap');
   const found = await win.locator('.alg-item strong').allTextContents();
   assert.deepEqual(found, ['Heaps: Heapsort', 'Heaps: Insert and remove the maximum']);
@@ -93,7 +81,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'player-heapsort.png' });
   console.log('· the catalog: grouped headings, search, another algorithm');
 
-  // 4. Input: the knapsack with new items runs again; a broken one is said.
   await win.locator('.alg-search').fill('knapsack');
   await win.locator('.alg-item[data-algorithm="knapsack"]').click();
   await win.locator('.alg-tabs button[data-tab="input"]').click();
@@ -113,7 +100,6 @@ try {
   assert.match(await caption(), /Best value 14 with Gold, Bronze/);
   console.log('· input: a new input runs it again; a broken one is said and goes when fixed');
 
-  // 5. A graph input: Dijkstra from another vertex, the drawing follows the edge list.
   await win.locator('.alg-tabs button[data-tab="catalog"]').click();
   await win.locator('.alg-search').fill('');
   await win.locator('.alg-item[data-algorithm="bfs"]').click();
@@ -132,13 +118,11 @@ try {
   await p.keyboard.press('End');
   assert.match(await caption(), /breadth-first order C, B, D, A, E/);
   if (DIR) await p.screenshot({ path: DIR + 'player-graph-input.png' });
-  // Undo goes back to the start vertex A.
   await win.locator('.pk-bar button[aria-label^="Undo"]').click();
   await p.keyboard.press('End');
   assert.match(await caption(), /breadth-first order A, B, E, C, D/);
   console.log('· graph input: edge list, drag a vertex, start vertex; undo');
 
-  // With a screenshots folder: every algorithm in the player, at its middle step.
   if (DIR) {
     await win.locator('.alg-tabs button[data-tab="catalog"]').click();
     for (const id of await win.locator('.alg-item').evaluateAll((els) => els.map((e) => e.dataset.algorithm))) {
@@ -151,7 +135,6 @@ try {
     }
   }
 
-  // 6. Back to Dijkstra; step 14 on the page.
   await win.locator('.alg-tabs button[data-tab="catalog"]').click();
   await win.locator('.alg-item[data-algorithm="dijkstra"]').click();
   await win.locator('.alg-timeline').evaluate((el) => { el.value = '13'; el.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -164,7 +147,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'page.png' });
   console.log('· "Show this step on the page": inserted');
 
-  // 7. Its menu opens it again at that step.
   const img = await p.locator(IMAGES).last().boundingBox();
   await p.mouse.click(img.x + img.width / 2, img.y + img.height / 2, { button: 'right' });
   await p.locator('.context-menu').waitFor();
@@ -182,7 +164,6 @@ try {
   assert.equal(await p.locator(IMAGES).count(), before + 1, 'applied in place');
   console.log('· edited again from its menu at its step; Ctrl Enter applies the next one');
 
-  // 8. The module's own menu entries: Edit code… (large, read only), Edit input…, Play….
   const menuOn = async () => {
     const box = await p.locator(IMAGES).last().boundingBox();
     await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
@@ -192,7 +173,6 @@ try {
   const more = await p.locator('.context-menu button span').allTextContents();
   for (const entry of ['Play…', 'Edit input…', 'Edit code…']) assert.ok(more.includes(entry), `its menu: ${more}`);
   await p.click('.context-menu button:has-text("Edit code…")');
-  // Dijkstra has a Java version: Edit code… opens it as a program of your own.
   await win.locator('.alg-code-edit textarea').waitFor();
   const asJava = await win.locator('.alg-code-edit textarea').inputValue();
   assert.match(asJava, /public class Algorithm/);
@@ -202,7 +182,6 @@ try {
   await menuOn();
   await p.click('.context-menu button:has-text("Edit Greedy: Dijkstra")');
   await win.locator('.alg-stage svg').waitFor();
-  // A long line: scrolled sideways so its text is in sight, or wrapped on request.
   await win.locator('.alg-timeline').evaluate((el) => { el.value = '13'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await sleep(300);
   const sideways = await win.locator('.alg-code').evaluate((el) => { const on = el.querySelector('.alg-line.on code'); const r = on.getBoundingClientRect(), box = el.getBoundingClientRect(); const indent = on.textContent.match(/^\s*/)[0].length * (r.width / on.textContent.length); return { start: r.left + indent - box.left, width: box.width, scrolls: el.scrollWidth > el.clientWidth }; });
@@ -227,7 +206,6 @@ try {
   await win.waitFor({ state: 'detached' });
   console.log('· its menu: Play…, Edit input…, Edit code… (as Java); long lines in sight, wrap');
 
-  // 9. A narrow window: the panels still fit (and resize by their grips).
   await p.setViewportSize({ width: 980, height: 720 });
   await menuOn();
   await p.click('.context-menu button:has-text("Edit Greedy: Dijkstra")');
@@ -239,9 +217,6 @@ try {
   await win.waitFor({ state: 'detached' });
   console.log('· a narrow window');
 
-  // 10. Java: a program of your own, run in the worker, stepped, put on the page, and opened
-  // again from its menu (Edit code…) with its source; a compile error points at its line;
-  // a built-in runs its Java version.
   await p.setViewportSize({ width: 1400, height: 900 });
   await p.evaluate(() => document.getElementById('insertGraph').click());
   await p.locator('.prefab-grid').waitFor();
@@ -284,7 +259,6 @@ try {
   await win.locator('.alg-code-edit textarea').waitFor();
   assert.equal(await win.locator('.alg-code-edit textarea').inputValue(), PROGRAM, 'its source came back');
   assert.equal(await caption(), javaCaption, 'at its step');
-  // A compile error: said with its line, marked in the pane.
   await win.locator('.alg-code-edit textarea').fill(PROGRAM.replace('int total = 0;', 'int total = ;'));
   await win.locator('.alg-tabs button[data-tab="input"]').click();
   await win.locator('.alg-run').click();
@@ -295,7 +269,6 @@ try {
   await p.keyboard.press('Escape');
   await win.waitFor({ state: 'detached' });
   console.log('· Edit code… opens its source; a compile error points at its line');
-  // A built-in through its Java version.
   await p.evaluate(() => document.getElementById('insertGraph').click());
   await p.locator('.prefab-grid').waitFor();
   await p.click('.prefab-card:has(strong:text-is("Recursion: Factorial"))');

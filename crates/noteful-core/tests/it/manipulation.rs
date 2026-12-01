@@ -58,7 +58,6 @@ fn closed_shapes_change_fill_and_open_ones_refuse_it() {
     );
     let patch = e.item_patch(0, "new:0").unwrap();
     assert!(patch["svg"].as_str().unwrap().contains("fill"));
-    // Alpha 0 takes it away again; undo brings it back.
     e.adjust_item(
         0,
         "new:0",
@@ -264,7 +263,6 @@ fn locking_in_place_blocks_edits_until_unlocked_and_survives_reload() {
     let mut e = Editor::open(crate::samples::BLANK).unwrap();
     e.add_line(0, line()).unwrap();
     e.set_locked(0, "new:0", true).unwrap();
-    // Locked: not picked for selection, not moved, not erased, not removed.
     assert!(e.pick_item(0, [60., 10.], 2.).unwrap().is_none());
     let found = e.pick_lockable(0, [60., 10.], 2.).unwrap().unwrap();
     assert_eq!(
@@ -276,18 +274,15 @@ fn locking_in_place_blocks_edits_until_unlocked_and_survives_reload() {
     assert!(e.remove_item(0, "new:0").is_err());
     let view = e.view(0).unwrap();
     assert_eq!(view["locked"][0]["id"], "new:0");
-    // Locking and a move cannot share one edit.
     let mut both = adjustment();
     both.locked = Some(false);
     assert!(e.adjust_item(0, "new:0", both).is_err());
-    // The lock is saved in the project and undoable.
     let restored = Editor::open_project(&e.save_project().unwrap()).unwrap();
     assert_eq!(restored.view(0).unwrap()["locked"], view["locked"]);
     e.undo();
     assert!(e.pick_item(0, [60., 10.], 2.).unwrap().is_some());
     e.redo();
     e.set_locked(0, "new:0", false).unwrap();
-    // A move after unlocking keeps it unlocked (the adjustment omits `locked`).
     e.adjust_item(0, "new:0", adjustment()).unwrap();
     assert_eq!(e.view(0).unwrap()["locked"].as_array().unwrap().len(), 0);
     assert_eq!(e.erase_path(0, &[[110., 50.]], 1.).unwrap(), 1);
@@ -302,8 +297,6 @@ fn cropping_an_image_shows_part_of_it_and_survives_export() {
     assert_eq!(info["kind"], "image");
     let [sw, sh]: [f64; 2] = serde_json::from_value(info["native"].clone()).unwrap();
     let b: [f64; 4] = serde_json::from_value(info["bounds"].clone()).unwrap();
-    // Keep the top-left quarter: the box halves and stays anchored at the top left
-    // (for an unrotated image).
     e.crop_item(0, "object:0", [0., 0., sw / 2., sh / 2.])
         .unwrap();
     let after = e.selection(0, "object:0").unwrap();
@@ -326,7 +319,6 @@ fn cropping_an_image_shows_part_of_it_and_survives_export() {
         .as_str()
         .unwrap()
         .contains("nc-crop-"));
-    // Cropping again to the whole image shows all of it, at the original size.
     let mut again = reopened;
     again.crop_item(0, "object:0", [0., 0., sw, sh]).unwrap();
     let full = again.selection(0, "object:0").unwrap();
@@ -373,7 +365,6 @@ fn a_group_moved_as_one_is_undone_as_one() {
     );
     e.redo();
     assert_eq!(e.view(0).unwrap()["edit_count"], 6);
-    // Kept in projects.
     let mut again = Editor::open_project(&e.save_project().unwrap()).unwrap();
     again.undo();
     assert_eq!(again.view(0).unwrap()["edit_count"], 3);
@@ -387,7 +378,6 @@ fn a_group_moved_as_one_is_undone_as_one() {
 #[test]
 fn tape_and_flat_shape_selection_encompasses_visual_bounds() {
     let mut e = Editor::open(crate::samples::BLANK).unwrap();
-    // Horizontal added tape: ribbon spans full [100..300] x [188..212].
     let mut horiz_tape = Line::new(vec![[100., 200.], [300., 200.]], 24., [0.9, 0.7, 0.2, 1.]);
     horiz_tape.tool = 2;
     horiz_tape.square = true;
@@ -397,7 +387,6 @@ fn tape_and_flat_shape_selection_encompasses_visual_bounds() {
         serde_json::json!([100., 188., 200., 24.])
     );
 
-    // Vertical added tape: ribbon spans [385..415] x [80..260].
     let mut vert_tape = Line::new(vec![[400., 80.], [400., 260.]], 30., [0.9, 0.7, 0.2, 1.]);
     vert_tape.tool = 2;
     e.add_line(0, vert_tape).unwrap();
@@ -406,7 +395,6 @@ fn tape_and_flat_shape_selection_encompasses_visual_bounds() {
         serde_json::json!([385., 80., 30., 180.])
     );
 
-    // Straight shape line: zero-height centerline expands by stroke radius so H is selectable.
     let mut straight_shape = Line::new(vec![[50., 50.], [150., 50.]], 6., [0., 0., 0., 1.]);
     straight_shape.shape = Some(Shape {
         kind: ShapeKind::Line,
@@ -420,7 +408,6 @@ fn tape_and_flat_shape_selection_encompasses_visual_bounds() {
         serde_json::json!([47., 47., 106., 6.])
     );
 
-    // Re-exporting native .noteful and opening imported stroke tape keeps full tape bounds.
     let exported = e.export_noteful().unwrap();
     let reopened = Editor::open(&exported).unwrap();
     let view = reopened.view(0).unwrap();

@@ -1,7 +1,3 @@
-// Export pages as they are shown: every page as one PDF (the Rust core binds
-// the pages, drawn here as JPEGs, see page_pdf.rs), the current page as an
-// image in a chosen format, or the current page as SVG, plus the Export dialog
-// and menu wiring.
 import { UNITS_PER_POINT } from './insert-pages.js';
 import { icon } from './icons.js';
 
@@ -10,9 +6,8 @@ export const IMAGE_TYPES = [
   { id: 'webp', label: 'WebP', mime: 'image/webp', ext: 'webp', quality: 0.85, hint: 'smallest' },
   { id: 'png', label: 'PNG', mime: 'image/png', ext: 'png', hint: 'lossless, larger' },
 ];
-const PAGE_WIDTH = 1800; // pixels per drawn page (about 220 dpi on A4)
+const PAGE_WIDTH = 1800;
 
-// JPEG pages packed one after another, with the layout the core reads.
 export function packPages(pages) {
   const total = pages.reduce((n, p) => n + p.bytes.length, 0), data = new Uint8Array(total), layout = [];
   let offset = 0;
@@ -24,27 +19,22 @@ export function packPages(pages) {
   return { data, layout: JSON.stringify(layout) };
 }
 
-// The page's SVG to save as a file, as it is in the note: the paper and the PDF inside it.
 export async function pageSvg(p, { pdfImage, backgroundPlacement, chinese = null } = {}) {
-  // The page's SVG: on a PDF page a raster <canvas> comes before it (it is added below).
   const svg = p.render.querySelector(':scope > svg').cloneNode(true);
   if (p.render.dataset.paper) {
     svg.querySelector('[data-background] > rect')?.setAttribute('fill', p.render.dataset.paper);
     svg.style.isolation = 'isolate';
   }
-  // Pinyin over Chinese as the Export dialog says, and the font for it (chinese/).
   if (chinese) {
     const ruby = chinese.ruby();
     if (ruby && !svg.querySelector('.zh-ruby')) await chinese.rubySvg(svg, { force: true }).catch(() => {});
     if (!ruby) for (const g of svg.querySelectorAll('.zh-ruby')) g.remove();
     await chinese.embedFont(svg);
   }
-  // Fast zoom sharpening's on-screen part is for the window, not the file.
   for (const detail of svg.querySelectorAll('.pdf-detail')) detail.remove();
   const raster = p.render.querySelector(':scope > canvas.pdf-raster');
   if (raster && p.view?.pdf_background && pdfImage && backgroundPlacement)
     svg.querySelector('[data-background]')?.append(pdfImage(raster.toDataURL('image/png'), backgroundPlacement(p.view.pdf_background, p.size)));
-  // A blob: URL means nothing outside this window.
   for (const image of svg.querySelectorAll('image[href^="blob:"]')) {
     const blob = await (await fetch(image.getAttribute('href'))).blob();
     image.setAttribute('href', await new Promise((resolve, reject) => {
@@ -81,7 +71,6 @@ export function pageExporter({
   $ = null,
   doc = typeof document !== 'undefined' ? document : null,
 }) {
-  // One page drawn as shown (tape included), with its size in points.
   async function draw(index) {
     const { canvas, scale } = await pageCanvas(index, PAGE_WIDTH, { exporting: true });
     const widthPt = canvas.width / scale / UNITS_PER_POINT, heightPt = canvas.height / scale / UNITS_PER_POINT;
@@ -132,8 +121,6 @@ export function pageExporter({
       job.fail(error.message);
     }
   }
-  // The Markdown document and its notes (which live outside the note's session for text
-  // files) as one PDF, keeping the marks, maths, figures and pinyin the reader shows.
   async function markdownPdf({ keepSource = true } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
     try {
@@ -195,7 +182,6 @@ export function pageExporter({
     if ($('nativeMarkdown')) $('nativeMarkdown').onclick = () => save(true, 'markdown');
     if ($('exportProject')) $('exportProject').onclick = () => save(true, 'project');
     if ($('exportPdf')) $('exportPdf').onclick = () => { closeMenus(); if (!busy()) pdf(); };
-    // Keep the PDF options available even when only one format applies.
     if ($('exportPdfMenu')) $('exportPdfMenu').onclick = (e) => {
       e.stopPropagation();
       const types = $('pdfKinds');
@@ -218,7 +204,6 @@ export function pageExporter({
         b.dataset.palette = `Export page as ${t.label}`;
         const label = doc.createElement('b');
         label.textContent = t.label;
-        // Three compact buttons in one row: just an icon and the format name.
         const svg = icon('image', doc);
         if (svg) b.prepend(svg);
         b.append(label);

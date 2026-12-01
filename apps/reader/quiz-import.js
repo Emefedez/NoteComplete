@@ -1,8 +1,3 @@
-// A quiz from the Markdown that Quiz Toolkit exports ("Save for NoteComplete"): one quiz per
-// "## N. Title" section, one question per "### Qn · kind — badge" heading, the stem in bold,
-// options as "- A. text" with ✅ on the right one, and ![](image) lines (data URLs) that become the
-// question's `images`. Multiple choice (2–9 options, one or several ✅) can be a quiz question;
-// matching, blanks and the like are counted as skipped.
 import { PACK_FORMAT, PACK_VERSION } from './study-pack.js';
 
 const IMAGE = /!\[[^\]]*\]\(([^)\s]+)\)/g;
@@ -31,7 +26,6 @@ export function parseQuestion(block) {
   }
   const question = unbold(stem.join('\n').trim());
   if (!question) return { skip: 'type' };
-  // Options but no marked answer: nothing to grade with. No options (match, blanks, …) or no usable answer: not a quiz question.
   if (options.length >= 2 && options.length <= 9 && right.length === 0) return { skip: 'no answer' };
   if (options.length < 2 || options.length > 9 || !right.length) return { skip: 'type' };
   const out = { question, options, answer: right[0] };
@@ -41,7 +35,6 @@ export function parseQuestion(block) {
   return { question: out };
 }
 
-// Returns { quizzes, skipped, skippedNoAnswer }.
 export function quizzesFromMarkdown(md, { now = Date.now() } = {}) {
   const quizzes = [];
   let skipped = 0, skippedNoAnswer = 0;
@@ -57,11 +50,9 @@ export function quizzesFromMarkdown(md, { now = Date.now() } = {}) {
   return { quizzes, skipped, skippedNoAnswer };
 }
 
-// A study pack of those quizzes, to go through the same import as a .ncstudy file.
 export function packFromMarkdown(md, title = 'Imported quizzes') {
   const { quizzes, skipped, skippedNoAnswer } = quizzesFromMarkdown(md);
   if (!quizzes.length) throw Error('No multiple-choice questions with a marked answer were found in this Markdown.');
-  // Pictures saved as separate files (Quiz Toolkit's Save All .md) cannot come along: only inline ones do.
   const missingImages = [...String(md).matchAll(/!\[[^\]]*\]\((?!data:|https?:)[^)]+\)/g)].length;
   return { pack: { format: PACK_FORMAT, version: PACK_VERSION, title, created: Date.now(), quizzes }, skipped, skippedNoAnswer, missingImages };
 }

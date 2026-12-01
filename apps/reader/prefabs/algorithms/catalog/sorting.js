@@ -1,6 +1,3 @@
-// Quicksort (partition around the last value) and mergesort counting inversions (divide and
-// conquer, activity 10: the merge counts, for each value of the right half that goes first,
-// the values still left in the left half).
 import { lineFinder, ints, rng } from './common.js';
 
 const quickSource = `public static void quickSort(int[] array, int i, int j) {

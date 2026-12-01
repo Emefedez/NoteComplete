@@ -1,12 +1,7 @@
-// The Chinese input controller (docs/CHINESE-INPUT.md §5.1–5.2, §15.4–5).
-// imeReduce is pure (tested in Node): keys in, the new state and what to do out.
-// attachIme wires it to a textarea, input or contenteditable; chineseField does that for the
-// app's other fields, with the remembered mode and a small 中 button.
 import { readingOf } from './pinyin.js';
 import { zhSettings, fieldMode, setFieldMode, zhEverUsed } from './settings.js';
 
 export const IME_MODES = ['off', 'hanzi'];
-// Ctrl+Shift+Space and the 中 button: Off ↔ Hanzi.
 export const nextMode = (mode) => (mode === 'hanzi' ? 'off' : 'hanzi');
 const normalizeMode = (mode) => (mode === 'hanzi' ? 'hanzi' : 'off');
 
@@ -17,7 +12,6 @@ const PAGE_KEYS = { PageUp: -1, PageDown: 1, '-': -1, '=': 1 };
 
 export const imeInitial = (mode = 'off', opts = {}) => ({
   mode: normalizeMode(mode), latin: false, composing: false, buffer: '', chosen: [], cands: null, page: 0, sel: 0, justChose: false,
-  // Space held in Hanzi mode (it chooses on release); chord: a digit or letter was pressed while held.
   spaceHeld: false, chord: false, hadInput: false,
   opts: { perPage: 9, fullWidth: false, enter: 'choose', digits: 'tone', ...opts },
 });
@@ -27,14 +21,11 @@ const typed = (s) => s.chosen.map((c) => c.text).join('');
 const fresh = (s) => !!s.cands && s.cands.input === s.buffer && !s.cands.loading;
 const items = (s) => (fresh(s) ? s.cands.items || [] : []);
 
-// Choosing candidate `i` (index in the whole list): all of the input → commit; part of it →
-// kept with the rest still to choose (Backspace undoes it).
 function choose(s, i) {
   const item = items(s)[i];
   if (!item) return { state: s, handled: true };
   const learn = { input: s.buffer.slice(0, item.consumed ?? s.buffer.length), item };
   const used = Math.max(1, item.consumed ?? s.buffer.length);
-  // Several choices for one input (小 + 明): learnt as one word too (learnSeq).
   if (used >= s.buffer.length) return { state: clear(s), handled: true, commit: typed(s) + item.text, learn, ...(s.chosen.length ? { learnSeq: [...s.chosen.map((c) => c.item), item] } : {}) };
   const buffer = s.buffer.slice(used);
   return { state: { ...s, buffer, chosen: [...s.chosen, { text: item.text, input: s.buffer.slice(0, used), item }], cands: null, page: 0, sel: 0, justChose: true }, handled: true, query: buffer, learn };
@@ -64,10 +55,6 @@ function page(s, delta) {
   return { state: { ...s, page: p, sel: p * per }, handled: true };
 }
 
-// state: from imeInitial; k: {key, shift, ctrl, alt, meta, composing} for a key, or
-// {type: 'cands', input, items, loading}, {type: 'composition', active}, {type: 'latin'}, {type: 'mode', mode}.
-// → {state, handled (the key is ours: preventDefault), commit (text to insert), pass (insert, then let the key through),
-//    query (ask for candidates of this input), learn ({input, item}), wait (run this key again when candidates arrive)}.
 export function imeReduce(state, k) {
   const s = { ...imeInitial(), ...state };
   if (k.type === 'cands') {
@@ -75,8 +62,6 @@ export function imeReduce(state, k) {
     return { state: { ...s, cands: { input: k.input, items: k.items || [], loading: !!k.loading, reading: k.reading || '' }, page: 0, sel: 0 } };
   }
   if (k.type === 'composition') return { state: { ...clear(s), composing: !!k.active, spaceHeld: false, chord: false, hadInput: false } };
-  // Hanzi mode: holding Space never spams spaces. With empty buffer, releasing without typing a
-  // digit or letter inserts one space; with pinyin typed, Space chooses on release (or Space+digit picks).
   if (k.type === 'spaceDown') {
     if (s.spaceHeld) {
       return (s.mode !== 'off' && !s.latin && !s.composing)
@@ -84,7 +69,6 @@ export function imeReduce(state, k) {
         : { state: { ...s, spaceHeld: false, chord: false, hadInput: false } };
     }
     if (s.mode === 'off' || s.latin || s.composing) return { state: s };
-    // Never start a new space commit from a stray key-repeat event.
     if (k.repeat) return { state: s, handled: true };
     return { state: { ...s, spaceHeld: true, chord: false, hadInput: !!(s.buffer || s.chosen.length) }, handled: true };
   }
@@ -126,9 +110,6 @@ export function imeReduce(state, k) {
   }
   const key = k.key;
   if (s.mode === 'off' || s.latin || s.composing || k.composing || !key) return { state: s };
-  // Rolled keys (the next key pressed before Space is released):
-  // - with pinyin buffered: Space's choice first, then the rolled key;
-  // - with empty buffer: no space inserted; start filling with the key immediately.
   if (s.spaceHeld && !s.chord && !/^[0-9]$/.test(key) && !MODS.includes(key)) {
     if (!s.buffer && !s.chosen.length) {
       return imeReduce({ ...s, chord: true }, k);
@@ -139,11 +120,8 @@ export function imeReduce(state, k) {
     return { ...next, commit: (first.commit || '') + (next.commit || '') || undefined, learn: first.learn || next.learn, learnSeq: first.learnSeq || next.learnSeq, query: next.query ?? first.query };
   }
   const empty = !s.buffer && !s.chosen.length;
-  // Shortcuts keep working; what was being typed is written first (Ctrl+Enter finishes a text box with it).
   if (k.ctrl || k.alt || k.meta) return empty ? { state: s } : { state: clear(s), commit: typed(s) + s.buffer };
   if (LETTER.test(key.normalize('NFC'))) {
-    // A capital (the start of a sentence: "Ni") or toned vowel (é, ā) is pinyin too; letters with
-    // no characters (names, acronyms) are written as typed with Space or Enter.
     const buffer = s.buffer + key.normalize('NFC');
     return { state: { ...s, buffer, justChose: false }, handled: true, query: buffer };
   }
@@ -166,14 +144,11 @@ export function imeReduce(state, k) {
       const out = choose(s, s.page * s.opts.perPage + d - 1);
       return { ...out, state: { ...out.state, spaceHeld: true, chord: true } };
     }
-    // Once the list was paged or a candidate highlighted, digits choose.
     if (d >= 1 && d <= 5 && s.opts.digits === 'tone' && s.page === 0 && s.sel <= 0) {
       if (afterLetter) {
         const buffer = s.buffer + key;
         return { state: { ...s, buffer, justChose: false }, handled: true, query: buffer };
       }
-      // If a pending tone digit was typed before the rest of a syllable (e.g. "zh1" with no
-      // candidate yet), update the pending tone digit and keep waiting for the next letters.
       if (/[0-5]$/.test(s.buffer) && !items(s).length) {
         const buffer = s.buffer.slice(0, -1) + key;
         return { state: { ...s, buffer, justChose: false }, handled: true, query: buffer };
@@ -181,7 +156,6 @@ export function imeReduce(state, k) {
     }
     if (d === 0) return { state: s, handled: true };
     if (!fresh(s)) return { state: s, handled: true, wait: true };
-    // No candidates yet (e.g. partial consonant "zh"): wait for the next letter instead of committing.
     if (!items(s).length) return { state: s, handled: true };
     return choose(s, s.page * s.opts.perPage + d - 1);
   }
@@ -208,8 +182,6 @@ export function imeReduce(state, k) {
     if (!buffer && !s.chosen.length) return { state: clear(s), handled: true };
     return { state: { ...s, buffer, justChose: false, cands: buffer ? s.cands : null }, handled: true, query: buffer || undefined };
   }
-  // Tab belongs to the candidate list only while it actually has candidates to move through.
-  // With an empty (or still loading) list it must reach the editor, where Tab indents notes.
   if (key === 'Tab') {
     if (!items(s).length) return { state: s };
     return move(s, k.shift ? -1 : 1);
@@ -220,7 +192,6 @@ export function imeReduce(state, k) {
   if (key === 'ArrowUp') return moveVertical(s, -1);
   if (key in PAGE_KEYS) return page(s, PAGE_KEYS[key]);
   if (key.length === 1) {
-    // Other punctuation: writes the highlighted candidate then the mark.
     if (!fresh(s) && s.buffer) return { state: s, handled: true, wait: true };
     const c = items(s)[Math.max(0, s.sel)];
     const mark = s.opts.fullWidth && FULL[key] ? FULL[key] : key;
@@ -228,21 +199,17 @@ export function imeReduce(state, k) {
     return { state: clear(s), handled: true, commit: typed(s) + c.text + mark, learn: { input: s.buffer, item: c } };
   }
   if (MODS.includes(key)) return { state: s };
-  // Home, End, Delete…: the caret must not move under a composition.
   return { state: s, handled: true };
 }
 
-// ---- The controller (DOM) ----
 
 let menuModule = null, menuApi = null;
 const menu = () => (menuModule ||= import('./ime-menu.js').then((m) => (menuApi = m)));
 let clientPromise = null;
-// The dictionary (client.js, docs §15): null while it is not there; Pinyin mode needs none.
 export function zhClient() {
   return (clientPromise ||= import('./client.js').then((m) => m.chinese()).catch(() => null));
 }
 
-// opts: {kind, getMode, setMode, insert(text) (contenteditable editors with their own API), button}.
 export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMode = () => {}, insert = null, onMode = null } = {}) {
   if (el.__zhIme) return el.__zhIme;
   let st = imeInitial(getMode(), zhSettings());
@@ -277,7 +244,6 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
   const sync = () => { st = { ...st, opts: { ...st.opts, ...zhSettings() } }; };
   const busy = () => !!(st.buffer || st.chosen.length);
 
-  // quiet: the field has lost the focus (blur, detach): written without taking it back.
   function write(text, quiet = false) {
     if (!text) return;
     if (insert) return insert(text);
@@ -295,13 +261,11 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
     const zh = await zhClient();
     if (id !== seq || input !== st.buffer) return;
     if (!zh) { apply({ type: 'cands', input, items: [] }); return; }
-    // Still loading: the reading now, the candidates when the dictionary answers.
     const loadingTimer = setTimeout(() => { if (id === seq && input === st.buffer && !st.cands) { st = { ...st, cands: { input, items: [], loading: true } }; paint(); } }, 60);
     let res;
     try { res = await zh.candidates(input, { script: st.opts.script, limit: 60 }); } catch { res = { items: [] }; }
     clearTimeout(loadingTimer);
     if (id !== seq || input !== st.buffer) return;
-    // null: another caller superseded the worker query; retry once if this buffer is still active.
     if (res === null) {
       if (retry < 1) { Promise.resolve().then(() => { if (id === seq && input === st.buffer) query(input, retry + 1); }); return; }
       res = { items: [] };
@@ -361,7 +325,6 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
   const keyOf = (e) => ({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, composing: e.isComposing || e.keyCode === 229 });
 
   function onKeyDown(e) {
-    // A key the keyboard named: its beforeinput (if any) is not ours to read again.
     identified = e.key !== 'Unidentified' && e.keyCode !== 229;
     if (identified) setTimeout(() => { identified = false; }, 0);
     if (e.key !== 'Shift') shiftAlone = false;
@@ -369,25 +332,19 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
     if (e.key === 'Dead') { deadPending = true; return; }
     if (e.isComposing || e.keyCode === 229) return;
     deadPending = false;
-    // Ctrl+Shift+Space: Off ↔ Hanzi.
     if (e.code === 'Space' && e.ctrlKey && e.shiftKey && !e.altKey && zhSettings().shortcut) {
       e.preventDefault(); e.stopImmediatePropagation();
       setModeTo(nextMode(st.mode));
       return;
     }
-    // Space in Hanzi mode: held (absorbs repeats; with empty buffer inserts one space on
-    // release unless a digit/letter was pressed; with pinyin typed chooses on release / Space+digit).
     if ((e.key === ' ' || e.code === 'Space') && !e.ctrlKey && !e.altKey && !e.metaKey && (st.spaceHeld || (st.mode !== 'off' && !st.latin && !st.composing))) {
       const out = apply({ type: 'spaceDown', repeat: e.repeat });
       if (out.handled) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     }
-    // Shift+1..9 while composing: pick candidate 1..9 on the current page (layout-independent via
-    // e.code Digit1..Digit9; does nothing when Shift is pressed alone or buffer is empty).
     if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && /^Digit[1-9]$/.test(e.code || '') && busy() && st.mode !== 'off' && !st.latin && !st.composing) {
       const out = apply({ type: 'pickSlot', d: Number(e.code.slice(5)) });
       if (out.handled) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     }
-    // 2D vertical arrow navigation across wrapped visual candidate rows (coherent wrap).
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && busy() && st.mode !== 'off' && !st.latin && !st.composing && !e.ctrlKey && !e.altKey && !e.metaKey) {
       const dir = e.key === 'ArrowDown' ? 1 : -1;
       const step = menuApi?.verticalStep?.(dir);
@@ -405,7 +362,6 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
     if (e.key === 'Shift' && shiftAlone && st.mode !== 'off' && zhSettings().shiftLatin) { shiftAlone = false; apply({ type: 'latin' }); syncButtons(); }
     shiftAlone = false;
   }
-  // Android and other on-screen keyboards without key codes: letters come as beforeinput.
   function onBeforeInput(e) {
     if (st.mode === 'off' || st.latin || st.composing || e.isComposing || deadComposing) return;
     if (st.spaceHeld && e.inputType === 'insertText' && e.data === ' ') { e.preventDefault(); return; }
@@ -416,12 +372,10 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
     else if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && busy()) key = 'Enter';
     if (!key) return;
     const out = apply({ key });
-    // pass: the committed text is in, the key's own character follows.
     if (out.handled) e.preventDefault();
   }
   let hinted = false;
   function onCompositionStart(e) {
-    // Dead-key accents (e.g. Spanish ´ + e → é) fire compositionstart; keep the IME buffer intact!
     if (st.mode !== 'off' && !st.latin && (deadPending || !e.data || DEAD_ACCENT.test(e.data))) {
       deadComposing = true;
       deadPending = false;
@@ -438,7 +392,6 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
   function onCompositionUpdate(e) {
     if (!deadComposing) return;
     const d = String(e.data || '').normalize('NFC');
-    // If the OS IME starts composing multi-character or CJK text, hand off to normal composition.
     if (d && !DEAD_ACCENT.test(d) && !LETTER.test(d)) {
       deadComposing = false;
       apply({ type: 'composition', active: true });
@@ -450,7 +403,6 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
       deadComposing = false;
       const d = String(e.data || '').normalize('NFC');
       if (d && LETTER.test(d) && st.mode !== 'off' && !st.latin) {
-        // Remove the dead-key composed vowel the browser inserted, and feed it into our IME buffer.
         removeInserted(String(e.data || '').length);
         apply({ key: d });
       }
@@ -461,11 +413,9 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
   const onBlur = () => setTimeout(() => {
     if (st.spaceHeld) st = imeReduce(st, { type: 'spaceCancel' }).state;
     if (doc.activeElement === el) return;
-    // Leaving the field: what was being typed stays, as letters (as system IMEs do).
     if (busy()) { const text = typed(st) + st.buffer; st = clear(st); write(text, true); }
     paint();
   }, 0);
-  // A press in the field moves the caret: what was being typed is written first, as letters.
   const onPointerDown = () => { if (busy()) { const text = typed(st) + st.buffer; st = clear(st); write(text); paint(); } };
   const onSettings = () => { sync(); paint(); };
   const onWindowBlur = () => { if (st.spaceHeld) st = imeReduce(st, { type: 'spaceCancel' }).state; shiftAlone = false; };
@@ -524,13 +474,11 @@ function paintButton(b, mode, latin) {
 }
 const nextModeName = (m) => (m === 'hanzi' ? 'off' : 'Hanzi');
 
-// The 中 button: click cycles; right-click / long press opens the mode menu.
-// `field()`: the element whose IME it drives (the text box changes; the bar stays).
 export function zhButton(field, { small = false, doc = document } = {}) {
   const b = doc.createElement('button');
   b.type = 'button';
   b.className = small ? 'zh-toggle zh-toggle-small' : 'zh-toggle';
-  b.addEventListener('pointerdown', (e) => e.preventDefault()); // the field keeps the focus
+  b.addEventListener('pointerdown', (e) => e.preventDefault());
   let pressTimer = 0, long = false;
   b.addEventListener('pointerdown', (e) => {
     long = false;
@@ -571,9 +519,6 @@ export function openSettings() {
   import('./settings.js').then((m) => m.openZhSettings({ client: zhClient }));
 }
 
-// Ask AI, card editors, quiz check, Find: the IME with a mode remembered per field
-// ("notecomplete-zh-mode-<name>"), and a small 中 at the field's right edge once Chinese mode
-// was ever turned on (so nobody else sees anything).
 export function chineseField(el, name = el.id || el.getAttribute('aria-label') || 'field') {
   if (!el || el.__zhIme) return el?.__zhIme || null;
   const ime = attachIme(el, {
@@ -586,7 +531,6 @@ export function chineseField(el, name = el.id || el.getAttribute('aria-label') |
   return ime;
 }
 const fields = new Set();
-// Turned on from the setup wizard: the fields already on screen get their buttons too.
 globalThis.addEventListener?.('zh-settings', () => showSmallButtons());
 function showSmallButtons() {
   if (!zhEverUsed()) return;
@@ -594,8 +538,6 @@ function showSmallButtons() {
     if (!el.isConnected || el.__zhButton) continue;
     const b = zhButton(() => el, { small: true, doc: el.ownerDocument });
     el.__zhButton = b;
-    // A field with its own row of buttons inside (data-zh-slot: Find's Aa ab .*) takes the 中
-    // there, in line, instead of over its corner.
     const slot = el.dataset?.zhSlot && el.ownerDocument.getElementById(el.dataset.zhSlot);
     if (slot) {
       b.classList.add('zh-inline');
@@ -606,9 +548,6 @@ function showSmallButtons() {
     el.insertAdjacentElement('afterend', b);
     el.parentElement?.classList.add('zh-host');
     el.__zhIme.addButton(b);
-    // At the field's own top-right corner (its parent may hold other buttons), inside its
-    // border and left of its scroll bar when it has one (a long Ask AI question): the inner
-    // width (clientWidth) leaves the scroll bar out, where the outer one put the button on it.
     const place = () => { b.style.left = `${el.offsetLeft + el.clientLeft + el.clientWidth - 26}px`; b.style.top = `${el.offsetTop + el.clientTop + 3}px`; b.style.right = 'auto'; };
     place();
     el.addEventListener('focus', place);
@@ -617,7 +556,6 @@ function showSmallButtons() {
   }
 }
 globalThis.addEventListener?.('zh-mode-used', showSmallButtons);
-export const zhUsedNow = () => { try { localStorage.setItem('notecomplete-zh-used', '1'); } catch { /* Not kept. */ } showSmallButtons(); };
+export const zhUsedNow = () => { try { localStorage.setItem('notecomplete-zh-used', '1'); } catch {   } showSmallButtons(); };
 
-// Is the candidate menu up (number keys pick candidates, not tools)?
 export const imeMenuOpen = (doc = document) => !!doc.querySelector('.zh-ime:not([hidden])');

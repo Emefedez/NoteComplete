@@ -1,5 +1,3 @@
-// Java semantics, errors, limits and the trace contract of the Java simulator.
-// fixtures/language/expected.txt is the JVM's output of Semantics.java (java Semantics.java).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -114,7 +112,7 @@ test('cancellation and the time limit', () => {
 test('compile errors carry line and column', () => {
   const missing = runJava('public class E {\n  static int f() {\n    int x = 1\n    return x;\n  }\n}', { entry: 'E.f' });
   assert.equal(missing.error.kind, 'compile');
-  assert.deepEqual([missing.error.line, missing.error.column], [3, 14]); // after "1", as javac
+  assert.deepEqual([missing.error.line, missing.error.column], [3, 14]);
   assert.match(missing.error.message, /';' expected/);
   const str = runJava('public class E {\n  String s = "abc;\n}');
   assert.deepEqual([str.error.line, str.error.column], [2, 14]);
@@ -190,10 +188,8 @@ public class S {
   const adds = sq.steps.flatMap((s) => s.changes).filter((c) => c.id === 'out');
   assert.deepEqual(adds.map((c) => [c.op, c.to]), [['add', 0], ['add', 1], ['add', 4]]);
   assert.deepEqual(sq.steps.at(-1).state.out.items, [0, 1, 4]);
-  // a step's state is a full snapshot: an earlier step still has the earlier list
   const first = sq.steps.find((s) => s.changes.length);
   assert.deepEqual(first.state.out.items, [0]);
-  // the step cap
   const capped = runJava(src, { entry: 'S.squares', args: [50], maxFrames: 20 });
   assert.equal(capped.steps.length, 20);
   assert.equal(capped.truncated, true);

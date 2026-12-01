@@ -19,7 +19,6 @@ test('a process is asked to stop, and killed only if it is still running after t
   assert.deepEqual(stuck.signals, ['SIGTERM']);
   await wait(40);
   assert.deepEqual(stuck.signals, ['SIGTERM', 'SIGKILL']);
-  // One that closes in time is left alone, as is one that already ended.
   const polite = child();
   terminateProcess(polite, 10);
   polite.emit('close', 0, null);
@@ -29,7 +28,6 @@ test('a process is asked to stop, and killed only if it is still running after t
   await wait(40);
   assert.deepEqual(polite.signals, ['SIGTERM']);
   assert.deepEqual(ended.signals, ['SIGTERM']);
-  // A process that cannot be signalled does not throw.
   const gone = child();
   gone.kill = () => { throw Error('ESRCH'); };
   terminateProcess(gone, 10);

@@ -1,6 +1,3 @@
-// Offline progressive QR code transfer for small payloads (quizzes, flashcard decks,
-// study packs, Anki exports). Splits compressed JSON into self-verified chunks (`NCQR1|...`)
-// so two devices can transfer without Internet, local servers, or files.
 import { icon } from './icons.js';
 
 const PREFIX = 'NCQR1';
@@ -9,7 +6,6 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 let qrLoading = null;
-/** Lazily renders a crisp crisp SVG QR code with white quiet-zone padding. */
 export async function renderQrSvg(text) {
   const { default: qrcode } = await (qrLoading ||= import('./vendor/qrcode/qrcode.mjs'));
   const qr = qrcode(0, 'M');
@@ -28,7 +24,6 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-/** Standard IEEE 802.3 CRC-32 as 8 lowercase hex digits. */
 export function crc32(bytes) {
   let c = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
@@ -53,7 +48,6 @@ export function base64UrlDecode(str) {
 
 async function runStream(bytes, StreamCtor, format) {
   const stream = new StreamCtor(format);
-  // Drain readable concurrently with writing/closing writable so transform backpressure cannot deadlock.
   const reading = (async () => {
     const chunks = [];
     const reader = stream.readable.getReader();
@@ -93,7 +87,7 @@ async function compressPayload(rawBytes) {
     try {
       const zipped = await deflateRaw(rawBytes);
       if (zipped.byteLength < rawBytes.byteLength) return { mode: 'z', bytes: zipped };
-    } catch { /* Fall back to uncompressed when deflate-raw is unsupported. */ }
+    } catch {   }
   }
   return { mode: 'r', bytes: rawBytes };
 }
@@ -112,13 +106,6 @@ function randomId() {
   return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Encodes any JSON-serializable envelope into ordered `NCQR1` QR frame strings.
- * Multi-frame transfers include an Info QR (`0/<total>`) with title/kind/byte count/
- * segment total, followed strictly by data segments `1/<total>` .. `<total>/<total>`.
- * @param {unknown} envelope
- * @param {{ maxChunk?: number, id?: string, compress?: boolean }} [options]
- */
 export async function encodeQrFrames(envelope, { maxChunk = DEFAULT_MAX_CHUNK, id = randomId(), compress = true } = {}) {
   const chunkLimit = Math.max(40, Math.floor(maxChunk));
   const rawBytes = encoder.encode(JSON.stringify(envelope));
@@ -160,7 +147,6 @@ export async function encodeQrFrames(envelope, { maxChunk = DEFAULT_MAX_CHUNK, i
   };
 }
 
-/** Parses one `NCQR1|<id>|<index>/<total>|<crc32>|<data>` frame (`index === 0` is info) or returns null. */
 export function parseQrFrame(raw) {
   if (typeof raw !== 'string' || !raw.startsWith(`${PREFIX}|`)) return null;
   const parts = raw.split('|');
@@ -190,17 +176,12 @@ function missingSlots(parts) {
   return missing;
 }
 
-/** Reassembles multi-frame `NCQR1` QR scans strictly into their numbered slots, tracking skipped/missing segments. */
 export class QrReceiver {
   constructor() {
     this.transfers = new Map();
     this.activeId = null;
   }
 
-  /**
-   * Processes one scanned QR string.
-   * Returns `{ ignored: true }` if the QR is not an `NCQR1` frame.
-   */
   async accept(raw) {
     const frame = parseQrFrame(raw);
     if (!frame) return { ignored: true };
@@ -399,11 +380,6 @@ export function estimateQrRemainingSeconds(currentIndex, totalSegments, interval
   return remainingFrames === 0 ? 0 : Math.max(1, Math.ceil((remainingFrames * ms) / 1000));
 }
 
-/**
- * Displays a modal QR transfer: single static QR when compact, or for multi-segment
- * transfers shows the Info QR (`0/N`) first with a Start button before cycling strictly
- * ordered segment QRs (`1/N` .. `N/N`).
- */
 export async function showQrTransfer({ title, subtitle, payload, onDownloadFallback, fallbackLabel = 'Save as file instead', status }) {
   const encoded = await encodeQrFrames(payload);
   const frames = encoded.streamFrames;
@@ -538,7 +514,6 @@ export async function showQrTransfer({ title, subtitle, payload, onDownloadFallb
   }, { once: true });
   dialog.showModal();
   if (multi) {
-    // Pre-render the first batch quietly while waiting for the user to press Start.
     for (let i = 1; i < Math.min(frames.length, 16); i++) svgs[i] = await renderQrSvg(frames[i]);
   }
   status?.(multi

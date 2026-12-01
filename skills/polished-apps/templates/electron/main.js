@@ -1,5 +1,3 @@
-// Electron shell: windows hold tabs, one sandboxed view per tab, UI served from
-// a private protocol. Copy, rename `app://ui/`, add your IPC handlers with guarded().
 import { app, BaseWindow, WebContentsView, nativeTheme, net, protocol, ipcMain } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -11,10 +9,8 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 const tabs = tabStore();
 const views = new Map(), windows = new Map();
-// Spell check off: users write in several languages; offer it as a setting if needed.
 const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)) };
 const windowOf = contents => windows.get(tabs.windowOf(contents.id)) ?? null;
-// Same colour as the UI's --chrome token, so nothing flashes white.
 const backdrop = () => nativeTheme.shouldUseDarkColors ? '#202328' : '#f7f8fa';
 
 function layout(win) {
@@ -44,7 +40,6 @@ function openTab(win) {
   tabs.add(win.id, id);
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event, url) => { if (!url.startsWith(home)) event.preventDefault(); });
-  // Tab keys; the window is looked up each time because tabs move between windows.
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
     const key = input.key.toLowerCase(), here = windowOf(contents);
@@ -57,7 +52,6 @@ function openTab(win) {
     event.preventDefault();
   });
   contents.on('destroyed', () => views.delete(id));
-  // Shown once drawn (or after a moment); the previous tab stays up meanwhile.
   view.setVisible(false);
   win.contentView.addChildView(view);
   layout(win);
@@ -68,7 +62,6 @@ function openTab(win) {
   contents.loadURL(home);
   return id;
 }
-// The UI confirms unsaved changes itself, then calls tabs:close-self.
 function requestClose(id) {
   const win = windows.get(tabs.windowOf(id));
   if (!win) return;
@@ -85,7 +78,6 @@ function closeTab(id) {
   if (!win) return;
   if (!result.left) { win.closing = true; win.close(); } else activate(win, result.active);
 }
-// A tab dragged out of its strip: re-parent the view, nothing reloads.
 function detachTab(id) {
   const from = windows.get(tabs.windowOf(id)), view = views.get(id);
   if (!from || !view || tabs.list(from.id).length < 2) return false;
@@ -100,7 +92,7 @@ function detachTab(id) {
 }
 function createWindow({ tab = true } = {}) {
   const win = new BaseWindow({ width: 1280, height: 900, minWidth: 360, minHeight: 480, backgroundColor: backdrop(), title: 'App', autoHideMenuBar: true });
-  const id = win.id; // win.id throws once the window is destroyed ('closed')
+  const id = win.id;
   windows.set(id, win);
   win.on('resize', () => layout(win));
   win.on('closed', () => {
@@ -116,7 +108,6 @@ function createWindow({ tab = true } = {}) {
   return win;
 }
 
-// One process per profile (storage locks); launching again opens a window.
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
 app.on('second-instance', () => { if (app.isReady()) createWindow(); });
@@ -132,12 +123,11 @@ app.whenReady().then(() => {
       const response = await net.fetch(pathToFileURL(file).href);
       const headers = new Headers(response.headers);
       headers.set('Cache-Control', 'no-store');
-      headers.set('Cross-Origin-Opener-Policy', 'same-origin');            // WASM threads
+      headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
       return new Response(response.body, { status: response.status, headers });
     } catch { return new Response('Not found', { status: 404 }); }
   });
-  // Every handler checks the caller is the app's own main frame.
   const trusted = event => event.senderFrame === event.sender.mainFrame && event.senderFrame.url.startsWith(home);
   const guarded = handler => async (event, ...args) => { if (!trusted(event)) throw Error('Unexpected caller.'); return handler(event, ...args); };
   const sameWindow = (event, id) => tabs.windowOf(id) === tabs.windowOf(event.sender.id);

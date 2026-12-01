@@ -1,7 +1,3 @@
-// The truth table module's editor (docs/PREFAB-MODULES-GUIDE.md): interactive logical
-// conditions, visual association/relation builder (AND, OR, XOR, IMPLIES, IFF, NAND, NOR, NOT),
-// multi-column intermediate sub-conditions, quick operator chips, and clickable truth table
-// output cells on the canvas that synthesize canonical boolean formulas.
 import { editorShell, field, textInput, selectInput, make, button } from '../kit/index.js';
 import { normalize, render, evaluate, extractSubExpressions, synthesizeDnf, parseBool, prettyBool, detectVariables, MAX_VARIABLES, MAX_COLUMNS } from './render.js';
 
@@ -112,7 +108,6 @@ export function open(root, { spec, editing, host }) {
     change({ expr: `${cur.trim()}${sep}${token}` }, true);
   }
 
-  // Clicking an output cell in the SVG canvas toggles its truth value and synthesizes the DNF expression.
   shell.canvas.addEventListener('click', (event) => {
     const cell = event.target.closest?.('[data-tt-row]');
     if (!cell) return;
@@ -154,7 +149,6 @@ export function open(root, { spec, editing, host }) {
     if (!operands.some(([k]) => k === builderLeft)) builderLeft = operands[0]?.[0] || 'A';
     if (!operands.some(([k]) => k === builderRight)) builderRight = operands[Math.min(2, operands.length - 1)]?.[0] || builderLeft;
 
-    // 1. The variables as chips (remove one, add the next name)
     const varChips = make('div', { className: 'pk-chips', style: 'align-items:center' });
     model.variables.forEach((v) => {
       const chip = make('span', {
@@ -179,7 +173,6 @@ export function open(root, { spec, editing, host }) {
       varChips.append(addVarBtn);
     }
 
-    // 2. A step built from two parts, folded away: the formula field below is the main way in.
     const leftSelect = selectInput(operands, builderLeft, (v) => { builderLeft = v; updatePreviewChip(); });
     const opSelect = selectInput(RELATIONS, builderOp, (v) => {
       builderOp = v;
@@ -198,7 +191,6 @@ export function open(root, { spec, editing, host }) {
     }
 
     const applyMainBtn = button('check', 'Use as the formula');
-    // Only the formula: Display → Show values stays as chosen (an empty column to fill in stays empty).
     applyMainBtn.onclick = () => change({ expr: builtExpression() }, true);
 
     const addColBtn = button('plus', 'Add as a step column');
@@ -219,7 +211,6 @@ export function open(root, { spec, editing, host }) {
       make('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, applyMainBtn, addColBtn)),
     );
 
-    // 3. Quick insert chips + Main expression
     const chipBar = make('div', { className: 'pk-chips' });
     const chip = (text, title, bold) => chipBar.append(make('button', {
       type: 'button', className: 'pk-button', textContent: text, title,
@@ -268,7 +259,6 @@ export function open(root, { spec, editing, host }) {
       change({ extraColumns: extra }, true);
     };
 
-    // 4. Intermediate / extra association columns list
     const extraList = make('div', { style: 'display:grid;gap:6px' });
     (model.extraColumns || []).forEach((col, idx) => {
       const row = make('div', {

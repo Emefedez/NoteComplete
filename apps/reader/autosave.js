@@ -1,15 +1,8 @@
-// Auto-save: while it is on, the open note is copied every so often into automatic slots
-// kept on this device (IndexedDB), never over the file the user saved. Each slot is a
-// lossless project (.nfedit bytes: the original plus every edit, and the Markdown notes),
-// so after a crash, a closed tab or a lost sharing session the note can be recovered.
-// A note keeps its last SLOTS slots; the oldest go first. In a sharing session the host's
-// switch decides for everyone (collab.js).
 
-export const SLOTS = 5;      // per note
-export const TOTAL = 40;     // across notes, the oldest dropped first
+export const SLOTS = 5;
+export const TOTAL = 40;
 export const EVERY_MS = 60_000;
 
-// Which slots to delete after adding one: beyond `keep` for a note, beyond `cap` overall.
 export function pruned(slots, keep = SLOTS, cap = TOTAL) {
   const newest = [...slots].sort((a, b) => b.time - a.time);
   const perNote = new Map(), drop = new Set();
@@ -23,13 +16,10 @@ export function pruned(slots, keep = SLOTS, cap = TOTAL) {
   return [...drop];
 }
 
-// Whether to offer the automatic save when a note opens: it is newer than the last time
-// the note was saved by hand (or opened from its file with no saves since).
 export function offerRecovery(latest, manualAt = 0) {
   return !!latest && latest.time > manualAt + 1000;
 }
 
-// "Today 10:32", "Yesterday 18:05", "3 Nov 09:12".
 export function when(time, now = Date.now()) {
   const d = new Date(time), today = new Date(now);
   const clock = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -40,25 +30,18 @@ export function when(time, now = Date.now()) {
   return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${clock}`;
 }
 
-// A project's size in bytes. The reader passes the project as text (the engine's `save`
-// answers with a string), so its UTF-8 length is counted; bytes and Blobs give their own.
 export function projectSize(project) {
   if (typeof project === 'string') return new TextEncoder().encode(project).length;
   const size = project?.byteLength ?? project?.size;
   return Number.isFinite(size) ? size : 0;
 }
 
-// " · 1.2 MB" for a slot's row in the File menu; nothing for a slot saved before sizes
-// were recorded for text projects.
 export function sizeLabel(size) {
   return Number.isFinite(size) ? ` · ${(size / 1048576).toFixed(1)} MB` : '';
 }
 
 export const bytesText = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-// Reuses the last content digest while the note (`epoch`) and its history mark
-// (`{edits, digest}`) have not moved, so a note whose only change is in its Markdown
-// notes (or a forced save with no new edits) does not rebuild its .noteful export.
 export function contentDigestCache(compute) {
   let last = null;
   return async (mark, epoch = 0) => {
@@ -75,14 +58,9 @@ export function contentDigestCache(compute) {
   };
 }
 
-// The slots: metadata in `meta` (small, listed for the menu), bytes in `data`.
 export function autosaveStore(backend = idbBackend()) {
   let next = 0;
   return {
-    // `mark` ({edits, digest}): where the note's edit history was, so the history up to
-    // this save can later be compacted (File menu). `content`: a digest of what the note
-    // holds (its .noteful export), so a note can be recognised as the same whatever its
-    // history, e.g. after a save in another format.
     async save({ key, title, project, shared = false, time = Date.now(), mark = null, content = null }) {
       const id = `${time}-${next++}-${Math.random().toString(36).slice(2, 8)}`;
       const slot = { id, key, title: title || 'Untitled note', time, size: projectSize(project), shared, ...(mark ? { edits: mark.edits, digest: mark.digest } : {}), ...(content ? { content } : {}) };
@@ -91,21 +69,18 @@ export function autosaveStore(backend = idbBackend()) {
       for (const gone of pruned(await this.list())) await this.remove(gone);
       return slot;
     },
-    // Newest first; `key` for one note's slots.
     async list(key) {
       const all = (await backend.allMeta()).filter((m) => !m.manual);
       return all.filter((m) => !key || m.key === key).sort((a, b) => b.time - a.time);
     },
     load: (id) => backend.getData(id),
     async remove(id) { await backend.deleteMeta(id); await backend.deleteData(id); },
-    async clear() { for (const m of await backend.allMeta()) { await backend.deleteMeta(m.id); await backend.deleteData(m.id).catch(() => { /* Optional. */ }); } },
-    // When the note was last saved by hand (or opened from its file).
+    async clear() { for (const m of await backend.allMeta()) { await backend.deleteMeta(m.id); await backend.deleteData(m.id).catch(() => {   }); } },
     async markManual(key, time = Date.now()) { await backend.putMeta({ id: `manual:${key}`, key, manual: true, time }); },
     async manualAt(key) { return (await backend.allMeta()).find((m) => m.id === `manual:${key}`)?.time || 0; },
   };
 }
 
-// In memory, for tests and when IndexedDB is unavailable (private windows).
 export function memoryBackend() {
   const meta = new Map(), data = new Map();
   return {
@@ -149,7 +124,6 @@ export function idbBackend(name = 'notecomplete-autosave') {
   };
 }
 
-// Wires the File menu's automatic saves, recovery dialog and history compaction.
 export function autosaveController({
   store = autosaveStore(),
   state,
@@ -170,12 +144,11 @@ export function autosaveController({
 } = {}) {
   let autosavePref = true, sharedAutosave = null, recoveringKey = null;
   let autosavedRevision = -1, openedRevision = 0, autosaving = false;
-  try { autosavePref = storage?.getItem('notecomplete-autosave') !== '0'; } catch { /* Optional. */ }
+  try { autosavePref = storage?.getItem('notecomplete-autosave') !== '0'; } catch {   }
   const collab = () => state.collab?.();
   const following = () => !!collab() && collab().role !== 'host';
   const autosaveOn = () => (following() ? !!sharedAutosave : autosavePref);
   const titleText = () => $('title')?.textContent || 'Untitled note';
-  // A note's slots belong to its file; a shared note's to the session's note title.
   const autosaveKey = () => (following() ? `shared:${collab().docTitle || titleText()}` : state.fingerprint?.() || `title:${titleText()}`);
 
   function syncSwitch() {
@@ -191,7 +164,7 @@ export function autosaveController({
     toggleBtn.onclick = () => {
       if (following()) return;
       autosavePref = !autosavePref;
-      try { storage?.setItem('notecomplete-autosave', autosavePref ? '1' : '0'); } catch { /* Optional. */ }
+      try { storage?.setItem('notecomplete-autosave', autosavePref ? '1' : '0'); } catch {   }
       syncSwitch();
       collab()?.settingsChanged?.();
       status(autosavePref ? 'Auto-save on: a copy every minute, in File → automatic saves.' : 'Auto-save off.');
@@ -202,9 +175,6 @@ export function autosaveController({
 
   const contentDigest = contentDigestCache(() => call('contentDigest'));
 
-  // A copy now, if auto-save is on and the note changed since the last one. `always`: also
-  // with auto-save off, after a copy under way, and while a text is being typed (a restart
-  // for an update keeps unsaved changes this way, desktop session.js).
   async function now({ force = false, always = false } = {}) {
     if (always) for (let i = 0; autosaving && i < 200; i++) await new Promise((r) => setTimeout(r, 50));
     if (!state.doc() || autosaving || (!always && (state.editing?.() || !autosaveOn()))) return null;
@@ -227,9 +197,6 @@ export function autosaveController({
     } finally { autosaving = false; }
   }
 
-  // The copy waits while the pen or a finger is busy (`state.active`): copying a large note
-  // holds the engine and the page for a moment, which showed as a sudden lag mid-stroke on
-  // iPads. It runs at the first pause, or after 30 s of waiting.
   let waited = 0;
   const tick = () => {
     if (state.active?.() && waited < 15) { waited++; setTimeout(tick, 2000); return; }
@@ -243,7 +210,6 @@ export function autosaveController({
     win.addEventListener('pagehide', () => { now(); });
   }
 
-  // Opens an automatic save as a copy of its note: unsaved until the user saves it.
   async function openSlot(slot) {
     closeMenus();
     if (!canReplace()) return;
@@ -254,7 +220,6 @@ export function autosaveController({
     await openSlotFile?.(slot, bytes, { sameKey, label: when(slot.time) });
   }
 
-  // A note just opened: offer its newer automatic save, unless this is that save.
   async function opened(recovered) {
     openedRevision = state.revision();
     autosavedRevision = -1;
@@ -267,12 +232,12 @@ export function autosaveController({
       const mark = await call('historyMark').catch(() => null);
       if (note !== state.epoch()) return;
       if (mark && latest.digest && latest.edits === mark.edits && latest.digest === mark.digest) {
-        store.markManual(key).catch(() => { /* Optional. */ });
+        store.markManual(key).catch(() => {   });
         return;
       }
       if (latest.content && (await contentDigest(mark, note)) === latest.content) {
         if (note !== state.epoch()) return;
-        store.markManual(key).catch(() => { /* Optional. */ });
+        store.markManual(key).catch(() => {   });
         return;
       }
       if (note !== state.epoch()) return;
@@ -281,25 +246,23 @@ export function autosaveController({
       const encode = (v) => (typeof v === 'string' ? new TextEncoder().encode(v) : v && new Uint8Array(v.buffer || v));
       const a = encode(kept), b = encode(current);
       if (a && b && a.length === b.length && a.every((x, i) => x === b[i])) {
-        store.markManual(key).catch(() => { /* Optional. */ });
+        store.markManual(key).catch(() => {   });
         return;
       }
       if (!$('recoverDialog')) return;
-      // A quiet card in the corner, not a modal: the note stays usable. Ignored, it hides
-      // after a while and the save stays in File → Automatic saves.
       const dialog = $('recoverDialog');
       $('recoverText').textContent = `“${latest.title}” has an automatic save from ${when(latest.time)}, newer than ${manual ? `your last save (${when(manual)})` : 'the file you opened'}.`;
       $('recoverAuto').textContent = 'Open the automatic save';
       $('recoverManual').textContent = 'Use my file';
       clearTimeout(dialog._hide);
-      const keep = () => { clearTimeout(dialog._hide); dialog.close(); store.markManual(key).catch(() => { /* Optional. */ }); };
+      const keep = () => { clearTimeout(dialog._hide); dialog.close(); store.markManual(key).catch(() => {   }); };
       $('recoverAuto').onclick = () => { clearTimeout(dialog._hide); dialog.close(); openSlot(latest); };
       $('recoverManual').onclick = keep;
       if ($('recoverDismiss')) $('recoverDismiss').onclick = keep;
       if (dialog.open) dialog.close();
       dialog.show();
       dialog._hide = setTimeout(() => dialog.close(), 20_000);
-    } catch { /* No storage: nothing to offer. */ }
+    } catch {   }
   }
 
   let previewQueue = Promise.resolve();
@@ -403,7 +366,6 @@ export function autosaveController({
     now,
     opened,
     compact,
-    // An automatic save by its id, opened as when chosen from the list; false when gone.
     async restore(id) {
       const slot = (await store.list()).find((s) => s.id === id);
       if (slot) await openSlot(slot);
@@ -411,7 +373,7 @@ export function autosaveController({
     },
     takeRecoveringKey() { const k = recoveringKey; recoveringKey = null; return k; },
     markManual() {
-      store.markManual(autosaveKey()).catch(() => { /* Optional. */ });
+      store.markManual(autosaveKey()).catch(() => {   });
       autosavedRevision = state.revision();
     },
     pref: () => autosavePref,

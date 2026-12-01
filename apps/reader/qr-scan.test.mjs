@@ -116,14 +116,12 @@ test('vendored jsqr decodes a QR payload without BarcodeDetector', async () => {
     const hits = await detector.detect({ videoWidth: side, videoHeight: side });
     assert.deepEqual(hits, [{ rawValue: payload }]);
 
-    // Even if BarcodeDetector exists, unsupported qr_code falls back cleanly to jsQR.
     globalThis.BarcodeDetector = class UnsupportedDetector {
       static async getSupportedFormats() { return ['ean_13']; }
     };
     const fallbackDetector = await createQrDetector();
     assert.deepEqual(await fallbackDetector.detect({ videoWidth: side, videoHeight: side }), [{ rawValue: payload }]);
 
-    // Supported native BarcodeDetector is used when present.
     globalThis.BarcodeDetector = class NativeDetector {
       static async getSupportedFormats() { return ['qr_code']; }
       async detect() { return [{ rawValue: 'NATIVE-QR' }]; }

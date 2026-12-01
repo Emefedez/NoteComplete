@@ -1,5 +1,3 @@
-//! `Editor::view` as it was before it kept the SVG of added lines and read the history in
-//! one walk (view.rs). Kept, unchanged, only so a test can compare the two.
 use crate::{editor::added_svg, Editor, Result};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -14,8 +12,6 @@ impl Editor {
         let mut imported = 0;
         let mut added = 0;
         let layers = self.layers();
-        // Tape covers whatever is under it, so it is drawn after every layer's content
-        // (keeping its own layer's opacity).
         let mut tapes = String::new();
         for layer in &layers {
             if !layer.visible {
@@ -26,7 +22,6 @@ impl Editor {
                 "<g data-layer=\"{}\" opacity=\"{}\">",
                 layer.id, layer.opacity
             ));
-            // Under-ink additions (highlighter fills, sticky note cards) go below the layer's ink.
             enum Next<'a> {
                 Image(String, &'a crate::Image),
                 Line(String, &'a crate::Line),
@@ -94,7 +89,6 @@ impl Editor {
                     imported += 1;
                 }
             }
-            // Pictures, text boxes and lines over the ink in the order they were made.
             let mut next: Vec<(usize, Next)> = self
                 .images(page)
                 .filter(|(_, image)| image.layer == layer.id && !image.under)
@@ -169,7 +163,6 @@ impl Editor {
             .iter()
             .filter(|i| !deleted.contains(i.id.as_str()))
             .filter_map(|i| {
-                // Bounds let search highlight typed text like PDF and OCR words.
                 let mut t = serde_json::to_value(i.text.as_ref()?).ok()?;
                 t["bounds"] = json!(self.current_bounds(page, &i.id).unwrap_or(i.bounds));
                 t["id"] = json!(i.id);
@@ -210,7 +203,6 @@ impl Editor {
             .filter(|r| deleted_audio.contains(r.asset_id.as_str()))
             .map(|r| r.id.as_str())
             .collect();
-        // Recording page lists are slots; the host navigates by display position.
         let recordings: Vec<_> = self
             .scene
             .recordings
@@ -232,7 +224,6 @@ impl Editor {
                 r
             })
             .collect();
-        // Parts of graphs and tables (part.rs): the reader selects and edits each as a whole.
         let parts: Vec<Value> = self
             .additions(page)
             .filter_map(|(id, l)| l.part.clone().map(|p| (id, p)))
@@ -253,7 +244,6 @@ impl Editor {
             json!({"title":self.scene.title,"pages":order.len(),"page":self.display_index(page),"slot":page,"page_order":order,"size":size,"base_size":p.size,"svg":svg,"warnings":p.warnings,"texts":texts,"parts":parts,"audio":audio,"recordings":recordings,"layers":layers,"shapes":self.additions(page).filter(|(id,l)| l.shape.is_some()&&!deleted.contains(id.as_str())&&layers.iter().any(|layer|layer.id==l.layer&&layer.visible)).map(|(id,l)|json!({"id":id,"line":l})).collect::<Vec<_>>(),"page_sizes":order.iter().map(|s| self.page_geometry(*s).map(|g| g.0)).collect::<Result<Vec<_>>>()?,"pdf_background":pdf_background,"tapes":p.items.iter().filter(|i| !deleted.contains(i.id.as_str())).filter_map(|i| i.tape().map(|open| json!({"id":i.id,"bounds":crate::view::imported_tape_bounds(i),"revealed":open}))).chain(additions.iter().filter(|(id, l)| l.tool == 2 && !deleted.contains(id.as_str())).map(|(id, l)| { let [x, y, w, h] = crate::manipulation::bounds(&l.points); let r = l.width / 2.; json!({"id":id,"bounds":[x - r, y - r, w + 2. * r, h + 2. * r],"revealed":false}) })).collect::<Vec<_>>(),"locked":self.locked_items_reference(page),"timings":p.timings.iter().filter(|t| !deleted.contains(t.item_id.as_str()) && !deleted_recordings.contains(t.recording_id.as_str())).collect::<Vec<_>>(),"visible_imported":imported,"visible_added":added,"erased":deleted.len(),"can_undo":self.cursor>self.floor,"history_floor":self.floor,"can_redo":self.cursor<self.history.len(),"edit_count":self.cursor,"ink_text":self.ink_words(page),"recognized_text":self.recognized_words(page),"canvas":self.canvas}),
         )
     }
-    /// Items locked in place on a page, with their current bounds.
     fn locked_items_reference(&self, page: usize) -> Vec<Value> {
         let deleted = self.deleted(page);
         let adjustments = self.adjustments(page);

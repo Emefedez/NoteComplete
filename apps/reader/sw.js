@@ -1,15 +1,6 @@
-// Cache only application assets. Notes opened with the file picker never enter CacheStorage.
-// precache.json (tools/build_web.py) lists every app file with a hash of its contents: a cached
-// file is used as long as its hash is the current one, so a visit downloads only what changed
-// (before, every visit downloaded the whole app again). Installing caches only the shell
-// (including the core prefab pack); optional prefab packs (tools/prefab_packs.mjs,
-// prefab-packs.js) and the engines a feature loads when used (speech, text recognition, Word
-// and spreadsheet readers, math, PDF fonts) are cached when installed or first fetched.
 const CACHE='noteful-reader-v12';
 const base=()=>self.registration.scope;
-// A file's place in the cache: its path and hash (never fetched with this address).
 const keyOf=(name,hash)=>new URL(`${name}?v=${hash}`,base()).href;
-// precache.json, fresh on each page load (it is small, and a 304 when nothing changed).
 let manifest=null;
 const readManifest=async()=>{
  const cache=await caches.open(CACHE);
@@ -21,14 +12,11 @@ const readManifest=async()=>{
  }catch{const kept=await cache.match(new URL('precache.json',base()));return kept?kept.json():null;}
 };
 const current=()=>(manifest||=readManifest().catch(()=>null));
-// Revalidated against the server (a 304 when the browser already has it), so a stale HTTP copy
-// is never kept under a new hash.
 async function keep(cache,name,hash){
  const r=await fetch(new URL(name,base()),{cache:'no-cache'});
  if(r.ok)await cache.put(keyOf(name,hash),r.clone());
  return r;
 }
-// Copies whose hash is no longer listed, and files no longer shipped, are dropped.
 async function prune(m){
  const cache=await caches.open(CACHE);
  for(const request of await cache.keys()){
@@ -50,12 +38,8 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const m=await current();
  if(m?.files)await prune(m);
 })()));
-// The file a navigation shows: the reader for the folder, an invite (/join, /tablet) or itself.
 const pageOf=name=>(!name||name.endsWith('/')||name==='join'||name==='tablet'?'index.html':name);
-// A cached response with the address the page asked for (modules resolve imports from it).
 const serve=r=>new Response(r.body,{status:r.status,statusText:r.statusText,headers:r.headers});
-// Files shared to the installed app (share_target in the manifest) wait in their own cache
-// until the page this opens (?shared=1) takes them out (app.js openLaunched).
 const SHARED='notecomplete-shared';
 self.addEventListener('fetch',event=>{
  const request=event.request;
@@ -66,7 +50,7 @@ self.addEventListener('fetch',event=>{
    await caches.delete(SHARED);
    const cache=await caches.open(SHARED);
    for(const [i,file] of files.entries())await cache.put(new URL(`shared/${i}`,base()),new Response(file,{headers:{'x-name':encodeURIComponent(file.name||'Shared file')}}));
-  }catch{/* Nothing to open: the page starts as usual. */}
+  }catch{ }
   return Response.redirect(new URL('./?shared=1',base()).href,303);
  })());
 });
@@ -77,7 +61,6 @@ self.addEventListener('fetch',event=>{
  try{name=decodeURIComponent(url.pathname.slice(new URL(base()).pathname.length));}catch{return;}
  if(name==='precache.json')return;
  if(request.mode==='navigate'){
-  // Pages from the network, so updates arrive; the manifest is read again for this load.
   manifest=readManifest().catch(()=>null);
   return event.respondWith(fetch(request).then(r=>{
    const copy=r.clone();
@@ -99,9 +82,9 @@ self.addEventListener('fetch',event=>{
   if(hash){
    const hit=await cache.match(keyOf(name,hash));
    if(hit)return serve(hit);
-   try{return await keep(cache,name,hash);}catch{/* Offline: any copy below. */}
+   try{return await keep(cache,name,hash);}catch{ }
   }else{
-   try{return await fetch(request);}catch{/* Offline. */}
+   try{return await fetch(request);}catch{ }
   }
   const kept=await cache.match(new URL(name,base()).href,{ignoreSearch:true});
   return kept?serve(kept):new Response('Offline asset unavailable',{status:503});

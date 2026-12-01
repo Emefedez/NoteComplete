@@ -1,8 +1,3 @@
-// Browser check of the search inside notes and Batch OCR on Home (Chromium, after a web build):
-// a PDF opened once is listed in Recent; the second magnifier searches inside it (Index… reads
-// it first), a match opens it with Find on the words; Batch OCR selects only documents it can
-// read and its dialog lists them with their ticks.
-//   node tools/content_search_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -19,19 +14,16 @@ try {
   p.on('pageerror', (e) => errors.push(e.message));
   await openReader(p, server.origin);
 
-  // 1. A scanned PDF and a note with typed text opened once: both in Recent.
   for (const name of ['Examen wuolah.pdf', 'texto.noteful']) {
     await p.setInputFiles('#file', samplePath(name));
     await p.waitForSelector('.sheet[data-page="0"] .render');
     await p.keyboard.press('Control+s');
-    // An unchanged .noteful has nothing to save; opening it lists it in Recent already.
     await p.waitForFunction(() => /^Saved /.test(document.getElementById('status').textContent), null, { timeout: 8000 }).catch(() => {});
   }
   await p.click('#homeButton');
   await p.waitForFunction(() => document.querySelectorAll('#recentList .note-card').length >= 2);
   console.log('· two documents in Recent');
 
-  // 2. Search inside: nothing kept for the PDF yet → Index…, then it is found.
   await p.click('#recentContentSearch');
   assert.equal(await p.getAttribute('#recentContentSearch', 'aria-pressed'), 'true');
   await p.fill('#recentSearch', 'bocadillo');
@@ -48,7 +40,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'content-search.png' });
   console.log(`· search inside notes: ${summary}`);
 
-  // 3. A match opens the note with Find on the words.
   await p.click('#contentList .content-hit');
   await p.waitForSelector('#findBar:not([hidden])');
   assert.equal(await p.inputValue('#findInput'), 'bocadillo');
@@ -56,13 +47,11 @@ try {
   console.log(`· the match opens the note with Find: ${await p.textContent('#findCount')}`);
   await p.click('#homeButton');
 
-  // 4. Esc leaves the mode: the name search is back.
   await p.fill('#recentSearch', '');
   await p.press('#recentSearch', 'Escape');
   assert.equal(await p.getAttribute('#recentContentSearch', 'aria-pressed'), 'false');
   assert.equal(await p.isHidden('#contentResults'), true);
 
-  // 5. Batch OCR: every document selectable, the dialog lists the chosen ones; transcribe hides.
   const count = await p.$$eval('#recentList .note-card', (c) => c.length);
   await p.click('#batchOcrMode');
   await p.waitForFunction((n) => document.querySelectorAll('#recentList .note-card.has-items').length === n, count)
@@ -81,7 +70,6 @@ try {
   assert.equal(await p.isVisible('#batchTranscribeMode'), true);
   console.log('· Batch OCR selects documents, its dialog lists them and fits without scrolling');
 
-  // 6. Batch transcribe still selects only notes with audio (none here).
   await p.click('#batchTranscribeMode');
   await p.waitForFunction((n) => document.querySelectorAll('#recentList .note-card.no-items').length === n, count);
   await p.click('#batchTranscribeCancel');

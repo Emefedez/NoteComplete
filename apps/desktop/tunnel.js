@@ -1,9 +1,3 @@
-// Online access for a sharing session (docs/COLLABORATION.md): a Cloudflare quick tunnel
-// gives the session a temporary https://….trycloudflare.com address that works from any
-// network, like VS Code's port forwarding. No account is needed. `cloudflared` is
-// downloaded once from Cloudflare's GitHub releases, pinned to one version and checked
-// against the hashes below before it is ever run. Only the online guest and online tablet
-// links work through it (collab-hub.js).
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
@@ -24,7 +18,6 @@ export function assetFor(platform = process.platform, arch = process.arch) {
   return { ...asset, url: `https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/${asset.name}` };
 }
 
-// One file out of a .tar (the macOS download is a .tgz holding just `cloudflared`).
 export function tarFile(tar, wanted) {
   for (let at = 0; at + 512 <= tar.length;) {
     const header = tar.subarray(at, at + 512);
@@ -37,13 +30,11 @@ export function tarFile(tar, wanted) {
   throw Error(`${wanted} is missing from the download.`);
 }
 
-// The verified binary in `dir`, downloading it the first time. `progress(0..1)`.
 export async function ensureCloudflared({ dir, fetch = globalThis.fetch, platform = process.platform, arch = process.arch, progress = () => {} }) {
   const asset = assetFor(platform, arch);
   const binary = path.join(dir, platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
   const stamp = binary + '.sha256';
   const sha = (data) => createHash('sha256').update(data).digest('hex');
-  // Kept from before: used only if it is still exactly the program that was verified.
   const [release, verified] = (await readFile(stamp, 'utf8').catch(() => '')).trim().split(' ');
   if (release === asset.sha256 && verified) {
     const kept = await readFile(binary).catch(() => null);
@@ -71,13 +62,11 @@ export function tunnelAddress(text) {
   return String(text).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0] || '';
 }
 
-// Starts a quick tunnel to `port` on this computer. Resolves {url, stop} once Cloudflare
-// has given the address; `onExit` is told when the tunnel stops on its own.
 export function startTunnel({ binary, port, spawn = spawnProcess, timeout = 30000, onExit = () => {} }) {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let log = '', url = '', stopped = false;
-    const stop = () => { stopped = true; try { child.kill(); } catch { /* Gone. */ } };
+    const stop = () => { stopped = true; try { child.kill(); } catch {   } };
     const timer = setTimeout(() => { reject(Error('Cloudflare did not answer in time. Check the internet connection and try again.')); stop(); }, timeout);
     const read = (data) => {
       log = (log + data.toString()).slice(-8000);

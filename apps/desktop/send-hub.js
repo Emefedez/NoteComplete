@@ -1,16 +1,3 @@
-// Files sent from the browser (the NoteComplete Send extension, github.com/Emefedez/NoteComplete-send):
-// the extension talks to a native messaging host (send-host.cjs, installed by the setup wizard's
-// Browser extension card, browser-send.js), and the host to this hub, a local socket the main
-// process serves (a Unix socket in the app's settings folder, a named pipe on Windows).
-//
-// Protocol: one JSON object per line each way. Requests carry an `id` the reply repeats:
-//   { id, op: 'hello' }                      → { id, ok, app: 'NoteComplete', version }
-//   { id, op: 'targets' }                    → { id, ok, open: [...], recent: [...], default }
-//   { id, op: 'send', target, files }        → { id, ok, text } once the notebook took them
-//   { id, op: 'subscribe' }                  → { id, ok }, then { event: 'targets', ... } on changes
-// `target` is a target id from `targets` ('tab:<n>' an open notebook, 'path:<file>' a Recent
-// one, opened for it) or 'pick' (NoteComplete asks which). Missing: the default (the notebook
-// open in the focused window). `files`: [{ name, type, base64 }].
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +5,7 @@ import { rm } from 'node:fs/promises';
 
 export const HOST_NAME = 'com.notecomplete.send';
 export const MAX_FILES = 20;
-export const MAX_BYTES = 200 * 1024 * 1024; // all files of one send, decoded
+export const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_LINE = Math.ceil(MAX_BYTES * 4 / 3) + 1024 * 1024;
 
 export function sendSocketPath(userData, platform = process.platform, user = safeUser()) {
@@ -29,8 +16,6 @@ function safeUser() {
   try { return os.userInfo().username.replace(/[^\w.-]/g, '_') || 'user'; } catch { return 'user'; }
 }
 
-// Splits a stream into lines and parses each as JSON; a line too long or not JSON is reported
-// through onError, and the rest goes on.
 export function lineReader(onMessage, onError = () => {}) {
   let buffered = '';
   return (chunk) => {
@@ -45,8 +30,6 @@ export function lineReader(onMessage, onError = () => {}) {
   };
 }
 
-// The files of a send request, checked: names kept to their base name, at most MAX_FILES and
-// MAX_BYTES in all. Throws with a message for the extension.
 export function checkFiles(files) {
   if (!Array.isArray(files) || !files.length) throw Error('No files to send.');
   if (files.length > MAX_FILES) throw Error(`Send at most ${MAX_FILES} files at once.`);
@@ -61,9 +44,6 @@ export function checkFiles(files) {
   });
 }
 
-// What the extension lists: open notebooks (each tab's reader reports what it shows) and Recent
-// notebooks on this computer not already open. `windowsInOrder`: [{ id, focused, tabs: [{ id,
-// active }] }], focused window first. `states`: tab id → { kind, title, path }.
 export function listTargets({ windowsInOrder, states, recent }) {
   const open = [];
   let first = null, activeAnywhere = null, chosen = null;
@@ -84,8 +64,6 @@ export function listTargets({ windowsInOrder, states, recent }) {
   return { open, recent: others, default: chosen || activeAnywhere || first };
 }
 
-// The socket server. `targets()` → the list above; `deliver({ target, files })` → Promise of
-// { ok, text }. `changed()` tells subscribers the list changed.
 export function sendHub({ socketPath, targets, deliver, version = '', log = () => {} }) {
   const subscribers = new Set();
   let server = null;

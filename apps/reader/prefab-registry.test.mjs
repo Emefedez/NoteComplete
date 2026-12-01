@@ -64,7 +64,6 @@ test('the editor comes from the manifest; a type module edits in its base and dr
   assert.deepEqual(ed({ module: 'graph' }), ['graph', 'graph']);
   assert.deepEqual(ed({ module: 'table' }), ['table', 'table']);
   assert.deepEqual(ed({ type: 'nothing' }), ['', undefined], 'no module: the host chooses by type, as before');
-  // A type module: a chart type of its own cards, no render.js, edited in the chart editor.
   addModule({ id: 'gantt', api: 1, kind: 'type', base: 'chart-editor', types: [], names: {}, prefabs: [{ id: 'gantt', label: 'Gantt', spec: { type: 'timeline', tStart: 0, tEnd: 4, tStep: 1, rows: [{ label: 'A', intervals: [{ label: 'x', start: 0, end: 2 }] }] } }] });
   const card = cards().find((c) => c.id === 'gantt');
   assert.equal(card.module, 'gantt');
@@ -72,7 +71,6 @@ test('the editor comes from the manifest; a type module edits in its base and dr
   assert.deepEqual(ed(spec), ['chart-editor', 'gantt']);
   assert.ok(renderSpec(spec).svg.startsWith('<svg'), 'drawn by the module that owns its type');
   assert.equal(nameOf(spec), 'CPU timeline', 'named by the type owner when it names nothing');
-  // The kit's base names, and another module as the base.
   addModule({ id: 'tree2', api: 1, kind: 'type', base: 'diagram', types: [], prefabs: [] });
   assert.deepEqual(ed({ module: 'tree2', type: 'uml' }), ['uml-editor', 'tree2']);
   addModule({ id: 'raw', api: 1, kind: 'type', base: 'data', types: [], prefabs: [] });

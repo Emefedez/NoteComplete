@@ -106,8 +106,8 @@ test('tapeLinesFromNormalized turns measured answer/theory rects into yellow and
   ]);
   assert.equal(tapes.length, 2);
   assert.ok(tapes[0].x >= 0 && tapes[0].w <= A4_UNITS[0]);
-  assert.ok(tapes[0].rgba[0] > 0.9); // gold/yellow solution tape
-  assert.ok(tapes[1].rgba[2] > 0.9); // sky/blue theory tape
+  assert.ok(tapes[0].rgba[0] > 0.9);
+  assert.ok(tapes[1].rgba[2] > 0.9);
 });
 
 test('collectSourceLinks awaits async groups.members when linking folder sources', async () => {
@@ -234,7 +234,6 @@ test('Stage-1 exam plan helpers balance sources into parallel chunks and Stage-3
     docs,
     { countMode: 'exact', count: 10 },
   );
-  // Missing doc index 2 gets auto-assigned and total exact count reconciles to 10.
   assert.ok(plan.chunks.flatMap((c) => c.docIndices).includes(2));
   assert.equal(plan.chunks.reduce((s, c) => s + c.count, 0), 10);
 
@@ -305,7 +304,6 @@ test('Solve-exam Stage-1 splitter, Stage-2 cleaner, and Stage-3 alternating PDF 
   );
 
   const html = buildSolvedExamHtml({ title: 'Examen SO Resuelto', exercises: [solved1, solved2] }, { showTheory: true, tapeSolutions: true });
-  // Structure: Ex1 -> page-break -> Solution (Ex 1) -> page-break -> Ex2 -> page-break -> Solution (Ex 2)
   assert.equal((html.match(/<div class="page-break"><\/div>/g) || []).length, 3);
   assert.match(html, /Pasos:/);
   assert.match(html, /Solución \(Ejercicio 1\)/);
@@ -395,7 +393,6 @@ test('EXAM_PRINT_CSS uses >= 10pt body typography and generous solution spacing'
   const bodySize = /html,\s*body\s*\{[^}]*font-size:\s*([\d.]+)pt/.exec(EXAM_PRINT_CSS);
   assert.ok(bodySize && Number(bodySize[1]) >= 10);
   const keyBlock = /\.key\s*\{[^}]+\}/.exec(EXAM_PRINT_CSS)?.[0] || '';
-  // Solutions are unboxed (no side padding) with room to write between them.
   assert.match(keyBlock, /margin-top:\s*16px/);
   assert.match(keyBlock, /padding:\s*6px 0 4px 0/);
   assert.match(keyBlock, /font-size:\s*10\.6pt/);

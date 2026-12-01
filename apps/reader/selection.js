@@ -2,11 +2,8 @@ import {matrix,point,inverse,multiply,corners,resizeAdjustment} from './selectio
 import {cropMode} from './crop.js';
 const $=id=>document.getElementById(id),ns='http://www.w3.org/2000/svg';
 const svg=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
-// Group members carry their page element while dragged; elements are not copied.
 const plain=m=>{const {element,original,el,...rest}=m;return structuredClone(rest);};
 const clone=value=>value?.members?{...structuredClone({...value,members:[]}),members:value.members.map(plain)}:structuredClone(value);
-// Resizing ink thickens or thins it with the size, as the preview (an SVG transform) shows it:
-// enlarged highlighter still covers what it covered. Undefined when the width stays.
 function scaledWidth(item,before,scale){
  if(!item.styled)return undefined;
  const f=Math.sqrt(Math.abs(scale[0]*scale[1])/Math.abs(before.scale[0]*before.scale[1]));
@@ -48,7 +45,6 @@ export class SelectionController {
  inspect(){
   const item=this.item;if(!item)return;const a=item.adjustment;
   if(item.kind==='group'){
-   // A graph or table (several parts) says what it is and offers its editor.
    $('selectionOptions').hidden=false;$('selectionKind').textContent=item.compound?({graph:'Graph',table:'Table',prefab:'Prefab'}[item.compound.kind]||'Object'):`Group (${item.members.length})`;
    $('editCompound').hidden=!item.compound;if(item.compound)$('editCompound').textContent={graph:'Edit graph…',table:'Edit table…',prefab:'Edit prefab…'}[item.compound.kind]||'Edit…';
    $('selectedStyle').hidden=true;$('cropSelection').hidden=true;
@@ -90,20 +86,15 @@ export class SelectionController {
   const item=this.item;if(!item)return;
   $('selectionFields').disabled=true;
   try{
-   // A graph, table or prefab made bigger or smaller is drawn again at its new size (sharp, not
-   // stretched), in one undo step; turned, its parts turn as they are.
    if(item.compound&&this.redraw&&!adjustment.rotation&&adjustment.scale.every(s=>s>0)&&(adjustment.scale[0]!==1||adjustment.scale[1]!==1)&&await this.redraw(item,adjustment))return;
    if(item.kind==='group'){
     const delta=multiply(matrix(item,adjustment),inverse(matrix(item)));
-    // One undo step for the whole group: every move after the first one made is joined to it.
     let joined=false;
     for(const m of item.members){
      const mAdj=clone(m.adjustment);
      if(adjustment.scale[0]===1&&adjustment.scale[1]===1&&adjustment.rotation===0){
       mAdj.translation=[mAdj.translation[0]+adjustment.translation[0],mAdj.translation[1]+adjustment.translation[1]];
      }else{
-      // Each member scales and turns about its own centre, so it moves by where the group's
-      // change takes that centre (what the preview showed), not by the change's offset.
       const [bx,by,bw,bh]=m.bounds,c=[bx+bw/2+mAdj.translation[0],by+bh/2+mAdj.translation[1]],to=point(delta,c);
       mAdj.translation=[mAdj.translation[0]+to[0]-c[0],mAdj.translation[1]+to[1]-c[1]];
       mAdj.scale=[mAdj.scale[0]*adjustment.scale[0],mAdj.scale[1]*adjustment.scale[1]];
@@ -113,7 +104,6 @@ export class SelectionController {
      const done=await this.patch(m,{...mAdj,joined});
      if(done){joined=true;m.adjustment=mAdj;}
     }
-    // The box around the group where the change put it (scaling is about its centre).
     const cs=corners(item,adjustment),xs=cs.map(c=>c[0]),ys=cs.map(c=>c[1]);
     item.bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)];
     item.adjustment={translation:[0,0],scale:[1,1],rotation:0};
@@ -132,8 +122,6 @@ export class SelectionController {
    $('selectionFields').disabled=false;if(this.item){this.inspect();this.render(this.panel(this.item.page));}
   }
  }
- // Crop (images): the frame replaces the selection box until Done or Cancel.
- // `drag`: { handle, event } to start dragging that corner of the crop at once, applied on release.
  startCrop(drag=null){
   const item=this.item;if(!item||item.kind!=='image'||!this.editable()||this.cropping)return;
   const p=this.panel(item.page);if(!p?.view)return;
@@ -162,16 +150,12 @@ export class SelectionController {
    handle.onkeydown=event=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta||!this.editable())return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1;const a=i===4?{...clone(item.adjustment),rotation:item.adjustment.rotation+(delta[0]||delta[1])*step}:resizeAdjustment(item,i,[at[0]+delta[0]*step,at[1]+delta[1]*step]);this.commit(a);};
    overlay.append(handle);
   }
-  // The ⋯ circle past the top-right corner: the item's menu (edit, lock, delete…), for
-  // fingers and pens as much as for a mouse.
   if(this.menu){
    const out=[points[1][0]+(points[1][0]-points[0][0])/(Math.hypot(points[1][0]-points[0][0],points[1][1]-points[0][1])||1)*20*unit,points[1][1]+(points[1][1]-points[0][1])/(Math.hypot(points[1][0]-points[0][0],points[1][1]-points[0][1])||1)*20*unit];
    const more=svg('g',{class:'selection-menu',tabindex:0,role:'button','data-selection-handle':'menu','aria-label':'Item menu'});
-   // The size of the corner handles, white like them, with the dots in blue.
    more.append(svg('circle',{cx:out[0],cy:out[1],r:8*unit,fill:'white',stroke:'#1683ed','stroke-width':1.5*unit}));
    for(const dx of [-3.2,0,3.2])more.append(svg('circle',{cx:out[0]+dx*unit,cy:out[1],r:1.3*unit,fill:'#1683ed'}));
    more.style.pointerEvents='all';more.style.cursor='pointer';
-   // Its own press (not the page's): a finger on it never pans or draws, whatever the tool.
    more.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();if(this.item)this.menu(this.item,event.clientX,event.clientY);};
    more.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();const r=more.getBoundingClientRect();this.menu(this.item,r.right,r.bottom);}};
    overlay.append(more);
@@ -181,7 +165,6 @@ export class SelectionController {
  coords(event,p){const r=p.el.getBoundingClientRect();return [(event.clientX-r.left)/r.width*p.size[0],(event.clientY-r.top)/r.height*p.size[1]];}
  down(event,p,tool){
   if(this.cropping)return true;
-  // Double-click a selected prefab/graph/table to edit it, or a selected image to crop it.
   const last=this.lastDown;this.lastDown={time:event.timeStamp,x:event.clientX,y:event.clientY};
   if(last&&event.timeStamp-last.time<450&&Math.hypot(event.clientX-last.x,event.clientY-last.y)<8&&this.item?.page===p.index){
    if(this.item?.compound&&this.edit){event.preventDefault();this.lastDown=null;this.edit(this.item);return true;}
@@ -189,10 +172,8 @@ export class SelectionController {
   }
   const handle=event.target.closest('[data-selection-handle]');
   if(handle?.dataset.selectionHandle==='menu'){event.preventDefault();event.stopPropagation();if(this.item)this.menu?.(this.item,event.clientX,event.clientY);return true;}
-  // Another tool: a tap away from the selection lets go of it (and then draws, pans…).
   if(!handle&&tool!=='select'){if(this.item&&event.button===0)this.clear();return false;}
   if(!this.editable()||!p.view||event.button!==0)return true;
-  // Alt on a corner of an image: crops from that corner instead of scaling (as Noteful does).
   const corner=handle&&/^[0-3]$/.test(handle.dataset.selectionHandle)?Number(handle.dataset.selectionHandle):null;
   if(event.altKey&&corner!==null&&this.item?.kind==='image'&&this.item.page===p.index){event.preventDefault();p.el.setPointerCapture(event.pointerId);this.startCrop({handle:corner,event});return true;}
   event.preventDefault();p.el.setPointerCapture(event.pointerId);
@@ -208,7 +189,6 @@ export class SelectionController {
    }).catch(e=>{if(token===this.token){this.status(e.message,true);this.clear();}});
   }return true;
  }
- // Direct move of a known item (e.g. holding or dragging a text box while in Text mode).
  dragItem(event,p,item,{keepTool=false}={}){
   if(!this.editable()||!p?.view||!item)return false;
   this.clear();
@@ -223,7 +203,6 @@ export class SelectionController {
   return true;
  }
  begin(g){
-  // A move may carry it over another page: it stays drawn above the pages until let go.
   if(g.mode==='move')g.p.el.classList.add('moving-items');
   g.start=this.coords({clientX:g.startClient[0],clientY:g.startClient[1]},g.p);
   g.current=this.coords({clientX:g.currentClient[0],clientY:g.currentClient[1]},g.p);
@@ -264,7 +243,6 @@ export class SelectionController {
   }
   if(!g.element)return;const delta=multiply(matrix(g.item,a),inverse(g.original));
   g.element.setAttribute('transform',`matrix(${delta.join(' ')})`);
-  // The bounding overlay shares the exact transform; no geometry rebuilding on pointermove.
   this.overlay?.setAttribute('style',`transform-origin:0 0;`);
   const cs=corners(g.item,a);const polygon=this.overlay?.querySelector('polygon');if(polygon)polygon.setAttribute('points',cs.map(p=>p.join(',')).join(' '));
   this.overlay?.querySelectorAll('circle,line').forEach(el=>el.style.visibility='hidden');
@@ -283,15 +261,10 @@ export class SelectionController {
    if(g.clearAfter)this.clear();else this.render(g.p);
    return;
   }
-  // Let go over another page: the items move there (the host takes them across).
   if(g.mode==='move'&&this.dropTo){
-   // Another page under the pointer: the page it came from (raised while moving) and the
-   // selection's own box, which moved along with it, are passed over (the box caught the
-   // drop, so a move back to the first page landed off its own page, out of sight).
    const sheet=document.elementsFromPoint(g.currentClient[0],g.currentClient[1]).map(el=>el.closest?.('.sheet')).find(s=>s&&s!==g.p.el);
    const target=sheet?Number(sheet.dataset.page):NaN;
    if(Number.isInteger(target)&&target!==g.p.index){
-    // Kept where it was let go, over both pages, until the target page has it.
     const item=g.item;
     this.previewElement=null;this.clear();
     Promise.resolve(this.dropTo(item,target,g.start,g.currentClient)).finally(()=>g.p.el.classList.remove('moving-items'));

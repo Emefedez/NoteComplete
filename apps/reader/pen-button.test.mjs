@@ -95,10 +95,8 @@ test('a saved profile applies only to the browser version it was made in', () =>
 test('Brave: the button shows only when the pen comes back into hover range with it held', () => {
   const d = penButtonDetector();
   d.pointer(pen('pointermove', 0, 0));
-  // The press itself is dropped while hovering: nothing changes until the pen leaves...
   assert.equal(d.pointer(pen('pointermove', 0, 20)), null);
   d.pointer({ type: 'pointerleave', pointerType: 'pen', buttons: 0, button: -1, time: 40 });
-  // ...and comes back with the button held.
   assert.equal(d.pointer(pen('pointerover', 1, 60)), 'menu');
   assert.equal(d.pointer(pen('pointermove', 1, 80)), null, 'once per entry');
   d.pointer({ type: 'pointerleave', pointerType: 'pen', buttons: 1, button: -1, time: 100 });

@@ -1,7 +1,3 @@
-// Java subset library: java.lang (Math, Integer, Long, Double, Character, Boolean, String,
-// StringBuilder, Objects, System), Arrays, Collections, List.of/Set.of/Map.of, Scanner, Random.
-// Static methods are `(rt, args) => value` in STATICS[class][method]; static fields are in
-// STATIC_FIELDS. String and boxed-value instance methods are in stringMethod / boxedMethod.
 
 import { LibObject, JIterator, listString } from './base.js';
 import { JList, JSet, JMap, toArray } from './util.js';
@@ -13,7 +9,6 @@ import {
 const INT_MIN = -2147483648, INT_MAX = 2147483647;
 const LONG_MIN = -9223372036854775808n, LONG_MAX = 9223372036854775807n;
 
-// result kind of a binary numeric operation: d, l or i
 function kindOf(...vs) {
   let k = 'i';
   for (const v of vs) {
@@ -53,7 +48,6 @@ function parseDoubleJava(rt, s) {
   return dbl(Number(str.replace(/[fFdD]$/, '')));
 }
 
-// String.format with the usual conversions: %d %s %f %.2f %c %b %x %n %%, widths and flags
 export function formatJava(rt, fmt, args) {
   let k = 0;
   return sv(fmt).replace(/%([-#+ 0,(]*)(\d+)?(\.\d+)?([a-zA-Z%])/g, (m, flags, width, prec, conv) => {
@@ -92,7 +86,6 @@ export function formatJava(rt, fmt, args) {
   });
 }
 
-// ── StringBuilder ─────────────────────────────────────────────────
 export class StringBuilder extends LibObject {
   constructor(rt, init) {
     super(rt);
@@ -129,7 +122,6 @@ export class StringBuilder extends LibObject {
   toString() { return new String(this.s); }
 }
 
-// ── Scanner (System.in reads the run's `input`) ───────────────────
 export class Scanner extends LibObject {
   constructor(rt, src) {
     super(rt);
@@ -159,7 +151,6 @@ export class Scanner extends LibObject {
   close() {}
 }
 
-// ── Random (Java's 48-bit linear congruential generator) ──────────
 export class Random extends LibObject {
   constructor(rt, seed) {
     super(rt);
@@ -186,7 +177,6 @@ export class Random extends LibObject {
   nextLong() { return BigInt.asIntN(64, (BigInt(this._next(32)) << 32n) + BigInt(this._next(32))); }
 }
 
-// ── System.out ────────────────────────────────────────────────────
 export class PrintStream extends LibObject {
   constructor(rt, err) { super(rt); this.err = err; }
   get _jname() { return 'PrintStream'; }
@@ -201,8 +191,7 @@ export class PrintStream extends LibObject {
 
 function flatVarargs(args) { return args.length === 1 && args[0] instanceof JArray && args[0].t && args[0].t.name === 'Object' ? args[0].a : args; }
 
-// ── strings ───────────────────────────────────────────────────────
-const S = (x) => new String(x); // a string made at run time (its own identity)
+const S = (x) => new String(x);
 
 export function stringMethod(rt, s0, name, args) {
   const s = sv(s0);
@@ -262,7 +251,6 @@ export function stringMethod(rt, s0, name, args) {
           if (m[0].length === 0) re.lastIndex++;
         }
         parts.push(s.slice(last));
-        // a leading empty string from a zero-width match at 0 is removed by Java
         if (limit === 0) while (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
         if (limit === 0 && parts.length === 1 && parts[0] === '' && s.length) parts = [];
       }
@@ -284,7 +272,6 @@ export function stringMethod(rt, s0, name, args) {
 function javaRegex(r) { return r.replace(/\\p\{Alpha\}/g, '[A-Za-z]').replace(/\\p\{Punct\}/g, '[!-\\/:-@\\[-`{-~]').replace(/\(\?<([a-zA-Z])/g, '(?<$1'); }
 function javaReplacement(r) { return r.replace(/\$(\d)/g, '$$$1'); }
 
-// methods on boxed values (Integer, Long, Double, Character, Boolean)
 export function boxedMethod(rt, v, name, args) {
   const k = nkind(v);
   switch (name) {
@@ -314,7 +301,6 @@ export function boxedMethod(rt, v, name, args) {
   return rt.noMethod(rt.className(v), name, args);
 }
 
-// ── static methods ────────────────────────────────────────────────
 const num = (v) => toNumber(v);
 function chk(rt, v) { if (v === null || v === undefined) rt.throwJava('NullPointerException', null); return v; }
 const isUpper = (c) => { const s = String.fromCharCode(c); return s !== s.toLowerCase() && s === s.toUpperCase(); };

@@ -1,12 +1,7 @@
-// Scratchpad: AI answers kept with the note. The Scratchpad button under an answer keeps
-// its conversation up to that answer; pressing it again in the same conversation
-// rewrites that entry. Study → Scratchpad… shows them (Markdown and formulas), each with
-// Add to notes, Copy and Delete. Kept per note (`scratch:<fingerprint>`).
 import { renderMarkdown } from './rich-text.js';
 import { icon } from './icons.js';
 const $ = id => document.getElementById(id);
 
-// The button under an answer; `snapshot()` gives { id, title, messages } at click time.
 export function scratchButton(keep, snapshot) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'scratch-keep'; b.textContent = 'Scratchpad';
@@ -17,7 +12,6 @@ export function scratchButton(keep, snapshot) {
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 export { newId };
 
-// Validated image attachments carried on a chat message ({ url, label }).
 export function normalizeMessageImages(images) {
   if (!Array.isArray(images)) return [];
   const out = [];
@@ -55,12 +49,9 @@ export function renderMessageImages(images) {
   }
   return wrap;
 }
-// A conversation as Markdown: each question in bold, then its answer.
 export function conversationMarkdown(messages) {
   return messages.map(m => (m.role === 'user' ? `**${String(m.content).trim().replace(/\*\*/g, '').replace(/\n+/g, ' ')}**` : String(m.content).trim())).filter(Boolean).join('\n\n');
 }
-// A conversation back from its Markdown (entries kept before messages were stored): a paragraph
-// that is one bold line is a question, what follows it is the answer.
 export function parseConversation(text) {
   const out = [];
   for (const block of String(text || '').split(/\n{2,}/)) {
@@ -73,7 +64,6 @@ export function parseConversation(text) {
   }
   return out;
 }
-// Same conversation: replace its entry (now up to the answer picked last); else add it on top.
 export function keepEntry(list, entry) {
   return [entry, ...list.filter(e => e.id !== entry.id)];
 }
@@ -97,10 +87,9 @@ export function scratchpad({ store, key, markdown, status, notes, canNote = () =
     status(had ? 'Scratchpad entry rewritten up to this answer.' : 'Kept in this note’s scratchpad (Study → Scratchpad…).');
     if ($('scratchDialog').open) render();
   }
-  // Folded conversations (the arrow in their header) stay folded, remembered on this device.
   const FOLD_KEY = 'notecomplete-scratch-folded';
   const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch { return new Set(); } })();
-  const keepFolded = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded].slice(-500))); } catch { /* Kept for this visit. */ } };
+  const keepFolded = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded].slice(-500))); } catch {   } };
   const setFold = (item, id, on) => {
     item.classList.toggle('folded', on);
     item.querySelector('.scratch-fold')?.setAttribute('aria-expanded', String(!on));
@@ -125,8 +114,6 @@ export function scratchpad({ store, key, markdown, status, notes, canNote = () =
       const item = document.createElement('li'), head = document.createElement('div'), title = document.createElement('strong'), when = document.createElement('span');
       head.className = 'scratch-head'; when.className = 'muted';
       item.dataset.id = entry.id;
-      // The arrow folds the conversation to its header (down: open, right: folded); so does a
-      // click on the title.
       const fold = document.createElement('button');
       fold.type = 'button'; fold.className = 'icon-button scratch-fold'; fold.title = 'Collapse or expand this conversation';
       fold.setAttribute('aria-label', 'Collapse or expand this conversation');
@@ -135,7 +122,6 @@ export function scratchpad({ store, key, markdown, status, notes, canNote = () =
       title.onclick = fold.onclick;
       title.textContent = entry.title; when.textContent = new Date(entry.at).toLocaleString();
       if (markdown) renderMarkdown(title, String(entry.title || '').replace(/\n+/g, ' '), markdown).catch(() => { title.textContent = entry.title; });
-      // Icon buttons: the name is the hover text and the screen-reader label.
       const button = (name, label, onclick, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = `icon-button ${cls}`.trim(); b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); b.onclick = onclick; return b; };
       const remove = button('trash', 'Delete', async () => {
         if (remove.dataset.armed !== '1') {
@@ -147,12 +133,10 @@ export function scratchpad({ store, key, markdown, status, notes, canNote = () =
         render();
       }, 'scratch-delete');
       head.append(fold, title, when, document.createElement('span'),
-        // Text documents have no Markdown notes beside them.
         ...(canNote() ? [button('note', 'Add to notes', async () => { await notes(`### ${entry.title}\n\n${entry.text}`); status('Added to the Markdown notes.'); })] : []),
         button('copy', 'Copy', () => navigator.clipboard.writeText(entry.text).then(() => status('Copied.'), () => status('The clipboard is not available here.', true))),
         remove);
       head.children[3].className = 'spacer';
-      // Bubbles as in Ask AI: your questions on the right, the answers on the left.
       const body = document.createElement('ul');
       body.className = 'scratch-chat';
       for (const m of Array.isArray(entry.messages) && entry.messages.length ? entry.messages : parseConversation(entry.text)) {

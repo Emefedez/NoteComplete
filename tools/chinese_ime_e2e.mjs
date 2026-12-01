@@ -1,9 +1,3 @@
-// Browser check of Chinese input (Chromium; docs/CHINESE-INPUT.md §11): Pinyin mode turns
-// tone digits into marks with no dictionary; Hanzi mode nihao + Space → 你好; Esc with pinyin
-// typed keeps the text box open; a click on a candidate keeps the focus; on a phone (390×844)
-// the menu docks as a strip. With FAKE_CLIENT=1 (or before chinese/client.js exists) the
-// dictionary is a small stand-in served in its place.
-//   node tools/chinese_ime_e2e.mjs [screenshot folder]
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium, startReader, openReader, samplePath as sample, READER_ROOT } from './e2e_common.mjs';
@@ -70,7 +64,6 @@ try {
   assert.ok(!(await menuShown(p)));
   console.log('· Esc clears the pinyin and keeps the text box');
 
-  // Hanzi mode: Ctrl+Shift+Space twice more (Pinyin → Off → Hanzi).
   await p.keyboard.press('Control+Shift+Space');
   await p.keyboard.press('Control+Shift+Space');
   assert.equal(await mode(p), 'hanzi');
@@ -96,7 +89,6 @@ try {
   console.log('· a click on a candidate chooses it and keeps the focus');
   await p.keyboard.type('hao');
   await p.waitForSelector('.zh-ime li[data-i]');
-  // A digit right after pinyin is a tone; Tab moves the highlight, Space chooses it.
   await p.keyboard.press('Tab');
   await p.keyboard.press(' ');
   await sleep(150);
@@ -104,7 +96,6 @@ try {
   assert.ok(/\p{Script=Han}/u.test(third) && third !== '好', 'Tab + Space: the second candidate');
   await p.keyboard.type(',');
   assert.ok((await value(p)).endsWith(third + '，'), 'full-width comma');
-  // Hold Space, press 2, release: candidate 2 (你, "ni"); "hao" is left to choose, then a Space tap.
   const before = await value(p);
   await p.keyboard.type('nihao');
   await p.waitForFunction(() => document.querySelector('.zh-ime li[data-i="1"] ruby')?.firstChild.textContent === '你' && document.querySelector('.zh-ime-reading')?.textContent.includes('hao'), null, { timeout: 8000 });
@@ -124,7 +115,6 @@ try {
   await sleep(200);
   assert.equal(await value(p), before + '你' + rest);
   console.log(`· Space held + 2 → 你, then Space → ${rest}`);
-  // ma3 + Space: a third-tone character.
   await p.keyboard.type('ma3');
   await p.waitForFunction(() => document.querySelector('.zh-ime-reading')?.textContent.includes('mǎ') && document.querySelector('.zh-ime li[data-i="0"] rt'), null, { timeout: 8000 });
   await sleep(150);
@@ -134,27 +124,22 @@ try {
   await sleep(200);
   assert.ok((await value(p)).endsWith(ma), await value(p));
   console.log(`· ma3 + Space → ${ma} (${maPy})`);
-  // Number keys while the menu is up never pick tools.
   await p.keyboard.type('ni');
   await p.waitForSelector('.zh-ime:not([hidden])');
-  // Shift alone: Latin letters for now.
   await p.keyboard.press('Escape');
   await p.keyboard.press('Shift');
   await p.keyboard.type('ok');
   assert.ok((await value(p)).endsWith(ma + 'ok'), await value(p));
   await p.keyboard.press('Shift');
-  // Esc on an empty buffer finishes the box as before.
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('.text-editor'), null, { timeout: 5000 });
   console.log('· Shift alone types Latin; Esc with nothing typed still finishes the box');
   await sleep(1200);
   await shot(p, 'committed');
-  // The mode is kept for the note's next box.
   await newBox(p, 140, 300);
   assert.equal(await mode(p), 'hanzi');
   await p.keyboard.press('Escape');
 
-  // Phone: the menu docks above the keyboard.
   const q = await open({ width: 390, height: 844 }, true);
   await newBox(q, 60, 120);
   await q.keyboard.press('Control+Shift+Space');
@@ -166,7 +151,6 @@ try {
   await shot(q, 'phone-docked');
   console.log('· phone: the strip docks at the bottom, full width');
 
-  // The notes panel: written through TinyMDE (one change, as collab needs).
   await p.evaluate(() => document.getElementById('notesToggle').click());
   await p.waitForSelector('#notesEditor .TinyMDE', { timeout: 10000 });
   await p.evaluate(() => { if (document.getElementById('notesPreview').getAttribute('aria-pressed') === 'true') document.getElementById('notesPreview').click(); });
@@ -182,7 +166,6 @@ try {
   assert.ok((await p.evaluate(() => document.querySelector('#notesEditor .TinyMDE').textContent)).includes('你好'), 'notes got 你好');
   assert.equal(await p.locator('#notesPanel .zh-toggle').count(), 1);
   console.log('· notes panel: nihao + Space → 你好 through the editor');
-  // Settings → Chinese.
   await p.evaluate(() => document.getElementById('zhSettingsOpen').click());
   await p.waitForSelector('.zh-settings[open] .zh-pack');
   await sleep(200);

@@ -1,11 +1,3 @@
-// The chart editor: process-state diagrams and CPU timelines painted cell by cell, bar charts
-// and histograms with bars dragged to their value, and exam plots from a form, each with the
-// figure as it will look on the page beside it. The same editor runs on its own page
-// (charts.html) and in a full-window dialog over a note (openChartEditor), as the UML editor.
-//
-// An exercise keeps the solution in the figure and the student's answer beside it
-// (chart-model.js). "Fill in" mode paints the answer over the solution's rows and times, which
-// cannot be changed; Check marks what is wrong and Show solution draws it under the answer.
 import { renderVisualSvg } from './exam-html.js';
 import { sortable } from './reorder.js';
 import { orderedIds, saveOrder, keyFor, indexOfKey } from './palette-order.js';
@@ -20,15 +12,14 @@ import { editorTouch } from './editor-touch.js';
 import { loadKitStyles } from './prefabs/kit/shell.js';
 import { STATES, serviceOf, editorKind, canBeExercise, gridOf, rowsData, withGrid, labelsOf, resample, barsOf, emptyAnswer, answerGrid, displaySpec, checkAnswer } from './chart-model.js';
 
-// Whether a pen is used on this device (kept): then fingers scroll and zoom in the editors.
 const PEN_KEY = 'notecomplete-pen-seen';
 const coarse = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches;
 let penUsed = false;
-try { penUsed = localStorage.getItem(PEN_KEY) === '1'; } catch { /* Not kept. */ }
+try { penUsed = localStorage.getItem(PEN_KEY) === '1'; } catch {   }
 globalThis.addEventListener?.('pointerdown', (e) => {
   if (e.pointerType !== 'pen' || penUsed) return;
   penUsed = true;
-  try { localStorage.setItem(PEN_KEY, '1'); } catch { /* Not kept. */ }
+  try { localStorage.setItem(PEN_KEY, '1'); } catch {   }
 }, { capture: true, passive: true });
 const SVG = 'http://www.w3.org/2000/svg';
 const make = (tag, props = {}, ...children) => {
@@ -42,21 +33,18 @@ const svgEl = (tag, attrs = {}) => {
   return node;
 };
 const clone = (v) => JSON.parse(JSON.stringify(v));
-// A button with an icon, and its words beside it unless `iconOnly`.
 const button = (name, label, title, { iconOnly = false, className = '' } = {}) => {
   const b = make('button', { type: 'button', title, className: `${className} ${iconOnly ? 'ch-icon' : 'ch-labeled'}`.trim() }, icon(name), !iconOnly && make('span', { textContent: label }));
   b.setAttribute('aria-label', label);
   return b;
 };
-// The figure as it will look on the page: shown or folded away, and how tall (this device).
 const PREVIEW_KEY = 'notecomplete.chart.preview';
 const previewPrefs = () => { try { return { open: false, height: 220, ...JSON.parse(localStorage.getItem(PREVIEW_KEY) || '{}') }; } catch { return { open: false, height: 220 }; } };
-const savePreview = (prefs) => { try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(prefs)); } catch { /* Not kept. */ } };
+const savePreview = (prefs) => { try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(prefs)); } catch {   } };
 const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000));
 export const STATE_NAMES = { run: 'Running', ready: 'Ready', blocked: 'Blocked' };
 const STATE_COLORS = { run: '#2563eb', ready: '#16a34a', blocked: '#dc2626' };
 const PALETTE = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#4f46e5'];
-// A timeline label's colour, as exam-html.js draws it.
 function labelColor(label, order) {
   const key = String(label || '').toUpperCase().trim();
   if (/^(IDLE|WAIT|WAITING|STALL|ESPERA|LISTO|READY|BLOQ(UEADO)?|BLOCKED|-)$/.test(key)) return '#94a3b8';
@@ -73,9 +61,7 @@ export function chartName(spec) {
   return KIND_NAMES[k] || 'Chart';
 }
 
-// Loads chart-editor.css once (the reader's own page does not carry it).
 function ensureStyles() {
-  // The kit's shared rules (panel grips, the pen's ring) first.
   loadKitStyles();
   if (document.querySelector('link[data-chart-css]')) return;
   const link = make('link', { rel: 'stylesheet', href: new URL('./chart-editor.css', import.meta.url).href });
@@ -83,12 +69,6 @@ function ensureStyles() {
   document.head.append(link);
 }
 
-// Mounts the editor in `root` for `spec` (an exam visual spec of a kind editorKind knows).
-// `mode`: 'author' edits the figure (the solution of an exercise); 'answer' fills an exercise
-// in. Returns { spec(), set(spec), mode(), destroy() }.
-// `references`: [{ name, src, kind: 'image' | 'pdf' }] shown beside the canvas while filling
-// in (the exercise's page, snippets kept from the Grab tool); `onReference(ref)` hears of one
-// added here, so it can be offered again.
 export function mountChartEditor(root, initial, { mode: startMode = 'author', onApply = null, onCancel = null, onChange = null, applyLabel = 'Apply', extraBar = [], references = [], onReference = null, notePages = null, recentNotes = null, markdown = null } = {}) {
   ensureStyles();
   let base, kind, grid, bars, ans, mode, brush, check = null, showSolution = false;
@@ -101,8 +81,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     root.dataset.kind = kind || '';
     grid = kind === 'states' || kind === 'timeline' ? gridOf(base) : null;
     bars = kind === 'bars' ? barsOf(base) : null;
-    // Filling in a figure that is not an exercise yet makes it one: the figure is the
-    // solution, and the answer starts empty.
     if (m === 'answer' && !base.exercise && canBeExercise(base)) base.exercise = true;
     mode = m === 'json' ? 'json' : m === 'answer' && base.exercise && canBeExercise(base) ? 'answer' : 'author';
     ans = null;
@@ -111,7 +89,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     check = null;
     showSolution = false;
   }
-  // The spec as it stands: the solution's data, and the answer of an exercise.
   function current() {
     let out = grid ? withGrid(base, grid) : bars ? { ...base, bins: bars.map((b) => ({ ...b })) } : { ...base };
     if (bars) { delete out.bars; delete out.data; }
@@ -136,7 +113,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     if (kind === 'timeline' || kind === 'states') brush = keepBrush;
   }
 
-  // --- Layout --------------------------------------------------------------------------
   root.classList.add('chart-editor');
   root.replaceChildren();
   const undoBtn = button('undo', 'Undo', 'Undo (Ctrl Z)', { iconOnly: true });
@@ -168,17 +144,13 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   const jsonArea = make('textarea', { className: 'ch-json', spellcheck: false });
   jsonArea.setAttribute('aria-label', 'The figure as JSON');
   jsonArea.wrap = 'off';
-  // Line numbers beside it, and the line of an error marked (json-code.js).
   const jsonCode = codeBox(jsonArea);
   jsonCode.box.classList.add('ch-json-box');
   const setJson = (text) => { jsonArea.value = text; jsonCode.mark(null); };
   const preview = make('div', { className: 'ch-preview' });
-  // The figure as on the page: a panel under the canvas, folded with its arrow and as tall
-  // as its top edge is dragged.
   const prefs = previewPrefs();
   const fold = make('button', { type: 'button', className: 'ch-fold', title: 'Show or hide the figure as it will look on the page' }, icon('arrowUp'), make('span', { textContent: 'On the page' }));
   const grip = make('div', { className: 'ch-grip-bar', title: 'Drag to make it taller or shorter' });
-  // Notes beside it (N): Markdown kept with the figure (`notes`), not drawn on the page.
   const notesFold = make('button', { type: 'button', className: 'ch-fold ch-notes-fold', title: 'Notes on this figure, in Markdown, kept with it (N)' }, icon('note'), make('span', { textContent: 'Notes' }), make('kbd', { textContent: 'N' }));
   const notes = figureNotes({
     get: () => base.notes || '',
@@ -205,7 +177,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   }
   notesFold.onclick = () => toggleNotes();
   const panel = make('div', { className: 'ch-panel' });
-  // What to look at while filling in: the exercise's page, kept snippets, a picture or PDF.
   const refs = [...references];
   const refList = make('div', { className: 'ch-refs' });
   const NOTE_EXT = /\.(noteful|nfedit|notecomp(lete)?|notepart)$/i;
@@ -213,7 +184,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   const refAdd = button('image', notePages ? 'Picture, PDF or note…' : 'Picture or PDF…', 'Open a picture, a PDF or a note to look at while drawing or filling in (or paste a snippet: Ctrl V)');
   refAdd.onclick = () => refFile.click();
   const addRef = (ref) => { refs.push(ref); onReference?.(ref); buildRefs(); };
-  // A note's pages come from the app (its engine draws them); shown as pages like a PDF.
   const addNote = async (name, read) => {
     const ref = { name, kind: 'pages', pages: null };
     addRef(ref);
@@ -227,7 +197,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     }
     refFile.value = '';
   };
-  // Recent notes, to look at one while drawing: a plain list (a native select works with a finger).
   const refRecent = recentNotes ? make('select', { className: 'ch-ref-recent', title: 'Look at a recent note' }) : null;
   if (refRecent) {
     let listed = [];
@@ -242,7 +211,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
       if (n) addNote(n.title, () => n.open());
     };
   }
-  // PDFs as page pictures (pdf.js): an iframe showed nothing on iPad and little elsewhere.
   async function pdfPages(r) {
     const { openPdf } = await import('./pdf-background.js');
     const bytes = new Uint8Array(await (await fetch(r.src)).arrayBuffer());
@@ -265,9 +233,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     } finally { pdf.destroy?.(); }
     return pages;
   }
-  // A thing to look at, in a box that zooms with Ctrl/⌘ + wheel or a pinch (around the pointer)
-  // and moves by dragging (mouse, middle button, pen or one finger), like a note in the reader.
-  // Double-click puts it back to fit the width.
   function zoomable(r, content) {
     const inner = make('div', { className: 'ch-ref-zoom' }, content);
     const view = make('div', { className: 'ch-ref-view', title: 'Ctrl + wheel or pinch to zoom, drag to move, double-click to fit' }, inner);
@@ -360,14 +325,12 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   const status = make('div', { className: 'ch-status', role: 'status' });
   const main = make('div', { className: 'ch-main' }, palette, make('div', { className: 'ch-center' }, canvas, jsonCode.box, previewBox), panel);
   root.append(bar, main, status);
-  // The tools on the left and the properties on the right, each as wide as dragged.
   const sides = resizablePanels(main, [
     { panel: palette, variable: '--ch-left', side: 'left', key: 'chart-left', min: 120, max: 360 },
     { panel, variable: '--ch-right', side: 'right', key: 'chart-right', min: 240, max: 640 },
   ]);
   const isPreviewOnly = () => ['plot', 'nodes', 'svg'].includes(kind);
   function layoutPreview() {
-    // Plots, node graphs and SVG diagrams use the live SVG preview as their main canvas.
     const previewOnly = isPreviewOnly();
     const open = previewOnly || prefs.open, notes = !!prefs.notes && !previewOnly;
     previewBox.classList.toggle('open', open);
@@ -385,7 +348,7 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     e.preventDefault();
     const y0 = e.clientY, h0 = previewBox.getBoundingClientRect().height;
     if (!prefs.open && !prefs.notes) { prefs.open = true; layoutPreview(); }
-    try { grip.setPointerCapture(e.pointerId); } catch { /* A synthetic event. */ }
+    try { grip.setPointerCapture(e.pointerId); } catch {   }
     const max = () => root.querySelector('.ch-center').getBoundingClientRect().height - 80;
     const move = (ev) => { prefs.height = Math.round(Math.max(90, Math.min(max(), h0 + (y0 - ev.clientY)))); layoutPreview(); };
     const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); savePreview(prefs); draw(); };
@@ -412,7 +375,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     answerBtn.setAttribute('aria-pressed', String(mode === 'answer'));
     jsonBtn.setAttribute('aria-pressed', String(mode === 'json'));
     checkBtn.hidden = solBtn.hidden = mode !== 'answer';
-    // Clear all: the answer while filling in, what is painted or measured while editing.
     clearBtn.hidden = !(mode === 'answer' || (mode === 'author' && (grid || bars)));
     clearBtn.title = mode === 'answer' ? 'Clear all: start the answer again' : grid ? 'Clear all: every painted cell and end marker (the rows stay)' : 'Clear all: every bar back to 0 (the labels stay)';
     solBtn.replaceChild(icon(showSolution ? 'eyeOff' : 'eye'), solBtn.firstChild);
@@ -434,7 +396,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   authorBtn.onclick = () => mode !== 'author' && setMode('author');
   answerBtn.onclick = () => mode !== 'answer' && setMode('answer');
   jsonBtn.onclick = () => mode !== 'json' && setMode('json');
-  // JSON: each valid change is the figure (one undo step per pause in typing).
   let jsonError = '';
   jsonArea.addEventListener('input', () => {
     let spec = null;
@@ -444,7 +405,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     jsonArea.classList.toggle('invalid', Boolean(jsonError));
     jsonCode.mark(at?.line || null);
     if (jsonError) {
-      // Where the error is: its line marked, and a tap on "Line 4, column 12" goes there.
       if (at?.line) {
         status.replaceChildren(make('button', { type: 'button', className: 'json-goto', title: 'Go to the error', textContent: `Line ${at.line}, column ${at.column}`, onclick: () => jsonCode.go(at.index) }), ` ${at.message}.`);
         status.classList.add('error');
@@ -485,7 +445,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   applyBtn && (applyBtn.onclick = () => !jsonError && onApply(current()));
   function keys(e) {
     const t = e.target;
-    // In the editor, or with nothing in it focused (a brush just dragged, the dialog itself).
     if (!root.isConnected || !(t instanceof Node) || !(root.contains(t) || t.contains(root)) || e.defaultPrevented) return;
     const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
     if (mode === 'json' && t === jsonArea) return;
@@ -499,7 +458,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     }
   }
   document.addEventListener('keydown', keys, true);
-  // The cheat sheet (?): what the mouse and the keys do here.
   let help = null;
   function toggleHelp() {
     help ||= cheatSheet(root, {
@@ -537,8 +495,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   }
   helpBtn.onclick = toggleHelp;
 
-  // --- Palette -------------------------------------------------------------------------
-  // The working rows: the solution's, or the answer's when filling in.
   const work = () => (mode === 'answer' ? ans : grid);
   function brushButton(value, label, swatch, index) {
     const key = keyFor(index);
@@ -561,7 +517,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     else s.append(svgEl('rect', { x: 2, y: 2, width: 24, height: 10, rx: 2, fill: labelColor(value, order) }));
     return s;
   }
-  // The brushes in the order the person left them (palette-order.js): [{ value, label }].
   const orderName = () => (kind === 'states' ? 'chart-states' : 'chart-timeline');
   function brushes() {
     let list = [];
@@ -576,7 +531,7 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     const ids = orderedIds(orderName(), list.map((b) => b.value));
     return ids.map((id) => list.find((b) => b.value === id));
   }
-  const brushQuery = {}; // The brush search, for each kind of chart.
+  const brushQuery = {};
   function buildPalette() {
     palette.replaceChildren();
     if (kind === 'states' || kind === 'timeline') {
@@ -600,7 +555,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
         palette.append(input, make('p', { className: 'ch-hint', textContent: 'Enter adds it as a brush.' }));
       }
       palette.append(make('h4', { className: 'ch-length-label', textContent: `Length${base.unit ? ` (${base.unit})` : ''}` }), lengthBox());
-      // One line here; the rest is in the cheat sheet (?), which had been a paragraph here.
       palette.append(make('p', { className: 'ch-hint', textContent: 'Scroll on the grid: length. ? for all controls.' }));
     } else if (kind === 'bars') {
       palette.append(make('p', { className: 'ch-hint', textContent: mode === 'answer' ? 'Drag each bar up or down to its value.' : 'Drag a bar up or down to its value. Names and values are also on the right.' }));
@@ -609,7 +563,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     }
     palette.hidden = kind === 'plot' || mode === 'json';
   }
-  // Shift S: the brushes in a ring at the pointer (editor-quick.js).
   const ring = editorQuickMenu(root, {
     entries: () => (kind === 'states' || kind === 'timeline' ? brushes().map((b) => {
       const icon = swatchOf(b.value, kind === 'timeline' ? labelsOf(grid) : null);
@@ -619,15 +572,13 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     onReorder: (ids) => { saveOrder(orderName(), ids); buildPalette(); },
   });
 
-  // --- Canvas: grids ----------------------------------------------------------------------
   function appendState(g, state, x1, x2, y) {
     const c = STATE_COLORS[state];
     if (state === 'run') g.append(svgEl('line', { x1, y1: y, x2, y2: y, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }));
     else if (state === 'ready') g.append(svgEl('line', { x1, y1: y, x2, y2: y, stroke: c, 'stroke-width': 3, 'stroke-dasharray': '6 4' }));
     else if (state === 'blocked') for (let x = x1; x < x2 - 2; x += 5) g.append(svgEl('line', { x1: x, y1: y + 5, x2: x + 4, y2: y - 5, stroke: c, 'stroke-width': 1.8 }));
   }
-  let geo = null; // { left, top, cw, rh, n }
-  // How much a click paints: 1, 5 or 10 time units (the wheel over the grid switches them).
+  let geo = null;
   const LENGTHS = [1, 5, 10];
   let lengthAt = 0, stamp = null;
   const spanCells = () => Math.max(1, Math.round(LENGTHS[lengthAt] / (work()?.cell || 1)));
@@ -647,7 +598,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     for (const [k, b] of [...palette.querySelectorAll('.ch-length')].entries()) b.setAttribute('aria-pressed', String(k === lengthAt));
     if (stamp?.at) showStamp(stamp.at);
   }
-  // The cells a click would paint, outlined under the pointer.
   function showStamp(at) {
     if (!stamp || !geo) return;
     stamp.at = at;
@@ -658,12 +608,8 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     const a = Math.min(at.cell, geo.n - 1), b = Math.min(geo.n, a + spanCells());
     for (const [k, v] of Object.entries({ x: geo.left + a * geo.cw, y: geo.top + at.row * geo.rh + 2, width: (b - a) * geo.cw, height: geo.rh - 4 })) stamp.el.setAttribute(k, v);
   }
-  // Over the grid: the wheel changes the length painted; Ctrl (or ⌘, or a pinch) + wheel zooms
-  // the time axis in or out, keeping the time under the pointer where it is.
   let zoom = 1;
   canvas.addEventListener('wheel', (e) => {
-    // Ctrl + wheel zooms anywhere over the canvas (around and under the grid too); the plain
-    // wheel changes the length only over the grid itself and scrolls elsewhere.
     if (!(kind === 'states' || kind === 'timeline') || mode === 'json' || e.shiftKey || !e.deltaY) return;
     const zooming = e.ctrlKey || e.metaKey;
     if (!zooming && !canvas.querySelector('.ch-grid')?.contains(e.target)) return;
@@ -678,16 +624,12 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     canvas.scrollLeft += cell * (geo.cw - before);
   }, { passive: false });
   canvas.addEventListener('contextmenu', (e) => { if (canvas.querySelector('.ch-grid')?.contains(e.target)) e.preventDefault(); });
-  // Fingers on the canvas. Two fingers scroll and pinch (the pinch zooms the time axis, as
-  // Ctrl + wheel does); a paint the first finger began is taken back. Once a pen has been
-  // used, one finger scrolls too and only the pen (or a mouse) paints, as on the note's pages.
-  // The middle button drags the canvas, as on the note's pages.
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 1) return;
     e.preventDefault();
     e.stopPropagation();
     const start = { x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop };
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* A synthetic event. */ }
+    try { canvas.setPointerCapture(e.pointerId); } catch {   }
     canvas.classList.add('ch-panning');
     const move = (ev) => { canvas.scrollLeft = start.left - (ev.clientX - start.x); canvas.scrollTop = start.top - (ev.clientY - start.y); };
     const up = () => { canvas.classList.remove('ch-panning'); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); };
@@ -710,14 +652,13 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (touches.size === 1) touchUndo = undo.length;
     if (touches.size === 2) {
-      // The first finger's paint, if any, ends and is taken back.
       for (const id of touches.keys()) if (id !== e.pointerId) canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: 'touch', bubbles: true }));
       if (touchUndo >= 0 && undo.length > touchUndo) { restore(undo.pop()); draw(); }
     }
     if (touches.size >= 2 || penUsed) {
       e.stopPropagation();
       e.preventDefault();
-      try { canvas.setPointerCapture(e.pointerId); } catch { /* A synthetic event. */ }
+      try { canvas.setPointerCapture(e.pointerId); } catch {   }
       startNav();
     }
   }, true);
@@ -733,7 +674,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
       if (Math.abs(next - zoom) > 0.01) {
         zoom = next;
         draw();
-        // The time between the fingers stays between them.
         if (geo && geo.cw !== before) { const r = canvas.firstChild.getBoundingClientRect(); canvas.scrollLeft += (r.left + geo.left + nav.cell * geo.cw) - x; }
         return;
       }
@@ -744,7 +684,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   const lift = (e) => {
     if (!touches.delete(e.pointerId)) return;
     if (nav) e.stopPropagation();
-    // One finger left of a pinch: it goes on scrolling from where it is.
     if (touches.size && nav) startNav(); else if (!touches.size) { nav = null; touchUndo = -1; }
   };
   canvas.addEventListener('pointerup', lift, true);
@@ -754,17 +693,13 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     const n = g.rows[0]?.cells.length || Math.round((g.tEnd - g.tStart) / g.cell);
     const width = Math.max(320, canvas.clientWidth - 16);
     const longest = g.rows.reduce((m, r) => Math.max(m, r.label.length), 2);
-    // Process states: room for each process's service time after its letter.
     const triW = kind === 'states' ? 12 + 7 * Math.max(2, ...g.rows.map((r) => String(fmt(serviceOf(r, g))).length)) : 0;
     const left = Math.min(140, 22 + longest * 8) + triW, top = 30;
     const cw = Math.max(4, Math.min(160, Math.max(14, Math.min(48, (width - left - 10) / Math.max(1, n))) * zoom));
-    // Taller rows for a finger or a pen (a coarse pointer): a row is easy to hit and stay in.
     const rh = (showSolution ? 50 : 42) + (coarse() ? 18 : 0);
     geo = { left, top, cw, rh, n };
     const W = left + cw * n + 10, H = top + rh * g.rows.length + 10;
     const s = svgEl('svg', { class: 'ch-grid', width: W, height: H, viewBox: `0 0 ${W} ${H}` });
-    // A line at every cell, so each unit of time can be counted; stronger, and labelled, every
-    // "Ticks every" (or as often as the labels fit).
     const step = Number(base.tStep) > 0 ? Math.max(1, Math.round(Number(base.tStep) / g.cell)) : 0;
     const fits = Math.max(1, Math.ceil(26 / cw));
     const every = step ? step * Math.ceil(fits / step) : fits;
@@ -780,7 +715,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
       const y0 = top + ri * rh, yc = y0 + (showSolution ? rh * 0.38 : rh / 2);
       s.append(svgEl('rect', { x: left, y: y0, width: cw * n, height: rh, class: ri % 2 ? 'ch-lane odd' : 'ch-lane' }));
       s.append(Object.assign(svgEl('text', { x: left - 8, y: y0 + rh / 2 + 4, class: 'ch-label', 'text-anchor': 'end' }), { textContent: r.label }));
-      // Runs of a value drawn as one stretch, as on the page.
       let k = 0;
       while (k < n) {
         const v = r.cells[k];
@@ -798,7 +732,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
         }
         k = e;
       }
-      // The solution, thin, under the answer.
       if (solution) {
         const sr = solution.rows[ri], ys = y0 + rh - 7;
         sr?.cells.forEach((v, c) => {
@@ -815,12 +748,9 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
         const xe = left + ((end - g.tStart) / g.cell) * cw;
         s.append(svgEl('line', { x1: xe, y1: y0 + 6, x2: xe, y2: y0 + rh - 6, class: 'ch-end-line' }), svgEl('circle', { cx: xe, cy: yc, r: 4.2, class: 'ch-arrival ch-end' }));
       }
-      // Service time beside the letter: CPU burst time plus time blocked.
-      // Just left of the letter (about 10 px per character of the longest one).
       if (kind === 'states') s.append(Object.assign(svgEl('text', { x: Math.max(triW - 6, left - 16 - 10 * longest), y: y0 + rh / 2 + 4, class: 'ch-tri', 'text-anchor': 'end' }), { textContent: fmt(serviceOf(r, g)) }));
       if (check) for (let c = 0; c < n; c++) if (check.wrong.has(`${ri}:${c}`)) s.append(svgEl('rect', { x: left + c * cw + 1, y: y0 + 2, width: cw - 2, height: rh - 4, class: 'ch-wrong' }));
     });
-    // The lanes' backgrounds under the cell lines (they were drawn over them).
     for (const lane of [...s.querySelectorAll('.ch-lane')].reverse()) s.prepend(lane);
     const outline = svgEl('rect', { class: 'ch-stamp', rx: 3 });
     outline.style.display = 'none';
@@ -839,7 +769,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     return { row, cell, x };
   }
   function gridDown(e) {
-    // The right button erases (a click or a drag), whatever the brush.
     const erasing = e.button === 2;
     if (e.button !== 0 && !erasing) return;
     const g = work();
@@ -850,8 +779,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     snapshot();
     check = null;
     if (brush === '@arrival' && !erasing) {
-      // The first marker on a line is its arrival; a second one, later, is where it ends.
-      // A marker clicked again goes; with both there, the nearer one moves to the click.
       const t = g.tStart + Math.max(0, Math.min(geo.n, Math.round((at.x - geo.left) / geo.cw))) * g.cell;
       const r = g.rows[at.row];
       if (r.arrival === t) r.arrival = null;
@@ -862,12 +789,10 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
       else if (Math.abs(t - r.arrival) <= Math.abs(t - r.end) && t < r.end) r.arrival = t;
       else if (t > (r.arrival ?? -Infinity)) r.end = t;
       else r.arrival = t;
-      // Nothing painted past its end.
       if (r.end != null) {
         const k0 = Math.max(0, Math.round((r.end - g.tStart) / g.cell));
         for (let k = k0; k < r.cells.length; k++) r.cells[k] = '';
       }
-      // The answer has the solution's markers.
       if (mode === 'author' && ans?.rows[at.row]) { ans.rows[at.row].arrival = r.arrival; if (r.end != null) ans.rows[at.row].end = r.end; else delete ans.rows[at.row].end; }
       changed();
       return;
@@ -875,13 +800,9 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     if (brush === '@shift' && !erasing) return shiftDrag(e, g, at);
     const row = g.rows[at.row];
     const from = Math.max(0, Math.min(geo.n - 1, at.cell));
-    // A click on a cell already painted with the brush clears it; a drag paints the run.
     const span = spanCells();
     const value = erasing ? '' : row.cells[from] === brush && brush ? '' : brush;
-    // The run follows the pointer both ways: moving back (without letting go) gives the cells
-    // passed over back as they were before the press.
     const before = [...row.cells];
-    // A process with an end marker paints no further than it (move or remove the marker first).
     const endAt = (mode === 'answer' ? grid.rows[at.row]?.end : row.end);
     const lastCell = endAt != null ? Math.min(geo.n, Math.round((endAt - g.tStart) / g.cell)) - 1 : geo.n - 1;
     if (from > lastCell && value) { say('This process ends at its second marker: move or remove it to paint further.', true); return; }
@@ -891,8 +812,7 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     };
     paint(from);
     draw();
-    // draw() replaces the svg: the canvas follows the pointer instead.
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* A synthetic event. */ }
+    try { canvas.setPointerCapture(e.pointerId); } catch {   }
     let last = from;
     const move = (ev) => {
       const to = Math.max(0, Math.min(geo.n - 1, cellAt(ev).cell));
@@ -912,9 +832,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     canvas.addEventListener('pointercancel', up);
   }
 
-  // The Shift brush: what is painted from the pressed cell on slides left or right with the
-  // pointer (a skipped unit made room for, or an extra one taken out). Shift held: every row.
-  // Cells pushed past the end are kept while the drag lasts, so moving back brings them back.
   function shiftDrag(e, g, at) {
     const from = Math.max(0, Math.min(geo.n - 1, at.cell));
     const rows = e.shiftKey ? g.rows : [g.rows[at.row]];
@@ -926,7 +843,7 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
         else r.cells[k] = old[k - d] ?? '';
       }
     });
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* A synthetic event. */ }
+    try { canvas.setPointerCapture(e.pointerId); } catch {   }
     canvas.style.cursor = 'ew-resize';
     let last = 0;
     const move = (ev) => {
@@ -948,7 +865,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     canvas.addEventListener('pointercancel', up);
   }
 
-  // --- Canvas: bars -----------------------------------------------------------------------
   function barsTop(list) {
     if (Number.isFinite(Number(base.yMax)) && Number(base.yMax) > 0) return Number(base.yMax);
     const m = Math.max(0, ...bars.map((b) => b.value ?? 0), ...list.map((b) => b.value ?? 0));
@@ -963,14 +879,12 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     const n = Math.max(1, list.length), slot = pw / n, bw = Math.max(10, slot * (base.contiguous || String(base.type).toLowerCase() === 'histogram' ? 0.96 : 0.7));
     geo = { left, top, ph, pw, slot, yMax, snap };
     const s = svgEl('svg', { class: 'ch-bars', width: W, height: H, viewBox: `0 0 ${W} ${H}` });
-    // Round steps along the axis: 1, 2 or 5 times a power of ten.
     const raw = yMax / 6, p10 = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map((m) => m * p10).find((v) => v >= raw);
     for (let v = 0; v <= yMax + 1e-9; v += step) {
       const y = top + ph - (v / yMax) * ph;
       s.append(svgEl('line', { x1: left, y1: y, x2: left + pw, y2: y, class: 'ch-gl minor' }));
       s.append(Object.assign(svgEl('text', { x: left - 6, y: y + 4, class: 'ch-time', 'text-anchor': 'end' }), { textContent: fmt(Math.round(v * 1000) / 1000) }));
     }
-    // A column per bar, as the page draws them: with the lines across, squares to place on.
     for (let i = 0; i <= n; i++) s.append(svgEl('line', { x1: left + i * slot, y1: top, x2: left + i * slot, y2: top + ph, class: 'ch-gl minor' }));
     list.forEach((b, i) => {
       const x = left + i * slot + (slot - bw) / 2;
@@ -1004,7 +918,7 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     snapshot();
     check = null;
     const { top, ph, snap } = geo, yMax = geo.yMax;
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* A synthetic event. */ }
+    try { canvas.setPointerCapture(e.pointerId); } catch {   }
     const set = (ev) => {
       const y = ev.clientY - canvas.firstChild.getBoundingClientRect().top;
       const v = Math.max(0, Math.min(yMax, ((top + ph - y) / ph) * yMax));
@@ -1021,14 +935,13 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   }
 
   function draw() {
-    if (mode === 'json') { /* The text is the view. */ }
+    if (mode === 'json') {   }
     else if (grid) drawGrid();
     else if (bars) drawBars();
     else canvas.replaceChildren(make('p', { className: 'ch-hint', textContent: 'Edited from its structured panel on the right.' }));
     canvas.hidden = isPreviewOnly() || mode === 'json';
     jsonCode.box.hidden = mode !== 'json';
     layoutPreview();
-    // The notes follow the figure (undo, the JSON, another figure loaded).
     if (prefs.notes && !isPreviewOnly()) {
       notes.sync();
     }
@@ -1038,7 +951,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     if (out?.svg) preview.innerHTML = out.svg; else preview.replaceChildren(make('p', { className: 'ch-hint error', textContent: 'Nothing to draw yet.' }));
   }
 
-  // --- Properties panel ---------------------------------------------------------------------
   const field = (label, input, hint = '') => make('label', { className: 'ch-field' }, make('span', { textContent: label }), input, hint && make('small', { textContent: hint }));
   function text(value, onInput, attrs = {}) {
     const input = make('input', { type: 'text', value: value ?? '', spellcheck: false, ...attrs });
@@ -1072,7 +984,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     if (canBeExercise(base)) {
       out.push(check1('Exercise: filled in here, then checked', base.exercise, edit('exercise', (v) => {
         base.exercise = v;
-        // An exercise and an empty figure would contradict each other: one or the other.
         if (v) base.blank = false;
         if (v) { ans = grid ? answerGrid({ ...current(), answer: emptyAnswer(current()) }) : barsOf(emptyAnswer(current())); }
         else ans = null;
@@ -1087,7 +998,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     else if (kind === 'nodes') out.push(...nodesPanel());
     else if (kind === 'svg') out.push(...svgPanel());
     else out.push(...plotPanel());
-    // Something to copy from while drawing: a picture or PDF, or a snippet grabbed from a note.
     buildRefs();
     out.push(make('h4', { textContent: 'To look at' }), refAdd, ...(refRecent ? [refRecent] : []), refFile, refList);
     panel.replaceChildren(...out);
@@ -1292,7 +1202,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     ];
   }
 
-  // --- Start -------------------------------------------------------------------------------
   load(initial);
   if (mode === 'json') setJson(JSON.stringify(current(), null, 2));
   buildPalette();
@@ -1300,15 +1209,12 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   updateButtons();
   const resize = new ResizeObserver(() => draw());
   resize.observe(canvas);
-  // Fingers and pen as on the pages: two- and three-finger taps undo and redo, two fingers or
-  // the pen held still open the brushes' ring, a hovering pen shows where it points.
   const fingers = editorTouch(canvas, {
     undo: () => undoBtn.onclick(),
     redo: () => redoBtn.onclick(),
     menuAt: (x, y) => ring.quick.open(x, y),
   });
   draw();
-  // Keys (1–9, Shift S, Ctrl Z) go to the editor from the start.
   (mode === 'json' ? jsonArea : canvas).focus({ preventScroll: true });
   if (mode === 'json') say('JSON: the figure\'s data. Changes show as soon as they are valid.');
   if (mode === 'answer') say('Fill in: choose a brush and drag over the cells; Check marks what is wrong.');
@@ -1320,7 +1226,6 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   };
 }
 
-// The editor over the whole window, for a figure on a note. Resolves with the spec, or null.
 export function openChartEditor(spec, { editing = false, mode = 'author', references = [], onReference = null, notePages = null, recentNotes = null, markdown = null } = {}) {
   ensureStyles();
   return new Promise((resolve) => {
@@ -1331,7 +1236,6 @@ export function openChartEditor(spec, { editing = false, mode = 'author', refere
     document.body.append(dialog);
     let editor = null;
     const finish = (value) => { editor?.destroy(); dialog.close(); dialog.remove(); resolve(value); };
-    // Keys stay in the editor (the note's shortcuts are not for it); Escape cancels.
     dialog.addEventListener('keydown', (e) => e.stopPropagation());
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     dialog.showModal();

@@ -1,8 +1,3 @@
-// "Run the Java version": the built-in algorithms whose shown source runs as it is through the
-// Java layer (java/index.js runJava). The shown source becomes a class with a prefix on its
-// FIRST line (imports and the class header, so its line numbers stay those of the code pane)
-// and a suffix after it (helpers it calls, the closing brace, a small driver when needed);
-// `args(input)` turns the algorithm's input into the entry's arguments.
 import { parseOps } from './hashmap.js';
 import { parseItems } from './recursion.js';
 
@@ -10,7 +5,6 @@ const UTIL = 'import java.util.List; import java.util.LinkedList; import java.ut
 const COURSE = 'import es.uvigo.esei.aed2.map.Map; import es.uvigo.esei.aed2.map.HashMap; import es.uvigo.esei.aed2.graph.*; import es.uvigo.esei.aed1.tads.queue.*;';
 const header = (cls = 'Algorithm') => `${UTIL} ${COURSE} public class ${cls} { `;
 const close = '\n}\n';
-// A graph input as the Java layer reads it: "A-B 4, …" (both ways when undirected).
 const graphArg = (g) => {
   const parts = g.edges.map((e) => `${e.from}${g.directed ? '->' : '-'}${e.to}${e.w != null ? ` ${e.w}` : ''}`);
   const used = new Set(g.edges.flatMap((e) => [e.from, e.to]));
@@ -59,8 +53,6 @@ export const JAVA_VERSIONS = {
   'insertion-sort': { entry: 'Algorithm.insertionSort', args: (i) => [i.values] },
   'selection-sort': { entry: 'Algorithm.selectionSort', args: (i) => [i.values], suffix: EXCHANGE },
   heap: {
-    // The shown methods are BinaryMaxHeap's own: the class wraps them with its array and a
-    // driver that inserts the values and removes the maximum `removes` times.
     prefix: `${UTIL} public class BinaryMaxHeap<T extends Comparable<T>> { private ArrayList<T> arrayHeap = new ArrayList<>(); `,
     suffix: `
   public BinaryMaxHeap() { arrayHeap.add(null); }
@@ -80,7 +72,6 @@ class HeapEmptyException extends RuntimeException {}
     entry: 'BinaryMaxHeap.run', args: (i) => [i.values, i.removes],
   },
   hashmap: {
-    // The shown class is the whole HashMap; a driver class after it runs the operations.
     prefix: `${UTIL} import es.uvigo.esei.aed2.map.Map; `,
     suffix: `
 
@@ -103,13 +94,11 @@ class Driver {
   },
 };
 
-// The runnable source of a built-in's Java version (its lines are the shown source's).
 export function javaProgram(algo) {
   const v = JAVA_VERSIONS[algo.id];
   if (!v) return null;
   return `${v.prefix ?? header()}${algo.source}${v.suffix ?? ''}${v.noClose ? '' : close}`;
 }
-// The same, written out for editing: the imports and the class header on lines of their own.
 export function javaProgramForEditing(algo) {
   const v = JAVA_VERSIONS[algo.id];
   if (!v) return null;

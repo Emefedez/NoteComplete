@@ -1,9 +1,6 @@
-//! Pages drawn by the reader, as JPEG images, bound into one PDF (File → Export
-//! pages as PDF). Each page keeps its own size in points.
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, TextStr};
 use serde::Deserialize;
 
-/// Where one page's JPEG sits in the packed bytes, and the page's sizes.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackedPage {
@@ -15,7 +12,6 @@ pub struct PackedPage {
     pub height_pt: f32,
 }
 
-/// One PDF from JPEG pages packed one after another in `data`, laid out by `layout` (JSON list of PackedPage).
 pub fn jpeg_pages_pdf(data: &[u8], layout: &str, title: &str) -> Result<Vec<u8>, String> {
     let pages: Vec<PackedPage> =
         serde_json::from_str(layout).map_err(|e| format!("Bad page layout: {e}"))?;
@@ -74,8 +70,6 @@ pub fn jpeg_pages_pdf(data: &[u8], layout: &str, title: &str) -> Result<Vec<u8>,
     Ok(pdf.finish())
 }
 
-/// Attach the original Markdown source to a PDF as an embedded file, so a styled export can
-/// be turned back into text later (PDF attachments survive copy/share, unlike page metadata).
 pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8>, String> {
     use lopdf::{Dictionary, Object, Stream, StringFormat};
     let mut doc =
@@ -130,7 +124,6 @@ pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8
 mod tests {
     use super::*;
 
-    // Smallest valid baseline JPEG header start is enough: the PDF only embeds the bytes.
     const JPEG: &[u8] = &[
         0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, b'J', b'F', b'I', b'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
         0xFF, 0xD9,

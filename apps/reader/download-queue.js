@@ -1,5 +1,3 @@
-// Download queue for batch downloads across Cloud providers (Google Drive, Dropbox & Internet Archive).
-// Runs in the background, keeps local copies in the user's library, and updates badges.
 
 export function createDownloadQueue({ library = null, onUpdate = () => {}, onItemDone = () => {} } = {}) {
   const items = [];
@@ -122,7 +120,6 @@ export function createDownloadQueue({ library = null, onUpdate = () => {}, onIte
 
       if (controller.signal.aborted) return;
 
-      // Keep file in local library so it shows up in Recent and on disk
       if (library && downloadedBlob) {
         if (next.source === 'moodle' && typeof library.rememberImported === 'function') {
           const fileObj = downloadedBlob instanceof File
@@ -201,8 +198,6 @@ export function createDownloadQueue({ library = null, onUpdate = () => {}, onIte
   };
 }
 
-// ⋯ on a Google Drive or Internet Archive card: downloads and opens the note, then exports it
-// (the same formats as the File menu's Export row). `pick(kind)` does the opening.
 export const exportable = (name) => /\.(noteful|nfedit|notecomp|notecomplete|notepart|pdf)$/i.test(name || '');
 const EXPORT_KINDS = [['noteful', 'Noteful', 'Export Noteful (.noteful)'], ['markdown', '+ Markdown', 'Export Noteful + Markdown'], ['project', 'Project', 'Export NoteComplete (.nfedit): choose which resources to include'], ['pdf', 'PDF', 'Every page as one PDF']];
 let exportMenu = null;

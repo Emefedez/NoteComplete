@@ -1,8 +1,3 @@
-// Browser check of moving a grabbed group (Chromium, after a web build): the Grab tool's
-// rectangle selects every item in it, dragging the group moves them all, and one Undo
-// brings them all back. Resizing the group (highlighter boxes and ink over them) leaves
-// every item where the preview showed it, and the Grab menu's Erase clears the region.
-//   node tools/group_move_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -37,8 +32,6 @@ const back = await p.evaluate((ids) => ids.map(id => document.querySelector(`.sh
 assert.equal(back.filter((y, i) => Math.abs(y - before[i].y) < 3).length, before.length, 'one Undo brings the whole group back');
 console.log('· one Undo brought them all back');
 
-// Resize: a corner dragged out by half the group's size. Every item ends where the preview
-// showed it (they used to land elsewhere), and the selection box goes around them.
 const sheetBox = () => p.locator('.sheet[data-page="0"]').boundingBox();
 const boxes = () => p.evaluate(() => { const s = document.querySelector('.sheet[data-page="0"]').getBoundingClientRect(); return Object.fromEntries([...document.querySelectorAll('.sheet[data-page="0"] [data-item]')].filter(e => !e.parentElement.closest('[data-item]')).map(e => { const b = e.getBoundingClientRect(); return [e.dataset.item, [b.x - s.x, b.y - s.y, b.width, b.height]]; }).filter(([, b]) => b[2] || b[3])); });
 const grab = async (r) => {
@@ -68,7 +61,6 @@ await p.evaluate(() => document.getElementById('undo').click());
 await p.waitForTimeout(1500);
 await p.keyboard.press('Escape');
 
-// Erase: the Grab menu's eraser removes the ink in the region in one step; ink well outside stays.
 const all = await boxes();
 await grab(rect);
 await p.evaluate(() => document.getElementById('grabErase').click());

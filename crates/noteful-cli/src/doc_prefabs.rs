@@ -1,7 +1,3 @@
-//! Prefab insertion for Markdown, HTML, Euro-Office (OOXML `.docx`/`.pptx` and
-//! ODF `.odt`/`.odp`), and `.notecomp`/`.nfedit` Markdown notes, plus the
-//! `create_markdown` tool for generating Markdown documents with embedded
-//! editable NoteComplete prefabs.
 use super::*;
 use std::io::{Cursor, Read, Write as _};
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
@@ -15,8 +11,6 @@ pub(super) struct RenderedPrefab {
     pub spec_json: String,
 }
 
-/// JS-compatible `encodeURIComponent`, also escaping `(` and `)` as `%28`/`%29`
-/// so SVG data URIs are safe inside Markdown `![alt](...)` links.
 pub(super) fn encode_uri_component(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3 / 2);
     for b in s.bytes() {
@@ -133,7 +127,6 @@ impl RenderedPrefab {
     }
 }
 
-/// Renders a NoteComplete prefab spec via `apps/reader/prefabs.js`.
 pub(super) fn render_prefab(spec: &Value) -> Res<RenderedPrefab> {
     if !spec.is_object() {
         return Err("spec must be a JSON object".into());
@@ -214,8 +207,6 @@ pub(super) fn is_office_ext(e: &str) -> bool {
     matches!(e, "docx" | "docm" | "pptx" | "pptm" | "odt" | "odp")
 }
 
-/// Inserts a Markdown prefab block into Markdown text at a placeholder, under a
-/// heading, at the start (preserving YAML frontmatter), or at the end.
 pub(super) fn insert_into_markdown(
     content: &str,
     block: &str,
@@ -285,7 +276,6 @@ pub(super) fn insert_into_markdown(
     }
     match position.unwrap_or("end") {
         "start" => {
-            // Preserve YAML frontmatter if present.
             if let Some(after_open) = content.strip_prefix("---\n") {
                 if let Some(close) = after_open.find("\n---\n") {
                     let split = 4 + close + 5;
@@ -357,7 +347,6 @@ pub(super) fn insert_into_html(
     }
 }
 
-/// Destination for non-notebook documents (`.md`, `.html`, `.docx`, `.pptx`, `.odt`, `.odp`).
 fn doc_destination(args: &Value, source: &Path) -> Res<(PathBuf, Option<PathBuf>)> {
     let overwrite = args["overwrite"].as_bool() == Some(true);
     if args["in_place"].as_bool() == Some(true) {
@@ -421,8 +410,6 @@ fn write_atomic(path: &Path, bytes: &[u8], backup: Option<&Path>) -> Res<()> {
     std::fs::rename(&temp, path)?;
     Ok(())
 }
-
-// ---- Euro-Office (OOXML .docx / .pptx and ODF .odt / .odp) ----
 
 fn ensure_png_content_type(xml: &str) -> String {
     if xml.contains("Extension=\"png\"") || xml.contains("Extension=\"PNG\"") {
@@ -585,7 +572,6 @@ fn replace_xml_paragraph_containing(
         };
         let end = after_tag + rel_end + close_tag.len();
         let slice = &xml[start..end];
-        // Strip XML tags inside this paragraph to match even split Word runs (<w:t>).
         let mut plain = String::new();
         let mut in_tag = false;
         for c in slice.chars() {
@@ -675,7 +661,6 @@ pub(super) fn insert_into_docx(
     let media_path = format!("word/{media_rel}");
     let rel_id = next_rel_id(&rels_xml);
     let doc_pr_id = next_numeric_id(&doc_xml);
-    // Max 6.0 in × 7.5 in (914400 EMU per inch).
     let (cx, cy) = emu_fit(prefab.width, prefab.height, 5_486_400.0, 6_858_000.0);
     let para = docx_drawing_paragraph(doc_pr_id, &rel_id, &prefab.name, &prefab.spec_json, cx, cy);
 
@@ -689,7 +674,6 @@ pub(super) fn insert_into_docx(
             .ok_or("Missing <w:body> in word/document.xml")?;
         format!("{}{para}{}", &doc_xml[..body_start], &doc_xml[body_start..])
     } else {
-        // Insert before trailing <w:sectPr> inside <w:body> (if present) so page setup stays intact.
         let body_end = doc_xml
             .rfind("</w:body>")
             .ok_or("Missing </w:body> in word/document.xml")?;
@@ -773,7 +757,6 @@ pub(super) fn insert_into_pptx(
         .map(|(_, b, _)| String::from_utf8_lossy(b).into_owned())
         .unwrap_or_default();
 
-    // Standard 4:3 / 16:9 slide bounds (read <p:sldSz> when available).
     let (slide_cx, slide_cy) = entries
         .iter()
         .find(|(n, _, _)| n == "ppt/presentation.xml")
@@ -978,9 +961,6 @@ fn preview_content(report: Value, prefab: &RenderedPrefab) -> Res<Value> {
     Ok(Value::Array(content))
 }
 
-/// Handles `add_prefab` for non-notebook documents (`.md`, `.html`, Euro-Office
-/// `.docx`/`.pptx`/`.odt`/`.odp`) and for `.notecomp`/`.nfedit` Markdown notes
-/// (`target: "notes"`).
 pub(super) fn add_prefab_to_document(args: &Value, source: &Path, ext: &str) -> Res<Value> {
     let prefab = render_prefab(&args["spec"])?;
     let position = args["position"]
@@ -997,7 +977,6 @@ pub(super) fn add_prefab_to_document(args: &Value, source: &Path, ext: &str) -> 
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    // Target: embedded Markdown notes inside a .notecomp / .notepart / .nfedit notebook.
     if args["target"].as_str() == Some("notes") {
         let block = prefab.markdown_block(alt);
         let mut write_args = json!({
@@ -1099,9 +1078,6 @@ pub(super) fn add_prefab_to_document(args: &Value, source: &Path, ext: &str) -> 
     .into())
 }
 
-/// Creates a new Markdown (`.md`) document in the NoteComplete folder (or `out`),
-/// optionally rendering and embedding editable NoteComplete prefabs for any
-/// `<!-- PREFAB:key -->` or `{{prefab:key}}` placeholders supplied in `prefabs`.
 pub(super) fn create_markdown(args: &Value) -> Res<Value> {
     let title = args["title"]
         .as_str()
@@ -1132,7 +1108,6 @@ pub(super) fn create_markdown(args: &Value) -> Res<Value> {
             } else if md.contains(&brace_ph) {
                 md = md.replace(&brace_ph, &block);
             } else {
-                // Append at the end if no explicit placeholder was placed.
                 md = insert_into_markdown(&md, &block, Some("end"), None, None)?;
             }
             rendered_list.push((key.clone(), rendered));
@@ -1312,7 +1287,6 @@ mod tests {
         );
 
         let fake_png = b"\x89PNG\r\n\x1a\nfake";
-        // DOCX append before sectPr
         let docx_out = insert_into_docx(&minimal_docx(), &p, fake_png, "abc", None, None).unwrap();
         let docx_entries = read_zip_entries(&docx_out).unwrap();
         assert!(docx_entries
@@ -1342,7 +1316,6 @@ mod tests {
         .unwrap();
         assert!(ct_xml.contains("Extension=\"png\""));
 
-        // DOCX placeholder replacement
         let docx_ph = insert_into_docx(
             &minimal_docx(),
             &p,
@@ -1364,7 +1337,6 @@ mod tests {
         .unwrap();
         assert!(doc_ph_xml.contains("<w:drawing>") && !doc_ph_xml.contains("<!-- CHART -->"));
 
-        // PPTX slide insertion
         let (pptx_out, slide) =
             insert_into_pptx(&minimal_pptx(), &p, fake_png, "s1", Some(1)).unwrap();
         assert_eq!(slide, 1);
@@ -1383,7 +1355,6 @@ mod tests {
         .unwrap();
         assert!(slide_xml.contains("<p:pic>") && slide_xml.contains("notecomplete-prefab:"));
 
-        // ODT insertion
         let odt_out =
             insert_into_odf(&minimal_odt(), "odt", &p, fake_png, "o1", None, None).unwrap();
         let odt_entries = read_zip_entries(&odt_out).unwrap();

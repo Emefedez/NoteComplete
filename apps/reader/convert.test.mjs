@@ -54,7 +54,6 @@ test("New note with AI: documents, length, focus, level, language and instructio
   assert.match(prompt, /Use only what the documents below say/);
   assert.match(prompt, /instructions \(follow them\):\nmnemonics/);
   assert.match(prompt, /The documents:\n=== SOURCE: tema 1 ===\nla sístole\n\nThe request:\nA study note that covers the documents above\.$/);
-  // Without the options it asks what it always asked (Take notes with AI relies on it).
   const plain = aiPrompt({ request: "x", dialect: "D" });
   assert.doesNotMatch(plain, /documents|instructions/);
   assert.match(plain, /one or two pages/);

@@ -1,4 +1,3 @@
-// Simplified ↔ traditional with the OpenCC tables (fixture, and the built opencc.bin when present).
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, existsSync } from 'node:fs';

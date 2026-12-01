@@ -1,8 +1,3 @@
-// Browser check of auto-save (Chromium): an edited note is copied into an automatic slot;
-// reopening its file asks whether to open the automatic save or the file, and the
-// automatic save brings the edit back, unsaved; File lists the slots; a manual save stops
-// the question; the switch turns it off.
-//   node tools/autosave_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
@@ -23,10 +18,8 @@ try {
   await open();
   const before = await items();
   assert.equal(await p.getAttribute('#autosaveToggle', 'aria-checked'), 'true', 'on by default');
-  // Draw a stroke, then leave the page: a copy goes into a slot.
   await p.evaluate(() => document.querySelector('[data-tool=draw]').click());
   const s = await p.locator('.sheet').first().boundingBox();
-  // Below the Pen's settings, which open over the top of the page.
   await p.mouse.move(s.x + 100, s.y + 400); await p.mouse.down();
   for (let i = 1; i <= 8; i++) await p.mouse.move(s.x + 100 + i * 15, s.y + 420);
   await p.mouse.up();
@@ -38,7 +31,6 @@ try {
   assert.match(await p.textContent('#autosaveList'), /Automatic saves.*Today/s);
   await p.keyboard.press('Escape');
   console.log('· an edited note is copied into an automatic slot, listed in File');
-  // Reopen the file (discarding the unsaved edit): it asks; the automatic save brings it back.
   p.once('dialog', (d) => d.accept());
   await open();
   await p.waitForSelector('#recoverDialog[open]');
@@ -48,8 +40,6 @@ try {
   await p.waitForFunction((n) => document.querySelectorAll('.sheet[data-page="0"] [data-item]').length > n, before);
   assert.equal(await p.evaluate(() => document.getElementById('saveState').classList.contains('dirty')), true, 'recovered, unsaved');
   console.log('· reopening asks; the automatic save brings the edit back, unsaved');
-  // A manual save: no question next time.
-  // On the web a save keeps the note in the app's library (no download).
   await p.keyboard.press('Control+s');
   await p.waitForFunction(() => !document.getElementById('saveState').classList.contains('dirty'));
   await sleep(300);
@@ -58,7 +48,6 @@ try {
   await sleep(800);
   assert.equal(await p.locator('#recoverDialog[open]').count(), 0, 'no question after a manual save');
   console.log('· after a manual save it does not ask');
-  // The switch: off, nothing is copied.
   await p.click('#fileMenu > summary');
   await p.click('#autosaveToggle');
   assert.equal(await p.getAttribute('#autosaveToggle', 'aria-checked'), 'false');

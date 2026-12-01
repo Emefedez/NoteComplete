@@ -25,8 +25,6 @@ const embed = (tag, path) => `<draw:${tag} xlink:href="${escape(path)}" xlink:ty
 
 function writerMathMl(math, serializer) {
   math.removeAttribute('style');
-  // KaTeX wraps some compound operators in token nodes, for example nested
-  // <mo> around an overset arrow. Writer expects tokens to contain text.
   for (const token of math.querySelectorAll('mo, mi, mn, mtext')) {
     if (token.children.length) token.replaceWith(...token.childNodes);
   }

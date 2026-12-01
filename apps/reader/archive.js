@@ -1,34 +1,22 @@
-// Archive files (.zip, .tar, .tar.gz/.tgz, .gz) read in memory and never extracted to disk:
-// their contents listed as a tree, every entry checked (CRC-32 for zip and gzip, header
-// checksums for tar), and one entry's bytes when it is opened or saved. (Not the Internet
-// Archive, which is archive-client.js.) No page or app state here: archive.test.mjs runs it.
-//
-// Guards: decompression is streamed (DecompressionStream) and stopped as soon as an entry
-// gives more than it says it holds, or the whole archive more than `maxTotal`; entries that
-// would expand past `maxEntry`, or that expand suspiciously far (`maxRatio`), are not unpacked.
-// Names that point outside the archive (../, /abs, C:\) are listed as unsafe and never opened.
 import { crc32 } from './zip.js';
 import { isTextName, isOfficeName, isImageName, isAudioName, isVideoName } from './text-types.js';
 
 const MB = 1048576;
 export const LIMITS = Object.freeze({
-  maxTotal: 2048 * MB, // all entries checked, together
-  maxEntry: 512 * MB, // one entry unpacked into memory
-  maxRatio: 1000, // expansion beyond which a large entry is suspected to be a bomb…
-  ratioFloor: 64 * MB, // …when it would also be at least this big
+  maxTotal: 2048 * MB,
+  maxEntry: 512 * MB,
+  maxRatio: 1000,
+  ratioFloor: 64 * MB,
   maxEntries: 100000,
 });
 
 const ARCHIVE_NAME = /\.(zip|tar|tgz|tar\.gz|gz|7z|rar)$/i;
-// Formats that are zips or tars inside but are documents the app opens as such.
 const DOCUMENT_NAME = /\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|docx|docm|dotx|xlsx|xlsm|xlsb|pptx|pptm|odt|ods|odp|epub)$/i;
 const NOTE_NAME = /\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote)$/i;
 
 export const formatLabel = { zip: 'ZIP', tar: 'Tar', tgz: 'Tar + gzip', gz: 'gzip', '7z': '7-Zip', rar: 'RAR' };
 
 const ascii = (bytes, from, to) => String.fromCharCode(...bytes.subarray(from, to));
-// A NoteComplete package (.notecomplete is a tar; old ones were saved as .tar too): its first
-// member is manifest.json or note.noteful. Those still open as notes.
 export function isNotePackageTar(bytes) {
   if (!bytes || bytes.length < 512 || ascii(bytes, 257, 262) !== 'ustar') return false;
   const end = bytes.subarray(0, 100).indexOf(0);
@@ -36,8 +24,6 @@ export function isNotePackageTar(bytes) {
   return first === 'manifest.json' || first === 'note.noteful' || first === './note.noteful';
 }
 
-// The archive format of a file, from its name (and its first bytes, `head`, when given):
-// 'zip', 'tar', 'tgz', 'gz', '7z', 'rar', or '' for anything else (notes, Office files…).
 export function archiveFormat(name, head = null) {
   const n = String(name || '');
   if (DOCUMENT_NAME.test(n)) return '';
@@ -48,7 +34,6 @@ export function archiveFormat(name, head = null) {
   if (/\.zip$/i.test(n)) return 'zip';
   if (/\.7z$/i.test(n)) return '7z';
   if (/\.rar$/i.test(n)) return 'rar';
-  // By content alone (a download without its extension): only the unmistakable ones.
   if (b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc && b[3] === 0xaf) return '7z';
   if (ascii(b, 0, 4) === 'Rar!') return 'rar';
   return '';
@@ -61,8 +46,6 @@ export function unsupportedMessage(format) {
   return '';
 }
 
-// What NoteComplete can open from inside an archive: 'note', 'pdf', 'image', 'html', 'office',
-// 'text', 'archive', or '' (listed greyed, with its type).
 export function entryKind(name) {
   const n = String(name || '').split('/').pop();
   if (!n) return '';
@@ -98,8 +81,6 @@ export function typeLabel(name) {
   return ext ? `${ext.toUpperCase().slice(0, 8)} file` : 'File';
 }
 
-// A stored name made safe to show: / separators, no empty or "." parts. `unsafe` when it
-// would point outside the archive if it were extracted (../, an absolute path, a drive).
 export function safeEntryPath(raw) {
   const text = String(raw ?? '').replace(/\\/g, '/');
   const parts = text.split('/');
@@ -109,8 +90,6 @@ export function safeEntryPath(raw) {
 }
 
 class LimitError extends Error {}
-// Inflates `bytes` (format: 'deflate-raw' or 'gzip') piece by piece, giving each piece to
-// `onChunk`; stops with a LimitError past `limit` bytes. Resolves to the size made.
 async function inflate(bytes, format, limit, onChunk, signal) {
   if (typeof DecompressionStream !== 'function') throw Error('This browser cannot decompress archives (no DecompressionStream).');
   const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader();
@@ -125,7 +104,7 @@ async function inflate(bytes, format, limit, onChunk, signal) {
       onChunk(value);
     }
   } finally {
-    reader.cancel().catch(() => { /* Already finished or failed. */ });
+    reader.cancel().catch(() => {   });
   }
 }
 const join = (chunks, size) => {
@@ -142,11 +121,10 @@ export const formatSize = (n) => {
   return `${(n / 1024 / MB).toFixed(1)} GB`;
 };
 
-// ---- zip ----
 const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
 function zipName(bytes, utf8) {
   if (!utf8) {
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { /* Old DOS names. */ }
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch {   }
     return Array.from(bytes, (b) => (b < 128 ? String.fromCharCode(b) : CP437[b - 128])).join('');
   }
   return new TextDecoder().decode(bytes);
@@ -164,7 +142,6 @@ function findEnd(bytes, view) {
   }
   return -1;
 }
-// The zip's central directory: every entry with what it says about itself.
 function zipEntries(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), problems = [];
   const end = bytes.length >= 22 ? findEnd(bytes, view) : -1;
@@ -177,7 +154,6 @@ function zipEntries(bytes) {
       count = u64(view, at + 32); size = u64(view, at + 40); offset = u64(view, at + 48); zip64 = true;
     } else problems.push('Its zip64 end record is missing or damaged.');
   }
-  // Bytes before the archive (a self-extracting stub): offsets are off by that much.
   const shift = Math.max(0, end - (zip64 ? 76 : 0) - size - offset);
   if (offset + shift + size > bytes.length) {
     problems.push('Its index (central directory) is past the end of the file: the file is cut short or damaged.');
@@ -192,7 +168,6 @@ function zipEntries(bytes) {
     let packed = view.getUint32(at + 20, true), size = view.getUint32(at + 24, true), local = view.getUint32(at + 42, true);
     const nameBytes = bytes.subarray(at + 46, at + 46 + nameLen);
     let date = dosDate(view.getUint16(at + 14, true), view.getUint16(at + 12, true));
-    // Extra fields: zip64 sizes and offset, and the exact Unix modification time.
     for (let e = at + 46 + nameLen, stop = Math.min(bytes.length, e + extraLen); e + 4 <= stop;) {
       const id = view.getUint16(e, true), len = view.getUint16(e + 2, true), data = e + 4;
       if (id === 0x0001) {
@@ -216,7 +191,6 @@ function zipEntries(bytes) {
   if (count > LIMITS.maxEntries) problems.push(`Only the first ${LIMITS.maxEntries} of ${count} entries are listed.`);
   return { entries, problems, zip64 };
 }
-// No index (a download cut short): the entries are found from their own headers instead.
 function scanLocal(bytes, view, problems) {
   problems.push('Its index (central directory) is missing: the file is cut short or damaged. Entries were found by scanning.');
   const entries = [];
@@ -226,22 +200,19 @@ function scanLocal(bytes, view, problems) {
     const nameLen = view.getUint16(at + 26, true), extraLen = view.getUint16(at + 28, true);
     const packed = view.getUint32(at + 18, true), size = view.getUint32(at + 22, true);
     entries.push({ rawName: zipName(bytes.subarray(at + 30, at + 30 + nameLen), flags & 0x800), flags, method, packed, size, local: at, crc: view.getUint32(at + 14, true), date: dosDate(view.getUint16(at + 12, true), view.getUint16(at + 10, true)), scanned: true });
-    // Sizes written after the data (flag 8) are unknown here: nothing after it can be found.
     if (flags & 8) break;
     at += 30 + nameLen + extraLen + packed;
   }
   return { entries, problems, zip64: false };
 }
-// Where an entry's data starts, from its local header (whose extra field may differ).
 function zipDataStart(bytes, entry) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (entry.local + 30 > bytes.length || view.getUint32(entry.local, true) !== 0x04034b50) return -1;
   return entry.local + 30 + view.getUint16(entry.local + 26, true) + view.getUint16(entry.local + 28, true);
 }
 
-// ---- tar ----
 const octal = (bytes, from, len) => {
-  if (bytes[from] & 0x80) { // base-256 (GNU, for sizes of 8 GB and more)
+  if (bytes[from] & 0x80) {
     let n = 0;
     for (let i = from + 1; i < from + len; i++) n = n * 256 + bytes[i];
     return n;
@@ -273,7 +244,6 @@ function paxRecords(text) {
   }
   return out;
 }
-// Tar members; `truncated`: the bytes end early (a tar.gz whose stream broke).
 function tarEntries(bytes, { truncated = false } = {}) {
   const entries = [], problems = [];
   let at = 0, longName = '', pax = {}, ended = false;
@@ -315,7 +285,6 @@ function tarEntries(bytes, { truncated = false } = {}) {
   return { entries, problems };
 }
 
-// ---- gzip ----
 function gzipHeader(bytes) {
   if (bytes.length < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 8) return null;
   const flags = bytes[3], view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -325,7 +294,6 @@ function gzipHeader(bytes) {
   if (flags & 8) { const end = bytes.indexOf(0, at); name = String.fromCharCode(...bytes.subarray(at, end < 0 ? at : end)); at = end + 1; }
   return { name, date: mtime ? new Date(mtime * 1000) : null, crc: view.getUint32(bytes.length - 8, true), size: view.getUint32(bytes.length - 4, true) };
 }
-// The whole gzip stream, checked (CRC-32 and length from its trailer), up to `limit` bytes.
 async function gunzip(bytes, limit, signal) {
   const header = gzipHeader(bytes);
   if (!header) return { header: null, problem: 'Not a gzip file (its first bytes are wrong).' };
@@ -343,11 +311,6 @@ async function gunzip(bytes, limit, signal) {
   return { header, data: join(chunks, size), problem };
 }
 
-// Reads and checks an archive. `name` gives its format (see archiveFormat). Resolves to
-// { name, format, entries, problems, summary } where each entry is
-// { path, name, kind: 'file'|'dir'|'link'|'other', size, packed, date, status, problem, opens }
-// with status 'ok', 'damaged', 'encrypted', 'unsupported', 'unsafe', 'refused' or 'unchecked'.
-// `verify: false` lists only (no entry is unpacked; zip entries stay 'unchecked').
 export async function readArchive(bytes, { name = '', format = '', limits = {}, signal = null, onProgress = () => {}, verify: check = true } = {}) {
   const lim = { ...LIMITS, ...limits };
   bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -365,7 +328,6 @@ export async function readArchive(bytes, { name = '', format = '', limits = {}, 
     const read = tarEntries(bytes);
     raw = read.entries; archive.problems.push(...read.problems);
   } else {
-    // gzip: one file (.gz) or a tar inside (.tgz).
     const out = await gunzip(bytes, format === 'gz' ? lim.maxEntry : lim.maxTotal, signal);
     if (!out.header) throw Error(`${name || 'This file'} is not a gzip file.`);
     if (format === 'gz') {
@@ -380,7 +342,6 @@ export async function readArchive(bytes, { name = '', format = '', limits = {}, 
         archive.data = out.data;
         const read = tarEntries(out.data, { truncated: !!out.problem });
         raw = read.entries; archive.problems.push(...read.problems);
-        // A broken stream leaves the tar's last entries unreliable even when they are complete.
         if (out.problem) for (const e of raw) if (e.kind === 'file' && !e.status) { e.status = 'damaged'; e.problem = 'The compressed stream around it is damaged.'; }
       }
     }
@@ -411,8 +372,6 @@ export async function readArchive(bytes, { name = '', format = '', limits = {}, 
 }
 const zipMethod = (m) => ({ 1: 'Shrink', 6: 'Implode', 9: 'Deflate64', 12: 'bzip2', 14: 'LZMA', 19: 'LZ77', 93: 'Zstandard', 95: 'XZ', 96: 'JPEG', 97: 'WavPack', 98: 'PPMd' })[m] || `method ${m}`;
 
-// Each zip entry unpacked (streamed, never kept) and its CRC-32 compared; tar entries were
-// checked by their headers (tar keeps no checksum of the contents).
 async function verify(archive, lim, signal, onProgress) {
   const files = archive.entries.filter((e) => e.kind === 'file' && e.status === 'unchecked');
   const total = files.reduce((n, e) => n + e.size, 0);
@@ -432,7 +391,6 @@ async function verify(archive, lim, signal, onProgress) {
   }
 }
 function refuse(entry, why) { entry.status = 'refused'; entry.problem = why; }
-// Unpacks one zip entry (into `sink` when given) and checks it: { status, problem, size }.
 async function checkZipEntry(bytes, r, limit, signal, sink = null) {
   const start = zipDataStart(bytes, r);
   if (start < 0) return { status: 'damaged', problem: 'Its local header is missing: the archive is damaged here.', size: 0 };
@@ -445,7 +403,6 @@ async function checkZipEntry(bytes, r, limit, signal, sink = null) {
   }
   let crc = 0, size = 0;
   try {
-    // Never more than it says it holds (+1 to notice that it lies).
     size = await inflate(data, 'deflate-raw', Math.min(limit, r.size), (c) => { crc = crc32(c, crc); sink?.(c); }, signal);
   } catch (error) {
     if (error instanceof LimitError) {
@@ -460,7 +417,6 @@ async function checkZipEntry(bytes, r, limit, signal, sink = null) {
   return crc === r.crc ? { status: 'ok', size } : { status: 'damaged', problem: 'Its CRC-32 does not match: the contents are damaged.', size };
 }
 
-// One entry's bytes, checked again; throws when it cannot be given (damaged, encrypted…).
 export async function extractEntry(archive, entry, { limits = {}, signal = null } = {}) {
   const lim = { ...LIMITS, ...limits };
   if (entry.kind !== 'file') throw Error(`${entry.name} is not a file.`);
@@ -476,10 +432,8 @@ export async function extractEntry(archive, entry, { limits = {}, signal = null 
     return source.slice(r.dataAt, r.dataAt + entry.size);
   }
   if (entry.status === 'refused') {
-    // Asked for on purpose: still never past its stated size or the per-entry cap.
     if (r.packed > 0 && entry.size / r.packed > lim.maxRatio && entry.size >= lim.ratioFloor) throw Error(`${entry.name}: ${entry.problem}`);
   }
-  // Stored entries are copied once; deflated ones are joined from their pieces.
   const chunks = [];
   let stored = null;
   const result = await checkZipEntry(archive.bytes, r, lim.maxEntry, signal, (c) => (r.method === 0 ? (stored = c) : chunks.push(c)));
@@ -487,7 +441,6 @@ export async function extractEntry(archive, entry, { limits = {}, signal = null 
   return stored ? stored.slice() : join(chunks, result.size);
 }
 
-// "12 files, all intact" or what is wrong, for the window's summary line.
 export function archiveSummary(archive) {
   const files = archive.entries.filter((e) => e.kind === 'file');
   const by = (s) => files.filter((e) => e.status === s);
@@ -512,9 +465,6 @@ export function archiveSummary(archive) {
   return { ok: !broken && !refused.length, broken, text, problems: [...archive.problems], damaged: damaged.map((e) => e.path) };
 }
 
-// The entries as a tree of folders: { name, path, dir: true, children: [...], entry? } with
-// folders first, then files, by name (numbers in order). Folders named only by their files
-// are made up; a folder entry's date is kept.
 export function archiveTree(entries) {
   const root = { name: '', path: '', dir: true, children: [], index: new Map() };
   const folder = (path) => {
@@ -540,7 +490,6 @@ export function archiveTree(entries) {
     delete node.index;
     node.children.sort(sort);
     for (const c of node.children) if (c.dir) finish(c);
-    // What a folder holds (files and problems), for its row.
     node.files = node.children.reduce((n, c) => n + (c.dir ? c.files : 1), 0);
     node.size = node.children.reduce((n, c) => n + (c.dir ? c.size : c.entry.size), 0);
     node.bad = node.children.reduce((n, c) => n + (c.dir ? c.bad : ['damaged', 'unsafe'].includes(c.entry.status) ? 1 : 0), 0);
@@ -549,20 +498,13 @@ export function archiveTree(entries) {
   return finish(root);
 }
 
-// ---- Goodnotes ----
-// A Goodnotes notebook is itself a zip whose root holds index.notes.pb, schema.pb, notes/…
-// `prefix`: the folder inside an archive to look at ('' for its root).
 export function looksLikeGoodnotes(entries, prefix = '') {
   const base = prefix ? `${prefix}/` : '';
   const has = (p) => entries.some((e) => e.path === base + p);
   return has('index.notes.pb') && (has('schema.pb') || entries.some((e) => e.path.startsWith(`${base}notes/`)));
 }
-// The notebook's name without ".goodnotes.zip" / ".zip".
 export const notebookTitle = (name) => String(name || 'Notebook').split('/').pop().replace(/\.zip$/i, '').replace(/\.goodnotes$/i, '') || 'Notebook';
 const NOTEBOOK_FILE = /\.(goodnotes|ntb)(\.zip)?$/i;
-// The notebooks an archive holds, keeping their folders: { path, name, kind: 'file' | 'folder' |
-// 'archive', entry? } where 'folder' is a notebook stored unzipped (its own folder) and
-// 'archive' a nested .zip that may hold more (looked into by the caller).
 export function notebooksIn(archive) {
   const out = [], folders = new Set();
   const dirs = new Set();
@@ -582,8 +524,6 @@ export function notebooksIn(archive) {
   }
   return out.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
 }
-// A notebook stored as a folder inside the archive, zipped again (stored) so it opens as a
-// .goodnotes file: its entries are unpacked one at a time.
 export async function packFolder(archive, folder, { zipFiles, limits = {}, signal = null, onProgress = () => {} } = {}) {
   const base = `${folder}/`, members = archive.entries.filter((e) => e.kind === 'file' && e.path.startsWith(base));
   const total = members.reduce((n, e) => n + e.size, 0), files = [];

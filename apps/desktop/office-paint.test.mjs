@@ -1,5 +1,3 @@
-// preload.cjs officePaintHook: lifts sdkjs's 40 ms paint gate (PaintMessageLoop.isUseInterval)
-// in the DocumentServer's frames, whether the hook runs before or after AscCommon exists.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,7 +17,6 @@ function load({ isMainFrame = true, origin = 'notecomplete://reader' } = {}) {
   vm.runInNewContext(source, context);
   return { exports: module.exports, exposed, mainWorld };
 }
-// The way sdkjs defines and uses its paint loop (common/Drawings/WorkEvents.js, word/Drawing/HtmlPage.js).
 function sdk(window) {
   window.AscCommon = window.AscCommon || {};
   function PaintMessageLoop(interval, api) { this.isUseInterval = api.isMobileVersion !== true; this.interval = interval || 40; }
@@ -50,7 +47,6 @@ test('other sub-frames get nothing', () => {
   }
 });
 
-// A window with input events and a clock the test moves.
 function frameWindow() {
   const listeners = {};
   const clock = { t: 10000 };
@@ -75,12 +71,10 @@ test('the gate is lifted while the user interacts, and back when idle', () => {
     clock.t += 200;
     assert.equal(loop.isUseInterval, true, `${type} + 1.1 s`);
   }
-  // Hovering does not count; dragging does.
   fire('pointermove', { buttons: 0 });
   assert.equal(loop.isUseInterval, true);
   fire('pointermove', { buttons: 1 });
   assert.equal(loop.isUseInterval, false);
-  // Running twice does nothing more.
   vm.runInNewContext(`(${exports.officePaintHook})()`, context);
   assert.equal(window.AscCommon.PaintMessageLoop.__ncPatched, true);
 });

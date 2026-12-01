@@ -1,20 +1,4 @@
-// Syntax highlighting for code, with no library and nothing fetched: a small hand-written
-// scanner per language family (C-like, Python, shell, SQL, markup, CSS, YAML, Markdown,
-// PlantUML, assembly…). It colours, it does not parse: no errors are reported while typing,
-// and unknown or broken input (an unterminated string or comment) still comes out as text.
-//
-//   highlight(code, lang)       HTML (escaped), tokens as <span class="tk-kw|tk-type|tk-str|
-//                               tk-num|tk-com|tk-fn|tk-op|tk-anno">; unknown lang: escaped text.
-//   highlightLines(code, lang)  the same, one HTML string per source line, each balanced
-//                               (multi-line comments and strings are split at line ends).
-//   codeEditor(host, options)   a textarea over a highlighted backdrop (see below).
-//   langFromName(fileName)      the lang id for a file name (.java → 'java'), or ''.
-//   decorateCodeBlocks(root)    colours rendered Markdown's <pre><code class="language-x">,
-//                               with a language label and a copy button.
-//
-// The colours are CSS variables in code-highlight.css, loaded once by this module.
 
-// ---------------------------------------------------------------- styles
 
 let styled = false;
 function ensureStyles(doc = globalThis.document) {
@@ -27,10 +11,8 @@ function ensureStyles(doc = globalThis.document) {
   link.dataset.codeHighlightCss = '';
   doc.head.append(link);
 }
-// Once, as the module loads in a page (not in a worker or under Node).
 if (globalThis.document?.head) ensureStyles();
 
-// ---------------------------------------------------------------- helpers
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ESC[c]);
@@ -41,7 +23,6 @@ const isDigit = (c) => c >= '0' && c <= '9';
 const isIdStart = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || c > '\x7f';
 const isId = (c) => isIdStart(c) || isDigit(c);
 
-// Tokens are [cls, text] pairs ('' = plain). push() merges neighbours of the same class.
 function pusher(out) {
   return (cls, text) => {
     if (!text) return;
@@ -54,25 +35,6 @@ function pusher(out) {
 const NUMBER = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.(?!\.)[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)[a-zA-Z_\d]*/y;
 const OPS = '+-*/%=<>!&|^~?:';
 
-// ---------------------------------------------------------------- the generic scanner
-//
-// cfg: {
-//   line: ['//'], block: [['/*', '*/']],          comments
-//   lineAtStart: true                             line comments only at a line's start (PlantUML ')
-//   lineAfterSpace: true                          only at a word's start (shell #)
-//   strings: [{ open, close, esc, ml }]           longest openers first
-//   kw, type, lit, builtin: Set                   lit shows as a keyword, builtin as a function
-//   ci: true                                      case-insensitive words
-//   caps: true                                    Capitalized words are types
-//   anno: '@'                                     @Name annotations / decorators
-//   pre: true                                     C preprocessor lines (#include …)
-//   vars: '$'                                     $name variables (shown as tk-anno)
-//   idChars: '$'                                  more characters inside identifiers
-//   keys: true                                    a string or word before ':' is a key (tk-type)
-//   prefix: /^(?:r|b|f|u|rb|br|fr|rf)$/i         a word glued to a string opener (Python r"…")
-//   extra: [[firstChars, /sticky/y, cls]]         special tokens, tried first at those characters
-//   fnCall: true (default)                        a word before '(' is a function
-// }
 
 function scanGeneric(code, cfg, out = []) {
   const push = pusher(out);
@@ -85,7 +47,6 @@ function scanGeneric(code, cfg, out = []) {
   const fnCall = cfg.fnCall !== false;
   let i = 0, lineStart = true, includeLine = false;
   const startsWith = (s) => code.startsWith(s, i);
-  // First characters that may start a comment, string or special token: others skip those checks.
   const firsts = new Set([...blocks.map(([o]) => o[0]), ...lineComments.map((o) => o[0]), ...strings.map((x) => x.open[0])]);
   const extraAt = new Map();
   for (const rule of extra) for (const ch of rule[0]) { if (!extraAt.has(ch)) extraAt.set(ch, []); extraAt.get(ch).push(rule); }
@@ -101,7 +62,6 @@ function scanGeneric(code, cfg, out = []) {
       i = j;
       continue;
     }
-    // Special tokens of the language.
     for (const [, re, cls] of extraAt.get(c) || []) {
       re.lastIndex = i;
       const m = re.exec(code);
@@ -113,7 +73,6 @@ function scanGeneric(code, cfg, out = []) {
         continue scan;
       }
     }
-    // Comments.
     if (firsts.has(c)) for (const [open, close] of blocks) {
       if (!startsWith(open)) continue;
       const end = code.indexOf(close, i + open.length);
@@ -132,7 +91,6 @@ function scanGeneric(code, cfg, out = []) {
       i = j;
       continue scan;
     }
-    // C preprocessor: the directive is an annotation; <file> after #include a string.
     if (cfg.pre && c === '#' && lineStart) {
       const m = /#\s*[A-Za-z_]\w*/y;
       m.lastIndex = i;
@@ -151,10 +109,8 @@ function scanGeneric(code, cfg, out = []) {
       if (end > 0 && (nl < 0 || end < nl)) { push('tk-str', code.slice(i, end + 1)); i = end + 1; continue; }
     }
     lineStart = false;
-    // Strings.
     const str = firsts.has(c) && strings.find((s) => startsWith(s.open));
     if (str) { i = scanString(code, i, str, push, cfg.keys); continue; }
-    // Numbers.
     if (isDigit(c) || (c === '.' && isDigit(code[i + 1] || ''))) {
       NUMBER.lastIndex = i;
       const m = NUMBER.exec(code);
@@ -162,7 +118,6 @@ function scanGeneric(code, cfg, out = []) {
       i += m[0].length;
       continue;
     }
-    // Annotations and variables.
     if (cfg.anno && c === cfg.anno && isIdStart(code[i + 1] || '')) {
       let j = i + 1;
       while (j < n && (isId(code[j]) || (code[j] === '.' && isIdStart(code[j + 1] || '')))) j++;
@@ -174,12 +129,10 @@ function scanGeneric(code, cfg, out = []) {
       const j = scanVar(code, i, cfg);
       if (j > i + 1) { push('tk-anno', code.slice(i, j)); i = j; continue; }
     }
-    // Words.
     if (isIdStart(c) || idChars.includes(c)) {
       let j = i + 1;
       while (j < n && (isId(code[j]) || idChars.includes(code[j]))) j++;
       const w = code.slice(i, j);
-      // A prefix glued to a string: r"…", b'…', f"…".
       if (cfg.prefix && cfg.prefix.test(w)) {
         const s = strings.find((x) => code.startsWith(x.open, j));
         if (s) {
@@ -202,7 +155,6 @@ function scanGeneric(code, cfg, out = []) {
       i = j;
       continue;
     }
-    // Operators: a run of operator characters.
     if (OPS.includes(c)) {
       let j = i + 1;
       while (j < n && OPS.includes(code[j]) && !(firsts.has(code[j]) && (blocks.some(([o]) => code.startsWith(o, j)) || lineComments.some((o) => code.startsWith(o, j))))) j++;
@@ -222,8 +174,6 @@ function nextNonSpaceAt(code, j) {
 }
 const nextNonSpace = (code, j) => code[nextNonSpaceAt(code, j)] || '';
 
-// A string from `i` (at its opener); returns the index after it. Unterminated: to the line's
-// end (or the text's end for multi-line strings).
 function scanString(code, i, s, push, keys) {
   const n = code.length;
   let j = i + s.open.length;
@@ -240,7 +190,6 @@ function scanString(code, i, s, push, keys) {
   return j;
 }
 
-// $name, ${…}, $1, $@ (shell); $name (PHP, Perl).
 function scanVar(code, i, cfg) {
   const n = code.length;
   let j = i + 1;
@@ -252,7 +201,6 @@ function scanVar(code, i, cfg) {
   return j;
 }
 
-// ---------------------------------------------------------------- languages
 
 const C_KW = 'auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local';
 const C_TYPES = 'void char short int long float double signed unsigned bool _Bool _Complex size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t FILE wchar_t';
@@ -354,7 +302,7 @@ const CONFIGS = {
       [':', /:/y, 'tk-op'],
     ] },
   tex: { line: ['%'], strings: [], extra: TEX_EXTRA, fnCall: false },
-  makefile: null, // set below (shell with targets)
+  makefile: null,
   dockerfile: null,
   matlab: { line: ['%'], block: [['%{', '%}']], strings: [DQ, { open: "'", close: "'" }], kw: words('break case catch classdef continue else elseif end for function global if otherwise parfor persistent return spmd switch try while'), lit: words('true false pi inf nan eps') },
   awk: { line: ['#'], strings: [DQ], kw: words('BEGIN END if else while for do break continue next exit return function getline print printf in delete'), vars: '$', shellVars: true },
@@ -363,12 +311,9 @@ CONFIGS.ts.extra = CONFIGS.js.extra;
 CONFIGS.makefile = { ...CONFIGS.bash, extra: [...CONFIGS.bash.extra, ['.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_', /^[\w.%/-]+(?=\s*::?(?!=))/my, 'tk-fn'], ['$', /\$\([^)\n]*\)|\$\{[^}\n]*\}/y, 'tk-anno']] };
 CONFIGS.dockerfile = { ...CONFIGS.bash, extra: [['ABCDEFGHIJKLMNOPQRSTUVWXYZ', /^(?:FROM|RUN|CMD|LABEL|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL|AS)\b/my, 'tk-kw'], ...CONFIGS.bash.extra] };
 
-// "/re/" in JavaScript is a regular expression only where an operand may start.
 function regexOrOp(m, push) { push('tk-str', m[0]); }
-// PlantUML: an arrow of two or more characters; a lone "-" or "o" is text.
 function arrowOrText(m, push) { push(m[0].length > 1 || m[0] === '<' || m[0] === '>' ? 'tk-op' : '', m[0]); }
 
-// ---------------------------------------------------------------- markup (HTML, XML, SVG)
 
 function scanMarkup(code, html, out = []) {
   const push = pusher(out);
@@ -411,11 +356,10 @@ function scanMarkup(code, html, out = []) {
           const e = end < 0 ? n : end + 1;
           push('tk-str', code.slice(j, e)); j = e; continue;
         }
-        if (c === '<') break; // a broken tag: the next one starts here
+        if (c === '<') break;
         let e = j;
         while (e < n && !isSpace(code[e]) && !'=>"\'<'.includes(code[e]) && !(code[e] === '/' && code[e + 1] === '>')) e++;
         if (e === j) e = j + 1;
-        // An unquoted value after "=" is a string; else an attribute name.
         const prev = out[out.length - 1];
         push(prev && prev[0] === 'tk-op' && prev[1].endsWith('=') ? 'tk-str' : 'tk-type', code.slice(j, e));
         j = e;
@@ -423,7 +367,6 @@ function scanMarkup(code, html, out = []) {
       if (selfClosing) { push('tk-op', '/>'); j += 2; }
       else if (code[j] === '>') { push('tk-op', '>'); j++; }
       i = j;
-      // Script and style elements hold another language.
       const lower = tag.toLowerCase();
       if (html && !closing && !selfClosing && (lower === 'script' || lower === 'style')) {
         const re = new RegExp(`</${lower}\\s*>`, 'ig');
@@ -450,13 +393,11 @@ function scanMarkup(code, html, out = []) {
   return out;
 }
 
-// ---------------------------------------------------------------- CSS (and SCSS, Less)
 
 function scanCss(code, out = []) {
   const push = pusher(out);
   const n = code.length;
   let i = 0, depth = 0, paren = 0;
-  // In a block, before ':' a word is a property; after it, a value until ';' or '}'.
   let inValue = false;
   while (i < n) {
     const c = code[i];
@@ -483,10 +424,9 @@ function scanCss(code, out = []) {
       const w = f[0], j = i + w.length;
       if (code[j] === '(') push('tk-fn', w);
       else if (depth > 0 && !inValue && nextNonSpace(code, j) === ':' && code[nextNonSpaceAt(code, j) + 1] !== ':') {
-        // A property (in nested CSS a selector "a:hover" has no space after the colon and a "{" follows: rare enough).
         push('tk-type', w);
       } else if (value || paren) push('', w);
-      else push('tk-kw', w); // a tag in a selector
+      else push('tk-kw', w);
       i = j;
       continue;
     }
@@ -509,9 +449,7 @@ function scanCss(code, out = []) {
   return out;
 }
 
-// ---------------------------------------------------------------- line-based formats
 
-// Calls each(line, push) for every line, with the newline pushed in between.
 function byLine(code, out, each) {
   const push = pusher(out);
   const lines = code.split('\n');
@@ -522,7 +460,6 @@ function byLine(code, out, each) {
   return out;
 }
 
-// A scalar value in YAML/TOML/INI: quoted string, number, literal or plain text.
 function scalar(text, push, lits) {
   const t = text.trim();
   const lead = text.slice(0, text.indexOf(t[0] ?? '') < 0 ? text.length : text.indexOf(t[0]));
@@ -536,7 +473,6 @@ function scalar(text, push, lits) {
   push(cls, rest);
 }
 
-// The value part of a YAML line (after "key:" or "- "): comments, anchors, tags, flow items.
 function yamlValue(text, push) {
   let i = 0;
   const n = text.length;
@@ -549,10 +485,8 @@ function yamlValue(text, push) {
     if (c === '!') { const m = /!!?[\w-]*/y; m.lastIndex = i; const f = m.exec(text); push('tk-anno', f[0]); i += f[0].length; continue; }
     if ('[]{},'.includes(c)) { push('tk-op', c); i++; continue; }
     if ((c === '|' || c === '>') && /^[|>][-+]?\d*\s*(?:#.*)?$/.test(text.slice(i))) { const m = /[|>][-+]?\d*/y; m.lastIndex = i; const f = m.exec(text); push('tk-op', f[0]); i += f[0].length; continue; }
-    // A plain scalar: up to a comment, or a flow separator inside [ ] / { }.
     let j = i;
     while (j < n && !(text[j] === '#' && isSpace(text[j - 1] || ' ')) && !',[]{}'.includes(text[j])) j++;
-    // Trailing spaces belong to the next token.
     let e = j;
     while (e > i && isSpace(text[e - 1])) e--;
     const part = text.slice(i, e);
@@ -565,7 +499,7 @@ function yamlValue(text, push) {
 const YAML_LIT = words('true false null yes no on off ~');
 
 function scanYaml(code, out = []) {
-  let block = -1; // the indent of a block scalar's key ("key: |"), while its lines go on
+  let block = -1;
   return byLine(code, out, (line, push) => {
     const indent = line.length - line.trimStart().length;
     if (block >= 0) {
@@ -577,7 +511,6 @@ function scanYaml(code, out = []) {
     if (/^\s*%/.test(line)) { push('tk-anno', line); return; }
     push('', line.slice(0, indent));
     let rest = line.slice(indent);
-    // List markers.
     for (let m; (m = /^-(?:\s+|$)/.exec(rest));) { push('tk-op', '-'); push('', m[0].slice(1)); rest = rest.slice(m[0].length); }
     const key = /^((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s#'"[\]{},][^:#]*?|\?))(\s*:)(?=\s|$)/.exec(rest);
     if (key) {
@@ -612,7 +545,6 @@ function scanIni(code, out = [], toml = false) {
     push('tk-op', kv[2]);
     let value = kv[3];
     if (toml && /^("""|''')/.test(value) && value.indexOf(value.slice(0, 3), 3) < 0) { multi = value.slice(0, 3); push('tk-str', value); return; }
-    // A trailing comment.
     const hash = toml ? value.search(/\s#|^#/) : value.search(/\s[#;]/);
     const comment = hash >= 0 && !/^["']/.test(value.trim()) ? value.slice(hash) : '';
     if (comment) value = value.slice(0, hash);
@@ -633,7 +565,6 @@ function scanDiff(code, out = []) {
   });
 }
 
-// Assembly (x86 GAS/NASM, ARM, RISC-V, MIPS): labels, the mnemonic, registers, numbers.
 const REGISTERS = /^(?:[re]?[abcd]x|[abcd][lh]|[re]?(?:si|di|sp|bp|ip)|[sd]il|[bs]pl|r\d{1,2}[dwb]?|[xwqdsbhv]\d{1,2}|xmm\d+|ymm\d+|zmm\d+|[cdefgs]s|[re]?flags|sp|lr|pc|fp|zero|ra|gp|tp|[atsv]\d{1,2}|k[01]|f[a-z]?\d{1,2}|cpsr|spsr|apsr|xzr|wzr)$/i;
 function scanAsm(code, out = []) {
   return byLine(code, out, (line, push) => {
@@ -672,8 +603,6 @@ function scanAsm(code, out = []) {
   });
 }
 
-// Markdown source: headings, emphasis marks, code (fenced blocks in their own language),
-// links, lists and quotes.
 function scanMarkdown(code, out = []) {
   const push = pusher(out);
   const lines = code.split('\n');
@@ -684,7 +613,6 @@ function scanMarkdown(code, out = []) {
     if (fence) {
       const langTok = fence[3].replace(/^\{\s*/, '');
       push('', fence[1]); push('tk-op', fence[2]); push('tk-anno', fence[3]); push('', fence[4]);
-      // The block up to its closing fence, highlighted in its language.
       const body = [];
       let e = k + 1;
       const closer = new RegExp(`^\\s{0,3}${fence[2][0] === '`' ? '`' : '~'}{${fence[2].length},}\\s*$`);
@@ -727,7 +655,6 @@ function markdownInline(text, push) {
   push('', text.slice(at));
 }
 
-// ---------------------------------------------------------------- language ids
 
 const ALIASES = {
   java: 'java', jav: 'java', jsh: 'java',
@@ -766,7 +693,6 @@ const ALIASES = {
   matlab: 'matlab', octave: 'matlab', m: 'matlab',
   awk: 'awk', gawk: 'awk',
 };
-// Language names shown on code blocks.
 const NAMES = {
   java: 'Java', c: 'C', cpp: 'C++', csharp: 'C#', js: 'JavaScript', ts: 'TypeScript', python: 'Python', bash: 'Shell', json: 'JSON', sql: 'SQL',
   rust: 'Rust', go: 'Go', kotlin: 'Kotlin', swift: 'Swift', php: 'PHP', ruby: 'Ruby', lua: 'Lua', r: 'R', html: 'HTML', xml: 'XML', css: 'CSS',
@@ -776,14 +702,12 @@ const NAMES = {
 
 const PLAIN = new Set(['text', 'txt', 'plain', 'plaintext', 'none', 'nohighlight', 'output', 'log', 'csv', 'tsv']);
 
-// The lang id for a name or alias ('Py', 'c++', 'language-java'), or '' when unknown.
 export function resolveLang(lang) {
   const key = String(lang || '').trim().toLowerCase().replace(/^(?:language|lang)-/, '').replace(/\{.*$/, '');
   return Object.prototype.hasOwnProperty.call(ALIASES, key) ? ALIASES[key] : '';
 }
 export const langName = (lang) => NAMES[resolveLang(lang)] || String(lang || '');
 
-// The language of a file by its name: extension, or a known whole name (Makefile, Dockerfile).
 export function langFromName(name) {
   const base = String(name || '').split(/[/\\]/).pop().toLowerCase();
   if (!base) return '';
@@ -794,7 +718,6 @@ export function langFromName(name) {
   const dot = base.lastIndexOf('.');
   if (dot <= 0 && !base.startsWith('.')) return '';
   const ext = base.slice(dot + 1);
-  // Plain-text kinds stay plain (markdown is shown by its own renderer).
   return resolveLang(ext);
 }
 
@@ -816,9 +739,7 @@ function tokenize(code, lang) {
   }
 }
 
-// ---------------------------------------------------------------- public API
 
-// Escaped HTML with coloured spans; unknown languages come back as escaped text.
 export function highlight(code, lang) {
   const text = String(code ?? '');
   const id = resolveLang(lang);
@@ -828,7 +749,6 @@ export function highlight(code, lang) {
   return html;
 }
 
-// One HTML string per source line; a token that spans lines is closed and reopened.
 export function highlightLines(code, lang) {
   const text = String(code ?? '');
   const id = resolveLang(lang);
@@ -845,16 +765,6 @@ export function highlightLines(code, lang) {
   return lines;
 }
 
-// ---------------------------------------------------------------- the editor
-//
-// codeEditor(host, { value, lang, onChange, readOnly, autoClose = true, className, inputClass,
-//   label }) puts a <textarea> over a <pre> holding the highlighted text, in `host`. The
-// textarea keeps everything native (selection, undo, IME, touch and pen, spellcheck off);
-// its text is transparent, so the colours behind show through, and the backdrop follows its
-// scrolling. Tab inserts 4 spaces (or indents the selected lines), Shift+Tab outdents, Enter
-// keeps the line's indentation (one level more after { ( [ or a Python ':'), brackets and
-// quotes close themselves (autoClose). Esc then Tab leaves the editor (keyboard users).
-// Returns { get value(), set value(v), setLang(l), focus(), destroy(), textarea }.
 
 const INDENT = '    ';
 const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
@@ -893,7 +803,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
     if (!alive) return;
     const text = area.value;
     if (text === painted?.text && current === painted?.lang) return;
-    // A trailing newline needs a line of its own behind the textarea.
     inner.innerHTML = highlight(text, current) + (text.endsWith('\n') || !text ? ' ' : '');
     painted = { text, lang: current };
     sync();
@@ -901,7 +810,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
   const sync = () => { inner.style.transform = `translate(${-area.scrollLeft}px, ${-area.scrollTop}px)`; };
   const changed = () => { paint(); onChange?.(area.value); };
 
-  // Edits go through insertText so the browser's undo keeps them; setRangeText where it is missing.
   const replace = (from, to, text, selStart = from + text.length, selEnd = selStart) => {
     area.focus();
     area.setSelectionRange(from, to);
@@ -918,7 +826,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
   function indentLines(outdent) {
     const v = area.value, s = area.selectionStart, e = area.selectionEnd;
     const from = lineStartOf(s);
-    // A selection ending at a line's start does not take that line.
     const lastEnd = e > s && v[e - 1] === '\n' ? e - 1 : e;
     let to = v.indexOf('\n', lastEnd);
     if (to < 0) to = v.length;
@@ -947,7 +854,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
       const s = area.selectionStart, e = area.selectionEnd;
       if (event.shiftKey || area.value.slice(s, e).includes('\n')) indentLines(event.shiftKey);
       else {
-        // Up to the next multiple of four columns.
         const col = s - lineStartOf(s);
         replace(s, e, ' '.repeat(INDENT.length - (col % INDENT.length)));
       }
@@ -963,7 +869,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
       const opens = '{[('.includes(before) && before !== '' || (current === 'python' && before === ':');
       event.preventDefault();
       if (opens && CLOSERS.has(after) && PAIRS[before] === after) {
-        // Between a pair: the closer goes on a line of its own.
         const text = `\n${indent}${INDENT}\n${indent}`;
         replace(s, e, text, s + 1 + indent.length + INDENT.length);
       } else {
@@ -981,7 +886,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
     }
     if (autoClose && key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const s = area.selectionStart, e = area.selectionEnd, v = area.value;
-      // Typing a closer that is already there steps over it.
       if (s === e && (CLOSERS.has(key) || key === '"' || key === "'" || key === '`') && v[s] === key) {
         const pairs = key === '"' || key === "'" || key === '`';
         if (!pairs || v[s - 1] !== '\\') { event.preventDefault(); area.setSelectionRange(s + 1, s + 1); return; }
@@ -989,7 +893,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
       if (PAIRS[key]) {
         const quote = key === '"' || key === "'" || key === '`';
         const prev = v[s - 1] || '', next = v[e] || '';
-        // Quotes pair only between non-word characters (not in "don't"); brackets before space/closers.
         const okNext = !next || isSpace(next) || CLOSERS.has(next) || ',;:'.includes(next);
         const okPrev = !quote || (!isId(prev) && prev !== '\\' && prev !== key);
         if (s !== e) {
@@ -1008,8 +911,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
   });
   on(area, 'input', changed);
   on(area, 'scroll', sync, { passive: true });
-  // IME: the composing text shows through the textarea as the browser draws it; the colours
-  // follow once composition ends (an input event comes then too).
   on(area, 'compositionend', () => { if (!frame) frame = requestAnimationFrame(paint); });
   paint();
 
@@ -1035,12 +936,6 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
   };
 }
 
-// ---------------------------------------------------------------- an existing textarea, coloured
-//
-// colorTextarea(textarea, lang): the same backdrop for a textarea that other code already
-// owns (the UML editor's PlantUML pane): it is wrapped in place, its letters made transparent,
-// and its font and padding copied to the copy behind. Typing repaints; after setting .value in
-// code, call paint(). Returns { paint(), setLang(l), destroy() } (destroy puts it back as it was).
 const METRICS = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'textIndent'];
 export function colorTextarea(textarea, lang) {
   const doc = textarea.ownerDocument;
@@ -1090,14 +985,12 @@ export function colorTextarea(textarea, lang) {
   };
 }
 
-// ---------------------------------------------------------------- Markdown code blocks
 
 const COPY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
 const DONE_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-// Text to the clipboard: the async API, else a hidden textarea and execCommand('copy').
 export async function copyText(text, doc = globalThis.document) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* Fallback below. */ }
+  try { await navigator.clipboard.writeText(text); return true; } catch {   }
   const ta = doc.createElement('textarea');
   ta.value = text;
   ta.setAttribute('readonly', '');
@@ -1110,9 +1003,6 @@ export async function copyText(text, doc = globalThis.document) {
   return ok;
 }
 
-// Rendered Markdown's fenced code (<pre><code class="language-java">): coloured by its
-// language, with its name on top (a CSS label: no text joins the document, so Find and
-// study passages see only the code) and a copy button. Blocks done before are skipped.
 export function decorateCodeBlocks(root, { maxChars = 400000 } = {}) {
   const blocks = root.querySelectorAll('pre > code');
   if (!blocks.length) return 0;

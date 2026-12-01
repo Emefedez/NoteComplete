@@ -1,7 +1,3 @@
-// A hash table with separate chaining: one row per bucket (its index, then its chain of
-// "key=value" boxes joined by arrows), and a line with size, capacity and load factor. Marks:
-// a bucket by its index ("3"), an entry by its key ("k:Ana"). Entries keep their key as their
-// id, so a rehash slides each one to its new bucket.
 import { esc, markStyle, badge, changeText, keyed, r1, show, FONT, MONO, textWidth } from './theme.js';
 
 const ROW = 30, BOX_H = 24, IDX = 34, HEAD = 22, ARROW = 18;

@@ -1,9 +1,3 @@
-// Browser check of prefabs and the menu at the pointer (Chromium, after a web build):
-// Insert prefab → Histogram puts an editable figure on the page; a right-click on it opens its
-// menu (Edit histogram…, Delete…) and editing it redraws it in one undo step; the selection's
-// ⋯ circle opens the same menu; a right-click on the empty page offers to insert there; and
-// Shift + right-click removes what is under the pointer at once.
-//   node tools/prefabs_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -24,7 +18,6 @@ try {
   const ADDED = '.sheet[data-page="0"] .render :is([data-item^="new:"], [data-item^="image:"])';
   const items = () => p.locator(ADDED).count();
 
-  // 1. Insert prefab: the picker lists the exam figures; a histogram goes on the page.
   await p.evaluate(() => document.getElementById('insertGraph').click());
   await p.waitForSelector('.prefab-grid');
   const cards = await p.locator('.prefab-card strong').allTextContents();
@@ -33,7 +26,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'picker.png' });
   await p.click('.prefab-card:has-text("Histogram")');
   await p.waitForSelector('.chart-dialog .ch-bars');
-  // The figure as on the page, folded under the canvas until its arrow opens it.
   if (!(await p.locator('.chart-dialog .ch-preview-box.open').count())) await p.click('.chart-dialog .ch-fold');
   assert.ok(await p.locator('.chart-dialog .ch-preview svg').count(), 'a live preview');
   await p.fill('.chart-dialog .ch-panel input[type="text"]', 'Notas del examen');
@@ -42,7 +34,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'inserted.png' });
   console.log('· Insert prefab → Histogram: a picture and its frame on the page');
 
-  // 2. Right-click on it: its menu; Edit histogram… opens the chart editor with its data; Apply redraws.
   const img = await p.locator('.sheet[data-page="0"] .render [data-item^="image:"]').first().boundingBox();
   const mid = [img.x + img.width / 2, img.y + img.height / 2];
   await p.mouse.click(...mid, { button: 'right' });
@@ -74,7 +65,6 @@ try {
   assert.equal(await items(), 2, 'one undo brings the one before back');
   console.log('· right-click → Edit histogram…: edited and redrawn in one undo step');
 
-  // 3. Selected: the ⋯ circle opens the same menu.
   await p.mouse.click(...mid, { button: 'right' });
   await p.waitForSelector('.context-menu');
   await p.click('.context-menu button:has-text("Move, resize or rotate")');
@@ -85,29 +75,24 @@ try {
   assert.ok((await p.locator('.context-menu button span').allTextContents()).includes('Edit histogram…'));
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('.context-menu'));
-  // Escape again lets go of the selection.
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('.selection-overlay'));
   console.log('· the selection’s ⋯ opens its menu; Escape lets go of it');
 
-  // 4. The empty page: insert here, the quick menu, undo.
   const sheet = await p.locator('.sheet').first().boundingBox();
   await p.mouse.click(sheet.x + sheet.width * 0.5, Math.min(mid[1] + img.height / 2 + 120, 860), { button: 'right' });
   await p.waitForSelector('.context-menu');
   const pageEntries = await p.locator('.context-menu button span').allTextContents();
   for (const e of ['Prefab', 'Shape', 'Image…', 'Text', 'Export this page', 'Undo', 'Customize this menu…']) assert.ok(pageEntries.includes(e), `page menu: ${pageEntries}`);
   assert.ok(!pageEntries.includes('Quick menu') && !pageEntries.includes('Insert UML diagram here…'), `page menu: ${pageEntries}`);
-  // Resting on Insert prefab here…: the ones used last.
   await p.hover('.context-menu:not(.context-submenu) button[title="Insert prefab here…"]');
   assert.ok(await p.locator('.context-pair > button.opens-left[title="Insert prefab here…"] .context-chevron').count(), 'Prefab opens to the left: its arrow on the left');
   await p.waitForSelector('.context-submenu');
   assert.ok((await p.locator('.context-submenu button span').allTextContents()).includes('Histogram'), 'recently used');
-  // Insert shape → Rectangle: one more item, where it was asked.
   const before = await items();
   await p.hover('.context-menu:not(.context-submenu) button[title="Insert shape"]');
   await p.click('.context-submenu button:has-text("Rectangle")');
   await p.waitForFunction((n) => document.querySelectorAll('.sheet[data-page="0"] .render :is([data-item^="new:"], [data-item^="image:"])').length === n + 1, before);
-  // Its menu: colour, thickness and opacity, changed in place.
   const rectBox = await p.locator('.sheet[data-page="0"] .render [data-item^="new:"]').last().boundingBox();
   await p.mouse.click(rectBox.x + 2, rectBox.y + rectBox.height / 2, { button: 'right' });
   await p.waitForSelector('.context-menu');
@@ -120,7 +105,6 @@ try {
   await p.waitForFunction(() => [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="new:"]')].pop()?.innerHTML.toLowerCase().includes('#d13b2f') || [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="new:"] [stroke]')].some((e) => /209, ?59, ?47|d13b2f/i.test(e.getAttribute('stroke'))), null, { timeout: 5000 });
   await p.keyboard.press('Control+z');
   await sleep(400);
-  // Fill: none to solid, then back with one undo.
   const filled = () => p.evaluate(() => [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="new:"]')].pop()?.querySelectorAll('[fill]:not([fill="none"])').length || 0);
   const unfilled = await filled();
   await p.mouse.click(rectBox.x + 2, rectBox.y + rectBox.height / 2, { button: 'right' });
@@ -138,7 +122,6 @@ try {
   await p.keyboard.press('Escape');
   await p.keyboard.press('Control+z');
   await p.waitForFunction((n) => document.querySelectorAll('.sheet[data-page="0"] .render :is([data-item^="new:"], [data-item^="image:"])').length === n, before);
-  // Customize: add the quick menu and a prefab of one's own; kept.
   await p.mouse.click(sheet.x + sheet.width * 0.5, Math.min(mid[1] + img.height / 2 + 120, 860), { button: 'right' });
   await p.click('.context-menu button:has-text("Customize this menu")');
   await p.waitForSelector('.menu-config');
@@ -156,8 +139,6 @@ try {
   await p.evaluate(() => localStorage.removeItem('notecomplete-page-menu'));
   console.log('· right-click on the page: insert prefab (recent ones), shape, text, image, export; customizable');
 
-  // 4b. Resized with Select: drawn again at the new size (a new picture, not stretched), still
-  // selected, in one undo step.
   await p.mouse.click(...mid, { button: 'right' });
   await p.click('.context-menu button:has-text("Move, resize or rotate")');
   await p.waitForSelector('.selection-overlay [data-selection-handle="2"]');
@@ -179,7 +160,6 @@ try {
   await p.keyboard.press('Escape');
   console.log('· a resized prefab is drawn again at its new size, in one undo step');
 
-  // 5. Shift + right-click: removed at once, as right-click did before.
   await p.keyboard.down('Shift');
   await p.mouse.click(...mid, { button: 'right' });
   await p.keyboard.up('Shift');

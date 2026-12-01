@@ -1,9 +1,3 @@
-// OpenOffice / LibreOffice / Euro-Office (.odt) exporter for the normal NoteComplete editor:
-//  - Mode 1 ("blocks"): uses the PDF Move Tool engine (`pdfBlocks` + pdf.js `assignText`)
-//    to extract text blocks from every PDF page (plus native note text boxes) and place them
-//    as editable <draw:text-box> frames at their EXACT coordinates on each ODT page.
-//  - Mode 2 ("visual"): embeds each rendered page (PDF + ink + annotations as shown) at exact
-//    page dimensions into an OpenDocument Text (.odt) file.
 import { zipFiles } from './zip.js';
 import { assignText, rectOnPage, nearestFamily } from './pdf-edit.js';
 import { backgroundPlacement } from './pdf-background.js';
@@ -33,10 +27,6 @@ function pt(n) {
   return `${Number.isFinite(v) ? Math.max(0, v).toFixed(2) : '0.00'}pt`;
 }
 
-/**
- * Builds a valid OASIS OpenDocument Text (.odt) archive from structured pages:
- * pages: [{ widthPt, heightPt, backgroundBytes?, blocks?: [{ xPt, yPt, wPt, hPt, fontSizePt, bold, italic, fontFamily, color, align, text }] }]
- */
 export function buildOdtBytes({ title = 'NoteComplete Document', pages = [] } = {}) {
   const list = pages.length ? pages : [{ widthPt: 595.28, heightPt: 841.89, blocks: [] }];
   const first = list[0];
@@ -269,7 +259,7 @@ export function odtExportController({
         } finally {
           page.cleanup();
         }
-      } catch { /* Non-PDF or unreadable PDF blocks: fall back gracefully. */ }
+      } catch {   }
     }
     return out;
   }

@@ -19,8 +19,8 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
   const $ = id => document.getElementById(id);
   const key = 'notecomplete-archive-sources-v1', lastKey = 'notecomplete-archive-last-v1';
   let added = [];
-  try { added = (JSON.parse(localStorage.getItem(key)) || []).filter(s => archiveId(s?.id)); } catch { /* Optional. */ }
-  const save = () => { try { localStorage.setItem(key, JSON.stringify(added)); } catch { /* Optional. */ } };
+  try { added = (JSON.parse(localStorage.getItem(key)) || []).filter(s => archiveId(s?.id)); } catch {   }
+  const save = () => { try { localStorage.setItem(key, JSON.stringify(added)); } catch {   } };
   const sources = () => [...PRELOADED_ARCHIVE, ...added.filter(s => !PRELOADED_ARCHIVE.some(p => p.id === s.id))];
 
   let currentRepo = null, itemData = null, trail = [], forwardHistory = [], controller = null, busy = false, visible = false;
@@ -147,7 +147,6 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'note-card';
-      // What the home filters and sort look at.
       b.note = { name: doc.name, modified: Date.parse(doc.modifiedTime) || 0, size: Number(doc.size) || 0, facts: null };
 
       const cover = document.createElement('img');
@@ -314,7 +313,6 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
     );
   }
 
-  // Wiring buttons
   const qMode = $('archiveQueueMode');
   if (qMode) {
     qMode.onclick = () => {
@@ -430,7 +428,6 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
     };
   }
 
-  // Add Repository Dialog
   const addDialog = $('archiveAddDialog');
   const addBtn = $('archiveAddBtn');
   const addInput = $('archiveAddInput');

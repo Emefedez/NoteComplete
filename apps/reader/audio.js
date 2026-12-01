@@ -10,7 +10,6 @@ function recordingName(recording,index,added){
 export const clock=t=>{if(!Number.isFinite(t))return '0:00:00';const s=Math.max(0,Math.floor(t));return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
 export class AudioController {
  constructor(read,jump,changed){
-  // Recordings added in NoteComplete (recorder.js) are read from their kept blobs.
   this.read=async id=>{const added=this.entries.find(e=>e.added&&e.asset.id===id)?.added;return added?new Uint8Array(await added.blob.arrayBuffer()):read(id);};
   this.jump=jump;this.changed=changed;this.audio=$('audio');this.token=0;this.urls=new Map();this.positions=new Map();this.entries=[];this.virtual=null;
   $('recording').onchange=()=>this.select(Number($('recording').value));
@@ -28,14 +27,11 @@ export class AudioController {
   };
   this.bindSkipButton($('backAudio'),-1);
   this.bindSkipButton($('forwardAudio'),1);
-  // Dragging the position bar: the time label follows at once, the element seeks at most once a frame
-  // (each seek in a long WebM or MP3 is costly; seeking on every input event made dragging lag).
   $('audioSeek').oninput=()=>{this.dragTo=Number($('audioSeek').value);$('audioTime').textContent=`${clock(this.dragTo)} / ${clock(this.duration)}`;if(!this.dragFrame)this.dragFrame=requestAnimationFrame(()=>{this.dragFrame=0;this.seek(this.dragTo);});};
   $('audioSeek').onchange=()=>{cancelAnimationFrame(this.dragFrame);this.dragFrame=0;this.seek(Number($('audioSeek').value));};
-  // Playback speed, the same for every recording and remembered; the pitch stays natural.
   const speed=$('audioSpeed');
   if(speed){
-   let saved=1;try{saved=Number(globalThis.localStorage?.getItem('notecomplete-audio-speed'))||1;}catch{/* Optional. */}
+   let saved=1;try{saved=Number(globalThis.localStorage?.getItem('notecomplete-audio-speed'))||1;}catch{ }
    const applyInput=()=>{const raw=String(speed.value||'').replace(/[×x]/gi,'').replace(',','.').trim();const n=Number(raw);if(Number.isFinite(n)&&n>0)this.setRate(n);else this.setRate(this.rate,false);};
    speed.onchange=applyInput;
    speed.onfocus=()=>{speed.value=String(Number(this.rate.toFixed(2)));speed.select?.();};
@@ -46,12 +42,10 @@ export class AudioController {
   const speedUp=$('audioSpeedUp'),speedDown=$('audioSpeedDown');
   if(speedUp)speedUp.onclick=()=>this.stepRate(1);
   if(speedDown)speedDown.onclick=()=>this.stepRate(-1);
-  // Playback volume, remembered across recordings and sessions.
   const vol=$('audioVolume');
-  if(vol){let saved=1;try{const raw=globalThis.localStorage?.getItem('notecomplete-audio-volume');if(raw!==null&&raw!==undefined&&raw!=='')saved=Number(raw);}catch{/* Optional. */}vol.oninput=()=>this.setVolume(Number(vol.value));if($('audioMute'))$('audioMute').onclick=()=>this.setMuted(!this.muted);this.setVolume(Number.isFinite(saved)?saved:1,false);}
+  if(vol){let saved=1;try{const raw=globalThis.localStorage?.getItem('notecomplete-audio-volume');if(raw!==null&&raw!==undefined&&raw!=='')saved=Number(raw);}catch{ }vol.oninput=()=>this.setVolume(Number(vol.value));if($('audioMute'))$('audioMute').onclick=()=>this.setMuted(!this.muted);this.setVolume(Number.isFinite(saved)?saved:1,false);}
   $('audioPage').onclick=()=>{const target=this.entries[this.index]?.recording?.pages?.[0];if(target!==undefined)this.jump(Number(target));};
   $('syncEnabled').onchange=()=>this.changed();
-  // While playing, tick() repaints; timeupdate (4 times a second) only matters when paused.
   this.audio.ontimeupdate=()=>{if(this.audio.paused)this.update();};this.audio.onseeked=()=>this.update();
   this.audio.onplay=()=>{this.lastTick=0;this.update();this.tick();};this.audio.onpause=()=>{cancelAnimationFrame(this.frame);this.processing?.suspend().catch(()=>{});this.update();};
   this.audio.onended=this.audio.onpause;
@@ -64,7 +58,6 @@ export class AudioController {
  get duration(){return this.virtual?(Number.isFinite(this.virtual.duration)?this.virtual.duration:0):(Number.isFinite(this.audio.duration)?this.audio.duration:0);}
  get paused(){return this.virtual?this.virtual.paused:this.audio.paused;}
  get rate(){return this.audio.playbackRate||1;}
- // 0.25× to 16×; allows exact custom entry and stepper adjustments.
  setRate(rate,save=true){
   const parsed=Number(String(rate).replace(/[×x]/gi,'').replace(',','.').trim());
   rate=Math.min(16,Math.max(0.25,Math.round((parsed||1)*100)/100));
@@ -81,10 +74,9 @@ export class AudioController {
    }
    speed.dataset.rate=String(rate);
   }
-  if(globalThis.localStorage&&save)try{localStorage.setItem('notecomplete-audio-speed',String(rate));}catch{/* Optional. */}
+  if(globalThis.localStorage&&save)try{localStorage.setItem('notecomplete-audio-speed',String(rate));}catch{ }
   return rate;
  }
- // One step up or down across 0.25×..16× (arrows, [ and ]).
  stepRate(direction){
   const steps=[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.5,4,5,6,8,10,12,16];
   const cur=this.rate;
@@ -92,7 +84,6 @@ export class AudioController {
   const prev=[...steps].reverse().find(s=>s<cur-1e-4);
   return this.setRate(prev??0.25);
  }
- // Tap jumps 10 s; holding the button (or key) repeats and accelerates up to 60 s per step.
  skip(direction,held=false){
   const dir=direction<0?-1:1;
   if(!held){this.skipSteps=0;}else{this.skipSteps=(this.skipSteps||0)+1;}
@@ -136,7 +127,7 @@ export class AudioController {
   if(vol>0){this.lastVolume=vol;this.audio.muted=false;}
   this.audio.volume=vol;
   this.syncVolume();
-  if(globalThis.localStorage&&save)try{localStorage.setItem('notecomplete-audio-volume',String(vol));}catch{/* Optional. */}
+  if(globalThis.localStorage&&save)try{localStorage.setItem('notecomplete-audio-volume',String(vol));}catch{ }
   return vol;
  }
  setMuted(muted){
@@ -145,8 +136,6 @@ export class AudioController {
   if(this.volume===0)this.setVolume(this.lastVolume||1);else this.syncVolume();
   return false;
  }
- // While playing: the time and position bar every frame are cheap; the ink and the transcript
- // (which walk many elements) about ten times a second, enough to follow speech even at 3×.
  tick(now=0){
   if(this.virtual){
    if(this.virtual.paused)return;
@@ -184,13 +173,11 @@ export class AudioController {
   return true;
  }
  reset(){this.stopSkipHold();this.skipHeld=false;this.virtual=null;this.transcript?.reset();this.token++;this.audio.pause();this.audio.removeAttribute('src');this.audio.load();cancelAnimationFrame(this.frame);for(const url of this.urls.values())URL.revokeObjectURL(url);this.urls.clear();this.positions.clear();this.entries=[];this.index=undefined;delete $('audioBar').dataset.mode;$('audioBar').hidden=true;$('audioToggle').hidden=true;$('audioToggle').setAttribute('aria-expanded','false');}
- // The audio button is always there with a note open: recording and importing start from the panel.
  open(assets,recordings,added=[]){
   this.reset();this.entries=recordings.map(recording=>({recording,asset:assets.find(a=>a.id===recording.asset_id),animation:Boolean(recording.animation||!assets.some(a=>a.id===recording.asset_id))}));
   for(const asset of assets)if(!recordings.some(r=>r.asset_id===asset.id))this.entries.push({asset});
   $('audioToggle').hidden=false;this.setAdded(added,false);
  }
- // Added recordings and animations follow the note's own ones; a new one is selected.
  _applyEntries(nextEntries,{selectFreshOf=null,preferAssetId=null,autoSelect=true}={}){
   const current=preferAssetId??this.positionKey();
   if(current&&this.entries[this.index])this.positions.set(current,this.time);
@@ -267,7 +254,6 @@ export class AudioController {
    if(!this.urls.has(asset.id)){const bytes=await this.read(asset.id);if(token!==this.token)return;this.urls.set(asset.id,URL.createObjectURL(new Blob([bytes],{type:asset.mime})));}
    if(token!==this.token)return;const url=this.urls.get(asset.id);
    const ready=()=>{this.audio.playbackRate=this.rate;this.audio.volume=this.volume;this.audio.currentTime=Math.min(this.positions.get(entry.asset.id)||0,this.audio.duration||0);$('playAudio').disabled=false;$('audioSeek').disabled=!Number.isFinite(this.audio.duration);$('audioSeek').max=this.audio.duration||0;$('audioState').textContent='';this.update();};
-   // Browser recordings (WebM) carry no duration: seeking past the end makes the element find it.
    this.audio.onloadedmetadata=()=>{if(token!==this.token)return;if(this.audio.duration!==Infinity)return ready();this.audio.ondurationchange=()=>{if(token!==this.token||!Number.isFinite(this.audio.duration))return;this.audio.ondurationchange=null;ready();};this.audio.currentTime=1e101;};
    this.audio.src=url;$('audioDownload').href=url;$('audioDownload').download=`audio-${index+1}.${asset.kind}`;$('audioDownload').hidden=false;
   } catch(e){if(token===this.token)$('audioState').textContent=e.message;}

@@ -198,7 +198,6 @@ test('listCourses retries AJAX after refreshing rotated sesskey and flags logged
     assert.equal(courses.length, 1);
     assert.equal(courses[0].fullname, 'Estadística');
 
-    // Logged-out HTML page with guest sesskey must report expired session, not empty courses.
     const expiredService = createMoodleService({
       sessionFile: path.join(dir, 'moodle-expired.json'),
       openSsoWindow: async () => ({ cookies: 'MoodleSession=old', sesskey: 'old', userName: 'Student', userId: 7 }),
@@ -213,7 +212,6 @@ test('listCourses retries AJAX after refreshing rotated sesskey and flags logged
     await expiredService.signIn({ presetId: 'moovi-uvigo' });
     await assert.rejects(() => expiredService.listCourses(), /SSO session expired/i);
 
-    // Force sign-in clears SSO cookies before opening the login window.
     const events = [];
     const forceService = createMoodleService({
       sessionFile: path.join(dir, 'moodle-force.json'),
@@ -239,12 +237,10 @@ test('mobile token URL, same-origin token guard, ICS parser, submission status, 
   });
   assert.equal(parseMobileTokenUrl('https://moovi.uvigo.gal/my/'), null);
 
-  // Token only appended on https + same origin
   assert.match(appendTokenIfSameOrigin('https://moovi.uvigo.gal/pluginfile.php/1/a.pdf', 'https://moovi.uvigo.gal', 'tok1'), /token=tok1/);
   assert.doesNotMatch(appendTokenIfSameOrigin('https://evil.example.com/a.pdf', 'https://moovi.uvigo.gal', 'tok1'), /token=/);
   assert.doesNotMatch(appendTokenIfSameOrigin('http://moovi.uvigo.gal/pluginfile.php/1/a.pdf', 'https://moovi.uvigo.gal', 'tok1'), /token=/);
 
-  // ICS parser with Galician suffixes
   const ics = [
     'BEGIN:VCALENDAR',
     'BEGIN:VEVENT',
@@ -268,7 +264,6 @@ test('mobile token URL, same-origin token guard, ICS parser, submission status, 
   assert.equal(icsEvents[1].eventKind, 'closes');
   assert.equal(icsEvents[1].modname, 'quiz');
 
-  // REST deadlines submission status + REST forum announcements + invalidtoken error
   const dir = await mkdtemp(path.join(tmpdir(), 'nc-moodle-rest-'));
   try {
     let invalidMode = false;

@@ -1,5 +1,3 @@
-// Vocabulary cards, Anki layouts and writing-practice characters (vocab.js), and the built
-// dictionary end to end when it is there.
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, existsSync } from 'node:fs';
@@ -27,7 +25,6 @@ test('card back: pinyin — gloss · HSK n, and back again', () => {
   assert.deepEqual(parseBack('nǐ hǎo — hello · HSK 1'), { pinyin: 'nǐ hǎo', gloss: 'hello', level: 1 });
   assert.deepEqual(parseBack('hǎo xiào — funny · HSK 7–9'), { pinyin: 'hǎo xiào', gloss: 'funny', level: 7 });
   assert.deepEqual(parseBack('nǐ hǎo'), { pinyin: 'nǐ hǎo', gloss: '', level: 0 });
-  // A gloss with a dash of its own keeps it.
   assert.deepEqual(parseBack('a — b — c'), { pinyin: 'a', gloss: 'b — c', level: 0 });
 });
 
@@ -68,7 +65,6 @@ test('Anki: plain, ruby, furigana and three fields', () => {
   assert.equal(fields[5], '你好\tnǐ hǎo\thello; hi · HSK 1\tHSK1');
   assert.equal(fields[7], '好笑\thǎo xiào\tfunny · HSK 7–9\tHSK7');
   assert.equal(fields[8], 'Capital of France?\t\tParis\tp3');
-  // Line breaks and tabs in a cell stay inside it.
   assert.match(ankiChinese('D', [{ front: '好', back: 'hǎo — good\nfine' }], 'fields'), /好\thǎo\tgood<br>fine\t\n$/);
 });
 

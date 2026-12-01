@@ -1,5 +1,3 @@
-// The page's right-click menu, as the user arranged it: which entries, in which order,
-// dividers, and prefabs of their own choosing (`prefab:<id>`). Kept on this device.
 import { icon } from './icons.js';
 
 const KEY = 'notecomplete-page-menu';
@@ -9,7 +7,7 @@ export function pageMenuOrder() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (Array.isArray(saved) && saved.every((id) => typeof id === 'string')) return saved;
-  } catch { /* Optional. */ }
+  } catch {   }
   return [...PAGE_MENU_DEFAULT];
 }
 
@@ -17,7 +15,7 @@ function save(order) {
   try {
     if (JSON.stringify(order) === JSON.stringify(PAGE_MENU_DEFAULT)) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, JSON.stringify(order));
-  } catch { /* Optional. */ }
+  } catch {   }
 }
 
 const make = (tag, props = {}, ...kids) => {
@@ -26,8 +24,6 @@ const make = (tag, props = {}, ...kids) => {
   return el;
 };
 
-// `actions`: [{ id, label, icon }] the built-in entries; `prefabs`: [{ id, label, icon }].
-// Resolves to the new order, or null when cancelled.
 export function customizePageMenu({ actions, prefabs }) {
   return new Promise((resolve) => {
     let order = pageMenuOrder();

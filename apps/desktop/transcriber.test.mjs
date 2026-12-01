@@ -19,7 +19,6 @@ test('Gemini segments are shifted by the piece offset', () => {
 const ffmpeg = (() => { try { return execFileSync('sh', ['-c', 'command -v ffmpeg']).toString().trim(); } catch { return ''; } })();
 test('a Voxtype piece with invalid UTF-8 is cut in two and retried; the language is passed', { skip: !ffmpeg }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'vox-test-')), log = path.join(dir, 'calls');
-  // Fails on whole 30 s pieces like whisper.cpp did, succeeds on the halves.
   const fake = path.join(dir, 'voxtype');
   writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${log}\ncase "$*" in *-0[01].wav*) echo "mitad"; exit 0;; esac\necho "Error: Transcription failed: Invalid UTF-8 detected in a string from Whisper. Index: 137" >&2; exit 1\n`);
   chmodSync(fake, 0o755);

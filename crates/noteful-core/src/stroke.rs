@@ -27,8 +27,6 @@ pub struct Stroke {
     pub layer: u32,
     pub radius: f64,
     pub unknown: u32,
-    /// Flag 0x10: `[u32 opaque][u32 len][UTF-8 ID]` after the header. The ID names a
-    /// kind-23 object on the same page; points stay in page coordinates.
     pub link: Option<(u32, String)>,
     pub points: Vec<[f64; 2]>,
     pub radii: Vec<f64>,
@@ -38,10 +36,6 @@ pub struct Stroke {
     pub style: Style,
 }
 impl Stroke {
-    /// Flag 2: the pixel eraser's per-segment mask, `[u32 0][u32 N-1]` then one
-    /// `(a, b)` f32 pair per segment: `[0, b]` erased at its start and
-    /// `[1 - a, 1]` towards its end (noteful-mcp notes). `None` when absent or
-    /// not in that shape, in which case the stroke renders whole.
     pub fn eraser_mask(&self) -> Option<Vec<[f64; 2]>> {
         let n = self.points.len();
         let aux = &self.auxiliary;
@@ -67,7 +61,6 @@ impl Stroke {
             .all(|v| v.is_finite() && (-1e-3..=1. + 1e-3).contains(v))
             .then_some(pairs)
     }
-    /// Polylines still visible after pixel erasing, each with its radii (if any).
     pub fn visible_runs(&self) -> Vec<(Vec<[f64; 2]>, Vec<f64>)> {
         let Some(mask) = self.eraser_mask() else {
             return vec![(self.points.clone(), self.radii.clone())];
@@ -154,7 +147,6 @@ pub fn decode_strokes(data: &[u8]) -> Result<Vec<Stroke>> {
         let mut h = Cursor::new(&header, offset + 2);
         let id = h.uint(8)?;
         let flags = h.uint(2)? as u16;
-        // Bit 2 (tape revealed, per noteful-mcp) does not change the layout.
         if flags & !0x17 != 0 {
             return Err(Error::new(offset, "Unsupported stroke flags"));
         }

@@ -70,7 +70,6 @@ test('pullImage downloads, verifies sha256, resumes existing layers, and rejects
     assert.deepEqual(await readFile(res.layers[0]), layer1Bytes);
     assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'config.json'), 'utf8')), { architecture: 'arm64' });
 
-    // Local copy mode (like NOTECOMPLETE_OFFICE_IMAGE_DIR) does not hit the network.
     const localSrc = path.join(tmp, 'local-src');
     await mkdir(path.join(localSrc, 'blobs'), { recursive: true });
     await writeFile(path.join(localSrc, 'manifest.json'), manifestBytes);
@@ -79,7 +78,6 @@ test('pullImage downloads, verifies sha256, resumes existing layers, and rejects
     const res2 = await pullImage({ arch: 'arm64', dir: dir2, image: fakeImage, localDir: localSrc, fetch: () => { throw Error('should not fetch'); } });
     assert.equal(res2.layers.length, 2);
 
-    // Tampered manifest is rejected.
     await assert.rejects(
       pullImage({
         arch: 'arm64', dir: path.join(tmp, 'bad'), image: fakeImage,

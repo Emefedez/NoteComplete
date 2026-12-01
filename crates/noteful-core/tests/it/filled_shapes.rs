@@ -1,4 +1,3 @@
-//! Filled shapes: rectangles, ellipses and triangles may have an inside colour.
 use noteful_core::{Editor, Line, Package, Shape, ShapeKind};
 
 fn shape(kind: ShapeKind, fill: Option<[f64; 4]>) -> Line {
@@ -34,7 +33,6 @@ fn a_filled_shape_draws_its_inside_under_the_outline() {
     let svg = e.view(0).unwrap()["svg"].as_str().unwrap().to_owned();
     let fill = svg.find("<polygon").expect("inside drawn");
     assert!(svg.contains("fill=\"rgb(255,204,0)\" fill-opacity=\"0.25\""));
-    // The outline comes after the inside, so it stays on top.
     assert!(svg[fill..].contains("stroke="));
 }
 
@@ -67,7 +65,6 @@ fn resizing_keeps_the_fill_and_projects_keep_it() {
         .as_str()
         .unwrap()
         .to_owned();
-    // The selection handles send only the geometry.
     e.resize_shape(
         0,
         &id,
@@ -106,7 +103,6 @@ fn noteful_files_get_the_inside_as_highlighter_under_the_outline() {
         strokes(&coloured) > strokes(&plain) + 3,
         "bands of colour inside"
     );
-    // The exported file opens and renders.
     let reopened = Editor::open(&coloured).unwrap();
     assert_eq!(reopened.view(0).unwrap()["warnings"], serde_json::json!([]));
 }
@@ -122,7 +118,6 @@ fn a_star_fills_its_box_point_up_and_takes_a_fill() {
     let points = s.points();
     assert_eq!(points.len(), 11);
     assert_eq!(points[0], points[10]);
-    // The top point is at the middle of the top edge; the outline spans the whole box.
     assert!((points[0][0] - 180.).abs() < 1e-9 && (points[0][1] - 100.).abs() < 1e-9);
     let (xs, ys): (Vec<f64>, Vec<f64>) = points.iter().map(|p| (p[0], p[1])).unzip();
     let min = |v: &[f64]| v.iter().copied().fold(f64::INFINITY, f64::min);
@@ -137,7 +132,6 @@ fn a_star_fills_its_box_point_up_and_takes_a_fill() {
         .as_str()
         .unwrap()
         .contains("<polygon"));
-    // Exported, its inside becomes highlighter bands under the outline.
     let plain = {
         let mut e = blank();
         e.add_line(0, shape(ShapeKind::Star, None)).unwrap();

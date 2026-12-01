@@ -145,7 +145,6 @@ class ReaderServerModule : Module() {
         val context = requireNotNull(appContext.reactContext)
         val assets = context.assets
         assets.open("reader/index.html").close()
-        // Copies left by an earlier run (killed before the reader took them) are dropped.
         incomingDir(context.cacheDir).listFiles()?.forEach { it.delete() }
         val next = ReaderServer(assets, incomingDir(context.cacheDir))
         next.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
@@ -153,7 +152,6 @@ class ReaderServerModule : Module() {
       }
       "http://127.0.0.1:8768/"
     }
-    // The provider's file name and type: content:// URIs rarely carry the real name.
     AsyncFunction("describe") { uri: String ->
       val context = requireNotNull(appContext.reactContext)
       val parsed = Uri.parse(uri)
@@ -163,16 +161,12 @@ class ReaderServerModule : Module() {
           context.contentResolver.query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0)
           }
-        } catch (_: Exception) { /* Some providers refuse queries; the URI's name is used. */ }
+        } catch (_: Exception) {   }
       } else name = parsed.lastPathSegment
       val mime = if (parsed.scheme == "content") context.contentResolver.getType(parsed)
         else MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(uri))
       mapOf("name" to name, "mime" to mime)
     }
-    // A file another app handed over (WhatsApp, Gmail, Drive) is streamed through the
-    // ContentResolver, which honours the intent's URI grant, into the app's cache, and the
-    // reader fetches it from this server: files of hundreds of MB never sit whole in the app's
-    // heap or cross the WebView bridge as base64. The random name is the only way to ask for it.
     AsyncFunction("stage") { uri: String ->
       val context = requireNotNull(appContext.reactContext)
       val parsed = Uri.parse(uri)
@@ -187,13 +181,10 @@ class ReaderServerModule : Module() {
       } catch (e: Exception) { target.delete(); throw e }
       token
     }
-    // The reader has the file: its cached copy goes.
     Function("release") { token: String ->
       if (TOKEN.matches(token)) File(incomingDir(requireNotNull(appContext.reactContext).cacheDir), token).delete()
       Unit
     }
-    // Files shared to the app (Share → NoteComplete). Linking only reports VIEW intents, so
-    // the launch intent's streams are read here once, and later shares arrive as events.
     Events("onShared")
     Function("takeShared") {
       val intent = appContext.currentActivity?.intent ?: return@Function emptyList<String>()

@@ -1,10 +1,4 @@
-// A cover for an Rnote note (.rnote has no picture of its own): its pen strokes and shapes
-// drawn small, pictures (usually imported PDF pages) as white pages, on the note's canvas
-// colour. The file is gzip JSON in which page pictures are huge base64/SVG strings, so it is
-// read as a stream with those strings left out. Once the note has been opened, its rendered
-// first page replaces this cover (app.js, ensureDocumentCover).
 
-// The JSON with every "data" (bitmap pixels) and "svg_data" (vector picture) string emptied.
 export async function rnoteSkeleton(blob) {
   const text = blob.stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream());
   const MARKS = ['"data":"', '"svg_data":"'];
@@ -14,7 +8,6 @@ export async function rnoteSkeleton(blob) {
     carry = '';
     while (at < s.length) {
       if (skipping) {
-        // The string ends at the first quote not escaped by a backslash.
         let q = s.indexOf('"', at);
         while (q > 0) {
           let slashes = 0;
@@ -23,7 +16,6 @@ export async function rnoteSkeleton(blob) {
           q = s.indexOf('"', q + 1);
         }
         if (q < 0) {
-          // A trailing backslash may escape the next chunk's first character.
           if (s.endsWith('\\')) carry = '\\';
           at = s.length;
           break;
@@ -38,7 +30,6 @@ export async function rnoteSkeleton(blob) {
         if (i >= 0 && (next < 0 || i < next)) { next = i; mark = m; }
       }
       if (next < 0) {
-        // Keep a tail that may be the start of a mark split across chunks.
         const keep = Math.min(s.length - at, 12);
         out += s.slice(at, s.length - keep);
         carry = s.slice(s.length - keep);
@@ -65,7 +56,6 @@ const affine = (t) => {
 const apply = (a, x, y) => [a[0] * x + a[2] * y + a[4], a[1] * x + a[3] * y + a[5]];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-// The cover as an SVG string, or null when there is nothing to draw.
 export function rnoteCoverSvg(json) {
   const root = JSON.parse(json);
   const es = root?.data?.engine_snapshot || root?.engine_snapshot;
@@ -111,15 +101,12 @@ export function rnoteCoverSvg(json) {
     }
   }
   if (!lines.length && !pages.length) return null;
-  // The first page-sized area in reading order: the top picture with what is beside it, or
-  // the top of the writing.
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
   for (const p of pages) { grow(p[0], p[1]); grow(p[0] + p[2], p[1] + p[3]); }
   for (const l of lines) for (const [x, y] of l.pts) grow(x, y);
   const fw = Number(doc.config?.format?.width) || 794, fh = Number(doc.config?.format?.height) || 1123;
   const top = pages.length ? pages.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
-  // Notes written to the right of the top page, within its rows, widen the view.
   const beside = top && lines.some((l) => l.pts.some(([x, y]) => x > top[0] + top[2] && y >= top[1] && y <= top[1] + top[3]));
   const view = top
     ? [top[0], top[1], beside ? Math.min(x1 - top[0], top[2] * 2.2) : top[2], top[3]]
@@ -142,7 +129,6 @@ export function rnoteCoverSvg(json) {
     + `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${paths.join('')}</g></svg>`;
 }
 
-// The cover as a data URL; null when the file cannot be read (a generic cover is used then).
 export async function rnoteCover(blob) {
   if (typeof DecompressionStream !== 'function' || !blob?.stream || blob.size > 60 * 1024 * 1024) return null;
   const svg = rnoteCoverSvg(await rnoteSkeleton(blob));

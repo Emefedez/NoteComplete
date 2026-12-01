@@ -1,7 +1,3 @@
-/**
- * Overwrite-in-place routing for normal Save (Ctrl+S / Save button).
- * Never overwrites a file whose extension differs from targetExt (e.g. .noteful vs .nfedit).
- */
 
 export function hasMatchingExtension(nameOrPath, targetExt) {
   if (typeof nameOrPath !== 'string' || typeof targetExt !== 'string' || !targetExt) return false;
@@ -51,7 +47,6 @@ export async function saveDocumentInPlace({
   download = null,
 }) {
   const payload = await toUint8Array(bytes);
-  // 1. Desktop opened/saved local file whose extension matches what we're writing.
   if (
     docMember?.source === 'local'
     && docMember.path
@@ -70,7 +65,6 @@ export async function saveDocumentInPlace({
     };
   }
 
-  // 2. Browser File System Access handle whose name/extension matches.
   if (
     saveFileHandle
     && typeof saveFileHandle.createWritable === 'function'
@@ -91,8 +85,6 @@ export async function saveDocumentInPlace({
     };
   }
 
-  // 3. A note kept in the library (imported, or saved here before): its copy is updated, and
-  // Recent follows it. Saved in another format, the copy takes the new extension.
   const importedKey = docMember?.source === 'imported'
     ? docMember.key
     : (typeof noteEntryKey === 'string' && noteEntryKey.startsWith('imported:') ? noteEntryKey : '');
@@ -113,8 +105,6 @@ export async function saveDocumentInPlace({
     }
   }
 
-  // 4. First save of a new/converted document (or saving .noteful/.pdf as .nfedit):
-  // the desktop app asks once where, so later Ctrl+S overwrites that chosen file.
   if (typeof bridge?.saveFile === 'function') {
     const chosen = await bridge.saveFile(suggestedName, payload, saveFiltersFor(targetExt));
     if (!chosen) return { kind: 'cancelled', overwritten: false, cancelled: true, shared: false };
@@ -129,9 +119,6 @@ export async function saveDocumentInPlace({
     };
   }
 
-  // 5. Web and phone: kept in NoteComplete's library (browser storage, or the folder chosen
-  // on Home), so it is in Recent on every device and Ctrl+S updates the same copy. A file
-  // elsewhere is File → Export.
   if (typeof library?.keepSaved === 'function') {
     const entry = await library.keepSaved(suggestedName, new Blob([payload], { type: mime }));
     return {
@@ -175,7 +162,6 @@ export async function saveDocumentInPlace({
     }
   }
 
-  // 6. Fallback (iOS/Firefox/Safari without File System Access): regular download.
   if (typeof download !== 'function') throw Error('No save handler available.');
   const delivery = await download(payload, suggestedName, mime);
   return {

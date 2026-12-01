@@ -112,7 +112,6 @@ test('high-quality OCR reads more, at more sizes, in more ways; the normal passe
   const normal = ocrPasses('normal'), high = ocrPasses('high'), extra = ocrPasses('high', { extra: true });
   assert.ok(high.ink.length > normal.ink.length && Math.max(...high.ink.map(p => p.width)) > Math.max(...normal.ink.map(p => p.width)));
   assert.ok(high.ink.some(p => p.sparse) && high.ink.some(p => p.bold) && high.whole.some(p => p.sparse) && high.lines);
-  // A quick normal reading is kept and improved by the rest: together they are high quality.
   assert.deepEqual([...normal.whole, ...extra.whole], high.whole);
   assert.deepEqual([...normal.ink, ...extra.ink], high.ink);
 });
@@ -157,7 +156,6 @@ test('a formula is one term, also when the PDF broke it, and single letters are 
   index.add({ page: 2, source: 'pdf', words: words('la binomial B(n, p) tiene media np') });
   assert.deepEqual(index.search('B(n,p)').map((h) => h.page), [0, 2]);
   assert.deepEqual(index.search('B(n,p)')[1].matched, ['B(n,', 'p)']);
-  // "n" alone is the letter n, not every word that begins with n.
   assert.deepEqual(index.search('n').map((h) => h.page), [0]);
 });
 

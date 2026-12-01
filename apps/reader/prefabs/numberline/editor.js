@@ -1,6 +1,3 @@
-// The number line module's editor, built only with the kit (prefabs/kit): the figure in the
-// middle as it will be on the page, its range, points and intervals on the right. Every change
-// redraws it; Ctrl Z / Ctrl Shift Z step through the changes.
 import { editorShell, field, textInput, numberInput, checkInput, listInput, make } from '../kit/index.js';
 import { normalize, render } from './render.js';
 

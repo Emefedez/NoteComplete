@@ -1,15 +1,8 @@
-// Dictation for the Ask AI fields (Ask AI, quiz Clarify, flashcard Ask AI): the mic button
-// records, a second press (or Enter) stops, and the words are typed into the field at the
-// cursor, ready to edit before sending; Esc drops the take. It transcribes with the engine,
-// language and model chosen for transcripts in the audio panel (Whisper on this device by
-// default), keeping the speech model loaded between takes, and dropping it (worker, model
-// and its memory) two minutes after the last one.
 import { prepareSpeech, speechSettings } from './audio-processing.js';
 import { recordingMime } from './recorder.js';
 import { icon } from './icons.js';
 const $ = id => document.getElementById(id);
 
-// Spoken text joined to what is already typed, with one space between.
 export function insertText(value, start, end, spoken) {
   const before = value.slice(0, start), after = value.slice(end), text = spoken.trim();
   if (!text) return { value, caret: end };
@@ -80,7 +73,6 @@ export function dictation({ status }) {
     const mime = recordingMime(), media = new MediaRecorder(stream, mime ? { mimeType: mime } : {}), chunks = [];
     media.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     const done = new Promise(resolve => { media.onstop = () => resolve(new Blob(chunks, { type: media.mimeType || mime || 'audio/webm' })); });
-    // Enter stops and keeps; Esc drops the take.
     const keys = event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stop(false); }
       else if (event.key === 'Enter' && document.activeElement === input) { event.preventDefault(); event.stopPropagation(); stop(true); }
@@ -92,7 +84,6 @@ export function dictation({ status }) {
     button.title = 'Listening… press again or Enter to stop, Esc to cancel';
     input.focus();
   }
-  // A mic button placed before `before` (usually the field's send button).
   function attach(input, before) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'icon-button dictate';

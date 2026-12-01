@@ -1,4 +1,3 @@
-//! Conservative native archive writer: untouched resources remain byte-exact.
 use crate::{
     editor::Edit, wire::field, Editor, Error, Field, Line, Package, Result, Style, WireValue as V,
     MAGIC,
@@ -103,9 +102,6 @@ fn style(out: &mut Vec<u8>, s: &Style) {
     out.extend(s.tool.to_be_bytes());
     out.extend(s.extra);
 }
-/// A new stroke record. With pressure (a ballpoint) the points carry a third
-/// value and tool flag bit 0 is set; `n <= 4` points are raw f32, longer
-/// strokes are quantised per value against its (min, range).
 fn new_stroke(out: &mut Vec<u8>, line: &Line, id: u64, time: u64, z: u64) {
     style(
         out,
@@ -236,8 +232,6 @@ fn edit_object(
         .map(|n| V::Float(n.as_f64().unwrap()))
         .collect();
     set(nested(fs, 2)?, 1, 0x403, V::Array(values), time);
-    // Lock in place is payload tag 21 (u8 with clock) on images. Other kinds use
-    // tag 21 for other values, so their lock stays in the project only.
     if let Some(locked) = a.locked {
         let payload = nested(fs, 6)?;
         let lockable = match field(payload, 21) {
@@ -248,7 +242,6 @@ fn edit_object(
             set(payload, 21, 0x801, V::UInt(u64::from(locked)), time);
         }
     }
-    // A crop is Noteful's outline (payload tag 12) in the image's native size.
     if let Some([x0, y0, x1, y1]) = a.crop {
         set(
             nested(fs, 6)?,
@@ -282,8 +275,6 @@ fn edit_object(
     }
     Ok(())
 }
-/// Noteful draws highlighter ends round: pull a square band's ends in by half
-/// its width so it stays inside its rectangle.
 fn square_band(line: &Line) -> Line {
     let mut l = line.clone();
     if line.square && line.tool == 1 && line.points.len() == 2 {
@@ -298,10 +289,6 @@ fn square_band(line: &Line) -> Line {
     l
 }
 impl Editor {
-    /// Add records for inserted pages to the page collection (d:/2). Their tag-5
-    /// order keys fall between the display neighbours' keys, so native sorting by
-    /// that string reproduces the display order without touching existing pages.
-    /// When `reordered` is true, sequential order keys are written directly.
     fn insert_page_records(
         &self,
         collection: &mut [Field],
@@ -345,7 +332,6 @@ impl Editor {
                 .inserted_spec(slot)
                 .ok_or_else(|| Error::new(0, "Inserted page missing"))?
                 .clone();
-            // A resized or background-changed inserted page is written at its final state.
             let (size, background) = self.page_geometry(slot)?;
             spec.size = size;
             spec.pdf = if strip_pdfs {
@@ -383,8 +369,6 @@ impl Editor {
         }
         Ok(())
     }
-    /// Flatten the applied history into a native container. Redo entries stay unapplied.
-    /// The note as a `.noteful` file. An infinite canvas has no Noteful form.
     pub fn export_noteful(&self) -> Result<Vec<u8>> {
         if self.canvas {
             return Err(Error::new(
@@ -394,10 +378,6 @@ impl Editor {
         }
         self.noteful_bytes()
     }
-    /// Digest of the `.noteful` export without building a contiguous export buffer.
-    /// Structured blocks and the index trailer (block IDs, offsets and sizes) are hashed in
-    /// full; media resources above 64 KiB sample their head and tail so a 250 MB PDF or
-    /// recording is not hashed byte-by-byte in WebAssembly on every auto-save.
     pub fn content_digest(&self) -> Result<String> {
         if self.canvas {
             return Err(Error::new(
@@ -453,7 +433,6 @@ impl Editor {
             .map(|b| format!("{b:02x}"))
             .collect())
     }
-    /// The Noteful package itself, also for a canvas (inside its `.notecomp` or `.nfedit`).
     pub(crate) fn noteful_bytes(&self) -> Result<Vec<u8>> {
         self.noteful_bytes_with(false, false)
     }
@@ -515,7 +494,6 @@ impl Editor {
             .map(|s| u64::from_be_bytes(s.header[10..18].try_into().unwrap()))
             .max()
             .unwrap_or(0);
-        // Place new, untimed ink after existing recordings rather than attaching it to old audio.
         let after_audio = self
             .scene
             .recordings
@@ -596,10 +574,6 @@ impl Editor {
                 .unwrap_or_default();
             let mut ink = Vec::new();
             let mut z = page.items.iter().map(|i| i.z).max().unwrap_or(0);
-            // Under-ink additions (highlighter fills) are written before the
-            // page's existing strokes, so they draw below its handwriting.
-            // Lines sent back below the page's own items go with them; the rest in their place
-            // in the stack (Bring to front and the like), else in the order they were made.
             use crate::manipulation::{sort_stack, stack_place, OVER, UNDER};
             let place = |id: &str, under: bool| {
                 let made = [
@@ -661,9 +635,6 @@ impl Editor {
                 }
             }
             let mut image_objects = Vec::new();
-            // Added pictures, text boxes and ink get their z in the order they were made (their
-            // ids carry their place in the history), as the reader draws them: a text box made
-            // after a stroke is over it in Noteful too.
             let mut images: Vec<_> = self
                 .images(page_no)
                 .filter(|(id, _)| !deleted.contains(id.as_str()))
@@ -711,14 +682,12 @@ impl Editor {
                             time,
                         )),
                     ));
-                    // Text boxes are self-contained objects; pictures add a resource.
                     if image.text.is_none() {
                         array(&mut index, 3)?.push(V::Text(resource.clone()));
                         blocks.push((resource, Cow::Owned(image.bytes()?)));
                     }
                 } else {
                     let (_, (_, line)) = added.next().unwrap();
-                    // A filled shape: its inside as highlighter under the outline.
                     if let Some(fill) = line
                         .shape
                         .as_ref()
@@ -893,8 +862,6 @@ impl Editor {
             .filter(|r| strip_native_audio || deleted_audio.contains(r.asset_id.as_str()))
             .map(|r| r.id.clone())
             .collect();
-        // PDFs added with inserted or background-changed pages become ordinary resources,
-        // omitting any resource that no page in the final note uses.
         if !strip_pdfs {
             let mut seen_added = HashSet::new();
             for edit in &self.history[..self.cursor] {
@@ -940,8 +907,6 @@ impl Editor {
                         }
                     }
                 }
-                // Resized pages: background tag 1 is the page size and tag 9 the
-                // PDF's rectangle, written so the PDF keeps its place and scale.
                 for &slot in &resized {
                     let id = self.page(slot)?.id.clone();
                     let (size, background) = self.page_geometry(slot)?;

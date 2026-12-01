@@ -8,7 +8,6 @@ test('static host serves reader assets and rejects writes and private paths',asy
   const page=await fetch(root);assert.equal(page.status,200);assert.match(await page.text(),/NoteComplete/);
   assert.equal(page.headers.get('cross-origin-opener-policy'),'same-origin');
   assert.equal(page.headers.get('cross-origin-embedder-policy'),'credentialless');
-  // Framing is limited by a header (a meta policy cannot); the stricter policy only reports.
   assert.equal(page.headers.get('content-security-policy'),"frame-ancestors 'self'");
   assert.match(page.headers.get('content-security-policy-report-only'),/script-src 'self' 'wasm-unsafe-eval' blob: [^;]*; .*frame-ancestors 'self'$/);
   assert.doesNotMatch(page.headers.get('content-security-policy-report-only'),/script-src[^;]*'unsafe-(inline|eval)'/);

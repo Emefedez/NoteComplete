@@ -13,7 +13,6 @@ test('AI replies are parsed leniently but only well-formed items survive', () =>
   const reply = 'Here you go:\n```json\n{"cards":[{"front":"¿Qué es DRAM?","back":"Un condensador y un transistor","page":7},{"front":"","back":"x"},{"front":"q"}]}\n```';
   assert.deepEqual(cleanCards(jsonFrom(reply)), [{ front: '¿Qué es DRAM?', back: 'Un condensador y un transistor', page: 7 }]);
 
-  // Multi-page batch relative page mapping
   const relativeReply = { cards: [{ front: 'Concept', back: 'Definition', page: 2 }] };
   assert.deepEqual(cleanCards(relativeReply, [4, 5, 6]), [{ front: 'Concept', back: 'Definition', page: 6 }]);
 

@@ -26,7 +26,6 @@ export async function dropboxDesktopSignIn({
   const timeout = setTimeout(cancel, 180000);
   let finish;
   const callback = new Promise((resolve, reject) => { finish = { resolve, reject }; });
-  // Attach a rejection handler before launching the browser.
   callback.catch(() => {});
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
@@ -81,7 +80,7 @@ export async function dropboxDesktopSignIn({
     });
     const response = await fetcher(TOKEN_URL, { method: 'POST', body, signal: abort.signal });
     let token = {};
-    try { token = await response.json(); } catch { /* Not JSON. */ }
+    try { token = await response.json(); } catch {   }
     if (!response.ok || !token.access_token) {
       throw Error(token.error_description || 'Dropbox could not complete sign-in. Check the app key and redirect URI in the Dropbox App Console.');
     }
@@ -106,7 +105,7 @@ export async function refreshDropboxDesktopToken({ appKey, refreshToken, signal,
   });
   const response = await fetcher(TOKEN_URL, { method: 'POST', body, signal });
   let data = {};
-  try { data = await response.json(); } catch { /* Ignore non-JSON body. */ }
+  try { data = await response.json(); } catch {   }
   if (!response.ok || !data.access_token) {
     const err = Error(data.error === 'invalid_grant' ? 'Your Dropbox session ended. Connect again.' : data.error_description || 'Could not refresh the Dropbox session.');
     err.code = data.error || '';

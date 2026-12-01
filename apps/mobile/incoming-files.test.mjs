@@ -29,12 +29,10 @@ test('expired URI grants report failure without blocking the next open',async()=
 test('incoming files keep their real name and extension instead of becoming .noteful',()=>{
  assert.equal(incomingFile('file:///sdcard/Download/Informe.docx').name,'Informe.docx');
  assert.equal(incomingFile('content://com.android.externalstorage.documents/document/primary%3ADownload%2FVentas.xlsx').name,'Ventas.xlsx');
- // The provider's display name wins over an opaque URI; the MIME type fills a missing extension.
  assert.equal(incomingName('content://media/external/file/1000',{name:'scan.JPG',mime:'image/jpeg'}),'scan.JPG');
  assert.equal(incomingName('content://media/external/file/1000',{name:'Apuntes',mime:'text/markdown'}),'Apuntes.md');
  assert.equal(incomingName('content://x/1',{mime:'application/pdf'}),'Imported file.pdf');
  assert.equal(incomingName('content://x/1',{name:'doc.bin',mime:'application/vnd.oasis.opendocument.text'}),'doc.odt');
- // Unknown: a plain name, and the reader recognises the bytes.
  assert.equal(incomingName('content://x/1',{name:'mystery',mime:'application/octet-stream'}),'mystery');
 });
 test('the provider is asked for the name before the bytes are read',async()=>{

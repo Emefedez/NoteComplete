@@ -38,7 +38,6 @@ def runtime(arch):
         sys.exit(f'{path.name} does not match its pinned SHA-256; removed it. Run again to download it afresh.')
     return data
 
-# The image starts where the runtime's ELF file ends: after its section header table.
 def squashfs_offset(appimage):
     with open(appimage, 'rb') as f:
         head = f.read(64)

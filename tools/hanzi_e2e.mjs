@@ -1,9 +1,3 @@
-// Browser check of the hanzi prefab module (docs/CHINESE-INPUT.md §7): Insert prefab → Stroke
-// order opens the player in a movable window, plays (a frame mid-stroke), steps with the keys,
-// puts a step on the page; practice accepts the right stroke traced with the mouse and refuses a
-// wrong one; Insert puts it on the page. Needs the stroke shards
-// (node tools/build_chinese_strokes.mjs) and a web build.
-//   node tools/hanzi_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const DIR = process.argv[2] || '';
@@ -27,7 +21,6 @@ await win.locator('.hz-stage svg [data-i]').first().waitFor({ state: 'attached' 
 const count = () => win.locator('.pk-step-count').textContent();
 assert.match(await count(), /^\d+ \/ 13$/, 'a new figure plays its 13 strokes');
 assert.equal(await win.locator('.hz-stage svg [data-i]').count(), 13);
-// Play from the start; a frame in the middle of a stroke.
 await win.locator('.pk-step-player').focus();
 await p.keyboard.press('Home');
 assert.equal(await count(), '0 / 13');
@@ -38,7 +31,6 @@ await shot('hanzi-playing');
 const mid = await win.locator('.hz-stage svg [data-i]').evaluateAll((els) => els.map((e) => [Number(e.getAttribute('stroke-dashoffset')), Number(e.dataset.len)]));
 assert.ok(mid.some(([o, l]) => o > 0 && o < l), 'a stroke part drawn');
 await p.keyboard.press('Space');
-// Steps.
 await p.keyboard.press('Home');
 for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight');
 await p.waitForFunction(() => document.querySelector('.pk-module-window .pk-step-count').textContent === '3 / 13');
@@ -55,7 +47,6 @@ await win.waitFor({ state: 'detached' });
 await p.waitForFunction(() => document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="image:"]').length > 0);
 console.log('· step 9 put on the page');
 
-// Practice: the first stroke of 你 traced along its median, then a wrong one.
 await p.evaluate(() => document.getElementById('insertGraph').click());
 await p.locator('.prefab-grid').waitFor();
 await p.click('.prefab-card:has(strong:text-is("Stroke order"))');
@@ -87,7 +78,6 @@ console.log('· practice: a traced stroke accepted, a reversed one refused');
 await p.keyboard.press('Escape');
 await win.waitFor({ state: 'detached' });
 
-// Inserted with Insert.
 await p.evaluate(() => document.getElementById('insertGraph').click());
 await p.locator('.prefab-grid').waitFor();
 await p.click('.prefab-card:has(strong:text-is("Stroke order"))');

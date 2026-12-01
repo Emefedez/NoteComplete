@@ -1,4 +1,3 @@
-// Shared multi-source text & image extraction for AI Batch Notes and Exam Generator.
 import { decodeText, isOfficeName, isTextName, looksLikeText } from './text-types.js';
 import { canvasImage, labelledText } from './ai-context.js';
 
@@ -13,7 +12,6 @@ const IMAGE_MIME = {
 };
 const DATA_IMG_RE = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i;
 
-/** Clamps a normalized [x, y, w, h] (or {x, y, w, h}) bounding box into [0, 1] bounds. */
 export function clampNormalizedBbox(bbox) {
   if (!bbox) return null;
   const raw = Array.isArray(bbox)
@@ -38,7 +36,6 @@ export function clampNormalizedBbox(bbox) {
   ];
 }
 
-/** Encodes raw image bytes into a data:image/...;base64,... URI in both Browser and Node. */
 export function bytesToDataUrl(bytes, mime = 'image/png') {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
   if (!buf.byteLength) return '';
@@ -54,7 +51,6 @@ export function bytesToDataUrl(bytes, mime = 'image/png') {
   return `data:${safeMime};base64,${btoa(bin)}`;
 }
 
-/** Decodes a validated data:image/...;base64,... URI back into bytes + mime type. */
 export function dataUrlToBytes(dataUrl) {
   const m = String(dataUrl || '').trim().match(DATA_IMG_RE);
   if (!m) return null;
@@ -69,10 +65,6 @@ export function dataUrlToBytes(dataUrl) {
   return { bytes, type };
 }
 
-/**
- * Crops a normalized [x, y, w, h] region from a canvas (with defensive bounds clamping).
- * Gracefully returns null in headless environments without 2D canvas support.
- */
 export async function cropCanvasRegion(
   sourceCanvas,
   bbox = null,
@@ -126,7 +118,6 @@ export async function cropCanvasRegion(
   return { bytes, type: safeMime, dataUrl, width: Math.round(sw * scale), height: Math.round(sh * scale), bbox: clamped };
 }
 
-/** Crops a normalized [x, y, w, h] region from raw image bytes (or encodes full image when bbox covers full image). */
 export async function cropImageBytes(
   imageBytes,
   mime = 'image/png',
@@ -191,7 +182,6 @@ export async function cropImageBytes(
   }
 }
 
-/** Renders a 1-based page from an opened pdf.js document onto an offscreen canvas (returns null in headless Node). */
 export async function renderPdfPageCanvas(pdf, pageNumber, { maxWidth = 1200 } = {}) {
   if (!pdf || typeof pdf.getPage !== 'function') return null;
   const total = Number(pdf.numPages || 0);
@@ -248,7 +238,6 @@ export function isSupportedSourceName(name = '') {
     || isOfficeName(s) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(s) || isTextName(s);
 }
 
-// 1-based inclusive range parser ("1-8, 12") -> zero-based page indices.
 export function parsePageRange(spec, total) {
   const n = Math.max(0, Number(total) || 0);
   if (!n) return [];
@@ -265,9 +254,8 @@ export function parsePageRange(spec, total) {
   return picked.size ? [...picked].sort((x, y) => x - y) : Array.from({ length: n }, (_, i) => i);
 }
 
-// PDF.js operator codes for embedded images & vector strokes/fills (used to flag pages with figures).
-const PDF_IMG_OPS = new Set([85, 86, 87, 88]); // paintImageXObject, paintInlineImageXObject, paintImageMaskXObject, paintFormXObjectBegin
-const PDF_DRAW_OPS = new Set([20, 21, 22, 23, 24, 25, 26, 27, 28]); // stroke, fill, eoFill, fillStroke, etc.
+const PDF_IMG_OPS = new Set([85, 86, 87, 88]);
+const PDF_DRAW_OPS = new Set([20, 21, 22, 23, 24, 25, 26, 27, 28]);
 
 export async function extractPdfText(bytes, openPdf, { maxPages = 60, detectFigures = true } = {}) {
   if (typeof openPdf !== 'function') return { pageCount: 0, text: '', pages: [], figurePages: [] };
@@ -292,10 +280,10 @@ export async function extractPdfText(bytes, openPdf, { maxPages = 60, detectFigu
             if (PDF_IMG_OPS.has(fn)) { hasFigure = true; break; }
             if (PDF_DRAW_OPS.has(fn) && ++drawCount >= 12) { hasFigure = true; break; }
           }
-        } catch { /* Operator inspection is optional. */ }
+        } catch {   }
       }
       if (hasFigure) figurePages.push(p);
-    } catch { /* Keep reading the rest of the PDF. */ }
+    } catch {   }
   }
   await pdf?.destroy?.().catch?.(() => {});
   return {
@@ -330,7 +318,7 @@ export async function extractHtmlText(html) {
       const text = (md || doc.body?.textContent || '').trim();
       if (text) return text;
     }
-  } catch { /* Fallback to stripped text below. */ }
+  } catch {   }
   return cleaned
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre)>/gi, '\n')
@@ -362,7 +350,7 @@ export async function extractNoteArchive(bytes, { call, openPdf, maxPages = 60 }
       const pdfBuf = pdfBytes instanceof Uint8Array ? pdfBytes : new Uint8Array(pdfBytes);
       pdfBytesCache.set(id, pdfBuf);
       pdfCache.set(id, await extractPdfText(pdfBuf, openPdf, { maxPages }));
-    } catch { /* Keep note text even if embedded PDF fails. */ }
+    } catch {   }
   }
   const pageBackgrounds = new Map();
   const figurePages = [];
@@ -423,7 +411,7 @@ export async function extractFileBytes(name, bytes, { call, openPdf, maxPages = 
         if (canvas && typeof canvas.toBlob === 'function') {
           try {
             images.push({ ...(await canvasImage(canvas, `page-${pNum}`, 1100)), page: pNum });
-          } catch { /* Optional page image. */ }
+          } catch {   }
         }
       }
     }
@@ -440,7 +428,6 @@ export async function extractFileBytes(name, bytes, { call, openPdf, maxPages = 
     const pdf = await extractPdfText(buf, openPdf, { maxPages });
     const renderPage = makePdfPageRenderer(buf, openPdf);
     const images = [];
-    // If scan-only pages exist and we're in a browser with canvas, render up to 4 candidate page images.
     if (renderPage && typeof globalThis.document !== 'undefined') {
       const textPages = new Set(pdf.pages.map((p) => p.page));
       for (const pNum of (pdf.figurePages || [])) {
@@ -449,7 +436,7 @@ export async function extractFileBytes(name, bytes, { call, openPdf, maxPages = 
         if (canvas && typeof canvas.toBlob === 'function') {
           try {
             images.push({ ...(await canvasImage(canvas, `page-${pNum}`, 1100)), page: pNum });
-          } catch { /* Optional page image. */ }
+          } catch {   }
         }
       }
     }
@@ -512,7 +499,7 @@ async function readOpenSource(source, { pageText, pageCanvas, notesText, documen
           } else if (canvas && typeof canvas.toBlob === 'function') {
             images.push({ ...(await canvasImage(canvas, `page-${idx + 1}`, 1200)), page: idx + 1 });
           }
-        } catch { /* Textless page image optional. */ }
+        } catch {   }
       }
     }
   }
@@ -540,7 +527,6 @@ async function readOpenSource(source, { pageText, pageCanvas, notesText, documen
   };
 }
 
-/** Fast deterministic signature of file bytes so identical documents added from different sources deduplicate reliably. */
 export function contentSignature(bytes) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
   const len = buf.byteLength;
@@ -558,7 +544,6 @@ export function contentSignature(bytes) {
   return `${len}:${h.toString(16)}`;
 }
 
-/** Normalizes a library entry or file descriptor into a canonical dedup key. */
 export function normalizeSourceKey(entry) {
   if (!entry || typeof entry !== 'object') return '';
   if (entry.key) return String(entry.key);
@@ -568,8 +553,6 @@ export function normalizeSourceKey(entry) {
   return String(entry.name || '').trim().toLowerCase();
 }
 
-// Resolves a heterogeneous list of selected sources (open note, Recents, folders, local File objects, topics)
-// into normalized { id, title, text, images, folderName? } documents, deduplicating repeated files/notes.
 export async function resolveSources(sources, deps) {
   const { call, openPdf, library, groups, onProgress, openDocResource } = deps;
   const resolved = [];
@@ -662,7 +645,6 @@ export async function resolveSources(sources, deps) {
     .filter((r) => r.text || r.images?.length || (r.renderPage && r.figurePages?.length));
 }
 
-// Distributes character budget fairly across all extracted sources so later chapters aren't starved.
 export function formatSourceBundle(docs, { maxChars = 72000 } = {}) {
   if (!docs?.length) return { promptText: '', images: [] };
   const budgetPerDoc = Math.max(1800, Math.floor(maxChars / docs.length));
@@ -689,10 +671,6 @@ export function formatSourceBundle(docs, { maxChars = 72000 } = {}) {
   return { promptText: sections.join('\n\n'), images };
 }
 
-/**
- * Collects candidate source images + rendered PDF/note figure pages for vision models and builds
- * a concise manifest describing available sourceIndex/page/imageIndex cutout targets.
- */
 export async function collectVisualCandidates(docs = [], { maxImages = 6, maxWidth = 1000, renderMissing = true } = {}) {
   const images = [];
   const manifest = [];
@@ -774,10 +752,6 @@ export async function collectVisualCandidates(docs = [], { maxImages = 6, maxWid
   };
 }
 
-/**
- * Resolves a `cutout` visual spec into an embedded `dataUrl` image by cropping the referenced
- * source page or attached image using normalized [x, y, w, h] coordinates.
- */
 export async function resolveVisualCutout(visual, docs = [], { defaultSourceIndex = 0, maxWidth = 960, preloadedImages = [] } = {}) {
   if (!visual || typeof visual !== 'object') return visual;
   if (String(visual.type || '').toLowerCase() !== 'cutout') return visual;
@@ -794,7 +768,6 @@ export async function resolveVisualCutout(visual, docs = [], { defaultSourceInde
     ? preloadedImages
     : (docs || []).flatMap((d, si) => (d?.images || []).map((im) => ({ ...im, sourceIndex: si })));
 
-  // 1. Direct imageIndex reference
   if (Number.isInteger(Number(visual.imageIndex)) && Number(visual.imageIndex) >= 0) {
     const img = flatImages[Number(visual.imageIndex)];
     if (img?.bytes?.length) {
@@ -805,7 +778,6 @@ export async function resolveVisualCutout(visual, docs = [], { defaultSourceInde
     }
   }
 
-  // 2. Source page + normalized bbox crop
   const srcIdx = Number.isInteger(Number(visual.sourceIndex)) ? Number(visual.sourceIndex) : defaultSourceIndex;
   const pageNum = Number(visual.page);
   const doc = (docs || [])[srcIdx];
@@ -850,7 +822,6 @@ export async function resolveVisualCutout(visual, docs = [], { defaultSourceInde
   return null;
 }
 
-/** Resolves all `cutout` visuals inside a cleaned exam or solved exam structure. */
 export async function resolveExamVisualCutouts(target, docs = [], opts = {}) {
   if (!target || typeof target !== 'object') return target;
   const resolveVis = (v) => (v && v.type === 'cutout' ? resolveVisualCutout(v, docs, opts) : Promise.resolve(v));

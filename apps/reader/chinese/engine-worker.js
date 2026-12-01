@@ -1,6 +1,3 @@
-// The dictionary worker (docs/CHINESE-INPUT.md §4.1): loads vendor/chinese/*.bin on first use and
-// answers client.js. Messages {id, op, args} → {id, result} | {id, error}. ime-core.bin loads with
-// the first message; chars.bin with the first look-up; opencc.bin with the first conversion.
 import { createEngine } from './engine.js';
 import { decodeOpenCC, convertText, convertParts } from './convert.js';
 

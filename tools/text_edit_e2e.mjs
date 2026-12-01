@@ -1,6 +1,3 @@
-// Browser check of editing a moved text box (Chromium): a double-click with Select types into
-// it where it is now (not where it was typed), and finishing goes back to Select.
-//   node tools/text_edit_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -20,7 +17,6 @@ try {
   const box = () => p.evaluate(() => { const r = [...document.querySelectorAll('.sheet[data-page="0"] [data-item^="image:"]')].pop()?.getBoundingClientRect(); return r && [r.x, r.y]; });
   const editor = () => p.evaluate(() => { const r = document.querySelector('.text-editor')?.getBoundingClientRect(); return r && [r.x, r.y]; });
   const tool = () => p.evaluate(() => document.querySelector('#toolbar [aria-pressed=true][data-tool]')?.dataset.tool);
-  // Where the editor sits over the box, as typed.
   await p.evaluate(() => document.querySelector('[data-tool=select]').click());
   const [x0, y0] = await box();
   await p.mouse.dblclick(x0 + 10, y0 + 8);
@@ -28,7 +24,6 @@ try {
   const [ex0, ey0] = await editor();
   await p.keyboard.press('Escape'); await sleep(800);
   assert.equal(await tool(), 'select', 'back to Select');
-  // Moved by (200, 150): the editor opens there.
   await p.mouse.click(x0 + 10, y0 + 8); await sleep(300);
   await p.mouse.move(x0 + 10, y0 + 8); await p.mouse.down(); await p.mouse.move(x0 + 210, y0 + 158, { steps: 8 }); await p.mouse.up(); await sleep(1500);
   const [x1, y1] = await box();

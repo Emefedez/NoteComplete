@@ -1,10 +1,3 @@
-//! A raster drawing into ink, for copying a drawing out of a page mockup:
-//! dark outlines become pen strokes along their centre line, coloured areas
-//! become highlighter colouring (or opaque pen colouring where translucent
-//! highlighter cannot show the colour), thin coloured marks (arrows, leader
-//! lines) become pen strokes in their colour. Ported from noteful-mcp's
-//! trace.py (MIT), with the image operations it took from NumPy, SciPy and
-//! scikit-image written out here.
 use super::{
     font::Pt,
     hand::{highlight_line, Pen, Rgba},
@@ -12,7 +5,6 @@ use super::{
 };
 use crate::Line;
 
-/// An RGB image, row-major, 3 bytes per pixel.
 #[derive(Clone, Debug)]
 pub struct Raster {
     pub width: usize,
@@ -31,7 +23,6 @@ impl Raster {
         let i = (y * self.width + x) * 3;
         [self.rgb[i], self.rgb[i + 1], self.rgb[i + 2]]
     }
-    /// Per-channel median of a box (clipped to the image).
     pub fn median(&self, x: i64, y: i64, w: i64, h: i64) -> Option<[u8; 3]> {
         let (x0, y0) = (x.max(0) as usize, y.max(0) as usize);
         let x1 = ((x + w.max(1)) as usize).min(self.width);
@@ -69,25 +60,20 @@ impl Raster {
     }
 }
 
-/// How opaque Noteful draws highlighter, and the ivory of generated paper.
 const HIGHLIGHT_ALPHA: f64 = 0.42;
 const PAPER: [f64; 3] = [0.984, 0.969, 0.937];
 
-/// Can translucent highlighter on ivory paper show this colour? Deep,
-/// saturated colours cannot: they need opaque pen colouring.
 pub fn reachable(rgb: [f64; 3]) -> bool {
     rgb.iter().zip(PAPER).all(|(v, p)| {
         (-0.08..=1.05).contains(&((v - (1. - HIGHLIGHT_ALPHA) * p) / HIGHLIGHT_ALPHA))
     })
 }
-/// The highlighter colour that shows as `rgb` once laid translucent on paper.
 pub fn solid(rgb: [f64; 3]) -> Rgba {
     let c =
         |i: usize| ((rgb[i] - (1. - HIGHLIGHT_ALPHA) * PAPER[i]) / HIGHLIGHT_ALPHA).clamp(0., 1.);
     [c(0), c(1), c(2), 1.]
 }
 
-/// A boolean image.
 #[derive(Clone)]
 struct Mask {
     w: usize,
@@ -155,8 +141,6 @@ fn dilate_mask(m: &Mask, r: i64) -> Mask {
     }
     out
 }
-/// Grey closing (dilation, then erosion) with a disk: fills dark lines with the
-/// brightness around them.
 fn closing(v: &[f64], w: usize, h: usize, r: i64) -> Vec<f64> {
     let d = disk(r);
     let pass = |src: &[f64], max: bool| -> Vec<f64> {
@@ -183,7 +167,6 @@ fn closing(v: &[f64], w: usize, h: usize, r: i64) -> Vec<f64> {
     };
     pass(&pass(v, true), false)
 }
-/// Connected components (8-neighbour when `diag`), as lists of pixel indices.
 fn components(m: &Mask, diag: bool) -> Vec<Vec<usize>> {
     let mut seen = vec![false; m.v.len()];
     let mut out = Vec::new();
@@ -227,7 +210,6 @@ fn remove_small(m: &Mask, max_size: usize) -> Mask {
     }
     out
 }
-/// Zhang-Suen thinning to a one-pixel skeleton.
 fn skeleton(m: &Mask) -> Mask {
     let mut s = m.clone();
     let (w, h) = (m.w as i64, m.h as i64);
@@ -272,7 +254,6 @@ fn skeleton(m: &Mask) -> Mask {
         }
     }
 }
-/// Distance to the nearest unset pixel (chamfer 3-4, in pixels).
 fn distance(m: &Mask) -> Vec<f64> {
     let (w, h) = (m.w, m.h);
     let big = 1e9;
@@ -310,7 +291,6 @@ fn distance(m: &Mask) -> Vec<f64> {
     }
     d.into_iter().map(|v| v / 3.).collect()
 }
-/// Skeleton pixels into polylines (x, y), split at junctions.
 fn walk_skeleton(sk: &Mask) -> Vec<Vec<(i64, i64)>> {
     let neigh = |x: i64, y: i64| -> Vec<(i64, i64)> {
         let mut v = Vec::new();
@@ -364,7 +344,6 @@ fn walk_skeleton(sk: &Mask) -> Vec<Vec<(i64, i64)>> {
     }
     paths
 }
-/// Douglas-Peucker simplification.
 fn simplify(pts: &[Pt], tol: f64) -> Vec<Pt> {
     if pts.len() < 3 {
         return pts.to_vec();
@@ -386,7 +365,6 @@ fn simplify(pts: &[Pt], tol: f64) -> Vec<Pt> {
     left.extend(simplify(&pts[at..], tol));
     left
 }
-/// Group pixels into at most k colours (median cut, then close colours merged).
 fn clusters(img: &Raster, m: &Mask, k: usize) -> Vec<([f64; 3], Mask)> {
     let idx: Vec<usize> = (0..m.v.len()).filter(|i| m.v[*i]).collect();
     if idx.len() < 30 {
@@ -456,22 +434,18 @@ fn clusters(img: &Raster, m: &Mask, k: usize) -> Vec<([f64; 3], Mask)> {
     merged
 }
 
-/// What a drawing traces to: pen strokes on top, colouring under them.
 pub struct Traced {
     pub strokes: Vec<Line>,
     pub under: Vec<Line>,
 }
 
 pub struct TraceOptions {
-    /// Page position of the image's top-left corner, and page units per pixel.
     pub x: f64,
     pub y: f64,
     pub scale: f64,
     pub colors: usize,
-    /// Boxes (image pixels x, y, w, h) blanked first: labels the page rewrites.
     pub erase: Vec<[i64; 4]>,
     pub band: f64,
-    /// Colour with opaque pen strokes (dark pages) rather than highlighter.
     pub opaque: bool,
     pub seed: u64,
 }
@@ -480,7 +454,6 @@ pub fn trace(img: &Raster, o: &TraceOptions) -> Traced {
     let (w, h) = (img.width, img.height);
     let mut rng = Rng::new(o.seed);
     let mut a = img.clone();
-    // Paper is the median colour of the border.
     let border: Vec<usize> = (0..w)
         .flat_map(|x| [x, (h - 1) * w + x])
         .chain((0..h).flat_map(|y| [y * w, y * w + w - 1]))
@@ -513,7 +486,6 @@ pub fn trace(img: &Raster, o: &TraceOptions) -> Traced {
             .map(|i| (0..3).all(|c| (a.rgb[i * 3 + c] as i32 - paper[c] as i32).abs() < 26))
             .collect(),
     };
-    // An outline is darker than what is around it, whatever the fill behind it.
     let local = closing(&lum, w, h, 4);
     let line = Mask {
         w,
@@ -612,7 +584,6 @@ pub fn trace(img: &Raster, o: &TraceOptions) -> Traced {
         if !fill.any() {
             continue;
         }
-        // Reach under the outlines so colour meets the ink.
         let fill = fill.or(&dilate_mask(&fill, 2).and(&line)).and_not(&taken);
         taken = taken.or(&fill);
         let col = solid(rgb.map(|v| v / 255.));
@@ -669,7 +640,6 @@ mod tests {
     use super::*;
     #[test]
     fn outlines_become_ink_and_fills_become_colouring() {
-        // Ivory paper, a pale blue square with a dark 3 px outline, and a red line.
         let (w, h) = (80usize, 60usize);
         let mut rgb = vec![0u8; w * h * 3];
         for y in 0..h {

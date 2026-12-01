@@ -24,7 +24,6 @@ test('cells are placed on a grid; rows joined by a rowspan form one group', () =
   assert.deepEqual(filled.groups, [[0, 1], [2, 2], [3, 3]]);
   assert.deepEqual(filled.merges, [[0, 0, 2, 1], [2, 1, 1, 2]]);
   assert.deepEqual(placeCells(rows).grid[1], ['', '5', '8']);
-  // A rowspan past the last row is cut.
   assert.deepEqual(placeCells(cells([[{ text: 'a', rs: 5 }, 'b']])).merges, []);
 });
 
@@ -60,7 +59,6 @@ test('a page table from the rows shown, cut to what a page holds, merges kept', 
   const cut = pageTable(rows, 2, { maxRows: 3, maxColumns: 2 });
   assert.deepEqual(cut.kept, { rows: 3, columns: 2 });
   assert.deepEqual(cut.value.cells, [['Asignatura', 'Parcial'], ['', 'P1'], ['Física', '6.5']]);
-  // Merges cut at the edge; one that no longer joins two cells goes.
   assert.deepEqual(cut.value.merges, [[0, 0, 2, 1]]);
   const big = pageTable(Array.from({ length: 1001 }, (_, r) => Array.from({ length: 50 }, (_, c) => ({ text: `${r}:${c}` }))), 1);
   assert.deepEqual([big.total, big.kept, big.value.cells.length, big.value.cells[0].length], [{ rows: 1001, columns: 50 }, { rows: MAX_ROWS, columns: MAX_COLUMNS }, MAX_ROWS, MAX_COLUMNS]);

@@ -1,9 +1,3 @@
-// Handwriting OCR benchmark (Chromium, after a web build; needs the network for the
-// language data and word lists, fetched with curl and kept in the system temp folder).
-// Known Spanish text (with some English words, as notes have) is written as handwriting ink (Insert handwritten pages) in several
-// hands, recognized at normal and high quality, and scored: recall is the share of the
-// text's words found, precision the share of the words read that are right.
-//   node tools/ocr_handwriting_bench.mjs [font,hand,pen ...] [--json out.json]
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';

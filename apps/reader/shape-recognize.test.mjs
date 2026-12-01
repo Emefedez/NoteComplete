@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { recognizeShape } from './shape-recognize.js';
 import { shapePoints } from './shapes.js';
 
-// Strokes "drawn by hand": points along a path every ~3 units, a wobble across it, turned
-// about its centre and moved onto the page.
 function rng(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -23,7 +21,6 @@ function drawn(path, { seed = 1, wobble = 1.5, angle = 0, at = [300, 300], step 
   return out;
 }
 const polygon = (corners, overshoot = 0.08) => {
-  // Closed, with the pen going a little past where it started.
   const p = [...corners, corners[0]], extra = corners[1];
   return [...p, [corners[0][0] + (extra[0] - corners[0][0]) * overshoot, corners[0][1] + (extra[1] - corners[0][1]) * overshoot]];
 };
@@ -91,7 +88,6 @@ test('triangles point up, down (a flipped box) or turned', () => {
   assert.equal(down.kind, 'triangle');
   assert.equal(down.rotation, 0);
   assert.ok(down.start[1] > down.end[1], 'box upside down');
-  // Clearly isosceles: a nearly equilateral one has no one point, and is made level instead.
   const turned = recognizeShape(drawn(polygon([[100, 0], [200, 230], [0, 230]]), { seed: 12, angle: 50 }));
   assert.equal(turned.kind, 'triangle');
   assert.ok(near(turned.rotation, 50, 6), `${turned.rotation}°`);
@@ -104,7 +100,6 @@ test('a nearly equilateral triangle keeps a level base', () => {
 });
 
 test('what a hand adds: the pen held still at the end, a tick where it lands', () => {
-  // Jitter while the pen is held to snap: a cluster of points round the end.
   const hold = (points, seed = 1) => {
     const random = rng(seed), end = points.at(-1);
     return [...points, ...Array.from({ length: 30 }, () => [end[0] + (random() - 0.5) * 3, end[1] + (random() - 0.5) * 3])];
@@ -121,7 +116,6 @@ test('circles and ovals drawn past their start, or not quite closed', () => {
   const [w, h] = size(over);
   assert.ok(near(w, 240, 16) && near(h, 160, 14), `${w}×${h}`);
   assert.equal(recognizeShape(drawn(ellipsePath(120, 80, 0.92), { seed: 24 }))?.kind, 'ellipse', 'a gap at the top');
-  // A wobbly, egg-shaped oval is still an oval.
   const egg = ellipsePath(110, 70).map(([x, y]) => [x * (1 + 0.06 * Math.sin(Math.atan2(y, x))), y]);
   assert.equal(recognizeShape(drawn(egg, { seed: 25, wobble: 2.5 }))?.kind, 'ellipse');
 });
@@ -156,16 +150,14 @@ test('stars: a pentagram in one stroke, or the outline of one', () => {
 });
 
 test('handwriting and loose scribbles stay ink', () => {
-  const loops = Array.from({ length: 120 }, (_, i) => [i * 2 + 12 * Math.cos(i / 4), 14 * Math.sin(i / 4)]); // cursive "llll"
+  const loops = Array.from({ length: 120 }, (_, i) => [i * 2 + 12 * Math.cos(i / 4), 14 * Math.sin(i / 4)]);
   assert.equal(recognizeShape(drawn(loops, { seed: 15 })), null);
   const zigzag = [[0, 0], [30, 60], [60, 0], [90, 60], [120, 0], [150, 60]];
   assert.equal(recognizeShape(drawn(zigzag, { seed: 16 })), null);
   const u = [[0, 0], [0, 120], [120, 120], [120, 0]];
   assert.equal(recognizeShape(drawn(u, { seed: 17 })), null);
-  // A loop with a tail ("a", "6", "9"): not an oval.
   const six = [...ellipsePath(50, 50, 1).map(([x, y]) => [x, y + 50]), [0, 0], [-10, -60], [-20, -110]];
   assert.equal(recognizeShape(drawn(six, { seed: 28 })), null);
-  // A spiral doubles back over itself without ever closing.
   const spiral = Array.from({ length: 120 }, (_, i) => { const t = i / 119 * 4 * Math.PI; return [(10 + t * 8) * Math.cos(t), (10 + t * 8) * Math.sin(t)]; });
   assert.equal(recognizeShape(drawn(spiral, { seed: 29 })), null);
   assert.equal(recognizeShape([[0, 0], [3, 2], [5, 6]]), null, 'too small');

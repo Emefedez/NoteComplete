@@ -1,6 +1,3 @@
-// Shared multi-source picker UI for Batch AI Notes and AI Exam Generator.
-// Supports: Open document (+ page range), Recents (with search + Drive filter),
-// Folders (NoteComplete groups AND disk folders), Local files / folders, and Custom Topics.
 import { icon } from './icons.js';
 import { cleanTitle, isSupportedSourceName, normalizeSourceKey } from './source-extract.js';
 
@@ -143,7 +140,6 @@ export function createSourcePicker(container, {
 
   function toggleItem(item, checked) {
     if (checked) {
-      // Prevent adding the open document twice or re-adding an identical file from Recents vs Drive.
       if (item.kind === 'open') {
         const openKey = openDocKey?.() || '';
         if (openKey) {
@@ -258,7 +254,6 @@ export function createSourcePicker(container, {
         'folder',
         () => ({ id, kind: 'group', group: g, label: `Folder: ${g.name}` }),
       );
-      // Disk folders are a history; × forgets one here (the folder on disk is untouched).
       if (g.folder && g.kind !== 'folder' && groups?.delete) {
         const forget = document.createElement('button');
         forget.type = 'button';
@@ -312,7 +307,6 @@ export function createSourcePicker(container, {
     q('.sp-file-input').click();
   }
 
-  // Event bindings
   for (const btn of container.querySelectorAll('.sp-tab')) {
     btn.onclick = () => {
       activeTab = btn.dataset.tab;

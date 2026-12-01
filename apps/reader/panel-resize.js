@@ -1,20 +1,9 @@
-// Side panels made wider or narrower with the mouse or a finger (chart and diagram editors).
-// A thin grip sits on each panel's inner edge; dragging it sets a CSS variable on the grid
-// that holds the panels (the grid's column uses it, with the usual width as its fallback).
-// The width is remembered on this device per panel; a double-click on the grip gives the
-// usual width back. The grip is placed from the panel's box, so it is not inside the panel
-// (which scrolls), and it hides itself while its panel is hidden or stacked (narrow screens).
 const STORE = 'notecomplete-panel-width:';
 const read = (key) => { try { return Number(localStorage.getItem(STORE + key)) || 0; } catch { return 0; } };
-const write = (key, width) => { try { if (width) localStorage.setItem(STORE + key, String(Math.round(width))); else localStorage.removeItem(STORE + key); } catch { /* Optional. */ } };
+const write = (key, width) => { try { if (width) localStorage.setItem(STORE + key, String(Math.round(width))); else localStorage.removeItem(STORE + key); } catch {   } };
 
 export const clampWidth = (width, min, max) => Math.round(Math.min(max, Math.max(min, width)));
 
-// `grid`: the element whose columns use the variables (it gets position: relative).
-// `panels`: [{ panel, variable: '--ch-left', side: 'left' | 'right', key, min, max }]; a
-// 'left' panel has its grip on its right edge and grows to the right, a 'right' panel the
-// other way. Returns { update(), destroy() }: update() places the grips again (call it
-// after showing or hiding a panel; a ResizeObserver covers the rest).
 export function resizablePanels(grid, panels) {
   if (getComputedStyle(grid).position === 'static') grid.style.position = 'relative';
   const grips = [];
@@ -61,12 +50,10 @@ export function resizablePanels(grid, panels) {
     grid.append(grip);
     grips.push({ grip, panel, side });
   }
-  // Each grip on its panel's inner edge, in the grid's own coordinates.
   function place() {
     const box = grid.getBoundingClientRect();
     for (const { grip, panel, side } of grips) {
       const r = panel.getBoundingClientRect();
-      // Hidden, or stacked above or below the canvas on a narrow screen: no grip.
       const shown = r.width > 0 && r.height > 0 && Math.abs(r.top - box.top) < 2 && r.height >= box.height - 2;
       grip.hidden = !shown;
       if (!shown) continue;

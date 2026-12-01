@@ -7,11 +7,8 @@ pub enum ShapeKind {
     Ellipse,
     Triangle,
     Arrow,
-    /// A five-pointed star, point up, filling the box from start to end.
     Star,
 }
-/// A five-pointed star's outline on a unit circle (outer points radius 1, inner ones
-/// the regular pentagram's 0.382), point up, closed: 11 points.
 fn unit_star() -> Vec<[f64; 2]> {
     (0..=10)
         .map(|i| {
@@ -27,12 +24,10 @@ pub struct Shape {
     pub kind: ShapeKind,
     pub start: [f64; 2],
     pub end: [f64; 2],
-    /// Inside colour of a rectangle, ellipse or triangle (RGBA 0–1); none is an outline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<[f64; 4]>,
 }
 impl Shape {
-    /// Shapes with an inside: only these take a fill.
     pub fn closed(&self) -> bool {
         matches!(
             self.kind,
@@ -61,7 +56,6 @@ impl Shape {
                 })
                 .collect(),
             ShapeKind::Star => {
-                // The star's own box (x ±sin 72°, y from -1 to cos 36°) mapped onto start–end.
                 let (sx, top, bottom) = (72f64.to_radians().sin(), -1., 36f64.to_radians().cos());
                 unit_star()
                     .into_iter()

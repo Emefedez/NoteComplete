@@ -1,14 +1,3 @@
-// Java subset: the tree-walking interpreter.
-//
-// Runs the AST from parser.js statement by statement. Each executed statement (and each loop
-// or branch condition, each method entry and return) counts as a step: it is checked against the
-// step limit, the time limit and the cancel hook, and recorded (line, caption, locals, the
-// tracked structures) when a recorder is given. Library objects and arrays bound to a variable
-// or field become tracked structures (see bind()).
-//
-// Java values are described in values.js. Control flow uses completion records returned by
-// exec(): undefined (normal) or { c: 'b'|'c'|'r'|'y', l: label, v: value }. A Java exception is
-// a JS throw of JavaThrow; the limits throw RunLimit, which Java code cannot catch.
 
 import { CompileError } from './lexer.js';
 import { parse, parseExpression } from './parser.js';
@@ -38,7 +27,6 @@ const INTLIKE = new Set(['int', 'short', 'byte']);
 const BOXES = { Integer: 'int', Long: 'long', Double: 'double', Float: 'float', Short: 'short', Byte: 'byte', Character: 'char', Boolean: 'boolean' };
 const OBJECT_TYPE = { k: 'type', name: 'Object', args: [], dims: 0 };
 
-// a functional object made by the library (Comparator.comparing, reverseOrder…)
 class LibFn extends LibObject {
   constructor(rt, fn) { super(rt); this.fn = fn; }
   get _jname() { return 'Lambda'; }
@@ -59,7 +47,7 @@ export class Interpreter {
     this.recorder = opts.recorder || null;
     this.maxSteps = opts.maxSteps ?? 100000;
     this.maxMs = opts.maxMs ?? 10000;
-    this.maxDepth = opts.maxDepth ?? 3000; // the JS stack usually ends first (~500 Java frames): see throwOverflow
+    this.maxDepth = opts.maxDepth ?? 3000;
     this.shouldCancel = opts.shouldCancel || null;
     this.cancelFlag = opts.cancelFlag || null;
     this.input = opts.input || '';
@@ -67,19 +55,19 @@ export class Interpreter {
     this.err = '';
     this.steps = 0;
     this.depth = 0;
-    this.quiet = 0; // > 0: no steps are recorded (library callbacks of display code, prelude)
+    this.quiet = 0;
     this.started = Date.now();
-    this.cur = null; // node being executed (for exception locations)
+    this.cur = null;
     this.curFile = null;
-    this.callStack = []; // [{ name, line, file }]
-    this.files = new Map(); // file → source lines
-    this.classes = new Map(); // simple name → [ClassInfo] (top level and nested, user code)
-    this.prelude = new Map(); // simple name → ClassInfo (exceptions)
+    this.callStack = [];
+    this.files = new Map();
+    this.classes = new Map();
+    this.prelude = new Map();
     this.units = [];
-    this.structs = new Map(); // binding key → { id, obj }
+    this.structs = new Map();
     this.structIds = new Set();
     this.dirty = new Set();
-    this.pendingChanges = new Map(); // obj → [change]
+    this.pendingChanges = new Map();
     this.sysOut = new PrintStream(this, false);
     this.sysErr = new PrintStream(this, true);
     this._random = null;
@@ -88,7 +76,6 @@ export class Interpreter {
     this.overflow = null;
   }
 
-  // ── loading ──────────────────────────────────────────────────────
   load(text, file, builtin) {
     const unit = parse(text, file);
     if (!builtin) this.files.set(file, text.split('\n'));
@@ -188,15 +175,12 @@ export class Interpreter {
     return false;
   }
 
-  // resolve a simple (or qualified) type name from the context of class `ctx`
-  // → { cls } | { lib: fullName } | { holder: name } | null
   resolveType(name, ctx, qual) {
     if (qual && qual.includes('.') && ALL_LIB_NAMES.has(qual)) return { lib: qual };
     for (let c = ctx; c; c = c.outer) {
       if (c.name === name && !c.anonymous) return { cls: c };
       const n = c.nested.get(name);
       if (n) return { cls: n };
-      // nested classes inherited from superclasses
       for (let s = c.sup || null; s; s = s.sup || null) { const m = s.nested.get(name); if (m) return { cls: m }; }
     }
     const unit = ctx ? ctx.unit : null;
@@ -219,7 +203,6 @@ export class Interpreter {
     return null;
   }
 
-  // ── errors and limits ────────────────────────────────────────────
   compileError(msg, node) {
     return new CompileError(msg, node ? node.line : 0, node ? node.col : 0, this.curFile);
   }
@@ -231,7 +214,6 @@ export class Interpreter {
       if ((this.shouldCancel && this.shouldCancel()) || (this.cancelFlag && Atomics.load(this.cancelFlag, 0) !== 0)) throw new RunLimit('cancelled', 'Run cancelled');
     }
   }
-  // create a Java exception from the library (prelude class) and throw it
   throwJava(name, message) {
     throw new JavaThrow(this.makeException(name, message));
   }
@@ -245,7 +227,6 @@ export class Interpreter {
   }
   exceptionTypeName(ex) { return ex.cls.name; }
 
-  // ── recording ───────────────────────────────────────────────────
   lineText(file, line) {
     const lines = this.files.get(file);
     if (!lines || !line) return '';
@@ -277,7 +258,6 @@ export class Interpreter {
     if (v instanceof JArray) return true;
     return v instanceof LibObject && v._kind() !== 'value';
   }
-  // a library object or array bound to a local variable or field becomes a structure
   bind(key, label, v, declared) {
     if (!this.recorder || this.quiet || !this.trackable(v) || v._sid) return;
     let s = this.structs.get(key);
@@ -337,7 +317,6 @@ export class Interpreter {
     this.recorder.mark(target._sid, path.join(','), op ? 'current' : 'compare');
   }
 
-  // display of a value for vars and structures (never runs user code)
   show(v) {
     if (v === null || v === undefined) return 'null';
     switch (typeof v) {
@@ -354,7 +333,6 @@ export class Interpreter {
     if (v instanceof JArray) return '[' + v.a.slice(0, 30).map((x) => this.item(x)).map((x) => (typeof x === 'string' ? x : String(x))).join(', ') + (v.a.length > 30 ? ', …' : '') + ']';
     return this.displayStr(v);
   }
-  // an element of a structure snapshot: numbers and booleans as such, the rest as text
   item(v) {
     if (v === null || v === undefined) return null;
     switch (typeof v) {
@@ -365,7 +343,7 @@ export class Interpreter {
     }
     if (v instanceof JDouble) return Number.isFinite(v.v) ? v.v : doubleToString(v.v);
     if (v instanceof JArray) return '[' + v.a.map((x) => String(this.item(x))).join(', ') + ']';
-    if (v instanceof Vertex) return this.item(v.value); // a vertex is shown as its value
+    if (v instanceof Vertex) return this.item(v.value);
     return this.displayStr(v);
   }
   prio(v) { const k = nkind(v); return k ? toNumber(v) : this.item(v); }
@@ -375,7 +353,6 @@ export class Interpreter {
     this.displayMode = true;
     try { return v instanceof LibObject && v._show ? v._show() : this.str(v); } finally { this.displayMode = was; this.quiet--; }
   }
-  // String.valueOf(v), calling the user's toString() (except while displaying)
   str(v) {
     return jstr(v, (o) => this.userToString(o));
   }
@@ -405,7 +382,6 @@ export class Interpreter {
   random() { if (!this._random) this._random = new Random(this, 42); return this._random; }
   exit(code) { throw new ExitSignal(code); }
 
-  // ── equality, hashing, comparison used by the library ───────────
   equals(a, b) { return javaEquals(a, b, this); }
   hash(v) { return javaHash(v, this); }
   compare(a, b) { return javaCompare(a, b, this); }
@@ -446,7 +422,6 @@ export class Interpreter {
   }
   makeComparator(fn) { return new LibFn(this, fn); }
   thenCompare(o, a, b) {
-    // thenComparing(Comparator) or thenComparing(keyExtractor)
     if (o instanceof JLambda && o.params && o.params.length === 1) return this.compare(this.callFn(o, 'apply', [a]), this.callFn(o, 'apply', [b]));
     return this.intOf(this.callFn(o, 'compare', [a, b]));
   }
@@ -459,7 +434,6 @@ export class Interpreter {
     throw this.compileError('cannot find symbol: method ' + name + '(' + args.map((a) => simpleOf(this.className(a))).join(', ') + ') in ' + simpleOf(type), this.cur);
   }
 
-  // ── functional values ───────────────────────────────────────────
   callFn(f, method, args) {
     if (f === null || f === undefined) this.throwJava('NullPointerException', null);
     if (f instanceof JLambda) return this.invokeLambda(f, args);
@@ -511,7 +485,6 @@ export class Interpreter {
     if (target.value !== undefined) return this.invokeOn(target.value, name, args, node, frame);
     if (target.classRef) {
       const ref = target.classRef;
-      // static method, or an instance method of the first argument (String::length)
       if (ref.cls) {
         const m = this.findMethod(ref.cls, name, args, true);
         if (m && m.isStatic) return this.invoke(m, null, args, node);
@@ -524,7 +497,6 @@ export class Interpreter {
     return null;
   }
 
-  // ── classes: initialisation, objects, methods ───────────────────
   ensureInit(cls) {
     if (cls.init) return;
     cls.init = 1;
@@ -604,7 +576,6 @@ export class Interpreter {
       throw this.compileError('constructor ' + cls.name + ' in class ' + cls.name + ' cannot be applied to given types', node || this.cur);
     }
     if (!ctor) {
-      // implicit constructor (anonymous classes pass their arguments to the superclass)
       if (sup && !cls.isEnum) this.runCtor(sup, obj, cls.anonymous ? args : [], node, callerFrame);
       const frame = { cls, self: obj, scope: Object.create(null), name: cls.name + '.<init>', file: cls.unit.file, quiet: cls.builtin };
       if (cls.isRecord) {
@@ -702,12 +673,11 @@ export class Interpreter {
       if (!this.isTypeVar(m.ret, m)) v = this.coerce(v, m.ret);
       return v;
     } catch (e) {
-      if (e instanceof RangeError) this.throwOverflow(); // the JS stack ran out first
+      if (e instanceof RangeError) this.throwOverflow();
       throw e;
     } finally { this.leaveFrame(frame); }
   }
 
-  // methods named `name` visible from cls (own, superclasses, interface defaults), own first
   methodsNamed(cls, name) {
     let list = cls.mcache.get(name);
     if (list) return list;
@@ -793,7 +763,6 @@ export class Interpreter {
     return 1;
   }
 
-  // ── values: coercion and casts ──────────────────────────────────
   coerce(v, t) {
     if (!t || t.dims || t.name === 'var') return v;
     const name = t.name;
@@ -867,7 +836,6 @@ export class Interpreter {
     return false;
   }
 
-  // ── statements ──────────────────────────────────────────────────
   execBlock(block, frame, isBody) {
     const saved = frame.scope;
     if (!isBody) frame.scope = Object.create(saved);
@@ -949,7 +917,7 @@ export class Interpreter {
             v = d.init.k === 'arrayInit' ? this.evalArrayInit(d.init, frame) : this.eval(d.init, frame);
             if (t.name === 'var') t = this.inferType(v);
             else v = this.coerce(v, t);
-          } else v = undefined; // definitely unassigned
+          } else v = undefined;
           frame.scope[d.name] = { v, t };
           if (v !== undefined) this.bind(this.frameKey(frame, d.name), d.name, v, d.type);
         }
@@ -982,7 +950,6 @@ export class Interpreter {
   execLoop(s, frame, label) {
     const saved = frame.scope;
     frame.scope = Object.create(saved);
-    // after a body's completion: → 'break' | 'continue' | completion to propagate | undefined
     const after = (r) => {
       if (!r) return undefined;
       if (r.c === 'b' && (r.l === null || r.l === label)) return 'break';
@@ -1049,7 +1016,6 @@ export class Interpreter {
     } finally { frame.scope = saved; }
   }
 
-  // iterate a Java Iterable or array; fn returns false to stop
   forEachValue(it, fn, node) {
     if (it === null || it === undefined) this.throwJava('NullPointerException', 'Cannot iterate over a null value' + (node && node.k === 'name' ? ' ("' + node.name + '" is null)' : ''));
     if (it instanceof JArray) {
@@ -1159,7 +1125,6 @@ export class Interpreter {
     return sel === v;
   }
 
-  // ── expressions ─────────────────────────────────────────────────
   eval(e, frame) {
     switch (e.k) {
       case 'lit': return e.val !== undefined ? e.val : (e.val = this.literal(e));
@@ -1238,7 +1203,6 @@ export class Interpreter {
     throw this.compileError('incompatible types: possible lossy conversion to int', node);
   }
 
-  // name lookup: local → field of this → field of an enclosing instance/class → class
   evalName(e, frame) {
     const name = e.name;
     const box = frame.scope[name];
@@ -1250,7 +1214,6 @@ export class Interpreter {
     if (r) return r.get();
     const t = this.resolveType(name, frame.cls, null);
     if (t) return t.cls ? new ClassRef(t.cls, null) : new ClassRef(null, t.lib ? simpleOf(t.lib) : t.holder);
-    // static imports
     const st = this.staticImport(name, frame);
     if (st && st.field !== undefined) return st.field;
     throw this.compileError('cannot find symbol: variable ' + name, e);
@@ -1266,7 +1229,6 @@ export class Interpreter {
     }
     return null;
   }
-  // → { get(), set(v), type } or null
   lookupField(name, frame) {
     let self = frame.self;
     for (let c = frame.cls; c; c = c.outer) {
@@ -1304,7 +1266,6 @@ export class Interpreter {
     const obj = this.evalTarget(e.obj, frame);
     return this.getMember(obj, e.name, e, frame);
   }
-  // the target of a.b or a.b(): a value, or a ClassRef for class names (also qualified names)
   evalTarget(o, frame) {
     if (o.k === 'name' && !frame.scope[o.name]) {
       const f = this.lookupField(o.name, frame);
@@ -1363,7 +1324,6 @@ export class Interpreter {
     throw this.compileError('cannot find symbol: variable ' + name, e);
   }
 
-  // ── assignment ──────────────────────────────────────────────────
   evalAssign(e, frame) {
     const t = e.target;
     if (t.k === 'name') {
@@ -1454,7 +1414,6 @@ export class Interpreter {
     const nv = this.binop(op, old, rhs, e);
     if (type && (PRIMS.has(type.name) || BOXES[type.name]) && !type.dims) return this.cast(nv, type, e, frame);
     if (!type) {
-      // keep the variable's kind (var, lambda parameters)
       const k = nkind(old);
       if (k === 'c') return this.coerce(nv, { name: 'char', dims: 0 });
       if (k === 'i') return this.coerce(nv, { name: 'int', dims: 0 });
@@ -1503,12 +1462,10 @@ export class Interpreter {
     return e.k === 'preinc' ? nv : old;
   }
 
-  // ── operators ───────────────────────────────────────────────────
   evalBinary(e, frame) {
     const op = e.op;
     if (op === '&&') { const a = this.cond(e.l, frame); return a ? this.cond(e.r, frame) : false; }
     if (op === '||') { const a = this.cond(e.l, frame); return a ? true : this.cond(e.r, frame); }
-    // string literal + string literal is a compile-time constant (interned)
     if (op === '+' && e.l.k === 'lit' && e.r.k === 'lit' && e.l.lt === 'str' && e.r.lt === 'str') return e.l.v + e.r.v;
     const a = this.eval(e.l, frame);
     const b = this.eval(e.r, frame);
@@ -1548,7 +1505,6 @@ export class Interpreter {
     }
     if (ka === 'd' || kb === 'd') {
       const x = toNumber(a), y = toNumber(b);
-      // float op float (or an integer) stays float; anything with a double is double
       const mkd = (ka !== 'd' || a.f) && (kb !== 'd' || b.f) && ka !== 'l' && kb !== 'l' ? flt : dbl;
       switch (op) {
         case '+': return mkd(x + y);
@@ -1624,7 +1580,6 @@ export class Interpreter {
     }
   }
 
-  // ── object creation ─────────────────────────────────────────────
   evalNew(e, frame) {
     if (e.body) {
       const cls = e.cls || (e.cls = null);
@@ -1648,7 +1603,6 @@ export class Interpreter {
     if (!r) throw this.compileError('cannot find symbol: class ' + name, node);
     if (r.cls) {
       const c = r.cls;
-      // an inner (non-static) class gets the enclosing instance
       let outerSelf = null;
       if (explicitOuter) outerSelf = explicitOuter;
       else if (!c.isStatic && c.outer && frame) { outerSelf = frame.self; while (outerSelf && outerSelf.cls !== c.outer && !this.isSubclass(outerSelf.cls, c.outer)) outerSelf = outerSelf.outer; }
@@ -1707,7 +1661,6 @@ export class Interpreter {
     return l;
   }
 
-  // ── calls ───────────────────────────────────────────────────────
   evalCall(e, frame) {
     if (e.obj === null) return this.callUnqualified(e, frame);
     if (e.sup) {
@@ -1736,7 +1689,6 @@ export class Interpreter {
         if (!m) throw this.compileError('method ' + e.name + ' in class ' + c.name + ' cannot be applied to given types (' + args.map((a) => simpleOf(this.className(a))).join(', ') + ')', e);
         if (m.isStatic) return this.invoke(m, null, args, e);
         if (!self) throw this.compileError('non-static method ' + e.name + '(…) cannot be referenced from a static context', e);
-        // virtual dispatch on the receiver's class
         if (self.cls !== c) { const m2 = this.findMethod(self.cls, e.name, args); if (m2) m = m2; }
         return this.invoke(m, self, args, e);
       }
@@ -1763,7 +1715,6 @@ export class Interpreter {
       const m = this.pickMethod(ms, args);
       if (!m) throw this.compileError('cannot find symbol: method ' + name + '(' + args.map((a) => simpleOf(this.className(a))).join(', ') + ') in class ' + c.name, e);
       if (!m.isStatic) {
-        // Outer.method() from an inner class, or a call through the class of `this`
         if (frame && frame.self && this.isSubclass(frame.self.cls, c)) return this.invoke(this.findMethod(frame.self.cls, name, args) || m, frame.self, args, e);
         throw this.compileError('non-static method ' + name + '(…) cannot be referenced from a static context', e);
       }
@@ -1830,7 +1781,6 @@ export class Interpreter {
     if (v && v.pkg !== undefined) throw this.compileError('package ' + v.pkg + ' does not exist', e);
     return boxedMethod(this, v, name, args);
   }
-  // java.lang.Object's methods (and Enum's, Record's) when the class does not define them
   objectMethod(o, name, args, e) {
     switch (name) {
       case 'equals': return this.userEquals(o, args[0]);
@@ -1848,7 +1798,6 @@ export class Interpreter {
     throw this.compileError('cannot find symbol: method ' + name + '(' + args.map((a) => simpleOf(this.className(a))).join(', ') + ') in class ' + o.cls.name, e || this.cur);
   }
 
-  // ── conversion of run inputs and results ────────────────────────
   javaExpression(src, ctxCls) {
     const ast = parseExpression(src, '<argument>');
     return this.eval(ast, this.staticFrame(ctxCls));

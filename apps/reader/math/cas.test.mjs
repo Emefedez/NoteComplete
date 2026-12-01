@@ -30,7 +30,6 @@ test('evaluateMath handles LaTeX, implicit multiplication, trig deg/rad, and exa
 test('symbolicDerivative differentiates polynomials, trig, exponentials, and products', () => {
   const poly = symbolicDerivative('3x^2 + 2x - 5');
   assert.ok(poly.latex.includes('x'));
-  // Evaluate derivative numerically at x=4 -> 6*4 + 2 = 26
   assert.ok(Math.abs(evalAst(poly.ast, { x: 4 }) - 26) < 1e-9);
 
   const trig = symbolicDerivative('sin(2x)');
@@ -66,6 +65,10 @@ test('isPlottable distinguishes functions of x from invalid input', () => {
 
 test('Unicode math typed or pasted into the bar: superscripts, subscripts, ×, ÷, −, √, π', () => {
   assert.equal(evaluateMath('x³ + 6', { vars: { x: 2 } }).value, 14);
+  assert.equal(evaluateMath('x⁽13)', { vars: { x: 2 } }).value, 8192);
+  assert.equal(evaluateMath('2⁽8−5⁾').value, 8);
+  assert.equal(evaluateMath('2⁽1+(1+1))').value, 8);
+  assert.equal(evaluateMath('2⁻⁽1+2)').value, 0.125);
   assert.equal(evaluateMath('2⁻¹').value, 0.5);
   assert.equal(evaluateMath('10¹²').value, 1e12);
   assert.equal(evaluateMath('3 × 4 ÷ 2 − 1').value, 5);
@@ -76,6 +79,8 @@ test('Unicode math typed or pasted into the bar: superscripts, subscripts, ×, �
   assert.equal(evaluateMath('x₁ + x₂', { vars: { 'x_{1}': 1, 'x_{2}': 2 } }).value, 3);
   assert.equal(evaluateMath('x_1 * x_{1}', { vars: { 'x_{1}': 3 } }).value, 9);
   assert.match(symbolicDerivative('x³').latex, /3/);
+  assert.equal(evalAst(symbolicDerivative('x⁽13)').ast, { x: 1 }), 13);
+  assert.equal(isPlottable('x⁽13)'), true);
   assert.deepEqual(solveEquation('x² − 4 = 0').roots, [-2, 2]);
   assert.ok(Math.abs(evalAst(parseAst('log₂(8)')) - 3) < 1e-12);
 });

@@ -1,58 +1,53 @@
-// Settings → Chinese (docs/CHINESE-INPUT.md §9, §15): localStorage "notecomplete-zh-<name>", and the dialog.
 import { icon } from '../icons.js';
 import { rubySettings, RUBY_DEFAULTS } from './ruby.js';
 
 export const ZH_DEFAULTS = Object.freeze({
-  mode: 'off',          // new fields and notes: off | hanzi
-  script: 'simplified', // simplified | traditional
-  shortcut: true,       // Ctrl+Shift+Space toggles Off ↔ Hanzi
-  shiftLatin: true,     // Shift alone: Latin letters for a while
-  enter: 'choose',      // Enter with a buffer in Hanzi mode: choose | letters
-  fullWidth: false,     // ， 。 ？ ！ in Hanzi mode (opt-in; normal ASCII punctuation by default)
-  perPage: 9,           // 5 | 9 candidates
-  bothScripts: false,   // the other script's form beside a candidate
-  toneColours: true,    // tone colours on the pinyin over candidates
-  digits: 'tone',       // a digit right after pinyin in Hanzi mode: tone (filter) | choose (candidate n)
-  lang: 'en',           // meanings and translations: en | es (the es | en toggle of the Chinese windows)
+  mode: 'off',
+  script: 'simplified',
+  shortcut: true,
+  shiftLatin: true,
+  enter: 'choose',
+  fullWidth: false,
+  perPage: 9,
+  bothScripts: false,
+  toneColours: true,
+  digits: 'tone',
+  lang: 'en',
 });
 const KEY = (k) => `notecomplete-zh-${k}`;
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 const normalizeZhMode = (v) => (v === 'hanzi' || v === 'pinyin' ? 'hanzi' : 'off');
 const normalizeEnter = (v) => (v === 'letters' ? 'letters' : 'choose');
 
-// zhSettings() → the current values; zhSettings({fullWidth: false}) saves and returns them.
 export function zhSettings(patch = null) {
   const ls = store();
   if (patch && ls) {
     for (const [k, v] of Object.entries(patch)) if (k in ZH_DEFAULTS) try {
       const val = k === 'mode' ? normalizeZhMode(v) : k === 'enter' ? normalizeEnter(v) : v;
       ls.setItem(KEY(k), JSON.stringify(val));
-    } catch { /* Full or blocked. */ }
+    } catch {   }
     globalThis.dispatchEvent?.(new CustomEvent('zh-settings', { detail: zhSettings() }));
   }
   const out = { ...ZH_DEFAULTS };
   if (ls) for (const k of Object.keys(ZH_DEFAULTS)) {
-    try { const v = ls.getItem(KEY(k)); if (v != null) out[k] = JSON.parse(v); } catch { /* Default. */ }
+    try { const v = ls.getItem(KEY(k)); if (v != null) out[k] = JSON.parse(v); } catch {   }
   }
   out.mode = normalizeZhMode(out.mode);
   out.enter = normalizeEnter(out.enter);
   return out;
 }
 
-// A field's remembered mode ("notecomplete-zh-mode-<field>"); new fields start with the default mode.
 export function fieldMode(field) {
-  try { const v = store()?.getItem(KEY(`mode-${field}`)); if (v) return normalizeZhMode(v); } catch { /* Default. */ }
+  try { const v = store()?.getItem(KEY(`mode-${field}`)); if (v) return normalizeZhMode(v); } catch {   }
   return zhSettings().mode;
 }
 export function setFieldMode(field, mode) {
   const next = normalizeZhMode(mode);
-  try { store()?.setItem(KEY(`mode-${field}`), next); if (next !== 'off') store()?.setItem(KEY('used'), '1'); } catch { /* Not kept. */ }
+  try { store()?.setItem(KEY(`mode-${field}`), next); if (next !== 'off') store()?.setItem(KEY('used'), '1'); } catch {   }
 }
-// Chinese mode was turned on once: the small 中 buttons appear in the other fields.
 export const zhEverUsed = () => { try { return store()?.getItem(KEY('used')) === '1'; } catch { return false; } };
-// Setup wizard ▸ Modules ▸ Chinese: turned on there before it was ever used (or off again).
 export function setZhEverUsed(on) {
-  try { if (on) store()?.setItem(KEY('used'), '1'); else store()?.removeItem(KEY('used')); } catch { /* Not kept. */ }
+  try { if (on) store()?.setItem(KEY('used'), '1'); else store()?.removeItem(KEY('used')); } catch {   }
   globalThis.dispatchEvent?.(new CustomEvent('zh-settings', { detail: zhSettings() }));
 }
 
@@ -61,7 +56,6 @@ const MODES = [['off', 'Off'], ['hanzi', 'Hanzi (characters)']];
 const fmtBytes = (n) => (!n ? '' : n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`);
 
 let dialog = null;
-// The Settings → Chinese window. `client`: () => Promise of chinese() (packs, installPack, removePack).
 export function openZhSettings({ client = null, tab = 'input', onClose = null } = {}) {
   if (!dialog) dialog = build(client);
   else if (client) dialog.__client = client;
@@ -157,7 +151,6 @@ function build(client) {
   }
   d.addEventListener('change', (e) => {
     const t = e.target;
-    // Pinyin over characters: ruby.js's keys (it redraws the pinyin; toneColours is shared).
     if (t.name in RUBY_DEFAULTS) rubySettings({ [t.name]: t.type === 'checkbox' ? t.checked : t.name === 'rubyLevel' ? Number(t.value) : t.value });
     if (!t.name || !(t.name in ZH_DEFAULTS)) return;
     zhSettings({ [t.name]: t.type === 'checkbox' ? t.checked : t.name === 'perPage' ? Number(t.value) : t.value });

@@ -56,7 +56,6 @@ test('job progress moves continuously within each batch', () => {
 });
 
 test('job progress grows while preparation and answers interleave', () => {
-  // 36 pages in 6 batches, 3 in flight: the bar must not wait for all pages.
   const p = progressAt({ pages: 36, prepared: 18, batches: 6, done: 2, inflight: [0, 0, 0] }, 20000);
   assert.ok(p > 0.35 && p < 0.8, String(p));
 });
@@ -134,20 +133,17 @@ test('createAiMonitor skips buffering while closed, tracks parallel streams when
   };
   const ai = monitor.wrap(rawAi);
 
-  // 1. Not watching + non-streaming caller: onDelta is not passed at all.
   await ai.run({ tag: 'chat', provider: 'claude' });
   assert.equal(seenOnDelta.at(-1), 'undefined');
   assert.equal(monitor.active().length, 0);
 
   try {
-    // 2. Not watching + streaming caller: caller gets chunk, monitor keeps 0 chars.
     const callerChunks = [];
     const pA = ai.run({ tag: 'exam', provider: 'claude' }, c => callerChunks.push(c));
     assert.deepEqual(callerChunks, ['hidden-chunk']);
     assert.equal(monitor.active().length, 1);
     assert.equal(monitor.active()[0].text, '');
 
-    // 3. Open live inspector: newly started non-streaming agent now streams in parallel!
     monitor.setWatching(true);
     const pB = ai.run({ tag: 'study', provider: 'codex' });
     assert.equal(seenOnDelta.at(-1), 'function');
@@ -157,11 +153,9 @@ test('createAiMonitor skips buffering while closed, tracks parallel streams when
     assert.equal(active[1].text.length, 20);
     assert.equal(active[1].text, 'rld-1234567890-tail'.padStart(20, 'o'));
 
-    // Closing the inspector immediately clears all buffered text.
     monitor.setWatching(false);
     assert.equal(monitor.active()[1].text, '');
 
-    // Finishing removes active agents so zero history stays.
     releaseA(); releaseB();
     await Promise.all([pA, pB]);
     assert.equal(monitor.active().length, 0);
@@ -194,7 +188,6 @@ test('createAiMonitor reads caller peek buffer immediately upon opening and stri
     assert.equal('peek' in seenReq, false);
     assert.equal(monitor.active()[0].label, 'Solver subagent · Ex 1');
     assert.equal(monitor.active()[0].streams, true);
-    // Watching while already mid-run immediately reflects callerBuf without extra monitor copy.
     monitor.setWatching(true);
     assert.equal(monitor.active()[0].text, 'first token before inspect ');
     release();

@@ -8,12 +8,10 @@ const card = (id) => cards().find((c) => c.id === id);
 
 test('every picture prefab goes into Markdown as one line that keeps its spec', async () => {
   for (const c of cards().filter((x) => x.spec && (x.kind === 'prefab' || x.kind === 'uml') && x.id !== 'mermaid-flowchart')) {
-    // Mermaid is rendered in the browser and cached in the spec, so it has no static SVG in Node.
     const md = await prefabMarkdown({ spec: c.spec });
     const m = md.trim().match(PREFAB_LINE);
     assert.ok(m, c.id);
     assert.ok(md.startsWith('\n\n') && md.endsWith('\n'), c.id);
-    // Edit… opens the same figure again.
     if (c.id !== 'hanzi') assert.deepEqual(extractPrefabSpecFromDataUri(m[2], m[1]), c.spec, c.id);
   }
 });
@@ -42,7 +40,6 @@ test('markdownForOffice swaps prefab SVGs for PNGs, once per figure, and leaves 
   assert.equal(drawn.length, 1);
   assert.equal(drawn[0], uri);
   assert.equal(out, `# Title\n\n![${alt}](data:image/png;base64,AAAA)\n\ntext ![photo](img/a.png) and ![${alt}](data:image/png;base64,AAAA)\n`);
-  // A figure that cannot be drawn stays as it was; no prefab, no change.
   assert.equal(await markdownForOffice(md, async () => null), md);
   assert.equal(await markdownForOffice('plain', async () => { throw Error('not called'); }), 'plain');
 });
@@ -59,13 +56,11 @@ test('insertPrefabInto pastes after the selection, at the caret kept before the 
   assert.equal(await insertPrefabInto(editor, async () => ({ kind: 'table' }), () => { after++; }), true);
   assert.deepEqual(pasted[0], [`\n\n${MARKDOWN_TABLE}\n`, { row: 3, col: 10 }, { row: 3, col: 10 }]);
   assert.equal(after, 1);
-  // A right-click's place wins; a cancelled picker pastes nothing.
   await insertPrefabInto(editor, async () => ({ kind: 'table' }), () => {}, { row: 0, col: 0 });
   assert.deepEqual(pasted[1].slice(1), [{ row: 0, col: 1 }, { row: 0, col: 1 }]);
   await insertPrefabInto(editor, async () => ({ kind: 'table' }), () => {}, { row: 1, col: 0 });
   assert.equal(pasted.at(-1)[0], `\n\n${MARKDOWN_TABLE}`, 'a blank line follows bb');
   pasted.pop();
-  // On an empty line: no blank lines before it.
   await insertPrefabInto(editor, async () => ({ kind: 'table' }), () => {}, { row: 2, col: 0 });
   assert.equal(pasted[2][0], `\n${MARKDOWN_TABLE}\n`, 'bb above: one blank line');
   assert.equal(await insertPrefabInto(editor, async () => null), false);

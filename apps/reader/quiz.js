@@ -1,8 +1,3 @@
-// Quizzes: multiple-choice questions about the theory in the note, generated
-// in the background, saved per note and resumable. Instead of explanations the
-// AI says where each answer is shown (page + box); the hint is cut from that
-// region when the question is shown, so nothing but coordinates is stored.
-// Scoring: 2 points for a correct answer, 1 if the hint was used, 0 if wrong.
 import { renderAnswer } from './chat.js';
 import { explainBox } from './explain.js';
 import { textBlock, notesBlock } from './ai-context.js';
@@ -25,13 +20,11 @@ export function quizPrompt(instructions, { amount, language, title, unit = 'page
     ? ` This request covers ${count} ${unit}s (${pages.map(p => p + 1).join(', ')}). Write about ${amount} questions per ${unit}, for a TOTAL of about ${total} questions across these ${unit}s. Distribute the questions evenly across all ${count} ${unit}s; do NOT stop at only ${amount} questions.`
     : ` About ${amount} questions per ${unit}.`;
   const samplePage = pages[0] !== undefined ? pages[0] + 1 : 3;
-  // Text documents come as numbered sections without images: the source is a quote.
   if (unit === 'section')
     return `${instructions.trim()}\nThe notes are the text document "${title}", split into numbered sections; there are no page images, so ignore any instruction about boxes.${multiInfo} ${lang} Ask about all of each section's material evenly. For every question give the section number and a short exact quote from that section (up to 25 words, copied as written) that shows the answer.\nReply with ONLY this JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"source":{"page":${samplePage},"quote":"…"}}]}`;
   return `${instructions.trim()}\nThe notes are "${title}".${multiInfo} ${lang} Pages are shown with tape lifted so covered parts are readable; ask about all of each page's material evenly, not mainly what is taped or highlighted.\nReply with ONLY this JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"source":{"page":${samplePage},"box":[0.05,0.3,0.95,0.5]}}]}`;
 }
 
-// Keep well-formed questions, shuffle their options and remember the new answer index.
 export function prepareQuestions(value, pages, random = Math.random) {
   return (value?.questions || []).flatMap(q => {
     if (typeof q?.question !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length) return [];
@@ -50,22 +43,15 @@ export function prepareQuestions(value, pages, random = Math.random) {
   });
 }
 
-// A question's accepted answer: the student's correction wins over the AI's.
 export const correctOf = q => q.correction?.answer ?? q.answer;
-// "Choose all that apply": a question with several right options (`answers`, kept with `answer` = the first).
-// The student's correction wins here too.
 export const correctSet = q => q.correction?.answers?.length ? q.correction.answers : q.correction?.answer !== undefined ? [q.correction.answer] : q.answers?.length > 1 ? q.answers : [q.answer];
 export const isMulti = q => q.multi === true || q.answers?.length > 1 || q.correction?.answers?.length > 1;
-// What the student chose for a question (one option, or several), and whether it is exactly the right set.
 export const chosenOf = a => Array.isArray(a?.choices) ? a.choices : [a?.choice];
 export const isRight = (q, a) => {
   if (!q || !a) return false;
   const got = [...chosenOf(a)].sort(), want = [...correctSet(q)].sort();
   return got.length === want.length && got.every((v, i) => v === want[i]);
 };
-// A quiz as flashcards (Anki, like decks): the question with lettered options on
-// the front; the accepted answer, the student's correction note and a saved
-// explanation on the back. Disputed questions are left out.
 export function quizCards(quiz) {
   const letter = i => String.fromCharCode(65 + i);
   return quiz.questions.filter(q => !q.disputed).map(q => {
@@ -75,8 +61,6 @@ export function quizCards(quiz) {
     return { front: [q.question, '', ...q.options.map((o, i) => `${letter(i)}. ${o}`)].join('\n'), back: back.join('\n\n'), page: q.source?.page };
   });
 }
-// One state per question for the progress bar: right (2 points), hinted (right with
-// the hint, 1 point), wrong, disputed, or '' while unanswered.
 export function barStates(quiz) {
   return quiz.questions.map((q, i) => {
     const a = quiz.answers?.[i];
@@ -86,7 +70,6 @@ export function barStates(quiz) {
     return a.hinted ? 'hinted' : 'right';
   });
 }
-// Disputed questions do not count; the rest score 2, or 1 with the hint.
 export function score(quiz) {
   let points = 0, answered = 0, counted = 0;
   quiz.questions.forEach((q, i) => {
@@ -99,7 +82,6 @@ export function score(quiz) {
   });
   return { points, answered, max: counted * 2 };
 }
-// Wrong, undisputed questions across all of a note's quizzes, for a retake.
 export function wrongQuestions(quizzes) {
   const seen = new Set();
   return quizzes.flatMap(quiz => quiz.questions.filter((q, i) => {
@@ -110,7 +92,6 @@ export function wrongQuestions(quizzes) {
   })).map(q => ({ ...q }));
 }
 
-// Shuffle or restore original question order from `quiz.at` onwards, keeping any state on those indices.
 export function reorderQuizQuestions(quiz, shuffleOn, random = Math.random) {
   if (!quiz?.questions?.length) return quiz;
   quiz.questions.forEach((q, i) => { if (!Number.isInteger(q._order)) q._order = i; });
@@ -140,7 +121,6 @@ export function reorderQuizQuestions(quiz, shuffleOn, random = Math.random) {
   return quiz;
 }
 
-// A hint image shown large, fitted to the window.
 function showLarge(url, alt) {
   const dialog = $('imageViewer'), img = $('imageViewerImage');
   img.src = url; img.alt = alt;
@@ -148,7 +128,6 @@ function showLarge(url, alt) {
   dialog.showModal();
 }
 
-// Clarify (C): the tutor prompt for one question; the correct option only once answered.
 export function clarifyPrompt(q, { answered = null, history = [], question = '', withImage = false } = {}) {
   const talk = history.map(m => `${m.role === 'user' ? 'Student' : 'You'}: ${m.content}`).join('\n\n');
   const options = q.options.map((o, i) => `${i + 1}. ${o}`).join('\n');
@@ -170,8 +149,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     const all = (await store(k)).filter(q => q.id !== quiz.id);
     await library.store.set('settings', k, [quiz, ...all]);
   }
-  // The hint: the source box cut from the page (tape lifted), or the whole page.
-  // Text documents have no page image (null): their hint is the quote.
   async function capture(source) {
     if (!source) return null;
     const drawn = await pageCanvas(source.page - 1, 1800, { liftTape: true });
@@ -192,7 +169,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     const { points, answered, max } = score(quiz);
     $('quizPanelProgress').textContent = `${Math.min(quiz.at + 1, quiz.questions.length)} / ${quiz.questions.length} · ${points} of ${max} points`;
     $('quizMini').textContent = `Quiz ${answered}/${quiz.questions.length} · ${points} pts`;
-    // One continuous fill: answered questions in order, each 1/N of the track.
     const states = barStates(quiz), bar = $('quizBar'), filled = states.filter(Boolean);
     bar.replaceChildren(...filled.map(state => { const s = document.createElement('span'); s.dataset.state = state; s.style.width = `${100 / states.length}%`; return s; }));
     const count = s => states.filter(x => x === s).length;
@@ -203,7 +179,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     $('quizHint').hidden = true;
     $('quizHint').replaceChildren();
     const q = quiz.questions[quiz.at];
-    // The ask box belongs to one question; its saved explanation shows under the options.
     explain.close();
     explain.showSaved(q || null);
     header();
@@ -220,7 +195,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     $('quizRestart').hidden = true;
     $('quizCheckBox').hidden = true;
     const answer = quiz.answers[quiz.at];
-    // Images that belong to the question itself (imported quizzes): part of the question, so showing them costs nothing.
     const pictures = (q.images || []).filter(src => typeof src === 'string' && /^(data:image\/|https?:)/.test(src)).map(src => {
       const img = document.createElement('img');
       img.src = src; img.alt = 'Question image'; img.className = 'quiz-question-image'; img.tabIndex = 0; img.title = 'Show large';
@@ -254,11 +228,9 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
       }
     }
     $('quizPanelOptions').replaceChildren(...buttons);
-    // The hint stays hidden until asked for, also after answering (then it costs nothing).
     $('quizHintButton').hidden = !q.source;
     $('quizClarify').hidden = false;
     $('quizWhere').hidden = !q.source;
-    // Note pages can carry a quote too (small-model mode finds its region with it), so the label follows the document.
     $('quizWhere').textContent = q.source ? `Where it is: ${documentInfo().unit === 'section' ? 'section' : 'p.'} ${q.source.page}` : '';
     $('quizNextButton').hidden = !answer;
     $('quizDispute').hidden = $('quizCheck').hidden = !answer;
@@ -272,7 +244,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     if (!q?.source) return;
     if (counts && !quiz.answers[quiz.at]) { quiz.hinted = { ...(quiz.hinted || {}), [quiz.at]: true }; save(); }
     $('quizHint').hidden = false;
-    // A region of the page is the hint when there is one; otherwise the quote.
     if (q.source.quote && !q.source.box) {
       const quote = document.createElement('blockquote');
       quote.textContent = q.source.quote;
@@ -287,7 +258,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     const img = document.createElement('img');
     img.alt = `Page ${q.source.page}`;
     if (url) img.src = url;
-    // Click (or Enter) shows it large; Esc or a click closes it.
     if (url) {
       img.tabIndex = 0; img.title = 'Show large';
       img.onclick = () => showLarge(url, img.alt);
@@ -304,7 +274,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     save();
     show();
   }
-  // Choose all that apply: options toggle, then Check answer (Enter) scores the whole set.
   function toggle(i) {
     const q = quiz.questions[quiz.at];
     if (!q || quiz.answers[quiz.at]) return;
@@ -326,7 +295,7 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   }
   function next() { if (quiz && quiz.answers[quiz.at]) { quiz.at++; save(); show(); } }
   let shuffleOn = false;
-  try { shuffleOn = localStorage.getItem('notecomplete-quiz-shuffle') === '1'; } catch { /* Optional. */ }
+  try { shuffleOn = localStorage.getItem('notecomplete-quiz-shuffle') === '1'; } catch {   }
   const syncShuffle = () => {
     const btn = $('quizShuffle');
     if (btn) btn.setAttribute('aria-pressed', String(shuffleOn));
@@ -335,7 +304,7 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   if ($('quizShuffle')) {
     $('quizShuffle').onclick = () => {
       shuffleOn = !shuffleOn;
-      try { localStorage.setItem('notecomplete-quiz-shuffle', shuffleOn ? '1' : '0'); } catch { /* Optional. */ }
+      try { localStorage.setItem('notecomplete-quiz-shuffle', shuffleOn ? '1' : '0'); } catch {   }
       syncShuffle();
       if (quiz) {
         reorderQuizQuestions(quiz, shuffleOn);
@@ -360,7 +329,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   $('quizHintButton').onclick = () => revealHint();
   $('quizNextButton').onclick = next;
   $('quizWhere').onclick = () => { const q = quiz.questions[quiz.at]; if (q?.source) { jump(q.source.page - 1, q.source.quote); highlight(q.source.page - 1, q.source.box); } };
-  // Clarify in the quiz itself, like Ask AI on flashcards; the answer is kept with the question.
   const answerOf = q => { const i = quiz?.questions.indexOf(q) ?? -1, a = quiz?.answers[i]; return a ? { choice: a.choice, choices: chosenOf(a), correct: correctOf(q), corrects: correctSet(q) } : null; };
   const dataUrlImage = async (url, label) => ({ bytes: new Uint8Array(await (await fetch(url)).arrayBuffer()), type: 'image/jpeg', label });
   const explain = explainBox({
@@ -373,7 +341,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
       return continueInChat({ title: `From the quiz: ${q.question}`, about, messages: history, image, label: 'the part of the notes that answers the quiz question', question, onAnswer, extraImages, useNote });
     }),
     unavailable: () => status('Clarify needs the desktop app with an AI tool, or a browser with WebGPU to run a model in this app.', true),
-    // An explanation made after answering names the correct option: kept hidden until this question is answered.
     saved: q => (q.explanation && (!q.explanation.withAnswer || answerOf(q)) ? q.explanation : null),
     save: async (q, value) => { if (value) q.explanation = value; else delete q.explanation; await save(); },
     prompt: (q, { history, question, withImage }) => clarifyPrompt(q, { answered: answerOf(q), history, question, withImage }),
@@ -405,7 +372,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
       image: url,
     });
   };
-  // Dispute needs a second press: the question stops counting and is remembered.
   $('quizDispute').onclick = async () => {
     const q = quiz.questions[quiz.at];
     if (q.disputed) { q.disputed = false; await save(); return show(); }
@@ -415,7 +381,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     status('Disputed: it no longer counts, is left out of retakes and new quizzes avoid it.');
     show();
   };
-  // Double check: ask the AI again with the notes; its reply is editable before saving.
   $('quizCheck').onclick = async () => {
     const q = quiz.questions[quiz.at];
     $('quizCheckBox').hidden = false;
@@ -452,7 +417,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   $('quizPanelClose').onclick = () => { save(); $('quizPanel').hidden = true; };
   const restart = () => { quiz.answers = {}; quiz.hinted = {}; quiz.at = 0; quiz.done = false; reorderQuizQuestions(quiz, shuffleOn); save(); show(); };
   $('quizRestart').onclick = restart;
-  // The circling arrow in the head: clearing the answers asks for a second press.
   let disarm = 0;
   $('quizRestartIcon').onclick = () => {
     const b = $('quizRestartIcon');
@@ -465,9 +429,7 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     delete b.dataset.armed; b.title = 'Restart this quiz: clear the answers (press twice)';
     if (quiz) { restart(); status('Quiz restarted.'); }
   };
-  // Keys while the quiz panel is open and expanded: 1-4 answer, H hint, C clarify, Enter next, M minimize.
   function onKey(event) {
-    // Esc closes the Clarify box even while typing a follow-up in it.
     if (quiz && event.key === 'Escape' && explain.open && !$('quizPanel').hidden) { explain.close(); return true; }
     if (!quiz || $('quizPanel').hidden || event.target.matches?.('input,textarea,select,[contenteditable=true]') || event.ctrlKey || event.metaKey || event.altKey) return false;
     const k = event.key.toLowerCase();
@@ -484,7 +446,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   }
   async function list(customKey = null) { return store(customKey || key()); }
   async function remove(id) { await library.store.set('settings', key(), (await store(key())).filter(q => q.id !== id)); }
-  // Disputed questions of this note, so new quizzes can be told to avoid them.
   async function disputed() {
     return (await store(key())).flatMap(q => q.questions.filter(x => x.disputed).map(x => x.question));
   }
@@ -497,7 +458,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     open(value, activeKey);
   }
   return { open, key: onKey, list, remove, save, disputed, retakeWrong, get current() { return quiz; },
-    // Put a deleted quiz back (Undo in the saved list) without touching the open one.
     async restore(value) { const all = (await store(key())).filter(q => q.id !== value.id); await library.store.set('settings', key(), [value, ...all]); },
     async add(value, customKey = null) { quiz = null; const k = customKey || key(); const all = (await store(k)).filter(q => q.id !== value.id); await library.store.set('settings', k, [value, ...all]); } };
 }

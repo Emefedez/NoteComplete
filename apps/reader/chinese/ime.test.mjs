@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { imeReduce, imeInitial, nextMode } from './ime.js';
 
-// Feeds keys; candidates for an input come from `dict` as soon as they are asked for.
 function run(mode, keys, { dict = {}, opts = {} } = {}) {
   let s = imeInitial(mode, opts);
   const out = { text: '', handled: [], passed: [], learned: [] };
@@ -39,10 +38,8 @@ const DICT = {
 test('hanzi mode: Space chooses the first candidate; numbers choose', () => {
   assert.equal(run('hanzi', keys('nihao ' ), { dict: DICT }).text, '你好');
   assert.equal(run('hanzi', [...keys('nihao'), '9'], { dict: { nihao: Array.from({ length: 9 }, (_, i) => it('字' + i, 'zì', 5)) } }).text, '字8');
-  // A digit right after pinyin is a tone filter.
   const t = run('hanzi', [...keys('ma3'), ' '], { dict: DICT });
   assert.equal(t.text, '马');
-  // …or chooses, when set so.
   assert.equal(run('hanzi', [...keys('nihao'), '2', ' '], { dict: DICT, opts: { digits: 'choose' } }).text, '你好');
 });
 
@@ -54,13 +51,12 @@ test('candidates that come later: the key waits for them', () => {
   assert.equal(r.handled, true);
   s = imeReduce(r.state, { type: 'cands', input: 'hao', items: DICT.hao }).state;
   assert.equal(imeReduce(s, { key: ' ' }).commit, '好');
-  // Stale answers are dropped.
   assert.equal(imeReduce(s, { type: 'cands', input: 'ha', items: [] }).state.cands.input, 'hao');
 });
 
 test('a partial choice consumes its syllables; Backspace undoes it', () => {
   const r = run('hanzi', [...keys('nihao'), '2'], { dict: DICT, opts: { digits: 'choose' } });
-  assert.equal(r.text, ''); // 你 consumed "ni"; it waits for the rest
+  assert.equal(r.text, '');
   assert.equal(r.state.buffer, 'hao');
   const p = run('hanzi', [...keys('nihao'), 'ArrowRight', ' '], { dict: DICT });
   assert.equal(p.text, '');
@@ -80,7 +76,6 @@ test('Esc clears the buffer and never reaches the text box', () => {
   assert.equal(r.state.buffer, '');
   assert.equal(r.text, '');
   assert.ok(r.handled.includes('Escape'));
-  // With nothing typed, Esc is the text box's.
   assert.ok(run('hanzi', ['Escape']).passed.includes('Escape'));
 });
 
@@ -92,10 +87,8 @@ test('Enter picks the highlighted Chinese character by default; Shift+Enter and 
 });
 
 test('full-width punctuation in Hanzi mode', () => {
-  // Default: normal ASCII punctuation (e.g. . stays . instead of 。).
   assert.equal(run('hanzi', keys('nihao.'), { dict: DICT }).text, '你好.');
   assert.equal(run('hanzi', keys('nihao?'), { dict: DICT }).text, '你好?');
-  // Opt-in full-width punctuation converts ? , \ to Chinese marks.
   assert.equal(run('hanzi', keys('nihao?'), { dict: DICT, opts: { fullWidth: true } }).text, '你好？');
   assert.equal(run('hanzi', [...keys('nihao '), ',', '\\'], { dict: DICT, opts: { fullWidth: true } }).text, '你好，、');
   assert.equal(run('hanzi', ['!'], { opts: { fullWidth: false } }).text, '!');
@@ -113,7 +106,7 @@ test('paging and the highlight', () => {
 
 test('shortcuts pass; composition and Latin stand down', () => {
   const r = run('hanzi', ['a', { key: 'c', ctrl: true }], { dict: { a: [it('啊', 'a', 1)] } });
-  assert.equal(r.text, 'a');      // the buffer is written, then the shortcut runs
+  assert.equal(r.text, 'a');
   assert.ok(r.passed.includes('c'));
   let s = imeReduce(imeInitial('hanzi'), { type: 'composition', active: true }).state;
   assert.equal(imeReduce(s, { key: 'n' }).handled, undefined);
@@ -122,7 +115,6 @@ test('shortcuts pass; composition and Latin stand down', () => {
   assert.equal(s.latin, true);
   assert.equal(imeReduce(s, { key: 'n' }).handled, undefined);
   assert.equal(imeReduce(imeInitial('off'), { key: 'n' }).handled, undefined);
-  // A capital first letter is pinyin too ("Ni" at the start of a sentence), never left behind as Latin.
   const cap = imeReduce(imeInitial('hanzi'), { key: 'N' });
   assert.equal(cap.handled, true);
   assert.equal(imeReduce(cap.state, { key: 'i' }).state.buffer, 'Ni');
@@ -138,7 +130,6 @@ test('the mode toggles Off ↔ Hanzi and writes what was typed', () => {
   assert.equal(r.state.mode, 'off');
 });
 
-// Space held in Hanzi mode: it chooses on release; Space+digit picks candidate n.
 function chord(events, { dict = DICT, opts = {} } = {}) {
   let s = imeInitial('hanzi', opts), text = '';
   const step = (k) => {
@@ -157,20 +148,19 @@ const MANY = { ...DICT, nihao: [it('你好', 'nǐ hǎo', 5), it('你', 'nǐ', 2)
 
 test('Space tap commits the first candidate on release', () => {
   const r = chord([...seq('nihao'), 'v']);
-  assert.equal(r.text, '');            // nothing until Space comes up
+  assert.equal(r.text, '');
   assert.equal(r.state.spaceHeld, true);
   assert.equal(chord([...seq('nihao'), 'v', '^']).text, '你好');
 });
 
 test('Space+3 picks the third; the release commits nothing more', () => {
   const r = chord([...seq('nihao'), 'v', '3'], { dict: MANY });
-  assert.equal(r.text, '');             // 尼 consumed "ni": kept, "hao" left
+  assert.equal(r.text, '');
   assert.deepEqual(r.state.chosen.map((c) => c.text), ['尼']);
   const up = chord([...seq('nihao'), 'v', '3', '^'], { dict: MANY });
   assert.equal(up.text, '');
   assert.equal(up.state.buffer, 'hao');
   assert.equal(up.state.spaceHeld, false);
-  // A whole-input pick: written at once, the release adds nothing.
   assert.equal(chord([...seq('nihao'), 'v', '1', '^'], { dict: MANY }).text, '你好');
 });
 
@@ -190,7 +180,6 @@ test('a repeated Space keydown does not commit twice', () => {
   const r = chord([...seq('nihao'), 'v', { type: 'spaceDown', repeat: true }, 'v', '^', '^'], { dict: MANY });
   assert.equal(r.text, '你好');
   assert.equal(r.results.filter((x) => x.commit).length, 1);
-  // With nothing typed in Hanzi mode, holding Space absorbs repeats and inserts one space only on release.
   let s = imeInitial('hanzi');
   const d1 = imeReduce(s, { type: 'spaceDown' });
   assert.equal(d1.handled, true);
@@ -201,7 +190,6 @@ test('a repeated Space keydown does not commit twice', () => {
   const up = imeReduce(dRep.state, { type: 'spaceUp' });
   assert.equal(up.handled, true);
   assert.equal(up.commit, ' ');
-  // Holding Space with empty buffer + pressing a digit or letter inserts no space and fills buffer.
   const hold = imeReduce(imeInitial('hanzi'), { type: 'spaceDown' }).state;
   const digitHeld = imeReduce(hold, { key: '2' });
   assert.equal(digitHeld.handled, true);
@@ -216,15 +204,12 @@ test('arrow keys navigate candidates with coherent wrap and vertical page steppi
   let s = imeInitial('hanzi', { perPage: 5 });
   s = imeReduce(s, { key: 'a' }).state;
   s = imeReduce(s, { type: 'cands', input: 'a', items: many }).state;
-  // ArrowLeft from 0 wraps cleanly to last candidate (11, page 2).
   s = imeReduce(s, { key: 'ArrowLeft' }).state;
   assert.equal(s.sel, 11);
   assert.equal(s.page, 2);
-  // ArrowRight from last wraps back to 0 (page 0).
   s = imeReduce(s, { key: 'ArrowRight' }).state;
   assert.equal(s.sel, 0);
   assert.equal(s.page, 0);
-  // ArrowRight once -> col 1 (sel=1), ArrowDown steps vertically to page 1 col 1 (sel=6), then page 2 col 1 (sel=11), then wraps to page 0 col 1 (sel=1).
   s = imeReduce(s, { key: 'ArrowRight' }).state;
   assert.equal(s.sel, 1);
   s = imeReduce(s, { key: 'ArrowDown' }).state;
@@ -236,11 +221,9 @@ test('arrow keys navigate candidates with coherent wrap and vertical page steppi
   s = imeReduce(s, { key: 'ArrowDown' }).state;
   assert.equal(s.sel, 1);
   assert.equal(s.page, 0);
-  // ArrowUp wraps back to last page same column (sel=11).
   s = imeReduce(s, { key: 'ArrowUp' }).state;
   assert.equal(s.sel, 11);
   assert.equal(s.page, 2);
-  // Shift+1..9 (pickSlot) picks candidate on current page when composing, and is ignored when empty.
   const picked = imeReduce(s, { type: 'pickSlot', d: 2 });
   assert.equal(picked.handled, true);
   assert.equal(picked.commit, String.fromCharCode(0x4e00 + 11));
@@ -248,10 +231,8 @@ test('arrow keys navigate candidates with coherent wrap and vertical page steppi
 });
 
 test('mid-syllable tone digits and accented vowels wait cleanly without spacing', () => {
-  // Dead key passes through so Spanish/European keyboards can compose accented vowels like é.
   const mid = imeReduce(imeInitial('hanzi'), { key: 'z' }).state;
   assert.equal(imeReduce(mid, { key: 'Dead' }).handled, undefined);
-  // Typing zho1ngwén keeps all characters in the buffer without prematurely committing.
   let s = imeInitial('hanzi');
   for (const ch of 'zho1ngwén') {
     const out = imeReduce(s, { key: ch });
@@ -269,18 +250,14 @@ test('a letter rolled over a held Space takes Space\'s choice first', () => {
 });
 
 test('partial pick + Backspace emptying buffer never stalls Space or punctuation; comma/period commit directly', () => {
-  // Partial pick '你' from 'nihao' leaves buffer='hao', typing 'h' clears justChose so 4 Backspaces empty buffer cleanly.
   const emptyBuf = run('hanzi', [...seq('nihao'), 'ArrowRight', ' ', 'h', 'Backspace', 'Backspace', 'Backspace', 'Backspace'], { dict: DICT });
   assert.equal(emptyBuf.state.buffer, '');
   assert.deepEqual(emptyBuf.state.chosen.map((c) => c.text), ['你']);
-  // Space must immediately commit '你' without requiring a Latin character.
   const spaceOut = imeReduce(emptyBuf.state, { key: ' ' });
   assert.equal(spaceOut.wait, undefined);
   assert.equal(spaceOut.commit, '你');
-  // Comma and period must commit immediately instead of paging candidates.
   assert.equal(run('hanzi', [...seq('ni'), ','], { dict: DICT }).text, '你,');
   assert.equal(run('hanzi', [...seq('ni'), '.'], { dict: DICT }).text, '你.');
-  // spaceUp while waiting clears spaceHeld so a follow-up letter is not treated as a chord.
   let s = imeInitial('hanzi');
   for (const k of 'nihao') s = imeReduce(s, { key: k }).state;
   s = imeReduce(s, { type: 'spaceDown' }).state;
@@ -291,16 +268,13 @@ test('partial pick + Backspace emptying buffer never stalls Space or punctuation
 });
 
 test('holding Space after a chord choice never leaks Space repeat or digits until Space is lifted', () => {
-  // Type nihao, hold Space, press 1 (commits 你好), then Space key-repeats and another digit is pressed before Space is lifted
   const r = chord([...seq('nihao'), 'v', '1', { type: 'spaceDown', repeat: true }, '2', '3', '^'], { dict: MANY });
   assert.equal(r.text, '你好');
   assert.equal(r.state.spaceHeld, false);
   assert.equal(r.state.chord, false);
-  // Every event after Space was held down must be handled (no leaked space or digit)
-  assert.equal(r.results[6].handled, true); // spaceDown repeat
-  assert.equal(r.results[7].handled, true); // '2' while spaceHeld
-  assert.equal(r.results[8].handled, true); // '3' while spaceHeld
-  // Once Space is lifted, digits are read normally again
+  assert.equal(r.results[6].handled, true);
+  assert.equal(r.results[7].handled, true);
+  assert.equal(r.results[8].handled, true);
   const afterLift = imeReduce(r.state, { key: '4' });
   assert.equal(afterLift.handled, undefined);
 });

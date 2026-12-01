@@ -1,9 +1,3 @@
-// Browser check of moving and resizing floating windows from anywhere on them, as in a
-// tiling window manager (Chromium, after a web build): Ctrl + drag moves the Ask AI
-// window, Ctrl + right-button drag resizes it from the corner nearest the pointer, the place is
-// remembered, a drag that starts on a button does not press it, and text fields keep
-// their own clicks.
-//   node tools/window_keys_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -22,7 +16,6 @@ const drag = async (key, from, by, button = 'left') => {
   await p.mouse.move(from.x + by.x, from.y + by.y, { steps: 8 }); await p.mouse.up({ button });
   await p.keyboard.up(key);
 };
-// The panel's body, away from its head and edges.
 const inside = (r, fx, fy) => ({ x: r.x + r.w * fx, y: r.y + r.h * fy });
 
 let r0 = await box();
@@ -41,7 +34,6 @@ console.log('· Ctrl + drag moved the window');
 const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('notecomplete-chat-window:screen')));
 assert.ok(Math.abs(saved.width - r3.w) < 1 && Math.abs(saved.height - r3.h) < 1, 'the size is remembered');
 
-// A Ctrl + drag that starts on a head button (put away) moves the window and does not press it.
 const away = await p.locator('#chatPanel .window-away').boundingBox();
 await drag('Control', { x: away.x + away.width / 2, y: away.y + away.height / 2 }, { x: -30, y: 20 });
 assert.equal(await p.evaluate(() => document.getElementById('chatPanel').classList.contains('in-tray')), false, 'the button under the drag was not pressed');
@@ -49,8 +41,6 @@ const r4 = await box();
 assert.ok(Math.abs(r4.x - (r3.x - 30)) < 2, 'it moved instead');
 console.log('· a drag starting on a button moved the window without pressing it');
 
-// Shift-click in the question field still selects text there; the window stays put.
-// (The question field is hidden in the web app without an AI tool: a field like it stands in.)
 await p.evaluate(() => { const t = document.createElement('textarea'); t.id = 'probeField'; t.style.cssText = 'display:block;width:200px;height:40px'; document.querySelector('#chatPanel .chat-head').after(t); });
 const field = p.locator('#probeField');
 {

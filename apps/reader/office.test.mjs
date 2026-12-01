@@ -17,7 +17,6 @@ test('CSV fields keep quoted commas, newlines and doubled quotes', () => {
   assert.deepEqual(parseDelimited('a,,c\n\n"",x'), [['a', '', 'c'], [''], ['', 'x']]);
   assert.deepEqual(parseDelimited('﻿a;b\rc;d', ';'), [['a', 'b'], ['c', 'd']]);
   assert.deepEqual(parseDelimited('a\t"b\tc"\n', '\t'), [['a', 'b\tc']]);
-  // An unterminated quote keeps the rest of the file in its field.
   assert.deepEqual(parseDelimited('a,"b\nc'), [['a', 'b\nc']]);
 });
 
@@ -50,7 +49,6 @@ test('grids drop empty edges, escape Markdown and say where they were cut', () =
   assert.equal(lines[0].split(' | ').length, MAX_COLUMNS);
   assert.match(text, /\*Showing the first 1000 of 1200 rows and the first 50 of 60 columns\.\*$/);
   assert.match(gridMarkdown(Array.from({ length: 300000 }, () => ['x'])), /of 300000 rows\.\*$/);
-  // A stated size larger than the cells that hold anything is not a cut.
   assert.doesNotMatch(gridMarkdown([['a']], { totalRows: 1048576, totalColumns: 16384 }), /Showing/);
 });
 
@@ -96,7 +94,6 @@ test('ODT content.xml becomes Markdown: headings, styles, links, lists, tables, 
     '[^1]: Salvo rozamiento.',
     '',
   ].join('\n'));
-  // Deleted text from tracked changes is left out.
   assert.doesNotMatch(odfToMarkdown(ODT_CONTENT), /borrado/);
 });
 
@@ -155,7 +152,6 @@ test('HTML (as mammoth writes it) becomes Markdown', () => {
     '',
     '1. primero',
     '',
-    // A merged cell (colspan) keeps the table as HTML (html-table.js renders it).
     '<table>',
     '<thead>',
     '<tr><th colspan="2">Cabecera</th></tr>',
@@ -168,7 +164,6 @@ test('HTML (as mammoth writes it) becomes Markdown', () => {
     '\\[Image: Gráfico\\] \\[1\\] [link](http://e.com/a%20b) ~~old~~',
     '',
   ].join('\n'));
-  // mammoth's footnotes and endnotes, listed at the end, become Markdown footnotes.
   const notes = '<p>Ouch<sup><a href="#footnote-1" id="footnote-ref-1">[1]</a></sup>.<sup><a href="#endnote-2" id="endnote-ref-2">[2]</a></sup></p>'
     + '<ol><li id="footnote-1"><p> A tachyon. <a href="#footnote-ref-1">↑</a></p></li></ol><ol><li id="endnote-2"><p> Fin. <a href="#endnote-ref-2">↑</a></p></li></ol>';
   assert.equal(htmlToMarkdown(notes), 'Ouch[^1].[^2]\n\n[^1]: A tachyon.\n[^2]: Fin.\n');
@@ -241,7 +236,6 @@ test('office files open as converted Markdown text documents', async () => {
   assert.equal(doc.kind, 'text');
   assert.equal(doc.converted, true);
   assert.match(doc.text, /\*\*energía\*\*/);
-  // Plain text files are untouched.
   const txt = await prepareDocument(new File(['a,b'], 'x.txt'));
   assert.equal(txt.converted, undefined);
   assert.equal(txt.text, 'a,b');
@@ -269,7 +263,6 @@ test('an .odt keeps its pictures as files linked from the Markdown', async () =>
   const { markdown, images } = await odtDocument(odt({ pictures: { 'Pictures/foto 1.png': PNG, 'Pictures/dibujo.emf': new Uint8Array([1, 2]) } }), folder);
   assert.deepEqual(images.map((i) => [i.path, i.type, i.bytes.length]), [[`${folder}/image1.png`, 'image/png', PNG.length]]);
   assert.match(markdown, /!\[Gráfica de Pictures\/foto 1\.png\]\(Apuntes_files\/image1\.png\)/);
-  // A picture a browser cannot show stays a named placeholder.
   assert.match(markdown, /\\\[Image: Gráfica de Pictures\/dibujo\.emf\\\]/);
 });
 
@@ -289,7 +282,6 @@ test('an office file opened by name reports its picture folder', async () => {
   assert.deepEqual((await officeDocument('x.csv', new TextEncoder().encode('a,b\n1,2'))).images, []);
 });
 
-// Minimal OLE2 Compound File Binary builder for testing legacy .doc and .ppt readers.
 function buildCfb(streams) {
   const secSize = 512, ENDOFCHAIN = 0xfffffffe, FREESECT = 0xffffffff, FATSECT = 0xfffffffd;
   const sectors = [];
@@ -297,7 +289,6 @@ function buildCfb(streams) {
   const entries = [{ name: 'Root Entry', type: 5, start: ENDOFCHAIN, size: 0 }];
   for (const [name, data] of Object.entries(streams)) {
     const buf = data instanceof Uint8Array ? data : new Uint8Array(data);
-    // Keep streams >= 4096 bytes so they live in regular FAT sectors (simpler fixture).
     const paddedLen = Math.max(4096, Math.ceil(buf.length / secSize) * secSize);
     const nSec = paddedLen / secSize;
     const start = sectors.length;
@@ -318,7 +309,7 @@ function buildCfb(streams) {
     for (let i = 0; i < e.name.length; i++) dv.setUint16(off + i * 2, e.name.charCodeAt(i), true);
     dv.setUint16(off + 64, (e.name.length + 1) * 2, true);
     dir[off + 66] = e.type;
-    dir[off + 67] = 1; // black
+    dir[off + 67] = 1;
     dv.setUint32(off + 68, 0xffffffff, true);
     dv.setUint32(off + 72, 0xffffffff, true);
     dv.setUint32(off + 76, idx === 0 && entries.length > 1 ? 1 : 0xffffffff, true);
@@ -341,7 +332,7 @@ function buildCfb(streams) {
   const hv = new DataView(header.buffer);
   hv.setUint16(24, 0x003e, true); hv.setUint16(26, 0x0003, true); hv.setUint16(28, 0xfffe, true);
   hv.setUint16(30, 9, true); hv.setUint16(32, 6, true);
-  hv.setUint32(44, 1, true); // FAT sectors
+  hv.setUint32(44, 1, true);
   hv.setUint32(48, dirSec, true);
   hv.setUint32(56, 4096, true);
   hv.setUint32(60, ENDOFCHAIN, true);
@@ -364,7 +355,6 @@ test('pure-JS .docx fallback parses OOXML headings, styles, lists, tables, links
   assert.match(res.markdown, /\[Sitio\]\(https:\/\/example\.com\/a\)/);
   assert.match(res.markdown, /!\[Esquema del circuito\]\(Informe_files\/image1\.png\)/);
   assert.equal(res.images.length, 1);
-  // officeDocument works in Node even without window.mammoth by using docxXmlDocument!
   const direct = await officeDocument('Informe.docx', docx());
   assert.match(direct.markdown, /^# Informe trimestral\n/);
 });
@@ -380,30 +370,29 @@ test('RTF documents convert formatting, Unicode, accents, hyperlinks and tables 
 });
 
 test('legacy .doc converts OLE2 WordDocument piece table (UTF-16 & CP1252, fields, tables) and disguised RTF/HTML', async () => {
-  // Build a real Word 97-2003 FIB + 0Table PlcPcd with UTF-16LE text including a field and a table.
   const text = 'Tema 1\rHola \x13 HYPERLINK "x" \x14mundo\x15 con ñ\rA\x07B\x07\x07\r1\x072\x07\x07\r';
   const textOffset = 0x400;
   const word = new Uint8Array(Math.max(4096, textOffset + text.length * 2 + 16));
   const wv = new DataView(word.buffer);
-  wv.setUint16(0, 0xa5ec, true); // wIdent
-  wv.setUint16(2, 0x00c1, true); // nFib (Word 97)
-  wv.setUint16(10, 0x0000, true); // flags -> 0Table, not encrypted
-  wv.setUint16(32, 14, true); // csw
-  wv.setUint16(34 + 28, 22, true); // cslw at 0x3E
-  wv.setUint32(0x4c, text.length, true); // ccpText
-  wv.setUint16(0x98, 93, true); // cbRgFcLcb
-  wv.setUint32(0x1a2, 0, true); // fcClx = 0 in 0Table
-  const pcdtLen = 4 * 2 + 8; // 2 CPs + 1 PCD = 16 bytes
-  wv.setUint32(0x1a6, 1 + 4 + pcdtLen, true); // lcbClx
+  wv.setUint16(0, 0xa5ec, true);
+  wv.setUint16(2, 0x00c1, true);
+  wv.setUint16(10, 0x0000, true);
+  wv.setUint16(32, 14, true);
+  wv.setUint16(34 + 28, 22, true);
+  wv.setUint32(0x4c, text.length, true);
+  wv.setUint16(0x98, 93, true);
+  wv.setUint32(0x1a2, 0, true);
+  const pcdtLen = 4 * 2 + 8;
+  wv.setUint32(0x1a6, 1 + 4 + pcdtLen, true);
   for (let i = 0; i < text.length; i++) wv.setUint16(textOffset + i * 2, text.charCodeAt(i), true);
 
   const tbl = new Uint8Array(4096);
   const tv = new DataView(tbl.buffer);
-  tbl[0] = 0x02; // clxt = Pcdt
+  tbl[0] = 0x02;
   tv.setUint32(1, pcdtLen, true);
-  tv.setUint32(5, 0, true); // cp0
-  tv.setUint32(9, text.length, true); // cp1
-  tv.setUint32(13 + 2, textOffset, true); // fc (bit 30 = 0 -> UTF-16LE)
+  tv.setUint32(5, 0, true);
+  tv.setUint32(9, text.length, true);
+  tv.setUint32(13 + 2, textOffset, true);
 
   const bytes = buildCfb({ WordDocument: word, '0Table': tbl });
   assert.ok(parseCfb(bytes).get('WordDocument'));
@@ -412,7 +401,6 @@ test('legacy .doc converts OLE2 WordDocument piece table (UTF-16 & CP1252, field
   assert.match(res.markdown, /Hola mundo con ñ/);
   assert.match(res.markdown, /\| A \| B \|\n\| --- \| --- \|\n\| 1 \| 2 \|/);
 
-  // RTF disguised as .doc
   const rtfDoc = await docDocument(new TextEncoder().encode('{\\rtf1 Disguised {\\b RTF} doc}'));
   assert.match(rtfDoc.markdown, /Disguised \*\*RTF\*\* doc/);
 });
@@ -522,7 +510,7 @@ test('fileCoverSvg provides crisp icon covers for MP3, MP4, Office, EPUB and Jup
   assert.equal(hasStaticFileCover('song.mp3'), true);
   assert.equal(hasStaticFileCover('movie.mp4'), true);
   assert.equal(hasStaticFileCover('report.docx'), true);
-  assert.equal(hasStaticFileCover('archive.zip'), false); // zip may be a Goodnotes notebook
+  assert.equal(hasStaticFileCover('archive.zip'), false);
   assert.equal(fileCoverSvg('notes.pdf'), null);
   assert.equal(isAudioName('a.mp3'), true);
   assert.equal(isAudioName('a.flac'), true);
@@ -537,9 +525,7 @@ test('fileCoverSvg provides crisp icon covers for MP3, MP4, Office, EPUB and Jup
   assert.equal(isOfficeName('h.ipynb'), true);
 });
 
-// ---- Merged cells ------------------------------------------------------------------------
 
-// A small .docx whose table merges "Tema" across two columns and "Q1" down two rows.
 function mergedDocx() {
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const tc = (text, pr = '') => `<w:tc>${pr ? `<w:tcPr>${pr}</w:tcPr>` : ''}<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
@@ -568,15 +554,12 @@ const MERGED_DOCX_HTML = [
 
 test('tables with merged cells become HTML tables; others stay pipe tables', () => {
   assert.equal(tableBlock([['a', 'b'], ['1', '2']]), '| a | b |\n| --- | --- |\n| 1 | 2 |');
-  // Merges that do not fit, cover one cell or overlap are dropped.
   assert.equal(tableBlock([['a', 'b'], ['1', '2']], [[0, 0, 1, 1], [5, 0, 2, 2]]), '| a | b |\n| --- | --- |\n| 1 | 2 |');
   assert.equal(tableBlock([['A', '', 'B'], ['x', 'y', 'z'], ['"q" & <r>', 'w', 'v']], [[0, 0, 1, 2], [1, 2, 2, 1], [0, 1, 2, 1]]), [
     '<table>', '<thead>', '<tr><th colspan="2">A</th><th>B</th></tr>', '</thead>', '<tbody>',
     '<tr><td>x</td><td>y</td><td rowspan="2">z</td></tr>', '<tr><td>&quot;q&quot; &amp; &lt;r&gt;</td><td>w</td></tr>', '</tbody>', '</table>',
   ].join('\n'));
-  // A header cell reaching down takes the rows it covers into the header.
   assert.match(tableBlock([['A', 'B'], ['', 'c'], ['d', 'e']], [[0, 0, 2, 1]]), /<thead>\n<tr><th rowspan="2">A<\/th><th>B<\/th><\/tr>\n<tr><th>c<\/th><\/tr>\n<\/thead>/);
-  // HTML rows (as mammoth writes them) on a grid: covered spots null.
   const grid = spanGrid([[{ cell: 'a', rs: 2 }, { cell: 'b', cs: 2 }], [{ cell: 'c' }, { cell: 'd' }]]);
   assert.deepEqual([...grid], [['a', 'b', null], [null, 'c', 'd']]);
   assert.deepEqual(grid.merges, [[0, 0, 2, 1], [0, 1, 1, 2]]);
@@ -599,7 +582,6 @@ test('.xlsx, .xls and .ods keep merged cells', () => {
       '<tr><td rowspan="2">A</td><td>1</td><td rowspan="2">3</td></tr>', '<tr><td>2</td></tr>', '</tbody>', '</table>', '',
     ].join('\n'), bookType);
   }
-  // Merges reaching past the rows shown are cut to them.
   assert.match(gridMarkdown([['a', 'b'], ['c', 'd']], { merges: [[1, 0, 5, 2]] }), /<td colspan="2">c<\/td>/);
 });
 

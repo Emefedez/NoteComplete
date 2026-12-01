@@ -1,12 +1,5 @@
-// Chinese flashcards (docs/CHINESE-INPUT.md §10): vocabulary cards from Chinese text, the Anki
-// layouts for them and the characters a deck has for writing practice. Pure; study.js's deck
-// model { front, back, page } plus an optional `zh: { hanzi, pinyin, gloss, level }`.
-//   vocabCards(annotations, lookups, { levels }) → [{ front: "你好", back: "nǐ hǎo — hello · HSK 1", zh }]
-//   ankiChinese(deck, cards, "plain" | "ruby" | "furigana" | "fields") → Anki text import
-//   deckHanzi(cards, { levels }) → ["你", "好"]; levelsIn(cards) → [0, 1, 2]
 export const HAN = /\p{Script=Han}/u;
 export const hasHan = (s) => HAN.test(String(s ?? ''));
-// HSK 1–6, and the 2021 levels 7–9 as one.
 export const levelLabel = (level) => (!level ? '' : level >= 7 ? 'HSK 7–9' : `HSK ${level}`);
 export const LEVELS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -14,7 +7,6 @@ export function cardBack({ pinyin = '', gloss = '', level = 0 } = {}) {
   const head = [pinyin, gloss].filter(Boolean).join(' — ');
   return level ? `${head}${head ? ' · ' : ''}${levelLabel(level)}` : head;
 }
-// The fields back out of a card's back (cards saved without `zh`, or edited).
 export function parseBack(back) {
   let text = String(back ?? '').trim(), level = 0;
   const m = /(?:^|\s·\s)HSK (\d)(?:–9)?$/.exec(text);
@@ -22,8 +14,6 @@ export function parseBack(back) {
   const at = text.indexOf(' — ');
   return at < 0 ? { pinyin: text, gloss: '', level } : { pinyin: text.slice(0, at).trim(), gloss: text.slice(at + 3).trim(), level };
 }
-// A card's Chinese fields, or null when its front is not a Chinese word. Read from the card as
-// it is now (it may have been edited); `zh` only adds the level a back without one lost.
 export function cardZh(card) {
   const front = String(card?.front ?? '').trim();
   if (!hasHan(front) || /\s/.test(front) || [...front].length > 12) return null;
@@ -31,14 +21,11 @@ export function cardZh(card) {
   return { hanzi: front, ...back, level: back.level || (card.zh?.hanzi === front ? card.zh.level || 0 : 0) };
 }
 
-// The best dictionary entry for a word read as `pinyin` ("nǐ hǎo"): that reading's, else the first.
 export function entryFor(lookup, pinyin = '') {
   const entries = lookup?.entries || [];
   const want = String(pinyin).toLowerCase();
   return entries.find((e) => e.pinyin?.toLowerCase() === want) || entries[0] || null;
 }
-// Every word of the text once, in order: annotate() runs, glossed from `lookups` (Map word →
-// lookup()). `levels`: the HSK levels to keep (0 = words of no level); null keeps all.
 export function vocabWords(annotations, lookups = new Map(), { levels = null } = {}) {
   const seen = new Set(), out = [];
   for (const a of annotations || []) {
@@ -56,14 +43,11 @@ export function vocabWords(annotations, lookups = new Map(), { levels = null } =
 export const vocabCard = (w) => ({ front: w.hanzi, back: cardBack(w), zh: { hanzi: w.hanzi, pinyin: w.pinyin, gloss: w.gloss, level: w.level || 0 } });
 export const vocabCards = (annotations, lookups, opts) => vocabWords(annotations, lookups, opts).map(vocabCard);
 
-// The HSK levels of a deck's Chinese cards (0: no level), lowest first.
 export function levelsIn(cards) {
   const set = new Set();
   for (const c of cards || []) { const z = cardZh(c); if (z) set.add(Math.min(z.level || 0, 7)); }
   return [...set].sort((a, b) => a - b);
 }
-// The characters of a deck's Chinese cards, each once, in order, with the reading they first
-// had: [{ char, pinyin, level }].
 export function deckHanzi(cards, { levels = null } = {}) {
   const seen = new Set(), out = [];
   for (const c of cards || []) {
@@ -79,9 +63,6 @@ export function deckHanzi(cards, { levels = null } = {}) {
   return out;
 }
 
-// Anki's text import. "plain": the deck's own front/back (study.js ankiText's layout); "ruby":
-// front <ruby>你好<rt>nǐ hǎo</rt></ruby>, back the meaning; "furigana": front 你好[nǐhǎo] for
-// Anki's {{furigana:}} filter; "fields": three fields Hanzi / Pinyin / Meaning (+ tags).
 const cell = (s) => String(s ?? '').replace(/\t/g, '    ').replace(/\r?\n/g, '<br>');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const meaning = (z) => [z.gloss, levelLabel(z.level)].filter(Boolean).join(' · ');

@@ -1,22 +1,9 @@
-// Writing practice (docs/CHINESE-INPUT.md §7.2, §7.4): trace a character stroke by stroke with
-// the pen, a finger or the mouse, checked like Hanzi Writer's quiz. A stroke is accepted when it
-// lies along the expected median, starts and ends near its ends, goes the same way, has about
-// its length, and fits it better than any other stroke still to write. After 2 misses on a
-// stroke it flashes as a hint. Results go to IndexedDB "notecomplete-chinese", store "practice":
-// { char, at, mistakes, strokes: [misses per stroke] }.
-//
-//   const p = practise(host, { char: '你', onDone: (r) => … });   // r = { char, mistakes, strokes, at }
-//   p.ready; p.reset(); p.hint(); p.destroy();
-//   scoreStroke(points, medians, index, { from }) → { ok, avg, start, end, cos, ratio, closest }
 import { glyphSvg, gridSvg, dist, pathLength, fromScreen } from './stroke-svg.js';
 import { strokeData } from './strokes.js';
 import { withStore } from './db.js';
 
-// In the 1024 box. Hanzi Writer's: 350 × 0.5 average distance once the first stroke is in or
-// an outline shows, 250 at the ends; length as in §7.2, both lengths + 25 so dots are fair.
 export const LIMITS = { avg: 175, ends: 250, ratio: [0.5, 1.8], points: 32 };
 
-// `points` spaced evenly along a polyline (n of them).
 export function resample(points, n = LIMITS.points) {
   const pts = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0);
   if (pts.length < 2) return Array.from({ length: n }, () => [...(pts[0] || [0, 0])]);
@@ -37,7 +24,6 @@ const toSegment = (p, a, b) => {
   const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 };
-// Mean distance from the drawn points to the median line.
 export function averageDistance(points, median) {
   if (median.length < 2) return points.reduce((n, p) => n + dist(p, median[0] || [0, 0]), 0) / points.length;
   return points.reduce((n, p) => { let best = Infinity; for (let i = 1; i < median.length; i++) best = Math.min(best, toSegment(p, median[i - 1], median[i])); return n + best; }, 0) / points.length;
@@ -53,8 +39,6 @@ function measure(user, median) {
 }
 const fits = (r) => r.avg <= LIMITS.avg && r.start <= LIMITS.ends && r.end <= LIMITS.ends && r.cos > 0 && r.ratio >= LIMITS.ratio[0] && r.ratio <= LIMITS.ratio[1];
 const badness = (r) => r.avg + (r.start + r.end) / 2;
-// Is `points` (the 1024 box, y up, in the order drawn) stroke `index` of `medians`? `from`: the
-// first stroke still to write (default `index`): strokes from it on compete for the drawing.
 export function scoreStroke(points, medians, index, { from = index } = {}) {
   const median = medians?.[index];
   if (!median?.length || !points?.length) return { ok: false, avg: Infinity, start: Infinity, end: Infinity, cos: 0, ratio: 0, closest: null };
@@ -69,11 +53,8 @@ export function scoreStroke(points, medians, index, { from = index } = {}) {
   return { ok: fits(own) && closest === index, ...own, closest };
 }
 
-// Practice results, stored.
 export const recordPractice = (result) => withStore('practice', 'readwrite', (s) => s.add({ char: result.char, at: result.at || Date.now(), mistakes: result.mistakes, strokes: result.strokes }));
 
-// `char`, `data` (loaded when missing), `size`, `grid`, `outline` (grey character to trace),
-// `record` (store the result), `onStroke(score, index)`, `onDone(result)`, `hintAfter` (misses).
 export function practise(host, { char, data = null, size = 260, grid = 'mi', outline = true, record = true, hintAfter = 2, colour = '#1f2328', ink = '#245dc4', hintColour = '#7fb0ff', onStroke = null, onDone = null } = {}) {
   const el = document.createElement('div');
   el.className = 'hz-practice';
@@ -109,7 +90,7 @@ export function practise(host, { char, data = null, size = 260, grid = 'mi', out
   function down(e) {
     if (finished || drawing || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
-    try { svg.setPointerCapture(e.pointerId); } catch { /* Synthetic. */ }
+    try { svg.setPointerCapture(e.pointerId); } catch {   }
     drawing = { id: e.pointerId, pts: [local(e)] };
     const ink = svg.querySelector('.hz-ink');
     const move = (m) => {

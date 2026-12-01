@@ -37,7 +37,6 @@ test('buildOdtBytes generates a valid ODT zip with positioned editable text fram
     ],
   });
 
-  // Valid PK zip header
   assert.equal(bytes[0], 0x50);
   assert.equal(bytes[1], 0x4b);
   const text = new TextDecoder().decode(bytes);

@@ -6,7 +6,7 @@ test('the syllable table', () => {
   assert.equal(new Set(SYLLABLE_LIST).size, SYLLABLE_LIST.length);
   for (const s of ['lü', 'nüe', 'lüe', 'r', 'ê', 'm', 'n', 'ng', 'hm', 'hng', 'zhuang', 'er']) assert.ok(SYLLABLES.has(s), s);
   assert.ok(SYLLABLE_LIST.length > 400);
-  assert.equal(SYLLABLE_LIST[0], 'a'); // ids are indexes; the order is frozen
+  assert.equal(SYLLABLE_LIST[0], 'a');
   assert.ok(Object.isFrozen(SYLLABLE_LIST));
 });
 

@@ -1,22 +1,13 @@
-// Newer versions in Google Drive. Opening a Drive note from Recent asks Drive for the
-// newest file with its name in its folder (Noteful backups upload new files instead
-// of updating old ones). When it differs from the kept copy, the user picks: open
-// the Drive version, keep their copy, keep both, or compare them page by page side by
-// side first. Taking a new version offers to bring the old one's flashcards, quizzes
-// and Markdown notes along (they are stored per version of the file).
 import { backgroundPlacement } from './pdf-background.js';
 import { sideDocument } from './side-document.js';
 
 const $ = id => document.getElementById(id);
 
-// Pages aligned by their longest common run (like a text diff): unchanged pages pair up,
-// a removed run next to an added run counts as changed pages.
 export function pageDiff(left, right) {
   const n = left.length, m = right.length;
   const lcs = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
     lcs[i][j] = left[i] === right[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-  // Walk the table: same pages, or a page only on one side.
   const walk = [];
   let i = 0, j = 0;
   while (i < n || j < m) {
@@ -24,7 +15,6 @@ export function pageDiff(left, right) {
     else if (j >= m || (i < n && lcs[i + 1][j] >= lcs[i][j + 1])) walk.push({ type: 'removed', left: i++ });
     else walk.push({ type: 'added', right: j++ });
   }
-  // Between two same pages, removed and added pages pair up as changed pages.
   const steps = [];
   for (let k = 0; k < walk.length;) {
     if (walk[k].type === 'same') { steps.push(walk[k++]); continue; }
@@ -37,7 +27,6 @@ export function pageDiff(left, right) {
   return steps;
 }
 
-// A page's identity for the diff: its drawing plus which PDF page sits behind it.
 export function pageHash(view) {
   const text = `${view.svg}|${view.pdf_background ? `${view.pdf_background.page_index}:${JSON.stringify(view.pdf_background.rect || null)}` : ''}`;
   let h = 0x811c9dc5;
@@ -45,7 +34,6 @@ export function pageHash(view) {
   return h.toString(16);
 }
 
-// Study material stored per version (fingerprint): what there is, and copying it over.
 export const STUDY = [['decks', 'Flashcard decks'], ['quizzes', 'Quizzes'], ['notes', 'Markdown notes'], ['recordings', 'Recordings added here']];
 export async function studyCounts(store, fingerprint) {
   const out = {};
@@ -74,7 +62,6 @@ export async function carryStudy(store, from, to, kinds) {
   }
 }
 
-// A page as an image URL (SVG with its PDF page behind it), for the side-by-side view.
 async function pageImage(side, view, width) {
   const holder = document.createElement('div');
   holder.innerHTML = view.svg;
@@ -98,14 +85,12 @@ const mb = bytes => `${(Number(bytes || 0) / 1048576).toFixed(1)} MB`;
 
 export function versionChooser({ library, drive, dropbox = null, open, status, fingerprint }) {
   let warned = false;
-  // Choices resolve one promise; the dialogs are plain <dialog>s in index.html.
   const choose = (dialog, buttons) => new Promise(resolve => {
     for (const [id, value] of Object.entries(buttons)) $(id).onclick = () => { dialog.close(); resolve(value); };
     dialog.oncancel = () => resolve('cancel');
     dialog.showModal();
   });
 
-  // Offer to bring flashcards, quizzes and notes from the old version; returns when done.
   async function offerStudy(oldFile, newFile) {
     const [from, to] = await Promise.all([fingerprint(oldFile), fingerprint(newFile)]);
     if (!from || !to || from === to) return;
@@ -136,7 +121,6 @@ export function versionChooser({ library, drive, dropbox = null, open, status, f
     return result;
   }
 
-  // Side by side, page by page: unchanged pages are counted, the rest shown in pairs.
   async function compareFiles({ title, leftLabel, rightLabel, localFile, remoteFile, remoteName = 'updated copy' }) {
     const dialog = $('compareDialog'), rows = $('compareRows'), urls = [];
     $('compareTitle').textContent = `Compare “${String(title || '').replace(/\.(noteful|nfedit|notecomp)$/i, '')}”`;
@@ -208,9 +192,6 @@ export function versionChooser({ library, drive, dropbox = null, open, status, f
     return { choice, remoteFile };
   }
 
-  // Opening a Drive or Dropbox note from Recent: true when handled here (opened or cancelled).
-  // `force` (⋯ → Check Drive/Dropbox for updates) always answers, compares by content and
-  // not only by date, and says so when the kept copy is already the newest.
   async function openRecent(entry, local, { force = false } = {}) {
     if (entry.source !== 'drive' && entry.source !== 'dropbox') return false;
     const isDropbox = entry.source === 'dropbox';
@@ -235,7 +216,6 @@ export function versionChooser({ library, drive, dropbox = null, open, status, f
         entry.md5 = await library.md5(new Uint8Array(await local.arrayBuffer()));
         await library.store.set('entries', entry.key, entry);
       }
-      // Same content under a new Drive file: adopt it quietly.
       if (newest.md5Checksum && newest.md5Checksum === entry.md5) {
         if (newest.id !== entry.driveId) await library.cached(newest).catch(() => null);
         if (force) status(`${entry.name} is up to date: the copy on this device matches Drive (${when(newest.modifiedTime)}).`);
@@ -249,7 +229,6 @@ export function versionChooser({ library, drive, dropbox = null, open, status, f
         return force;
       }
     }
-    // A forced check trusts a different checksum/rev over the dates (an upload can keep an old date).
     const differs = force && (isDropbox
       ? ((newest.contentHash && entry.contentHash && newest.contentHash !== entry.contentHash) || (newest.rev && entry.rev && newest.rev !== entry.rev))
       : (newest.md5Checksum && entry.md5 && newest.md5Checksum !== entry.md5));
@@ -272,7 +251,6 @@ export function versionChooser({ library, drive, dropbox = null, open, status, f
     try {
       remoteFile ||= await fetchRemote(provider, newest);
       await offerStudy(local, remoteFile);
-      // Using the remote version replaces the kept copy; keeping both leaves it in Recent.
       if (choice === 'drive') await library.forget(entry.key, { deleteFile: true });
       const opened = await library.entry(newest);
       await open(remoteFile, opened);

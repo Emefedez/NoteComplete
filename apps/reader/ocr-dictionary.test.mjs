@@ -31,7 +31,6 @@ const words = makeLexicon([{ frequencies: spanish, all: new Set(['el', 'la', 'ca
 const both = makeLexicon([{ frequencies: spanish, all: new Set(['el', 'la', 'cache']) }, { frequencies: english, all: new Set(['the', 'working', 'cache', 'framework']) }]);
 test('a common word is never changed', () => {
   for (const w of ['memoria', 'Dirección', 'caché.', 'el', 'esta', 'está']) assert.equal(correctWord(w, words), null, w);
-  // Not common, but a word of the language: not turned into a common one ("coche").
   assert.equal(correctWord('caché', words), null);
   assert.equal(correctWord('mitocondria', words), null);
 });
@@ -83,7 +82,6 @@ test('deep mode picks the word most likely meant, by how common it is and what t
   assert.equal(deepCorrect('caché', both, 60), null, 'a word with the accent the engine saw');
   assert.equal(deepCorrect('memoria', both, 60), null);
   assert.equal(deepCorrect('CPU', both, 60), null);
-  // Another pass's reading counts: a real word read there wins over a near-miss here.
   assert.equal(deepCorrect('memorla', both, 60, ['memoria']), 'memoria');
 });
 test('deep correction keeps the reading for Find', () => {

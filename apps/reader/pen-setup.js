@@ -1,12 +1,6 @@
-// View → Pen button… (learns what this pen's side button sends in this browser, with
-// pen-button.js profileFrom, plus the opt-in long-press and an off switch) and the pen test
-// dialog that logs every pointer, touch and key event the pen produces.
-// app.js wires them in with penSetup(); `app.penProfile` is the profile the pen tools use.
 import { PROFILE_KEY, describeProfile, penButtonDetector, profileFrom } from "./pen-button.js";
 
 export function penSetup({ $, closeMenus, fields, status, app }) {
-  // View → Pen button…: learns what this pen's side button sends in this browser
-  // (pen-button.js profileFrom), plus the opt-in long-press and an off switch.
   let penSetupRun = 0, penSetupFound = null;
   function openPenSetup() {
     closeMenus();
@@ -29,15 +23,11 @@ export function penSetup({ $, closeMenus, fields, status, app }) {
       const tick = () => (run !== penSetupRun || until() || Date.now() - started > ms ? done() : setTimeout(tick, 50));
       tick();
     });
-    // Hovering means no pointerdown since the last pointerup (Android reports the button as
-    // buttons 1 while hovering, the same as a touching tip).
     let touching = false;
     const down = (e) => { if (e.pointerType === "pen") touching = true; };
     const up = (e) => { if (e.pointerType === "pen") touching = false; };
-    // Presses as the app will see them: a hover rising edge, or an entry with the button held.
     const probe = penButtonDetector();
     seen.presses = [];
-    // What the pen sends, live, so a step that seems to do nothing says why.
     const live = (e, type) => {
       if (phase === "baseline" || phase === "press") $("penSetupResult").textContent = `Pen ${type === "pointerleave" ? "out of range" : touching ? "touching" : "hovering"} · buttons ${e.buttons} · presses seen: ${seen.presses.length}`;
     };
@@ -92,13 +82,11 @@ export function penSetup({ $, closeMenus, fields, status, app }) {
   };
   $("penSetupSave").onclick = () => {
     const profile = { ...(penSetupFound || app.penProfile || { v: 1 }), v: 1, longPress: $("penSetupLongPress").checked, off: $("penSetupOff").checked };
-    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* Kept for this session only. */ }
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {   }
     app.penProfile = profile;
     $("penSetupDialog").close();
     status(profile.off ? "Pen button off." : "Pen button saved.");
   };
-  // Help → Test pen and stylus: what the browser reports for a pen (its type, buttons and
-  // pressure), so a pen button that does not open the quick menu can be told apart.
   {
     const pad = $("penTestPad"), log = $("penTestLog"), lines = [];
     const note = (text) => {
@@ -108,7 +96,6 @@ export function penSetup({ $, closeMenus, fields, status, app }) {
     };
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerover", "pointerout"])
       pad.addEventListener(type, (e) => {
-        // Entering and leaving between the box's own children are not the pen coming or going.
         if ((type === "pointerover" || type === "pointerout") && e.relatedTarget && pad.contains(e.relatedTarget)) return;
         e.preventDefault();
         const state = e.pointerType === "pen"
@@ -116,9 +103,6 @@ export function penSetup({ $, closeMenus, fields, status, app }) {
           : "";
         note(`${type}${state ? ` · ${state}` : ""} · ${e.pointerType} · button ${e.button} · buttons ${e.buttons} · pressure ${e.pressure.toFixed(2)}${e.shiftKey ? " · Shift" : ""}`);
       });
-    // One line per stroke on what the drawing gets from this browser: how many samples a
-    // second (with the coalesced ones), whether positions come in whole pixels (a staircase in
-    // small handwriting) or fractions, repeated positions, and the pressure at the first touch.
     let stroke = null;
     const whole = (v) => Number.isInteger(v);
     pad.addEventListener("pointerdown", (e) => {

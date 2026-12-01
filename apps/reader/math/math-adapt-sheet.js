@@ -1,6 +1,3 @@
-// Searchable Math Notation & LaTeX cheat sheet dropdown/panel (math/math-adapt-sheet.js).
-// Shows custom shorthand notation alongside equivalent LaTeX, a live KaTeX preview,
-// and bilingual EN / ES descriptions. Clicking an item inserts or copies it.
 import { icon } from '../icons.js';
 import { loadKatex } from '../rich-text.js';
 import { MATH_ADAPT_CHEATSHEET } from './math-adapt.js';
@@ -47,7 +44,7 @@ function renderLatexInto(target, latex) {
     try {
       target.innerHTML = katexMod.renderToString(latex, { throwOnError: false, displayMode: false });
       return;
-    } catch { /* Fall back to plain text below. */ }
+    } catch {   }
   }
   target.textContent = latex;
 }

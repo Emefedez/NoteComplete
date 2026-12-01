@@ -1,7 +1,3 @@
-// Ask AI about one item (a quiz question) inside its own window: the answer streams in
-// under it with the tool, model and material chosen in the box, follow-ups keep the
-// thread, and the last answer is kept with the item: folded under it behind an arrow,
-// editable, and reused instead of asking again. Flashcards have the same box in study.js.
 import { scratchButton, newId, normalizeMessageImages, renderMessageImages, openImagePreview } from './scratchpad.js';
 import { renderMarkdown } from './rich-text.js';
 import { renderAnswer } from './chat.js';
@@ -17,7 +13,6 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
   const grow = area => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; };
   const render = (node, text) => markdown ? renderMarkdown(node, text, markdown).catch(() => node.replaceChildren(renderAnswer(text))) : Promise.resolve(node.replaceChildren(renderAnswer(text)));
 
-  // The saved answer, folded under the item.
   const meta = el('span', { className: 'muted' });
   const savedText = el('div', { className: 'practice-ask-answer chat-body' });
   const editArea = el('textarea', { rows: 3 }); editArea.setAttribute('aria-label', 'Explanation; you can correct it');
@@ -27,12 +22,10 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
   const tools = el('div', { className: 'quiz-actions' }, change, more);
   const folded = el('details', { className: 'practice-explained', hidden: true }, el('summary', {}, 'Explanation ', meta), savedText, tools, edit);
   savedMount.append(folded);
-  // The saved answer opens from its own button beside Clarify, not by asking again.
   const syncToggle = () => { if (!toggle) return; toggle.hidden = folded.hidden; toggle.setAttribute('aria-expanded', String(!folded.hidden && folded.open)); };
   if (toggle) toggle.onclick = () => { folded.open = !folded.open; syncToggle(); if (folded.open) { growWindow(); folded.scrollIntoView({ block: 'nearest' }); } };
   folded.addEventListener('toggle', syncToggle);
 
-  // The ask box.
   const provider = el('select'), model = el('select'), other = el('input', { type: 'text', className: 'model-other', placeholder: 'Model name', hidden: true });
   provider.setAttribute('aria-label', 'AI tool'); model.setAttribute('aria-label', 'Model'); other.setAttribute('aria-label', 'Other model');
   for (const s of [provider, model]) s.dataset.native = '';
@@ -42,19 +35,17 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
     notes: chip('Notes', 'Your Markdown notes for this document', false),
     note: chip('Whole note', 'Lets the tool read any page of the note (slower)', false),
   };
-  // data-material lets text documents hide what they do not have (PDF, MCP, notes).
   for (const [k, b] of Object.entries(chips)) b.dataset.material = k;
   const materialKey = `notecomplete-${tag}-material`;
-  try { const s = JSON.parse(localStorage.getItem(materialKey) || 'null'); if (s) for (const [k, b] of Object.entries(chips)) b.setAttribute('aria-pressed', String(!!s[k])); } catch { /* Optional. */ }
+  try { const s = JSON.parse(localStorage.getItem(materialKey) || 'null'); if (s) for (const [k, b] of Object.entries(chips)) b.setAttribute('aria-pressed', String(!!s[k])); } catch {   }
   const material = () => Object.fromEntries(Object.entries(chips).map(([k, b]) => [k, b.getAttribute('aria-pressed') === 'true']));
-  for (const b of Object.values(chips)) b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); try { localStorage.setItem(materialKey, JSON.stringify(material())); } catch { /* Optional. */ } };
+  for (const b of Object.values(chips)) b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); try { localStorage.setItem(materialKey, JSON.stringify(material())); } catch {   } };
   const thread = el('div', { className: 'practice-ask-thread' }); thread.setAttribute('role', 'log'); thread.setAttribute('aria-live', 'polite');
   const input = el('input', { type: 'text', autocomplete: 'off', placeholder: handoff ? `Ask a follow-up (it continues in Ask AI)` : `Ask something else about this ${label}` }); input.setAttribute('aria-label', 'Follow-up question');
   const iconButton = (name, label, title, props = {}) => { const b = el('button', { type: 'button', className: 'icon-button', title, ...props }); b.setAttribute('aria-label', label); if (name) b.append(icon(name)); else b.textContent = '×'; return b; };
   const stop = el('button', { type: 'button', textContent: 'Stop', hidden: true }), again = iconButton('spark', 'Ask again', 'Ask again: a new explanation that replaces the saved one'), close = iconButton(null, 'Close', 'Close');
   const send = iconButton('enter', 'Ask', 'Ask (Enter)', { type: 'submit' });
   const form = el('form', { className: 'practice-ask-form' }, input, send, stop, again, close);
-  // Images pasted into the question go with it.
   const pasted = [], tray = el('div', { className: 'chat-attachments', hidden: true });
   const drawTray = () => { tray.hidden = !pasted.length; tray.replaceChildren(...pasted.map((a, i) => { const f = el('figure'), im = el('img', { src: a.url, alt: a.label, title: a.label ? `${a.label} — click to enlarge` : 'Click to enlarge' }), x = el('button', { type: 'button', textContent: '×', title: 'Remove' }); im.onclick = () => openImagePreview(a.url, a.label); x.onclick = () => { pasted.splice(i, 1); drawTray(); growWindow(); }; f.append(im, x); return f; })); };
   form.addEventListener('paste', async event => {
@@ -73,9 +64,9 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
     const list = await ai.providers();
     for (const p of list) provider.add(new Option(p.available ? p.label : `${p.label} (not installed)`, p.id));
     let last = '';
-    try { last = localStorage.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
+    try { last = localStorage.getItem('notecomplete-ai-provider') || ''; } catch {   }
     provider.value = list.some(p => p.id === last && p.available) ? last : list.find(p => p.available)?.id || list[0]?.id || 'claude';
-    provider.onchange = () => { try { localStorage.setItem('notecomplete-ai-provider', provider.value); } catch { /* Optional. */ } picker.load(provider.value); };
+    provider.onchange = () => { try { localStorage.setItem('notecomplete-ai-provider', provider.value); } catch {   } picker.load(provider.value); };
     await picker.load(provider.value);
   })().catch(error => { loaded = null; throw error; });
 
@@ -133,8 +124,6 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
     }
     return false;
   }
-  // Clarify opens the box and waits for the student's question; nothing is sent until
-  // they press Enter (Enter with nothing typed asks for an explanation).
   const hint = () => { input.placeholder = asking?.history.length ? (handoff ? 'Ask a follow-up (it continues in Ask AI; the answer is kept here too)' : `Ask something else about this ${label}`) : `What isn't clear about this ${label}? Enter alone explains it`; };
   async function ask(current, question = '', { fresh = false, send = false } = {}) {
     if (!ai) return unavailable?.();
@@ -186,7 +175,6 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
       const upto = run.history.slice(), title = titleOf(current) || `Clarify: ${label}`;
       if (keep) { const row = el('div', { className: 'chat-actions' }); row.append(scratchButton(keep, () => ({ id: run.id, title, messages: upto }))); reply.append(row); }
       const before = saved(current)?.text;
-      // Follow-ups are added under what is kept; the first answer keeps its question.
       const entry = question ? `**${question}**\n\n${answer}` : answer;
       await save(current, { ...ctx.savedFlags, text: before && !fresh ? `${before}\n\n${entry}` : entry, provider: name, at: Date.now() });
     } catch (error) {
@@ -196,19 +184,16 @@ export function explainBox({ ai, markdown, notePath, status, tag, label, mount, 
       if (asking === run) { stop.hidden = true; hint(); input.focus(); }
     }
   }
-  // A follow-up moves the conversation to Ask AI with its thread and context.
   form.onsubmit = event => {
     event.preventDefault();
     const rawQ = input.value.trim(), q = rawQ || (pasted.length ? 'Explain this image.' : ''), current = asking?.item || item;
     if (!current) return;
-    // The first question is answered here; follow-ups move to Ask AI.
     if (!asking?.history.length) return ask(current, rawQ, { send: true });
     if (!q) return;
     if (!handoff) return ask(current, q);
     const history = asking.history, extraImages = pasted.splice(0); drawTray();
     input.value = '';
     closeBox();
-    // Every answer in that Ask AI conversation is still kept with the item, after what was saved.
     const onAnswer = async (question, answer) => {
       if (!answer) return;
       const before = saved(current);

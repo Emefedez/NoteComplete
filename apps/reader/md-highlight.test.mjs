@@ -22,9 +22,7 @@ test('what is not a highlight stays text', () => {
   for (const s of ['a == b', 'if (x == y) and (y == z)', '=== heading ===', 'a ==b ==', 'a == b==', '\\==not==', '====', '==\n\nsplit==', 'x === y === z']) {
     assert.deepEqual(findHighlights(s), [], s);
   }
-  // One character, and a closer right before a word.
   assert.deepEqual(texts('==a==b'), [['', 'a']]);
-  // A tag that is not a tag is part of the text.
   assert.deepEqual(texts('=={not a tag}x=='), [['', '{not a tag}x']]);
 });
 
@@ -69,11 +67,9 @@ test('the editor grammar marks highlights and leaves == comparisons', () => {
   assert.equal(g.highlightPlain.regexp.exec('==word== x')[2], 'word');
   assert.equal(g.highlightPlain.regexp.exec('== spaced =='), null);
   assert.equal(g.highlightPlain.regexp.exec('===x==='), null);
-  // TinyMDE's own rules are kept.
   assert.equal(g.default, undefined);
 });
 
-// The DOM pass on HTML as the core renders it (xmldom here, the browser in the app).
 const parse = (html) => new DOMParser().parseFromString(`<div>${html}</div>`, 'text/xml').documentElement;
 const serialize = (el) => new XMLSerializer().serializeToString(el).replace(/^<div>|<\/div>$/g, '');
 const marked = (html) => serialize(highlightElement(parse(html)));
@@ -84,7 +80,6 @@ test('rendered Markdown: highlights become <mark>, also around other inline elem
   assert.equal(marked('<p>=={mint}a <strong>big</strong> book== now</p>'), '<p><mark class="md-hl" data-hl="mint" style="--hl: #99edc7; --hl-strong: #1e9a66">a <strong>big</strong> book</mark> now</p>');
   assert.equal(marked('<p>=={.red}(NO es una clase)==</p>'), '<p><mark class="md-hl md-tc" data-hl=".red" style="--hl: #ffb0a8; --hl-strong: #d92d20">(NO es una clase)</mark></p>');
   assert.equal(marked('<p><em>==in==</em> and ==two== ==three==</p>').match(/<mark/g).length, 3);
-  // Code and maths keep their text.
   assert.equal(marked('<p><code>==x==</code></p><pre><code>==y==</code></pre><span class="math math-inline">a==b</span>'), '<p><code>==x==</code></p><pre><code>==y==</code></pre><span class="math math-inline">a==b</span>');
 });
 
@@ -105,7 +100,6 @@ test('notes without highlights render exactly as before', async () => {
     checked++;
   }
   assert.ok(checked >= 5, `only ${checked} documents could be checked`);
-  // And the comparisons a note may hold.
   const html = markdown_html('If `a == b` then x == y, and ====\n\n| a | b |\n|---|---|\n| == | x==y |');
   assert.equal(serialize(highlightElement(parse(html))), serialize(parse(html)));
 });
@@ -116,7 +110,6 @@ test('the highlight menu has a plain underline and a normal highlight', () => {
   assert.ok(labels.includes('Normal highlight'));
   assert.ok(labels.includes('Underline'));
   assert.ok(labels.includes('Text colour'));
-  // Hovering each mark reveals its own palette.
   for (const label of ['Normal highlight', 'Underline', 'Text colour']) {
     const entry = entries.flatMap((e) => e.pair || [e]).find((e) => e.label === label);
     assert.ok(entry.submenu.length >= 5, label);

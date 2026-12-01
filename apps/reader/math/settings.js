@@ -1,15 +1,13 @@
-// Settings → Math Mode & R Bridge (localStorage "notecomplete-math-<name>").
-// Styled identically to Chinese settings (chinese/settings.js) using NoteComplete's design tokens.
 import { icon } from '../icons.js';
 import { rOpenWith, setROpenWith } from '../open-with-pref.js';
 
 export const MATH_DEFAULTS = Object.freeze({
-  enabled: false,         // Show Math Mode bar & quick tools (Ctrl+Shift+M)
-  angleUnit: 'rad',       // rad | deg
-  precision: 6,           // 2..10 significant digits
-  autoEval: true,         // Show live numeric result while typing in Math Mode bar
-  rAutoFallback: true,    // Use local Rscript when R Commander Studio is not running
-  studioOpenMode: 'window', // window | embedded
+  enabled: false,
+  angleUnit: 'rad',
+  precision: 6,
+  autoEval: true,
+  rAutoFallback: true,
+  studioOpenMode: 'window',
 });
 
 const KEY = (k) => `notecomplete-math-${k}`;
@@ -25,7 +23,7 @@ export function mathSettings(patch = null) {
       else if (k === 'studioOpenMode') val = v === 'embedded' ? 'embedded' : 'window';
       else if (k === 'precision') val = Math.max(2, Math.min(10, Number(v) || 6));
       else val = Boolean(v);
-      try { ls.setItem(KEY(k), JSON.stringify(val)); } catch { /* Storage full or blocked. */ }
+      try { ls.setItem(KEY(k), JSON.stringify(val)); } catch {   }
     }
     globalThis.dispatchEvent?.(new CustomEvent('math-settings', { detail: mathSettings() }));
   }
@@ -35,7 +33,7 @@ export function mathSettings(patch = null) {
       try {
         const raw = ls.getItem(KEY(k));
         if (raw != null) out[k] = JSON.parse(raw);
-      } catch { /* Keep default. */ }
+      } catch {   }
     }
   }
   out.angleUnit = out.angleUnit === 'deg' ? 'deg' : 'rad';

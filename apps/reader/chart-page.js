@@ -1,7 +1,3 @@
-// charts.html: the chart editor on its own page (the desktop app's Tools menu, a bookmark, or
-// Insert → Chart and timeline editor): process states, CPU timelines, bar charts, histograms
-// and exam plots. What is drawn is kept in this browser between visits; Export saves it as a
-// picture or as a NoteComplete figure (.json), which Insert prefab can bring into a note.
 import { imageReady } from './image-ready.js';
 import { mountChartEditor, chartName } from './chart-editor.js';
 import { editorKind, displaySpec } from './chart-model.js';
@@ -14,7 +10,7 @@ const STARTERS = ['states', 'timeline', 'bar', 'histogram', 'plot'].map((id) => 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const params = new URLSearchParams(location.search);
 let initial = null;
-try { initial = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* A fresh start. */ }
+try { initial = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {   }
 if (!editorKind(initial)) initial = null;
 const asked = STARTERS.find((p) => p.id === params.get('kind'));
 if (asked && (!initial || initial.type !== asked.spec.type)) initial = structuredClone(asked.spec);
@@ -30,7 +26,7 @@ const exportSelect = make('select', { title: 'Export the figure' },
   make('option', { value: 'json', textContent: 'NoteComplete figure (.json)' }));
 const save = (spec) => {
   document.title = `${spec.title || chartName(spec)} · NoteComplete`;
-  try { localStorage.setItem(KEY, JSON.stringify(spec)); } catch { /* Private window: not kept. */ }
+  try { localStorage.setItem(KEY, JSON.stringify(spec)); } catch {   }
 };
 const editor = mountChartEditor(document.getElementById('chartRoot'), initial, { onChange: save, extraBar: [kindSelect, importBtn, importInput, exportSelect] });
 save(editor.spec());

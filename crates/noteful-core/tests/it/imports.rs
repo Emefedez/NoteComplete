@@ -6,7 +6,6 @@ fn image() -> Image {
 
 #[test]
 fn pdf_pages_keep_dimensions_and_original_resource_through_project_and_export() {
-    // Container-level fixture; PDF decoding is covered by the browser integration check.
     let pdf = b"%PDF-1.7\nfixture resource\n%%EOF";
     let editor = Editor::create_document("PDF import", &[[612., 792.], [792., 612.]], pdf).unwrap();
     assert_eq!(
@@ -79,7 +78,6 @@ fn image_lock_is_written_as_native_tag_21_and_can_be_lifted_again() {
     editor.add_image(0, image()).unwrap();
     editor.set_locked(0, "image:0", true).unwrap();
     let exported = Editor::open(&editor.export_noteful().unwrap()).unwrap();
-    // Reopened, the image is locked by Noteful's own flag.
     assert!(exported.pick_item(0, [60., 60.], 0.).unwrap().is_none());
     let found = exported.pick_lockable(0, [60., 60.], 0.).unwrap().unwrap();
     assert_eq!(found["locked"], true);
@@ -149,10 +147,8 @@ fn text_boxes_render_edit_move_and_export_as_native_text() {
         .as_str()
         .unwrap()
         .contains(">Adiós</tspan>"));
-    // Project round trip.
     let restored = Editor::open_project(&editor.save_project().unwrap()).unwrap();
     assert_eq!(restored.view(0).unwrap(), editor.view(0).unwrap());
-    // Native export: a kind-2 object the reader decodes back to the same text and place.
     let bytes = editor.export_noteful().unwrap();
     assert_eq!(Package::parse(&bytes).unwrap().rebuild().unwrap(), bytes);
     let native = Editor::open(&bytes).unwrap();
@@ -220,7 +216,6 @@ fn text_box_line_height_spaces_lines_and_survives_native_export() {
         part: None,
         under: false,
     };
-    // Out of range: under half the size.
     assert!(editor.add_image(0, image(text(Some(5.)))).is_err());
     editor.add_image(0, image(text(Some(24.)))).unwrap();
     let ys = |svg: &str| -> Vec<f64> {
@@ -239,7 +234,6 @@ fn text_box_line_height_spaces_lines_and_survives_native_export() {
         (lines[1] - lines[0] - 24.).abs() < 1e-9,
         "baselines 24 apart: {lines:?}"
     );
-    // The native file keeps key 11, and the font name with it.
     let native = Editor::open(&editor.export_noteful().unwrap()).unwrap();
     let v = native.view(0).unwrap();
     assert_eq!(v["texts"][0]["runs"][0]["line_height"].as_f64(), Some(24.));
@@ -286,7 +280,6 @@ fn text_box_spans_keep_bold_words_and_their_fonts_through_native_export() {
         part: None,
         under: false,
     };
-    // The lengths must cover the text exactly.
     assert!(editor
         .add_image(0, image(text(vec![span(3, None, None)])))
         .is_err());
@@ -296,7 +289,6 @@ fn text_box_spans_keep_bold_words_and_their_fonts_through_native_export() {
             image(text(vec![span(0, None, None), span(35, None, None)]))
         )
         .is_err());
-    // "Libro de " / "Arquitectura II" (bold, its own font) / ", del\nGrado".
     let spans = vec![
         span(9, None, None),
         span(15, Some(true), Some("Barlow-Bold pdfab1d44ee")),

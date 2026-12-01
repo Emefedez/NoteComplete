@@ -33,7 +33,6 @@ fn inserted_pages_keep_earlier_edits_on_their_pages_through_undo_project_and_exp
     let mut editor = Editor::open(source).unwrap();
     let original = sizes(&editor);
     assert_eq!(original.len(), 3);
-    // Ink on the second page, then a wide blank page inserted before it.
     editor.add_line(1, line()).unwrap();
     editor
         .insert_pages(1, vec![blank(2000., 1000.)], None)
@@ -44,7 +43,6 @@ fn inserted_pages_keep_earlier_edits_on_their_pages_through_undo_project_and_exp
     assert_eq!(second, 1);
     assert_eq!(editor.view(second).unwrap()["visible_added"], 1);
     assert_eq!(editor.view(second).unwrap()["page"], 2);
-    // Draw on the inserted page by its slot; insert at both ends too.
     let inserted = editor.slot(1).unwrap();
     editor.add_line(inserted, line()).unwrap();
     editor
@@ -54,7 +52,6 @@ fn inserted_pages_keep_earlier_edits_on_their_pages_through_undo_project_and_exp
         .insert_pages(5, vec![blank(600., 600.)], None)
         .unwrap();
     assert_eq!(editor.page_order(), vec![4, 0, 3, 1, 2, 5]);
-    // Undo the last insertion, then redo it.
     editor.undo();
     assert_eq!(editor.page_order().len(), 5);
     editor.redo();
@@ -174,7 +171,6 @@ fn resized_pages_keep_their_pdf_in_place_through_undo_project_and_export() {
     let [w, h] = original[0];
     let pdf = editor.view(0).unwrap()["pdf_background"]["rect"].clone();
     assert!(editor.resize_page(0, [5., h], None).is_err());
-    // Wider page: writing space on the right, the PDF stays at native scale.
     editor.resize_page(0, [w * 1.5, h], None).unwrap();
     editor.add_line(0, line()).unwrap();
     let view = editor.view(0).unwrap();
@@ -184,7 +180,6 @@ fn resized_pages_keep_their_pdf_in_place_through_undo_project_and_export() {
         .as_str()
         .unwrap()
         .contains(&format!("viewBox=\"0 0 {} {h}\"", w * 1.5)));
-    // An inserted page can be resized too, and its PDF fitted to the new size.
     editor
         .insert_pages(3, vec![blank(400., 300.)], None)
         .unwrap();
@@ -194,7 +189,6 @@ fn resized_pages_keep_their_pdf_in_place_through_undo_project_and_export() {
         .unwrap();
     assert_eq!(sizes(&editor)[0], [w * 1.5, h]);
     assert_eq!(sizes(&editor)[3], [800., 300.]);
-    // Project and native export both carry the sizes and PDF rectangles.
     let restored = Editor::open_project(&editor.save_project().unwrap()).unwrap();
     let (a, b) = (restored.view(2).unwrap(), editor.view(2).unwrap());
     for (k, v) in a.as_object().unwrap() {
@@ -221,7 +215,6 @@ fn resized_pages_keep_their_pdf_in_place_through_undo_project_and_export() {
             .unwrap(),
         view["visible_imported"].as_u64().unwrap() + 1
     );
-    // Undo walks back the resizes one at a time.
     editor.undo();
     editor.undo();
     editor.undo();
@@ -246,13 +239,11 @@ fn moving_pages_reorders_pages_through_undo_project_and_export() {
         .collect();
     assert_eq!(editor.page_order(), vec![0, 1, 2]);
 
-    // Out-of-bounds moves fail; a same-index move is a no-op.
     assert!(editor.move_page(0, 3).is_err());
     assert!(editor.move_page(3, 0).is_err());
     editor.move_page(1, 1).unwrap();
     assert_eq!(editor.page_order(), vec![0, 1, 2]);
 
-    // Mark original pages 0 and 2, insert a uniquely sized blank page, and mark it too.
     editor.add_line(0, line()).unwrap();
     editor.add_line(2, line()).unwrap();
     editor
@@ -261,7 +252,6 @@ fn moving_pages_reorders_pages_through_undo_project_and_export() {
     assert_eq!(editor.page_order(), vec![0, 3, 1, 2]);
     editor.add_line(3, line()).unwrap();
 
-    // Reorder twice: [0, 3, 1, 2] -> [3, 1, 0, 2] -> [3, 2, 1, 0].
     editor.move_page(0, 2).unwrap();
     assert_eq!(editor.page_order(), vec![3, 1, 0, 2]);
     editor.move_page(3, 1).unwrap();
@@ -273,13 +263,11 @@ fn moving_pages_reorders_pages_through_undo_project_and_export() {
         serde_json::json!([3, 2, 1, 0])
     );
 
-    // Undo and redo restore page order.
     editor.undo();
     assert_eq!(editor.page_order(), vec![3, 1, 0, 2]);
     editor.redo();
     assert_eq!(editor.page_order(), vec![3, 2, 1, 0]);
 
-    // Project save/load preserves the reordered pages and their edits.
     let reloaded = Editor::open_project(&editor.save_project().unwrap()).unwrap();
     assert_eq!(reloaded.page_order(), vec![3, 2, 1, 0]);
     assert_eq!(
@@ -296,7 +284,6 @@ fn moving_pages_reorders_pages_through_undo_project_and_export() {
     assert_eq!(reloaded.view(1).unwrap()["visible_added"], 0);
     assert_eq!(reloaded.view(0).unwrap()["visible_added"], 1);
 
-    // Native export writes pages in display order with all strokes intact.
     let exported = Editor::open(&editor.export_noteful().unwrap()).unwrap();
     assert_eq!(exported.page_order(), vec![0, 1, 2, 3]);
     assert_eq!(
@@ -333,7 +320,6 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
     pdf2.extend_from_slice(b"\n%%EOF");
     let orig_size = sizes(&editor)[1];
 
-    // Replace page 1 (middle page) with pdf1, keeping its page size and fitting rect.
     editor
         .set_page_backgrounds(
             vec![noteful_core::PageBackground {
@@ -359,7 +345,6 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
         serde_json::json!([10., 20., 400., 500.])
     );
 
-    // Re-applying byte-identical pdf1 under a new id reuses "bg-1" with zero duplicate bytes.
     editor
         .set_page_backgrounds(
             vec![noteful_core::PageBackground {
@@ -390,7 +375,6 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
         0
     );
 
-    // Replace every page using bg-2 and verify dead original + dead bg-1 are pruned on export!
     editor
         .set_page_backgrounds(
             (0..3)
@@ -411,7 +395,6 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
         )
         .unwrap();
 
-    // Project save/open & undo/redo check.
     let proj = editor.save_project().unwrap();
     let reopened = Editor::open_project(&proj).unwrap();
     assert_eq!(
@@ -419,7 +402,6 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
         "bg-2"
     );
 
-    // Compacting before the latest overwrite drops dead superseded SetPageBackgrounds & pdf1 bytes.
     let (mark, _) = editor.history_mark().unwrap();
     let compacted = editor.compact_history(mark).unwrap();
     assert!(compacted.bytes_after <= compacted.bytes_before);
@@ -441,7 +423,6 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
         .unwrap()
         .is_empty());
 
-    // Clearing page 0's PDF background to plain paper leaves zero warnings.
     editor
         .set_page_backgrounds(
             vec![noteful_core::PageBackground {

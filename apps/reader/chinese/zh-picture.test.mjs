@@ -1,11 +1,8 @@
-// The pure part of reading Chinese in a picture (zh-picture.js): the character at the pointer
-// among Tesseract's symbols, and the snapshot's size.
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { hanAt, snapshotSize, MIN_CONFIDENCE } from './zh-picture.js';
 
 const sym = (text, x0, confidence = 90) => ({ text, confidence, bbox: { x0, y0: 10, x1: x0 + 30, y1: 40 } });
-// Tesseract's blocks for one line read as "你 好 , 世界" (spaces between words, a comma).
 const data = (symbols) => ({ blocks: [{ paragraphs: [{ lines: [{ words: symbols.map((s) => ({ symbols: [s] })) }] }] }] });
 const LINE = data([sym('你', 0), sym('好', 32), sym('，', 64), sym('世', 96), sym('界', 128)]);
 

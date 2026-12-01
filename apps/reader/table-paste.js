@@ -1,11 +1,4 @@
-// Cells from the clipboard for the table editor (compound-dialogs.js): an HTML table (what
-// spreadsheets, web pages and documents copy) with its merged cells, or text with tabs (TSV,
-// what spreadsheets copy as text) or commas (CSV). The result is a block for table.js pasteBlock:
-// { cells: rows of strings, merges: [[row, column, rows, columns], …] }, or null when the text is
-// just text for one cell (the field takes it as usual).
 
-// Fields split by `delimiter`, rows by line ends; "quoted" fields may hold the delimiter, line
-// ends and "" for a quote (RFC 4180, which spreadsheets also follow for tab-separated text).
 export function parseDelimited(text, delimiter = '\t') {
   const rows = [];
   let row = [], field = '', quoted = false, i = 0;
@@ -32,8 +25,6 @@ const decode = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e) => {
   if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n === 160 ? 32 : n) : ''; }
   return ENTITIES[e.toLowerCase()] ?? all;
 });
-// A cell's HTML as text: the page's own spacing is one space, <br> and the ends of paragraphs
-// are line breaks.
 function cellText(html) {
   const text = html.replace(/\s+/g, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -42,7 +33,6 @@ function cellText(html) {
   return decode(text).split('\n').map((l) => l.replace(/[  ]+/g, ' ').trim()).join('\n').replace(/^\n+|\n+$/g, '');
 }
 const spanOf = (attrs, name) => { const m = new RegExp(`${name}\\s*=\\s*["']?(\\d+)`, 'i').exec(attrs); return m ? Math.max(1, Math.min(100, +m[1])) : 1; };
-// The first table in some HTML: its rows and cells, with colspan / rowspan as merges.
 export function parseHtmlTable(html) {
   const source = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/gi, '');
   const table = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/i.exec(source);
@@ -68,9 +58,6 @@ export function parseHtmlTable(html) {
     merges: merges.map(([r, c, rs, cs]) => [r, c, Math.min(rs, rows - r), cs]).filter(([, , rs, cs]) => rs * cs > 1),
   };
 }
-// What the clipboard holds, as a block of cells: its HTML table first (it keeps merges), then
-// tab-separated text, then comma-separated text of two or more lines that all have the same
-// number of commas. Anything else (a word, a sentence, lines of text) is null.
 export function clipboardBlock({ html = '', text = '' } = {}) {
   const fromHtml = html && parseHtmlTable(html);
   if (fromHtml && (fromHtml.cells.length > 1 || fromHtml.cells[0].length > 1)) return fromHtml;

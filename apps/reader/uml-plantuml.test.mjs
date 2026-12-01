@@ -131,12 +131,10 @@ test('an association class is a dashed line to the middle of its association', (
   const link = m.connectors.find((c) => c.type === 'associationClass');
   const line = connectorPath(m, assoc), dash = connectorPath(m, link);
   assert.equal(Math.round(dash.at(-1)[0]), Math.round((line[0][0] + line.at(-1)[0]) / 2));
-  // The reading direction is a drawn triangle beside the words, not a character in them.
   assert.equal(connectorLabel(assoc), 'evaluado por');
   assert.equal(assoc.props.reading, 'forward');
   assert.match(renderUml(m).svg, /class="uml-reading"/);
   assert.match(renderUml(m).svg, /stroke-dasharray/);
-  // Without its association, the link goes too.
   assert.equal(normalizeModel({ ...m, connectors: [link] }).connectors.length, 0);
 });
 
@@ -241,7 +239,6 @@ test('text styles go to PlantUML as Creole and come back', async () => {
   assert.deepEqual(a.props.fromTextStyle, { italic: true });
   assert.equal(a.props.toEnd.multiplicity, '0..1');
   assert.equal(a.props.toText, 'borrower');
-  // Read from files written elsewhere: <i>, __underline__ and a plain URL left alone.
   const other = parsePlantUml('@startuml\nclass "<i>Foo</i>" as Foo {\n  + __bar(): int__\n  - site = "http://x//y"\n}\n@enduml').model;
   assert.deepEqual(other.elements[0].props.nameStyle, { italic: true });
   assert.deepEqual(other.elements[0].props.operations[0].style, { underline: true });
@@ -264,7 +261,6 @@ test('reading direction and end texts round-trip through PlantUML', () => {
   assert.match(again, /A "owner" -- "1\.\.\*" B : < has/);
   assert.match(again, /B "client" \.\.> "server" C : calls >/);
   assert.match(again, /A -- C : plain\n/);
-  // Dragged end texts keep their place in the layout comment.
   m.connectors[0].props.toTextOffset = [3, -4];
   assert.deepEqual(normalizeModel(parsePlantUml(toPlantUml(m)).model).connectors[0].props.toTextOffset, [3, -4]);
 });

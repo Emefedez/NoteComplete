@@ -23,7 +23,6 @@ def run(*cmd, cwd=ROOT):
     subprocess.run(list(map(str, cmd)), cwd=cwd, check=True)
 
 def running():
-    # Electron's process name is truncated by the kernel to 15 characters.
     return subprocess.run(['pgrep', '-x', 'notecomplete-de'], capture_output=True).returncode == 0
 
 def main():
@@ -49,7 +48,6 @@ def main():
     if args.no_install: return
     args.target.parent.mkdir(parents=True, exist_ok=True)
     if args.target.exists():
-        # Through a rename: the old .previous may itself be running (copying over it fails with ETXTBSY).
         prev = args.target.with_name(args.target.name + '.previous')
         shutil.copy2(args.target, prev.with_name(prev.name + '.partial'))
         os.replace(prev.with_name(prev.name + '.partial'), prev)

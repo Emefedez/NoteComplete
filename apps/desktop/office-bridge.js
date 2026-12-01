@@ -1,11 +1,3 @@
-// Desktop Euro-Office Bridge (docs/TABLES-AND-OFFICE.md phases 3c and 6):
-// Manages the optional Euro-Office DocumentServer module on 127.0.0.1:
-//   - Linux x64/arm64: rootless unshare + pasta (proven in the spike), or podman/docker when ready.
-//   - Windows x64: WSL2 distribution (`wsl --import NoteComplete-EuroOffice`), no Docker Desktop.
-//   - macOS arm64: Apple `container`, Podman, Docker Desktop, OrbStack, or Colima.
-// Starts on demand on a random free 127.0.0.1 port with a generated JWT secret, serves documents
-// and receives save callbacks over one-time random-token loopback endpoints, and stops when idle
-// (~10 min with no editor open) or when NoteComplete quits.
 import { spawn } from 'node:child_process';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -50,8 +42,6 @@ export const defaultImageDir = (env = process.env) => (env.NOTECOMPLETE_OFFICE_I
 
 export function defaultRunnerDir(baseUrl = import.meta.url) {
   const dir = fileURLToPath(new URL('./office-runner/', baseUrl));
-  // Child processes (python3, bash, powershell) cannot execute scripts inside app.asar;
-  // package.json unpacks office-runner/**/* into app.asar.unpacked.
   return dir.replace(/([/\\])app\.asar([/\\]|$)/, '$1app.asar.unpacked$2');
 }
 
@@ -148,8 +138,6 @@ export async function detectLinuxRunner({
     catch { return { code: -1, stdout: '', stderr: '' }; }
   };
 
-  // Prefer podman or docker when present and usable without sudo, unless rootless is explicitly preferred
-  // (e.g. when a local unpacked image cache is provided in dev/test).
   if (!preferRootless) {
     const podman = await checkCmd('podman', ['info', '--format', '{{.Host.Arch}}']);
     if (podman.code === 0) return { runner: 'podman', ready: true, hostAlias: 'host.containers.internal', detail: 'Using Podman', missing: [] };
@@ -157,7 +145,6 @@ export async function detectLinuxRunner({
     if (docker.code === 0) return { runner: 'docker', ready: true, hostAlias: 'host.docker.internal', detail: 'Using Docker', missing: [] };
   }
 
-  // Rootless runner (unshare --map-auto + pasta + newuidmap + python3).
   const apparmor = (await readText('/proc/sys/kernel/apparmor_restrict_unprivileged_userns')).trim();
   if (apparmor === '1') {
     return {
@@ -290,15 +277,15 @@ export function createOfficeBridge({
   const rootfsDir = path.join(versionDir, 'rootfs');
   const imageCacheDir = path.join(versionDir, 'image');
 
-  let running = null; // { port, runner, hostAlias, child? }
+  let running = null;
   let starting = null;
   let installing = null;
   let idleTimer = null;
   let cbServer = null;
   let cbPort = 0;
-  const sessions = new Map(); // sessionId -> session
-  const docTokens = new Map(); // docToken -> sessionId
-  const cbTokens = new Map(); // cbToken -> sessionId
+  const sessions = new Map();
+  const docTokens = new Map();
+  const cbTokens = new Map();
 
   async function readModuleMeta() {
     try {
@@ -318,7 +305,7 @@ export function createOfficeBridge({
     try {
       const existing = (await readFile(secretFile, 'utf8')).trim();
       if (existing.length >= 32) return existing;
-    } catch { /* Generate below. */ }
+    } catch {   }
     const secret = randomBytes(32).toString('hex');
     await writeFile(secretFile, secret + '\n', { mode: 0o600 });
     await chmod(secretFile, 0o600).catch(() => {});
@@ -404,7 +391,7 @@ export function createOfficeBridge({
       onProgress({ phase: 'enabling', text: 'Enabling WSL2 (approve administrator prompt)…', fraction: 0.25 });
       const en = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Action', 'Enable'], { timeoutMs: 300000 });
       let parsed = {};
-      try { parsed = JSON.parse(en.stdout.trim().split(/\r?\n/).pop() || '{}'); } catch { /* ignore */ }
+      try { parsed = JSON.parse(en.stdout.trim().split(/\r?\n/).pop() || '{}'); } catch {   }
       if (!parsed.ok) return { ok: false, error: parsed.error || en.stderr.trim() || 'Could not enable WSL2.' };
       if (parsed.rebootNeeded) {
         onProgress({ phase: 'done', text: 'WSL2 enabled — restart Windows to finish.', fraction: 1 });
@@ -509,15 +496,12 @@ export function createOfficeBridge({
         const unpackPy = path.join(runnerDir, 'linux', 'unpack.py');
         const res = await run('unshare', ['--map-auto', '--map-root-user', '--', 'python3', '-I', unpackPy, imageCacheDir, rootfsDir], { timeoutMs: 300000 });
         if (res.code !== 0) throw Error(`Unpacking Euro-Office failed: ${res.stderr.trim() || res.stdout.trim()}`);
-        // Write 1-worker converter config inside the rootfs so it survives restarts.
         const destConf = path.join(rootfsDir, 'etc', 'euro-office', 'documentserver', 'local-production-linux.json');
         await mkdir(path.dirname(destConf), { recursive: true });
         await copyFile(configFile, destConf);
-        // Extract formats manifest & NOTICE from the unpacked image.
         const formatsRaw = await readText(path.join(rootfsDir, 'var', 'www', 'euro-office', 'documentserver', 'document-formats', 'onlyoffice-docs-formats.json'));
-        try { const parsed = JSON.parse(formatsRaw); if (Array.isArray(parsed)) formats = parsed; } catch { /* Fallback to built-in list. */ }
+        try { const parsed = JSON.parse(formatsRaw); if (Array.isArray(parsed)) formats = parsed; } catch {   }
         notice = (await readText(path.join(rootfsDir, 'var', 'www', 'euro-office', 'documentserver', 'NOTICE'))).trim();
-        // Remove the downloaded layer cache to save ~1 GB on disk once unpacked.
         await rm(imageCacheDir, { recursive: true, force: true }).catch(() => {});
       } else if (platform === 'linux' && (runnerInfo.runner === 'podman' || runnerInfo.runner === 'docker')) {
         const ref = imageRef(targetArch, image);
@@ -602,7 +586,6 @@ export function createOfficeBridge({
         if (targetArch && pin) await run(meta.runner, ['rmi', imageRef(targetArch, image)], { timeoutMs: 60000 }).catch(() => {});
       }
       if (existsSync(versionsPath)) {
-        // Subuid-owned files in the rootfs must be removed inside the user namespace.
         const r = await run('unshare', ['--map-auto', '--map-root-user', 'rm', '-rf', versionsPath], { timeoutMs: 120000 }).catch(() => ({ code: 1 }));
         if (r.code !== 0) await rm(versionsPath, { recursive: true, force: true }).catch(() => {});
       }
@@ -635,7 +618,7 @@ export function createOfficeBridge({
           const text = (await res.text()).trim();
           if (text === 'true') return true;
         }
-      } catch { /* Still booting. */ }
+      } catch {   }
       await delay(500);
     }
     return false;
@@ -646,7 +629,6 @@ export function createOfficeBridge({
     cbServer = http.createServer(async (req, res) => {
       try {
         const url = new URL(req.url || '/', 'http://127.0.0.1');
-        // One-time document fetch by the Document Server.
         if (req.method === 'GET' && url.pathname.startsWith('/doc/')) {
           const token = url.pathname.slice(5);
           const sessionId = docTokens.get(token);
@@ -656,7 +638,6 @@ export function createOfficeBridge({
           res.end(session.bytes);
           return;
         }
-        // Save callback from the Document Server.
         if (req.method === 'POST' && url.pathname.startsWith('/cb/')) {
           const token = url.pathname.slice(4);
           const sessionId = cbTokens.get(token);
@@ -681,7 +662,6 @@ export function createOfficeBridge({
             if (!dl.ok) throw Error(`Failed to download saved file (HTTP ${dl.status})`);
             const savedBytes = Buffer.from(await dl.arrayBuffer());
             session.bytes = savedBytes;
-            // New key for any future open of the updated version.
             const nextKey = `nc_${randomBytes(12).toString('hex')}`;
             if (st === 2) session.key = nextKey;
             const filetype = String(data.filetype || session.ext).toLowerCase();
@@ -950,7 +930,7 @@ export function createOfficeBridge({
       try {
         const bytes = await readFile(path.join(base, loc, `new.${cleanExt}`));
         if (bytes?.length) return { bytes: new Uint8Array(bytes), name: `Untitled.${cleanExt}` };
-      } catch { /* try next locale */ }
+      } catch {   }
     }
     throw Error(`Could not find a blank .${cleanExt} template in the Euro-Office module.`);
   }

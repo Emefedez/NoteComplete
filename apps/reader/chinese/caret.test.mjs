@@ -13,11 +13,9 @@ test('it flips above at the bottom edge and at the on-screen keyboard', () => {
   const r = placeMenu({ left: 100, top: 700, bottom: 720 }, size, vp);
   assert.equal(r.above, true);
   assert.equal(r.top, 700 - 4 - 120);
-  // The keyboard leaves 500 px of a 800 px window: the visual viewport is shorter.
   const k = placeMenu({ left: 100, top: 420, bottom: 440 }, size, { width: 1000, height: 500 });
   assert.equal(k.above, true);
   assert.equal(k.top, 296);
-  // A scrolled visual viewport (pinch zoom): its offset counts.
   const z = placeMenu({ left: 100, top: 420, bottom: 440 }, size, { width: 1000, height: 500, top: 100 });
   assert.equal(z.above, false);
 });

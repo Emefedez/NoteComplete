@@ -10,7 +10,6 @@ test('transform and inverse preserve points and incremental preview matches fina
 });
 test('resizing a rotated object keeps its opposite corner fixed without accumulating transforms',()=>{
  const old=corners(item),moving=[old[2][0]+30,old[2][1]+50];
- // Shift (free): the corner follows the pointer.
  const a=resizeAdjustment(item,2,moving,true),next=corners(item,a);
  close(next[0],old[0]);close(next[2],moving);
  assert.deepEqual(item.adjustment.scale,[1.4,.8]);

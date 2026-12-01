@@ -2,10 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// Rows of buttons are written as `…</button` with the next one's line starting `><button`, so
-// no space falls between them. A line left as `</button` with no `>` after it swallows the
-// next tag (a `</div>`: the rest of the page ends up inside that row), and a `</button>`
-// followed by a line starting `>` shows a stray ">". Both happened when buttons were moved.
 test('chained buttons in index.html close every tag', () => {
   const lines = readFileSync(new URL('./index.html', import.meta.url), 'utf8').split('\n');
   const bad = [];
@@ -17,8 +13,6 @@ test('chained buttons in index.html close every tag', () => {
   assert.deepEqual(bad, []);
 });
 
-// The main structure, read as a browser does (an end tag runs to the next ">", across lines):
-// the tool bar and the navigation row are siblings, so neither is inside the other.
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
 function parents(html, marks) {
   const stack = [], found = {};

@@ -1,13 +1,9 @@
-// Internet Archive as a notes source: an item (https://archive.org/details/ID) is a repo whose
-// files, with their folder paths, are listed by the metadata API. No sign-in; reads only.
 import { isTextName, isOfficeName, isImageName, isAudioName, isVideoName } from './text-types.js';
 
-// Sources every install starts with; more can be added from an item link or identifier.
 export const PRELOADED_ARCHIVE = [{ id: '1GREIUvigo', title: '1 GREI ESEI UVIGO - Personal' }];
 const SUPPORTED = /\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|html?|pdf)$/i;
 export const supportedArchiveFile = name => SUPPORTED.test(name || '') || isImageName(name) || isAudioName(name) || isVideoName(name) || isTextName(name || '') || isOfficeName(name);
 
-// "https://archive.org/details/ID", ".../download/ID/..." or a bare identifier; null otherwise.
 export function archiveId(input) {
   const text = String(input || '').trim();
   const link = text.match(/^(?:https?:\/\/)?(?:www\.)?archive\.org\/(?:details|download|metadata)\/([^/?#\s]+)/i);
@@ -16,11 +12,7 @@ export function archiveId(input) {
 }
 const itemPath = (id, path) => `${encodeURIComponent(id)}/${String(path).split('/').map(encodeURIComponent).join('/')}`;
 export const archiveUrl = (id, path = '') => `https://archive.org/download/${itemPath(id, path)}`;
-// The same file for a web page: /download/ redirects to a file server without CORS headers,
-// so browsers (the web reader, the Android app) refuse to read it; /cors/ serves it with them.
 export const archiveCorsUrl = (id, path = '') => `https://archive.org/cors/${itemPath(id, path)}`;
-// One level of an item's folder tree: its sub-folders and the documents NoteComplete can open.
-// Only uploaded originals are listed, not the files Internet Archive derives from them.
 export function archiveListing(files, prefix = []) {
   const base = prefix.length ? `${prefix.join('/')}/` : '', folders = new Set(), documents = [];
   for (const file of files || []) {
@@ -47,8 +39,6 @@ export class ArchiveClient {
   async download(id, document, signal, onProgress = () => {}) {
     const url = archiveUrl(id, document.path);
     if (globalThis.notecompleteFiles?.downloadUrl) {
-      // The desktop app downloads in its main process, which is told to stop when the
-      // signal fires; the failure is then reported as fetch would, as an AbortError.
       const abortError = () => signal.reason instanceof Error ? signal.reason : new DOMException('The download was cancelled.', 'AbortError');
       if (signal?.aborted) throw abortError();
       let stop = null;

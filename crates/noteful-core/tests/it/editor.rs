@@ -53,7 +53,6 @@ fn draw_swept_erase_undo_redo_and_project_round_trip() {
     let original = e.view(0).unwrap();
     e.add_line(0, line()).unwrap();
     assert_eq!(e.view(0).unwrap()["visible_added"], 1);
-    // Cross the line between both sampled endpoints of the eraser gesture.
     assert!(e.erase_path(0, &[[50., 0.], [50., 20.]], 1.).unwrap() >= 1);
     assert_eq!(e.view(0).unwrap()["visible_added"], 0);
     e.undo();
@@ -65,7 +64,6 @@ fn draw_swept_erase_undo_redo_and_project_round_trip() {
     assert_eq!(loaded.view(0).unwrap()["visible_added"], 0);
     e.undo();
     assert_eq!(e.view(0).unwrap()["svg"], original["svg"]);
-    // A new edit after undo discards the old redo branch.
     e.add_line(1, line()).unwrap();
     assert_eq!(e.view(0).unwrap()["can_redo"], false);
     assert_eq!(e.view(0).unwrap()["visible_added"], 0);
@@ -77,7 +75,6 @@ fn erase_imported_ink_keeps_images_and_restores_original() {
     let p = noteful_core::Package::parse(data).unwrap();
     let mut e = exam();
     let mut changed = false;
-    // Find a real imported point; page membership is deliberately resolved by hits.
     let points: Vec<_> = p
         .blocks
         .iter()
@@ -138,8 +135,6 @@ fn straight_line_object_can_be_erased_and_undone() {
     e.undo();
     assert_eq!(e.view(0).unwrap()["visible_imported"], 1);
 }
-/// A shared drawing session: replicas loaded from the same project that apply
-/// the same edits in the same order end with the same items, ids and digest.
 #[test]
 fn replicas_applying_the_same_edits_agree() {
     let mut host = exam();
@@ -167,20 +162,16 @@ fn replicas_applying_the_same_edits_agree() {
         host.history_digest().unwrap(),
         tablet.history_digest().unwrap()
     );
-    // The digest follows the undo position, not only the stored edits.
     let before = tablet.history_digest().unwrap();
     tablet.undo();
     assert_ne!(before, tablet.history_digest().unwrap());
 }
 #[test]
 fn eraser_reaches_shapes_drawn_as_objects() {
-    // Exam page 1: a highlighter ellipse (object:3) and two triangles (object:9, object:10,
-    // the Δ marks) are Noteful shapes, not free-form paths; the eraser used to pass over them.
     for id in ["object:3", "object:9", "object:10"] {
         let mut e = exam();
         let b = e.selection(0, id).unwrap()["bounds"].clone();
         let [x, y, w, h] = [0, 1, 2, 3].map(|i| b[i].as_f64().unwrap());
-        // A sweep across the middle, top to bottom: it crosses the outline.
         let path = [[x + w / 2., y - 1.], [x + w / 2., y + h + 1.]];
         assert!(e.erase_path(0, &path, 0.5).unwrap() >= 1, "{id}");
         assert!(e.selection(0, id).is_err(), "{id} erased");
@@ -205,31 +196,26 @@ fn every_page_resized_at_once_is_one_undo_step() {
             .all(|s| s[0] == 700. && s[1] == 900.),
         "{after}"
     );
-    // Saved and opened again: still one step.
     let mut again = Editor::open_project(&e.save_project().unwrap()).unwrap();
     assert_eq!(sizes(&again), after);
     again.undo();
     assert_eq!(sizes(&again), before, "one undo brings every page back");
     again.redo();
     assert_eq!(sizes(&again), after, "one redo resizes them all again");
-    // A stroke after it undoes on its own.
     again.add_line(0, line()).unwrap();
     again.undo();
     assert_eq!(sizes(&again), after);
-    // One invalid size: nothing changes.
     let mut bad = exam();
     let mut wrong = all.clone();
     wrong[1].1 = [5., 900.];
     assert!(bad.resize_pages(&wrong).is_err());
     assert_eq!(sizes(&bad), before);
-    // Pages already that size are left alone.
     assert_eq!(e.resize_pages(&all).unwrap(), 0);
 }
 
 #[test]
 fn project_round_trips_study_sets_and_compaction_keeps_them() {
     let mut e = exam();
-    // Without study data, projects remain pre-v10 (no study field serialized).
     let baseline: Value = serde_json::from_str(&e.save_project().unwrap()).unwrap();
     assert!(baseline["version"].as_u64().unwrap() < 10);
     assert!(baseline.get("study").is_none());
@@ -254,14 +240,12 @@ fn project_round_trips_study_sets_and_compaction_keeps_them() {
     let reopened = Editor::open_project(&saved).unwrap();
     assert_eq!(reopened.study(), &study);
 
-    // Compacting history preserves version 10 and the study sets.
     let mut compacted = reopened;
     compacted.compact_history(1).unwrap();
     assert_eq!(compacted.study(), &study);
     let compacted_raw: Value = serde_json::from_str(&compacted.save_project().unwrap()).unwrap();
     assert_eq!(compacted_raw["version"], 10);
 
-    // Non-object entries and oversized study payloads are rejected.
     let mut bad_entry: Value = raw.clone();
     bad_entry["study"]["quizzes"] = serde_json::json!(["not-an-object"]);
     assert!(Editor::open_project(&bad_entry.to_string()).is_err());
@@ -304,13 +288,11 @@ fn project_round_trips_exam_html_and_respects_compaction_and_export_filter() {
         reopened.save_project_archive().unwrap().len()
     );
 
-    // Compacting history preserves version 12 and the embedded exam HTML/source.
     reopened.compact_history(1).unwrap();
     assert_eq!(reopened.exam(), &embedded);
     let compacted_raw: Value = serde_json::from_str(&reopened.save_project().unwrap()).unwrap();
     assert_eq!(compacted_raw["version"], 12);
 
-    // Filtered export can strip or retain the embedded exam HTML.
     let stripped = reopened
         .export_filtered_project(noteful_core::ProjectExportOptions {
             include_exam: false,
@@ -357,7 +339,6 @@ fn copied_items_are_lines_and_pictures_where_they_are_drawn_now() {
         .unwrap();
     assert_eq!(moved.points[0], [15., 17.]);
     assert!(copied.others.is_empty());
-    // Pasted on another page: the same lines there, in one step.
     let before = e.view(1).unwrap()["svg"].as_str().unwrap().len();
     e.add_lines(1, copied.lines).unwrap();
     assert!(e.view(1).unwrap()["svg"].as_str().unwrap().len() > before);
@@ -379,7 +360,6 @@ fn project_keeps_chinese_settings_in_every_form() {
     assert_eq!(raw["version"], 14);
     assert_eq!(raw["chinese"]["rubyMinLevel"], 3);
     assert_eq!(Editor::open_project(&saved).unwrap().chinese(), &chinese);
-    // The archive (.nfedit) and .notecomp carry them too.
     let archive = e.save_project_archive().unwrap();
     assert_eq!(
         Editor::open_project_bytes(&archive).unwrap().chinese(),
@@ -390,11 +370,9 @@ fn project_keeps_chinese_settings_in_every_form() {
         Editor::open_notecomplete(&comp).unwrap().chinese(),
         &chinese
     );
-    // Clearing them writes no field and the version they would have had.
     e.set_chinese(Default::default()).unwrap();
     let cleared: Value = serde_json::from_str(&e.save_project().unwrap()).unwrap();
     assert!(cleared.get("chinese").is_none() && cleared["version"] == baseline["version"]);
-    // Unknown values and keys are refused.
     for bad in [
         serde_json::json!({"mode": "klingon"}),
         serde_json::json!({"rubyMinLevel": 12}),

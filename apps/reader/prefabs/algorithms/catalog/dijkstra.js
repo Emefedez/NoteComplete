@@ -1,5 +1,3 @@
-// Dijkstra's shortest paths from one vertex (greedy, activity 8): a priority queue of
-// (vertex, distance); the nearest vertex not yet done is fixed and its edges relaxed.
 import { ACTIVITY_GRAPH } from './greedy-more.js';
 import { lineFinder, normalizeGraph, placed, adjacency, edgeKey, randomGraph, startOf, rng } from './common.js';
 

@@ -1,9 +1,3 @@
-// Background jobs (quiz and flashcard generation, transcription), each shown as
-// a chip in the command bar so the reader stays usable. Progress moves
-// continuously: page preparation fills a fifth, each AI batch creeps towards
-// its share by elapsed time and jumps when it returns. Several batches may be
-// in flight at once (`inflight` holds their start times).
-// Jobs that know their own progress (transcription) set it directly.
 import { icon } from './icons.js';
 
 const $ = id => document.getElementById(id);
@@ -32,11 +26,6 @@ const labelOfRequest = (request = {}) => {
   return request?.provider ? `AI (${request.provider})` : 'AI agent';
 };
 
-// Tracks currently running AI calls for optional live inspection.
-// While nobody is inspecting (`watching === false`), zero chunk text is buffered
-// unless the caller itself already supplied an `onDelta` callback; any finished
-// agent entry and any closed-viewer buffer is discarded immediately so no history
-// accumulates in memory.
 export function createAiMonitor({ maxChars = 64000, onChange = () => {} } = {}) {
   let watching = false;
   let nextId = 1;
@@ -95,7 +84,6 @@ export function createAiMonitor({ maxChars = 64000, onChange = () => {} } = {}) 
           live.text = combined.length > maxChars ? combined.slice(-maxChars) : combined;
           notify();
         },
-        // What the tool is doing while no answer text has come (thinking, reading files).
         activity(note) {
           const live = agents.get(id);
           if (!live || !note || live.activity === note) return;
@@ -257,7 +245,6 @@ export function jobChip({ status }) {
     monitor,
     watchAi: ai => monitor.wrap(ai),
     openLive,
-    // True while a job of that kind runs (one quiz/flashcard generation at a time).
     busy(kind = 'ai') { return [...jobs].some(j => j.kind === kind); },
     start(title, { pages = 0, batches = 1, cancel, onCancel, kind = 'ai' } = {}) {
       const stopFn = cancel || onCancel;

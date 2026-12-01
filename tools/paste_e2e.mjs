@@ -1,7 +1,3 @@
-// Browser check of pasting from other apps onto a page (Chromium, after a web build): a picture
-// in the clipboard goes centred on the pointer and is selected; plain text becomes a text box.
-// Checked with Edit PDF on, where it matters most.
-//   node tools/paste_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const DIR = process.argv[2] || '';
@@ -20,7 +16,6 @@ await p.keyboard.press('e');
 const s = await p.locator('.sheet[data-page="1"]').boundingBox();
 const spot = [s.x + 700, Math.max(s.y, 150) + 380];
 await p.mouse.move(...spot); await sleep(300);
-// An image in the clipboard (a red and blue 40×20 PNG drawn here).
 await p.evaluate(async () => {
   const c = Object.assign(document.createElement('canvas'), { width: 40, height: 20 });
   const x = c.getContext('2d'); x.fillStyle = '#d00'; x.fillRect(0, 0, 20, 20); x.fillStyle = '#00d'; x.fillRect(20, 0, 20, 20);
@@ -35,7 +30,6 @@ assert.ok(Math.abs(img.x + img.width / 2 - spot[0]) < 3 && Math.abs(img.y + img.
 assert.equal(await p.evaluate(() => document.querySelector('button[data-tool][aria-pressed=true]')?.dataset.tool), 'select', 'selected, to move it');
 console.log('· a pasted picture lands centred on the pointer, selected (Edit PDF on)');
 if (DIR) await p.screenshot({ path: DIR + '/paste-image.png' });
-// Text from another app.
 await p.keyboard.press('Escape');
 await p.evaluate(() => navigator.clipboard.writeText('Pegado desde otra app\nsegunda línea'));
 await p.mouse.move(s.x + 300, Math.max(s.y, 150) + 600); await sleep(200);

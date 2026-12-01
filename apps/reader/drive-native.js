@@ -1,4 +1,3 @@
-// Authentication only: listing/downloads use the same GET-only client on every platform.
 export function nativeDriveIdentity() {
   if (window.notecompleteDrive) return { ...window.notecompleteDrive, native: true };
   if (!window.ReactNativeWebView) return null;

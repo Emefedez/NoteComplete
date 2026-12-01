@@ -38,7 +38,6 @@ test('succession priority list persists order, disabled flags, and resolves avai
     ],
     { store },
   );
-  // Primary first, then enabled & available in saved priority order (skipping disabled opencode & unavailable antigravity)
   assert.deepEqual(queue, ['claude', 'codex', 't3code']);
 });
 
@@ -122,7 +121,6 @@ test('orchestrator subagents preserve completed work and regenerate remaining su
     capabilities: () => ({ vision: true, contextTokens: 0 }),
     run: async (req) => {
       attempts.push({ provider: req.provider, label: req.label, docGen: req.docGen });
-      // Item 1 succeeds on Claude; Item 2 hits Claude usage limit; Codex takes over Items 2 and 3!
       if (req.provider === 'claude' && req.label.includes('Ex 1')) {
         return { text: '{"solved":1}' };
       }
@@ -154,7 +152,6 @@ test('orchestrator subagents preserve completed work and regenerate remaining su
     onItemDone: (idx, parsed, meta) => doneEvents.push({ idx, parsed, meta }),
   });
 
-  // Ex 1 was NOT re-run after failover; Ex 2 & Ex 3 were completed by Codex
   assert.deepEqual(results, [
     { solved: 1 },
     { solved: 2, by: 'codex' },

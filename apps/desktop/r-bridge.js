@@ -1,12 +1,3 @@
-// Desktop R Bridge Coordinator (docs/R-PREFABS-PLAN.md):
-// 1. Primary: connects over 127.0.0.1 with Bearer token to a running R Commander Studio
-//    session discovered via ~/.config/notecomplete/r-bridge.json.
-// 2. Fallback: spawns a timeout-guarded local `Rscript` process in an isolated temp folder
-//    rendering vector SVG via svglite (if installed) or base grDevices::svg.
-// 3. Companion lifecycle: auto-discovers or installs R Commander Studio for the current
-//    platform (Linux x64/ARM64 AppImage, Windows x64, macOS ARM64), creates new R files
-//    or workspace folders, and opens them in Studio's own window or zero-bloat embedded view.
-// Security: never auto-executes R on note open; only invoked on explicit user action.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -220,7 +211,6 @@ export function findArf() {
 }
 
 export function findStudioApp({ managedDir = managedStudioDir(), devDir = path.join(os.homedir(), 'Work', 'r-commander-studio') } = {}) {
-  // 1. Managed NoteComplete install directory & user-local R Commander Studio directory
   const managedAppImage = path.join(managedDir, 'R-Commander-Studio.AppImage');
   if (process.platform === 'linux' && existsSync(managedAppImage)) {
     return { kind: 'binary', path: managedAppImage, source: 'managed' };
@@ -240,7 +230,6 @@ export function findStudioApp({ managedDir = managedStudioDir(), devDir = path.j
   if (process.platform === 'win32' && existsSync(managedExe)) {
     return { kind: 'binary', path: managedExe, source: 'managed' };
   }
-  // 2. Standard OS install locations & PATH
   if (process.platform === 'darwin') {
     const macApp = '/Applications/R Commander Studio.app/Contents/MacOS/R Commander Studio';
     if (existsSync(macApp)) return { kind: 'binary', path: macApp, source: 'system' };
@@ -249,7 +238,6 @@ export function findStudioApp({ managedDir = managedStudioDir(), devDir = path.j
   const fromPath = findExecutable(binNames, [path.join(os.homedir(), '.local', 'bin'), '/usr/local/bin', '/opt/homebrew/bin']);
   if (fromPath) return { kind: 'binary', path: fromPath, source: 'path' };
 
-  // 3. Local repo build / dev checkout
   if (existsSync(path.join(devDir, 'package.json'))) {
     const localElectron = path.join(devDir, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
     return { kind: 'dev', dir: devDir, electron: existsSync(localElectron) ? localElectron : null, source: 'dev' };
@@ -476,8 +464,6 @@ export function createRBridge({
   }
 
   async function spawnStudio(studioApp, cliArgs = []) {
-    // Strip NoteComplete's own AppImage / Electron environment variables so R Commander Studio
-    // never inherits APPIMAGE=NoteComplete.AppImage when updating its .desktop entry.
     const cleanEnv = { ...process.env };
     for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD', 'ELECTRON_RUN_AS_NODE']) {
       delete cleanEnv[k];
@@ -509,7 +495,7 @@ export function createRBridge({
         try {
           const health = await httpJson(info.port, info.token, 'GET', '/health', null, 1500);
           if (health?.ok) return { info, health };
-        } catch { /* Still booting. */ }
+        } catch {   }
       }
       await delay(220);
     }
@@ -539,7 +525,6 @@ export function createRBridge({
           : null;
         return { ok: true, launched: false, connected: true, embedUrl };
       } catch {
-        // Studio bridge stale; fall through to launch below.
       }
     }
     const studioApp = resolveStudio();
@@ -578,11 +563,6 @@ export function createRBridge({
     return { ok: true, launched: true, connected: false, embedUrl: null };
   }
 
-  /**
-   * Automatically downloads & installs R Commander Studio for the current OS/arch.
-   * Uses a local prebuilt installer in ~/Work/r-commander-studio/dist/ when present,
-   * otherwise fetches from GitHub Releases and verifies SHA256SUMS.txt if published.
-   */
   async function installStudio({ onProgress = null, localDistDir = path.join(os.homedir(), 'Work', 'r-commander-studio', 'dist') } = {}) {
     const support = studioPlatformSupport();
     if (!support.supported || !support.assetPattern) {
@@ -590,7 +570,6 @@ export function createRBridge({
     }
     await mkdir(managedDir, { recursive: true });
 
-    // 1. Check local prebuilt dist folder first (instant offline install)
     if (localDistDir && existsSync(localDistDir)) {
       try {
         const entries = await readdir(localDistDir);
@@ -609,10 +588,9 @@ export function createRBridge({
           if (openPath) await openPath(dest);
           return { ok: true, installedPath: dest, source: 'local', platform: support.label, openedInstaller: Boolean(openPath) };
         }
-      } catch { /* Fall through to GitHub Releases. */ }
+      } catch {   }
     }
 
-    // 2. Fetch latest release from GitHub Releases
     onProgress?.({ phase: 'checking', received: 0, total: 0 });
     const releasesRaw = await fetchBuffer(`https://api.github.com/repos/${releaseRepo}/releases?per_page=5`, {
       headers: { Accept: 'application/vnd.github+json' },
@@ -631,7 +609,6 @@ export function createRBridge({
       onProgress: ({ received, total }) => onProgress?.({ phase: 'downloading', received, total: total || asset.size || 0, name: asset.name }),
     });
 
-    // Optional SHA-256 verification against SHA256SUMS.txt
     const sumsAsset = release.assets.find((a) => /^SHA256SUMS\.txt$/i.test(a.name));
     if (sumsAsset) {
       onProgress?.({ phase: 'verifying', received: bytes.length, total: bytes.length, name: asset.name });
@@ -666,9 +643,6 @@ export function createRBridge({
     };
   }
 
-  /**
-   * Creates either a single R/Rmd file or a full R Workspace folder on disk.
-   */
   async function createRItem({ mode = 'file', name = 'analysis', parentDir, kind = 'r' } = {}) {
     if (!parentDir || !path.isAbsolute(String(parentDir))) {
       throw new Error('Choose a valid folder first.');

@@ -1,16 +1,8 @@
-// The bundled Chinese font (docs/CHINESE-INPUT.md §6.1–6.2): Noto Sans SC (SIL OFL 1.1) in
-// Fontsource's 101 unicode-range slices, declared in vendor/fonts/noto-sans-sc.css
-// (tools/build_web.py). The stylesheet is linked only once a note shows Chinese or Chinese mode
-// is on, and the browser then fetches only the slices of the characters it draws. A picture of a
-// page (an SVG drawn through an <img>) cannot use the document's fonts, so exports embed the
-// slices that page needs as data: URLs.
 
-// Han characters (CJK ideographs, extensions and compatibility forms).
 export const HAN = /[㐀-䶿一-鿿豈-﫿]|[\ud840-\ud87f][\udc00-\udfff]/;
 const CSS_URL = new URL("../vendor/fonts/noto-sans-sc.css", import.meta.url).href;
 
 let linked = null;
-// Links the stylesheet once; resolves when it is read (or could not be).
 export function ensureChineseFont(doc = globalThis.document) {
   if (linked || !doc?.head) return linked || Promise.resolve();
   const link = doc.createElement("link");
@@ -21,17 +13,13 @@ export function ensureChineseFont(doc = globalThis.document) {
   doc.head.append(link);
   return linked;
 }
-// The font ready for `text`'s characters (measuring them before it arrives would give the
-// fallback's widths).
 export async function chineseFontReady(text) {
   await ensureChineseFont();
-  try { await globalThis.document?.fonts?.load(`16px 'Noto Sans SC'`, wide(text) || "中"); } catch { /* The fallback draws them. */ }
+  try { await globalThis.document?.fonts?.load(`16px 'Noto Sans SC'`, wide(text) || "中"); } catch {   }
 }
 
-// Characters from the CJK blocks on (U+2E80), the only ones a CJK face is used for here.
 const wide = (text) => [...new Set(String(text))].filter((c) => c.codePointAt(0) >= 0x2e80).join("");
 
-// The stylesheet's rules: [{url, range, ranges: [[from, to], …]}], `url` resolved against `base`.
 export function parseSlices(css, base = CSS_URL) {
   const slices = [];
   for (const [, body] of String(css).matchAll(/@font-face\s*{([^}]*)}/g)) {
@@ -43,7 +31,6 @@ export function parseSlices(css, base = CSS_URL) {
   }
   return slices;
 }
-// The slices holding `text`'s CJK characters, each once.
 export function slicesFor(text, slices) {
   const points = [...wide(text)].map((c) => c.codePointAt(0));
   return slices.filter((s) => points.some((p) => s.ranges.some(([a, b]) => p >= a && p <= b)));
@@ -56,7 +43,6 @@ const base64 = (bytes) => {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 };
-// @font-face rules with the slices `text` needs inside them, or "" (no CJK, or no font here).
 export async function embeddedFontCss(text, { fetch: get = globalThis.fetch } = {}) {
   if (!HAN.test(text)) return "";
   try {
@@ -70,7 +56,6 @@ export async function embeddedFontCss(text, { fetch: get = globalThis.fetch } = 
     return rules.join("");
   } catch { return ""; }
 }
-// Puts the font into an SVG that will be drawn as a picture or saved; true when it did.
 export async function embedChineseFont(svg) {
   const css = await embeddedFontCss(svg.textContent || "");
   if (!css) return false;

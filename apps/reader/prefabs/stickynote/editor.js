@@ -1,5 +1,3 @@
-// Sticky note prefab editor (module.json): live preview in the middle, colour swatches,
-// title, multiline note body, author footer, font size, fold/lines toggles and size presets.
 import { editorShell, field, textInput, numberInput, checkInput, make } from '../kit/index.js';
 import { PALETTE, normalize, render } from './render.js';
 

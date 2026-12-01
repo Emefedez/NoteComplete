@@ -1,14 +1,3 @@
-//! Rnote (`.rnote`) notes: gzip-compressed JSON (`{"version", "data": {"engine_snapshot"}}`)
-//! with pen strokes, shapes, text and pictures on a canvas in pixels at the document's DPI.
-//! They become pages the rest of this crate builds Noteful notes from:
-//!
-//! - Fixed-size and vertical layouts are cut into pages of the document's format.
-//! - On an infinite canvas, page-sized pictures (PDF pages Rnote imported) become a page
-//!   each, with the ink drawn on them; what lies outside them is cut into format-sized pages.
-//! - Brush strokes are strokes (width from the median pressure), shapes are strokes and
-//!   fills, text is text, bitmaps are JPEG (opaque) or PNG pictures, and SVG pictures (how
-//!   Rnote keeps imported PDF pages) become a vector PDF page background.
-//! - A non-white canvas colour becomes the page colour.
 use flate2::read::GzDecoder;
 use oblyx::doc::{
     Background, Document, FillPathEl, ImageEl, Item, Page, PathEl, PdfBgEl, Stroke, TextBox,
@@ -16,7 +5,6 @@ use oblyx::doc::{
 use serde_json::Value;
 use std::io::Read;
 
-/// Whether `bytes` is an Rnote file (gzip whose JSON names an engine snapshot).
 pub fn is_rnote(bytes: &[u8]) -> bool {
     if !bytes.starts_with(&[0x1f, 0x8b]) {
         return false;
@@ -109,7 +97,6 @@ fn style(v: &Value) -> (f64, Option<[f32; 4]>, Option<[f32; 4]>, bool) {
     )
 }
 
-/// One thing on the canvas, in canvas pixels, before it is placed on a page.
 enum Thing {
     Line {
         points: Vec<[f64; 2]>,
@@ -131,7 +118,6 @@ enum Thing {
     },
     Vector {
         rect: [f64; 4],
-        /// Its SVG, and the size its own coordinates span.
         svg: String,
         size: [f64; 2],
     },
@@ -179,7 +165,6 @@ fn rect_of(rectangle: &Value) -> Option<[f64; 4]> {
     (hx > 0. && hy > 0.).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
-/// A bitmap's pixels as PNG or JPEG bytes.
 fn picture(image: &Value) -> Option<Vec<u8>> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let raw = match &image["data"] {
@@ -263,7 +248,6 @@ fn things(es: &Value, warn: &mut dyn FnMut(&'static str)) -> Vec<Thing> {
         .as_array()
         .cloned()
         .unwrap_or_default();
-    // Drawing order: layer, then time.
     let mut order: Vec<(i64, u64, usize)> = (0..strokes.len())
         .map(|i| {
             let c = &chrono
@@ -458,7 +442,6 @@ fn things(es: &Value, warn: &mut dyn FnMut(&'static str)) -> Vec<Thing> {
     out
 }
 
-/// The page frames (canvas pixels) the things are laid out on.
 fn frames(doc: &Value, things: &[Thing]) -> Vec<[f64; 4]> {
     let format = &doc["config"]["format"];
     let (fw, fh) = (
@@ -503,8 +486,6 @@ fn frames(doc: &Value, things: &[Thing]) -> Vec<[f64; 4]> {
             &[],
         );
     }
-    // An infinite canvas has no pages: it becomes one canvas page holding everything where
-    // it was drawn, as Rnote shows it (and it keeps growing in NoteComplete).
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for b in things.iter().map(|t| t.bounds()) {
         x0 = x0.min(b[0]);
@@ -524,10 +505,8 @@ fn frames(doc: &Value, things: &[Thing]) -> Vec<[f64; 4]> {
     ]]
 }
 
-/// A vector picture: where it was drawn, its SVG, and the size its own coordinates span.
 type VectorPicture = ([f64; 4], String, [f64; 2]);
 
-/// Whether the note is an infinite canvas (one growing page in NoteComplete).
 fn is_canvas(doc: &Value) -> bool {
     matches!(
         doc["config"]["layout"].as_str().unwrap_or("infinite"),
@@ -535,8 +514,6 @@ fn is_canvas(doc: &Value) -> bool {
     )
 }
 
-/// The vector pictures of one page as one SVG in page pixels (a page has one PDF
-/// background), on the canvas colour.
 fn vectors_svg(frame: [f64; 4], background: [f32; 4], pictures: &[VectorPicture]) -> String {
     let c = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
     let mut svg = format!(
@@ -548,7 +525,6 @@ fn vectors_svg(frame: [f64; 4], background: [f32; 4], pictures: &[VectorPicture]
         b = c(background[2]),
     );
     for (rect, inner, size) in pictures {
-        // The picture's own <svg> (its XML declaration dropped), fitted to where it was drawn.
         let inner = match inner.find("<svg") {
             Some(at) => &inner[at..],
             None => continue,
@@ -567,8 +543,6 @@ fn vectors_svg(frame: [f64; 4], background: [f32; 4], pictures: &[VectorPicture]
     svg
 }
 
-/// The pages of an Rnote note, in PDF points, for `build_bytes` (scale: Noteful units per point).
-/// The pages, and whether they are infinite canvases.
 pub fn pages(
     bytes: &[u8],
     warn: &mut dyn FnMut(&'static str),
@@ -616,7 +590,6 @@ pub fn pages(
             .iter()
             .position(|f| p[0] >= f[0] && p[0] < f[0] + f[2] && p[1] >= f[1] && p[1] < f[1] + f[3])
             .or_else(|| {
-                // Nearest frame for things just past every edge.
                 frames
                     .iter()
                     .enumerate()
@@ -702,7 +675,6 @@ pub fn pages(
             Thing::Vector { rect, svg, size } => vectors[i].push((rect, svg, size)),
         }
     }
-    // Each page's vector pictures (PDF pages Rnote imported) become its PDF background.
     for (i, pictures) in vectors.into_iter().enumerate() {
         if pictures.is_empty() {
             continue;
@@ -764,11 +736,9 @@ mod tests {
         assert!(!is_rnote(b"\x1f\x8b not gzip"));
         let mut warnings = Vec::new();
         let (_, pages, canvas) = pages(&bytes, &mut |w| warnings.push(w)).unwrap();
-        // Nothing is cut: the far stroke stays on the same canvas, below the rest.
         assert!(canvas);
         assert_eq!(pages.len(), 1, "{warnings:?}");
         let first = &pages[0];
-        // Content from x 100 to 400+50, y 100 to 2650, plus a 48 px margin, at least the format.
         assert_eq!(first.width, 600.);
         assert_eq!(first.height, ((2650. - 100. + 96.) * 0.75) as f32);
         assert!(
@@ -787,7 +757,6 @@ mod tests {
             })
             .collect();
         assert_eq!(strokes.len(), 3, "pen strokes and rectangle outline");
-        // (100, 100) drawn, 48 px (the margin) from the canvas page's corner: 36 pt.
         assert_eq!(strokes[0].points[0], [36., 36.]);
         assert!(first
             .items

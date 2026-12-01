@@ -2,19 +2,14 @@ use crate::{hex, Cursor, Error, Result};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-/// Type/flags remain on Field so equal-width encodings never lose wire identity.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WireValue {
     UInt(u64),
     Float(f64),
     Pair([f64; 2]),
-    /// Type 0x23: four float64 values, observed as a CGRect (origin, size).
     Rect([f64; 4]),
     Text(String),
-    Blob {
-        offset: usize,
-        bytes: Vec<u8>,
-    },
+    Blob { offset: usize, bytes: Vec<u8> },
     Fields(Vec<Field>),
     Array(Vec<WireValue>),
 }
@@ -72,7 +67,6 @@ impl WireValue {
     }
 }
 impl Field {
-    /// Diagnostic/oracle JSON, not the future JavaScript bridge DTO (u64 values).
     pub fn to_json(&self) -> Value {
         let mut v = json!({"tag":self.tag,"type":format!("0x{:04x}",self.wire_type),
             "offset":self.offset,"size":self.size,"value":self.value.to_json()});
@@ -183,7 +177,6 @@ fn scalar(r: &mut Cursor<'_>, kind: u8, depth: usize, budget: &mut usize) -> Res
     })
 }
 
-/// Re-encode decoded wire values. This is not a document editing API.
 pub fn encode_fields(fields: &[Field]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     for f in fields {

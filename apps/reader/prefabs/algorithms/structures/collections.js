@@ -1,12 +1,8 @@
-// A map (a two-column table: key, value; marks and changes by key) and a set (chips in a
-// row that wraps; marks by item). Rows and chips are keyed by their key, so they slide when
-// one before them leaves.
 import { esc, markStyle, badge, changeText, keyed, r1, show, FONT, MONO, textWidth } from './theme.js';
 
-const ROW = 24, HEAD = 20, BADGE = 70; // room on the right for an "old → new" badge
+const ROW = 24, HEAD = 20, BADGE = 70;
 const colW = (list) => Math.max(44, ...list.map((v) => textWidth(show(v), 12.5, true) + 16));
 
-// Entries as [key, value] pairs ({ k, v } objects too: the Java layer's).
 const pairs = (snap) => (snap.entries || []).map((e) => (Array.isArray(e) ? e : [e?.k ?? e?.key, e?.v ?? e?.value]));
 export function mapHint(snaps) {
   const all = snaps.flatMap(pairs);

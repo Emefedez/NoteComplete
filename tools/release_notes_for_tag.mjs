@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Extracts ONLY the current version's "What's new in X.Y.Z" section from docs/RELEASE_NOTES.md
-// and appends the link to docs/CHANGELOG.md for the detailed change history.
-// Usage: node tools/release_notes_for_tag.mjs <tag-or-version> [notes-file]
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

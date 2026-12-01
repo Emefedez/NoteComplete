@@ -1,7 +1,3 @@
-// The charts module's renderer (prefabs/charts/module.json): exam figures as SVG (plots,
-// histograms and bar charts, process states, CPU timelines, trees and node graphs, and the
-// exams' own custom SVG) from their visual spec. Pure: no DOM, so it runs in the reader, in
-// workers and in Node (the MCP add_prefab tool). Moved from exam-html.js, which re-exports it.
 import { escapeHtml, evalMathExpr, sanitizeSvg } from '../kit/svg.js';
 import { displaySpec } from '../../chart-model.js';
 
@@ -32,9 +28,6 @@ function safeColor(c, fallback = '#2563eb') {
   return fallback;
 }
 
-/** Normalizes any structured visual / figure spec (`plot`, `histogram`, `timeline`, `tree`, `graph_nodes`, `custom_svg`, `cutout`). */
-// Process states in occupancy diagrams: running (solid blue), ready (dashed green),
-// blocked / doing I/O (red hatching).
 const STATE_WORDS = [
   ['run', /^(cpu|run(ning)?|activo|active|ejec(uci[oó]n|utando)?|exec(uting)?)$/i],
   ['ready', /^(ready|listo|espera|wait(ing)?|preparado)$/i],
@@ -270,8 +263,6 @@ export function normalizeVisualSpec(raw) {
     }
 
     const allIntervals = rows.flatMap((r) => r.intervals);
-    // One row per process with intervals named by state (CPU, E/S, Listo…): the
-    // process-state style (lines, dashes, hatching), as these diagrams are drawn by hand.
     if (allIntervals.length && rows.length >= 1 && allIntervals.every((iv) => stateOf(iv.label))
       && !rows.some((r) => /^(CPU|E\/S|I\/O|IO)$/i.test(r.label))) {
       return normalizeStatesSpec({ ...raw, processes: rows.map((r) => ({ label: r.label, segments: r.intervals.map((iv) => ({ state: iv.label, start: iv.start, end: iv.end })) })) }, { caption, blank });
@@ -432,7 +423,6 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
 
   els.push(`<rect x="${pad.left}" y="${pad.top}" width="${pw}" height="${ph}" fill="none" stroke="#cbd5e1" stroke-width="1"/>`);
 
-  // Shaded areas under curves (when not blank)
   if (!spec.blank) {
     for (const area of spec.areas || []) {
       const pts = [];
@@ -453,7 +443,6 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
     }
   }
 
-  // Axes
   const zeroXInRange = spec.xMin <= 0 && spec.xMax >= 0;
   const zeroYInRange = spec.yMin <= 0 && spec.yMax >= 0;
   const axisX = zeroXInRange ? mapX(0) : pad.left;
@@ -463,7 +452,6 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
   els.push(`<line x1="${axisX.toFixed(1)}" y1="${pad.top + ph}" x2="${axisX.toFixed(1)}" y2="${(pad.top - 6).toFixed(1)}" stroke="#0f172a" stroke-width="1.6"/>`);
   els.push(arrowHeadPoly(axisX, pad.top + ph, axisX, pad.top - 8, 7, '#0f172a'));
 
-  // Tick marks & numbers
   for (const xv of xTicks) {
     if (zeroXInRange && Math.abs(xv) < 1e-9 && zeroYInRange) continue;
     const px = mapX(xv);
@@ -479,7 +467,6 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
     els.push(`<text x="${tx.toFixed(1)}" y="${(py + 3.5).toFixed(1)}" font-size="${fs - 1}" text-anchor="end" fill="#334155">${escapeHtml(fmtTick(yv))}</text>`);
   }
 
-  // Axis labels
   if (spec.xLabel) {
     els.push(`<text x="${(pad.left + pw).toFixed(1)}" y="${H - 6}" font-size="${fs}" font-weight="600" text-anchor="end" fill="#0f172a">${escapeHtml(spec.xLabel)}</text>`);
   }
@@ -487,7 +474,6 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
     els.push(`<text x="${Math.max(10, axisX + 10).toFixed(1)}" y="${pad.top + 10}" font-size="${fs}" font-weight="600" text-anchor="start" fill="#0f172a">${escapeHtml(spec.yLabel)}</text>`);
   }
 
-  // Curves (skipped when blank === true)
   const legendItems = [];
   if (!spec.blank) {
     const ySpan = spec.yMax - spec.yMin;
@@ -525,7 +511,6 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
     }
   }
 
-  // Points (shown in both blank and filled modes as given/anchor points)
   for (const pt of spec.points || []) {
     if (pt.x < spec.xMin || pt.x > spec.xMax || pt.y < spec.yMin || pt.y > spec.yMax) continue;
     const px = mapX(pt.x).toFixed(1);
@@ -585,7 +570,6 @@ function renderHistogramSvg(spec, { forMcp = false } = {}) {
   spec.bins.forEach((bin, i) => {
     const bx = pad.left + i * slotW + gap / 2;
     const cx = bx + barW / 2;
-    // Vertical column guide when blank
     if (spec.blank || bin.value == null) {
       els.push(`<rect x="${bx.toFixed(1)}" y="${pad.top}" width="${barW.toFixed(1)}" height="${ph}" fill="#f8fafc" fill-opacity="0.45" stroke="#cbd5e1" stroke-width="1"/>`);
     } else {
@@ -600,7 +584,6 @@ function renderHistogramSvg(spec, { forMcp = false } = {}) {
     els.push(`<text x="${cx.toFixed(1)}" y="${(pad.top + ph + 14).toFixed(1)}" font-size="${fs - 1}" text-anchor="middle" fill="#1e293b">${escapeHtml(bin.label)}</text>`);
   });
 
-  // Axes
   els.push(`<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + ph}" stroke="#0f172a" stroke-width="1.6"/>`);
   els.push(`<line x1="${pad.left}" y1="${pad.top + ph}" x2="${pad.left + pw}" y2="${pad.top + ph}" stroke="#0f172a" stroke-width="1.6"/>`);
 
@@ -618,10 +601,6 @@ function renderHistogramSvg(spec, { forMcp = false } = {}) {
   };
 }
 
-// The process-state diagram drawn as by hand: one line per process, top to bottom as listed (as
-// the chart editor shows them)
-// over a grid, running solid blue, ready dashed green, blocked red hatching, each stretch's
-// length written under it in its colour, a dot on arrival and * when it ends.
 function renderStatesSvg(spec, { forMcp = false } = {}) {
   const W = 600;
   const COLORS = { run: '#2563eb', ready: '#16a34a', blocked: '#dc2626' };
@@ -630,14 +609,12 @@ function renderStatesSvg(spec, { forMcp = false } = {}) {
   const maxLbl = rows.reduce((m, r) => Math.max(m, r.label.length), 1);
   const pad = { left: Math.max(30, 16 + maxLbl * 8), right: 36, top: (spec.title ? 50 : 34), bottom: 34 };
   const laneH = 46;
-  // Half a lane under the last process, so its numbers do not sit on the axis.
   const ph = Math.max(1, rows.length) * laneH + laneH / 2;
   const H = pad.top + ph + pad.bottom;
   const pw = W - pad.left - pad.right;
   const mapT = (t) => pad.left + ((t - spec.tStart) / (spec.tEnd - spec.tStart)) * pw;
   const els = [`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`];
   if (spec.title) els.push(`<text x="${pad.left}" y="18" font-size="${fs + 2.5}" font-weight="700" fill="#0f172a">${escapeHtml(spec.title)}</text>`);
-  // Legend.
   const ly = spec.title ? 36 : 16;
   let lx = spec.title ? W - pad.right - 300 : pad.left;
   const legendItem = (state, label) => {
@@ -651,7 +628,6 @@ function renderStatesSvg(spec, { forMcp = false } = {}) {
   legendItem('run', spec.legend.run);
   legendItem('ready', spec.legend.ready);
   legendItem('blocked', spec.legend.blocked);
-  // Grid: every tick across, two lines per lane down.
   const ticks = tickValues(spec.tStart, spec.tEnd, spec.tStep, 20).values;
   const minor = ticks.length > 1 ? (ticks[1] - ticks[0]) : (spec.tEnd - spec.tStart);
   for (let t = spec.tStart; t <= spec.tEnd + 1e-9; t += minor) {
@@ -661,7 +637,6 @@ function renderStatesSvg(spec, { forMcp = false } = {}) {
   for (let y = pad.top; y <= pad.top + ph - laneH / 2 + 0.1; y += laneH / 2) {
     els.push(`<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${pad.left + pw}" y2="${y.toFixed(1)}" stroke="#d6dbe3" stroke-width="0.8"/>`);
   }
-  // Axes.
   const ax = pad.top + ph;
   els.push(`<line x1="${pad.left}" y1="${pad.top - 8}" x2="${pad.left}" y2="${ax}" stroke="#0f172a" stroke-width="1.6"/>`);
   els.push(`<line x1="${pad.left}" y1="${ax}" x2="${pad.left + pw + 10}" y2="${ax}" stroke="#0f172a" stroke-width="1.6"/>`);
@@ -672,7 +647,6 @@ function renderStatesSvg(spec, { forMcp = false } = {}) {
     els.push(`<text x="${x}" y="${ax + 17}" font-size="${fs - 1}" font-weight="600" text-anchor="middle" fill="#0f172a">${escapeHtml(fmtTick(tv))}</text>`);
   }
   if (spec.unit) els.push(`<text x="${pad.left + pw + 14}" y="${ax - 6}" font-size="${fs - 1.5}" fill="#475569" text-anchor="middle">${escapeHtml(spec.unit)}</text>`);
-  // Processes.
   rows.forEach((p, ri) => {
     const y = pad.top + ri * laneH + laneH / 2;
     els.push(`<line x1="${pad.left - 6}" y1="${y}" x2="${pad.left + 6}" y2="${y}" stroke="#0f172a" stroke-width="1.6"/>`);
@@ -692,7 +666,6 @@ function renderStatesSvg(spec, { forMcp = false } = {}) {
       els.push(`<circle cx="${mapT(p.arrival).toFixed(1)}" cy="${y}" r="3.6" fill="${first ? COLORS[first.state] : COLORS.ready}"/>`);
     }
     const last = p.segments[p.segments.length - 1];
-    // Where it ends: its end marker when it has one, else the end of its last stretch.
     const endsAt = p.end ?? last?.end;
     if (endsAt != null && p.done && endsAt <= spec.tEnd) {
       els.push(`<text x="${(mapT(endsAt) + 4).toFixed(1)}" y="${y + 6}" font-size="${fs + 6}" font-weight="700" fill="${COLORS.run}">*</text>`);
@@ -707,8 +680,6 @@ function renderTimelineSvg(spec, { forMcp = false } = {}) {
   const leftPad = Math.max(54, Math.min(120, 18 + maxLblLen * 7));
   const topPad = (spec.title ? 30 : 14) + (spec.markers?.length ? 16 : 0);
   const bottomPad = 38;
-  // Overlapping intervals of one row (two devices busy at once, say) go on stacked
-  // sub-lanes instead of drawing over each other.
   const packed = spec.rows.map((row) => {
     const ends = [], placed = [];
     for (const iv of [...(row.intervals || [])].sort((a, b) => a.start - b.start)) {
@@ -735,27 +706,23 @@ function renderTimelineSvg(spec, { forMcp = false } = {}) {
     els.push(`<text x="${(W / 2).toFixed(1)}" y="18" font-size="${fs + 2}" font-weight="700" text-anchor="middle" fill="#0f172a">${escapeHtml(spec.title)}</text>`);
   }
 
-  // Deterministic colors per interval label
   const colorMap = new Map();
   const colorFor = (label, explicit) => {
     if (explicit) return explicit;
     const key = String(label || '').toUpperCase().trim();
     if (/^(IDLE|WAIT|WAITING|STALL|ESPERA|LISTO|READY|BLOQ(UEADO)?|BLOCKED|-)$/.test(key)) return '#e2e8f0';
-    // Process-state charts (one row per process): the same colour for each state in every chart.
     if (/^(CPU|EJEC(UCI[OÓ]N)?|RUN(NING)?)$/.test(key)) return '#2563eb';
     if (/^(E\/S|I\/O|IO|ES|DISCO|DISK|IMPRESORA|PRINTER)\d*$/.test(key)) return '#f59e0b';
     if (!colorMap.has(key)) colorMap.set(key, VISUAL_PALETTE[colorMap.size % VISUAL_PALETTE.length]);
     return colorMap.get(key);
   };
 
-  // Lanes background
   spec.rows.forEach((row, ri) => {
     const ry = pad.top + rowY[ri], rh = packed[ri].lanes * laneH;
     els.push(`<rect x="${pad.left}" y="${ry}" width="${pw}" height="${rh}" fill="${ri % 2 === 0 ? '#ffffff' : '#f8fafc'}" stroke="#cbd5e1" stroke-width="1"/>`);
     els.push(`<text x="${pad.left - 8}" y="${(ry + rh / 2 + 4).toFixed(1)}" font-size="${fs}" font-weight="700" text-anchor="end" fill="#0f172a">${escapeHtml(row.label)}</text>`);
   });
 
-  // Vertical time gridlines & bottom ticks
   const ticks = tickValues(spec.tStart, spec.tEnd, spec.tStep, 12).values;
   for (const tv of ticks) {
     const px = mapT(tv).toFixed(1);
@@ -764,7 +731,6 @@ function renderTimelineSvg(spec, { forMcp = false } = {}) {
     els.push(`<text x="${px}" y="${pad.top + ph + 15}" font-size="${fs - 1}" text-anchor="middle" fill="#334155">${escapeHtml(fmtTick(tv))}</text>`);
   }
 
-  // Intervals (skipped if blank === true)
   if (!spec.blank) {
     spec.rows.forEach((row, ri) => {
       const ih = Math.max(14, laneH - 8);
@@ -787,7 +753,6 @@ function renderTimelineSvg(spec, { forMcp = false } = {}) {
     });
   }
 
-  // Optional arrival / deadline markers
   for (const mk of spec.markers || []) {
     if (mk.t < spec.tStart || mk.t > spec.tEnd) continue;
     const mx = mapT(mk.t).toFixed(1);
@@ -830,7 +795,6 @@ function renderGraphSvg(spec, { forMcp = false } = {}) {
       n.py = pad.y + ((n.y - minY) / spanY) * (H - pad.y - pad.bottom);
     }
   } else if (spec.type === 'tree') {
-    // BFS level layout
     const inDeg = new Map(nodes.map((n) => [n.id, 0]));
     const adj = new Map(nodes.map((n) => [n.id, []]));
     for (const e of spec.edges) {
@@ -866,7 +830,6 @@ function renderGraphSvg(spec, { forMcp = false } = {}) {
       });
     }
   } else {
-    // Circle layout
     const cx = W / 2;
     const cy = (pad.y + H - pad.bottom) / 2;
     const rx = Math.min(W * 0.36, 175);
@@ -893,7 +856,6 @@ function renderGraphSvg(spec, { forMcp = false } = {}) {
     if (!a || !b) continue;
     const dash = e.dashed ? ' stroke-dasharray="5 3"' : '';
     if (a === b) {
-      // Self-loop above node
       const lx = a.px;
       const ly = a.py - nodeR;
       els.push(`<path d="M${(lx - 8).toFixed(1)},${ly.toFixed(1)} C${(lx - 22).toFixed(1)},${(ly - 34).toFixed(1)} ${(lx + 22).toFixed(1)},${(ly - 34).toFixed(1)} ${(lx + 8).toFixed(1)},${ly.toFixed(1)}" fill="none" stroke="#334155" stroke-width="1.6"${dash}/>`);
@@ -956,7 +918,6 @@ function renderGraphSvg(spec, { forMcp = false } = {}) {
   };
 }
 
-/** Generates deterministic safe inline `<svg>` markup for structured visual specs (`plot`, `histogram`, `timeline`, `tree`, `graph_nodes`, `custom_svg`). */
 export function renderVisualSvg(rawSpec, { forMcp = false } = {}) {
   const spec = normalizeVisualSpec(rawSpec);
   if (!spec || spec.type === 'cutout') return null;
@@ -971,14 +932,11 @@ export function renderVisualSvg(rawSpec, { forMcp = false } = {}) {
   return null;
 }
 
-// --- The module's hooks (docs/PREFAB-MODULES.md, api 1) -------------------------------------
 const NAMES = { plot: 'Exam plot', histogram: 'Histogram', states: 'Process states', timeline: 'CPU timeline', tree: 'Tree or node graph', graph_nodes: 'Tree or node graph' };
-// The figure as drawn on the page: an exercise shows the student's answer, not its solution.
 export function render(spec) {
   const out = renderVisualSvg(displaySpec(spec), { forMcp: false });
   return out?.svg ? out : null;
 }
-// Its name in menus ("Edit histogram…"): separate bars are a bar chart.
 export function name(spec) {
   const s = normalizeVisualSpec(spec);
   if (s?.type === 'histogram' && !s.contiguous) return 'Bar chart';

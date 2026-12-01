@@ -1,7 +1,3 @@
-// The Euro-Office image NoteComplete installs (docs/TABLES-AND-OFFICE.md phases 3c and 6): the
-// official, unmodified DocumentServer image, pinned by tag and by digest for each architecture,
-// fetched layer by layer from the registry without docker and checked against its sha256.
-// The spike (~/Work/euro-office-spike/REPORT.md) proved this image and these steps.
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -9,8 +5,6 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 
-// Pinned 2026-11-25. v9.3.8 is the first release with the NOTICE the licence terms ask for
-// (document-server-package#21). Digests are the per-architecture manifests of the tag's index.
 export const OFFICE_IMAGE = Object.freeze({
   registry: 'ghcr.io',
   repo: 'euro-office/documentserver',
@@ -26,9 +20,7 @@ export const OFFICE_IMAGE = Object.freeze({
   licence: 'AGPL-3.0-only; illustrations and icons CC BY-SA 4.0',
 });
 
-// Node's arch name → the image's.
 export const imageArch = (arch = process.arch) => (arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'amd64' : null);
-// "ghcr.io/euro-office/documentserver@sha256:…" for container runtimes.
 export const imageRef = (arch, image = OFFICE_IMAGE) => `${image.registry}/${image.repo}@${image.arch[arch].digest}`;
 
 const MANIFEST = 'application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json';
@@ -40,11 +32,6 @@ async function fileDigest(file) {
 }
 const exists = async (file) => { try { return (await stat(file)).isFile(); } catch { return false; } };
 
-// Downloads (or copies from `localDir`, a folder of a previous pull: manifest.json + blobs/)
-// the image for `arch` into `dir` (manifest.json, config.json, blobs/<hex>). Every file is
-// checked: the manifest against the pinned digest, the config and each layer against the
-// manifest. Layers already there with the right digest are kept (a pull that stopped resumes).
-// onProgress({ phase: 'downloading' | 'verifying', received, total, layer, layers }).
 export async function pullImage({ arch, dir, image = OFFICE_IMAGE, fetch = globalThis.fetch, localDir = '', onProgress = () => {}, signal } = {}) {
   const pin = image.arch[arch];
   if (!pin) throw Error(`No Euro-Office image for ${arch}.`);
@@ -63,7 +50,6 @@ export async function pullImage({ arch, dir, image = OFFICE_IMAGE, fetch = globa
     if (!r.ok) throw Error(`Download failed: ${route} (HTTP ${r.status}).`);
     return r;
   };
-  // The manifest: its digest must be the pinned one.
   const manifestBytes = localDir
     ? await readFile(path.join(localDir, 'manifest.json'))
     : Buffer.from(await (await get(`manifests/${pin.digest}`, MANIFEST)).arrayBuffer());
@@ -110,7 +96,6 @@ export async function pullImage({ arch, dir, image = OFFICE_IMAGE, fetch = globa
   return { manifest, layers: manifest.layers.map((l) => path.join(dir, 'blobs', l.digest.split(':')[1])), bytes: total };
 }
 
-// A gzip layer as a plain tar (WSL imports a .tar; the first layer is the Ubuntu base).
 export async function gunzipTo(from, to) {
   await pipeline(createReadStream(from), createGunzip(), createWriteStream(to));
   return to;

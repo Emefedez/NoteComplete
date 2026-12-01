@@ -1,4 +1,3 @@
-// Pronunciation on demand (speech.js): which clip each request streams, in which order.
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { syllableFile, sourcesFor, SYLLABLE_BASE } from './speech.js';

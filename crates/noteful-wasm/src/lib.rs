@@ -1,15 +1,11 @@
-//! Browser adapter; decoding remains in the platform-independent core.
 use noteful_core::{ink, Field, Package, WireValue};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
 
-/// Each browser editor owns its source, scene and undo history in Rust.
 #[wasm_bindgen]
 pub struct EditorSession {
     inner: noteful_core::Editor,
 }
-/// Why a call failed. JavaScript receives the message as a string; `?` turns the core's
-/// and the JSON parser's errors into it.
 #[derive(Debug)]
 pub struct Failure(String);
 impl From<noteful_core::Error> for Failure {
@@ -32,8 +28,6 @@ impl From<Failure> for JsValue {
         JsValue::from_str(&e.0)
     }
 }
-// JavaScript addresses pages by display position; the core edits stable slots.
-// Item payloads name their page, so they are reported back as the display position.
 fn on_page(mut v: serde_json::Value, display: usize) -> serde_json::Value {
     if v.get("page").is_some_and(|p| p.is_u64()) {
         v["page"] = json!(display);
@@ -50,11 +44,9 @@ fn compact_report(done: noteful_core::Compacted) -> String {
     .to_string()
 }
 impl EditorSession {
-    /// The core's slot of the page at display position `page`.
     fn slot(&self, page: usize) -> Result<usize, Failure> {
         Ok(self.inner.slot(page)?)
     }
-    /// The item under a point, as JSON (`null` for none); `lockable` includes locked ones.
     fn pick(
         &self,
         page: usize,
@@ -70,7 +62,6 @@ impl EditorSession {
         };
         Ok(serde_json::to_string(&picked.map(|v| on_page(v, page)))?)
     }
-    /// What `adjust_item` and `crop_item` answer with: the changed item alone.
     fn item_patch(&self, page: usize, slot: usize, id: &str) -> Result<String, Failure> {
         Ok(on_page(self.inner.item_patch(slot, id)?, page).to_string())
     }
@@ -88,14 +79,11 @@ impl EditorSession {
             inner: noteful_core::Editor::open_project(data)?,
         })
     }
-    /// A `.nfedit` of any version: the v13 archive or the JSON of versions 1–13.
     pub fn load_project_bytes(data: &[u8]) -> Result<EditorSession, Failure> {
         Ok(Self {
             inner: noteful_core::Editor::open_project_bytes(data)?,
         })
     }
-    /// A note the importer (pkg/import) made from a Goodnotes or Notability notebook, with the
-    /// notebook kept as the project's origin.
     pub fn open_imported(
         noteful: &[u8],
         format: &str,
@@ -114,14 +102,12 @@ impl EditorSession {
         }));
         Ok(Self { inner })
     }
-    /// The project's origin, when it was imported: `{format, name}` JSON, or `null`.
     pub fn origin_json(&self) -> String {
         self.inner.origin().map_or("null".into(), |o| {
             serde_json::json!({"format": o.format, "name": o.name, "bytes": o.bytes.len()})
                 .to_string()
         })
     }
-    /// What a `.nfedit` file holds: the project as a v13 archive.
     pub fn save_project_archive(&self) -> Result<Vec<u8>, Failure> {
         Ok(self.inner.save_project_archive()?)
     }
@@ -139,9 +125,6 @@ impl EditorSession {
             inner: noteful_core::Editor::create_document(title, &sizes, pdf)?,
         })
     }
-    /// A new A4 notebook written in handwriting from Markdown (see the ink
-    /// dialect); `options` is JSON (paper, theme, look, accent, font, hand,
-    /// pen, size, seed).
     pub fn create_handwritten(
         title: &str,
         markdown: &str,
@@ -152,8 +135,6 @@ impl EditorSession {
             inner: ink::new_notebook(title, &pages)?,
         })
     }
-    /// Handwritten pages inserted before display position `at`; returns
-    /// JSON {pages: [display positions], warnings}.
     pub fn insert_handwritten(
         &mut self,
         at: usize,
@@ -167,17 +148,12 @@ impl EditorSession {
     pub fn add_image(&mut self, page: usize, image: &str) -> Result<(), Failure> {
         let page = self.slot(page)?;
         let image: noteful_core::Image = serde_json::from_str(image)?;
-        // An infinite canvas grows first, so the undo of the picture leaves the size.
         self.inner.grow_canvas_for(page, image.bounds)?;
         Ok(self.inner.add_image(page, image)?)
     }
     pub fn view(&self, page: usize) -> Result<String, Failure> {
         Ok(self.inner.view(self.slot(page)?)?.to_string())
     }
-    /// Adds a line and answers, as JSON, with its `id` and, when the page changed by that
-    /// line alone, what a reader holding the page's view needs to bring it up to date
-    /// (`Editor::drawn`: `item` and the fields beside it). With only `id`, the reader asks
-    /// for the view: an infinite canvas grew, which is a second edit and another page size.
     pub fn draw(&mut self, page: usize, line: &str) -> Result<String, Failure> {
         let slot = self.slot(page)?;
         let line: noteful_core::Line = serde_json::from_str(line)?;
@@ -206,7 +182,6 @@ impl EditorSession {
             drawn.to_string()
         })
     }
-    /// Make this note infinite canvases (each page grows as you write on it).
     pub fn set_canvas(&mut self, on: bool) -> Result<(), Failure> {
         Ok(self.inner.set_canvas(on)?)
     }
@@ -222,7 +197,6 @@ impl EditorSession {
     ) -> Result<String, Failure> {
         self.pick(page, [x, y], tolerance, false)
     }
-    /// The item under a point for the Lock tool, locked ones included.
     pub fn pick_lockable(
         &self,
         page: usize,
@@ -232,7 +206,6 @@ impl EditorSession {
     ) -> Result<String, Failure> {
         self.pick(page, [x, y], tolerance, true)
     }
-    /// The topmost visible timed stroke under a point, locked layers and items included.
     pub fn pick_timed(
         &self,
         page: usize,
@@ -247,7 +220,6 @@ impl EditorSession {
             tolerance,
         )?)?)
     }
-    /// Replace a text box's content; `text` is a TextBox, `size` its new [w, h].
     pub fn edit_text(
         &mut self,
         page: usize,
@@ -260,7 +232,6 @@ impl EditorSession {
         let text = serde_json::from_str(text)?;
         Ok(self.inner.edit_text(page, id, text, [width, height])?)
     }
-    /// Resize a page (display position); `pdf_rect` (JSON [x, y, w, h]) moves its PDF.
     pub fn resize_page(
         &mut self,
         page: usize,
@@ -272,8 +243,6 @@ impl EditorSession {
         let rect = pdf_rect.map(|r| serde_json::from_str(&r)).transpose()?;
         Ok(self.inner.resize_page(page, [width, height], rect)?)
     }
-    /// Resize several pages (display positions) as one undoable edit: JSON
-    /// [{"page", "size": [w, h], "pdf_rect": [x, y, w, h] | null}]. Returns how many changed.
     pub fn resize_pages(&mut self, pages: &str) -> Result<usize, Failure> {
         let wanted: Vec<serde_json::Value> = serde_json::from_str(pages)?;
         let mut list = Vec::with_capacity(wanted.len());
@@ -287,7 +256,6 @@ impl EditorSession {
         }
         Ok(self.inner.resize_pages(&list)?)
     }
-    /// Every PDF resource available in the note as JSON [{id, bytes}].
     pub fn pdf_resources(&self) -> Result<String, Failure> {
         let list: Vec<_> = self
             .inner
@@ -297,8 +265,6 @@ impl EditorSession {
             .collect();
         Ok(serde_json::to_string(&list)?)
     }
-    /// Replace or clear PDF backgrounds on one or more display pages as one undoable edit:
-    /// `pages` is JSON [{"page", "size": [w, h], "pdf": {"resource", "page_index", "rect"} | null}].
     pub fn set_page_backgrounds(
         &mut self,
         pages: &str,
@@ -322,7 +288,6 @@ impl EditorSession {
             pdf.map(|p| serde_json::from_str(&p)).transpose()?;
         Ok(self.inner.set_page_backgrounds(list, pdf)?)
     }
-    /// Open a `.notecomplete` archive: the note and its Markdown notes.
     pub fn open_notecomplete(data: &[u8]) -> Result<EditorSession, Failure> {
         Ok(Self {
             inner: noteful_core::Editor::open_notecomplete(data)?,
@@ -334,8 +299,6 @@ impl EditorSession {
     pub fn set_markdown(&mut self, markdown: &str) -> Result<(), Failure> {
         Ok(self.inner.set_markdown(markdown)?)
     }
-    /// `audio_data` holds the recordings added in NoteComplete one after another; `audio_layout`
-    /// lists them in order (`id`, `name`, `mime`, `created`, `length`).
     pub fn export_notecomplete(
         &self,
         audio_data: &[u8],
@@ -344,7 +307,6 @@ impl EditorSession {
         let audio = unpack_audio(audio_data, audio_layout)?;
         Ok(self.inner.export_notecomplete_with(&audio)?)
     }
-    /// Sets the added audio recordings stored inside `.nfedit` projects.
     pub fn set_added_audio(
         &mut self,
         audio_data: &[u8],
@@ -356,7 +318,6 @@ impl EditorSession {
             .collect();
         Ok(self.inner.set_added_audio(audio)?)
     }
-    /// Metadata for added audio recordings stored inside the opened `.nfedit` project.
     pub fn project_added_audio_meta(&self) -> Result<String, Failure> {
         let list: Vec<_> = self
             .inner
@@ -366,7 +327,6 @@ impl EditorSession {
             .collect();
         Ok(serde_json::to_string(&list)?)
     }
-    /// Raw bytes for the `index`-th added audio recording stored inside the `.nfedit` project.
     pub fn project_added_audio_bytes(&self, index: usize) -> Result<Vec<u8>, Failure> {
         self.inner
             .added_audio()
@@ -374,19 +334,15 @@ impl EditorSession {
             .map(|(_, bytes)| bytes.clone())
             .ok_or_else(|| Failure("Audio index outside project".to_owned()))
     }
-    /// Deletes an embedded native Noteful audio recording or animation (undoable until compacted).
     pub fn delete_audio(&mut self, asset_id: &str) -> Result<(), Failure> {
         Ok(self.inner.delete_audio(asset_id)?)
     }
-    /// Strips audio bytes from an embedded recording while keeping its stroke timings as animation.
     pub fn strip_audio_media(&mut self, asset_id: &str) -> Result<(), Failure> {
         Ok(self.inner.strip_audio_media(asset_id)?)
     }
-    /// Byte breakdown of optional resource categories inside a `.nfedit` project.
     pub fn project_breakdown(&self) -> Result<String, Failure> {
         Ok(serde_json::to_string(&self.inner.project_breakdown()?)?)
     }
-    /// Exports `.nfedit` JSON keeping only the resources enabled in `options`.
     pub fn export_filtered_project(&self, options: &str) -> Result<String, Failure> {
         let parsed: noteful_core::ProjectExportOptions = if options.is_empty() {
             Default::default()
@@ -414,29 +370,22 @@ impl EditorSession {
             .adjust_item(slot, id, serde_json::from_str(adjustment)?)?;
         self.item_patch(page, slot, id)
     }
-    /// Bring items (JSON list of ids) to the front of their layer or send them to the back
-    /// (`front`, `back`), or one item one step past the next one it overlaps (`forward`,
-    /// `backward`). One undo step; the page is to be drawn again (its items change order).
     pub fn restack_items(&mut self, page: usize, ids: &str, to: &str) -> Result<(), Failure> {
         let slot = self.slot(page)?;
         let ids: Vec<String> = serde_json::from_str(ids)?;
         Ok(self.inner.restack_items(slot, &ids, to)?)
     }
-    /// Show only `[x0, y0, x1, y1]` (JSON, in the image's native size) of an image.
     pub fn crop_item(&mut self, page: usize, id: &str, rect: &str) -> Result<String, Failure> {
         let slot = self.slot(page)?;
         let rect: [f64; 4] = serde_json::from_str(rect)?;
         self.inner.crop_item(slot, id, rect)?;
         self.item_patch(page, slot, id)
     }
-    /// Several items in one edit (JSON list of ids); `joined` undoes it with the edit before.
     pub fn remove_items(&mut self, page: usize, ids: &str, joined: bool) -> Result<(), Failure> {
         let page = self.slot(page)?;
         let ids: Vec<String> = serde_json::from_str(ids)?;
         Ok(self.inner.remove_items(page, &ids, joined)?)
     }
-    /// Items as they are drawn now, as new lines and pictures (JSON list of ids in, JSON
-    /// `{lines, images, others}` out): what Copy keeps, to add to any page.
     pub fn copy_items(&self, page: usize, ids: &str) -> Result<String, Failure> {
         let page = self.slot(page)?;
         let ids: Vec<String> = serde_json::from_str(ids)?;
@@ -451,7 +400,6 @@ impl EditorSession {
         let path: Vec<[f64; 2]> = serde_json::from_str(path)?;
         Ok(self.inner.erase_path(page, &path, radius)?)
     }
-    /// Insert pages before display position `at`; `pdf` adds its resource in the same step.
     pub fn insert_pages(
         &mut self,
         at: usize,
@@ -462,7 +410,6 @@ impl EditorSession {
         let pdf = pdf.map(|p| serde_json::from_str(&p)).transpose()?;
         Ok(self.inner.insert_pages(at, pages, pdf)?)
     }
-    /// Move the page at display position `from` to display position `to`.
     pub fn move_page(&mut self, from: usize, to: usize) -> Result<(), Failure> {
         Ok(self.inner.move_page(from, to)?)
     }
@@ -493,20 +440,16 @@ impl EditorSession {
     pub fn save_project(&self) -> Result<String, Failure> {
         Ok(self.inner.save_project()?)
     }
-    /// Study sets (flashcard decks, quizzes, and scratchpad) kept with a `.nfedit` project.
     pub fn study(&self) -> Result<String, Failure> {
         Ok(serde_json::to_string(self.inner.study())?)
     }
-    /// Sets the study sets kept with the note (`{decks, quizzes, scratch}` JSON).
     pub fn set_study(&mut self, study: &str) -> Result<(), Failure> {
         let parsed: noteful_core::ProjectStudy = serde_json::from_str(study)?;
         Ok(self.inner.set_study(parsed)?)
     }
-    /// Chinese mode settings kept with the note (`{mode, script, ruby, rubyMinLevel, readings}`).
     pub fn chinese(&self) -> Result<String, Failure> {
         Ok(serde_json::to_string(self.inner.chinese())?)
     }
-    /// Sets them; an empty string or `{}` clears them.
     pub fn set_chinese(&mut self, chinese: &str) -> Result<(), Failure> {
         let parsed: noteful_core::ProjectChinese = if chinese.trim().is_empty() {
             Default::default()
@@ -515,11 +458,9 @@ impl EditorSession {
         };
         Ok(self.inner.set_chinese(parsed)?)
     }
-    /// Interactive exam HTML and optional structured data kept inside a `.nfedit` project.
     pub fn exam(&self) -> Result<String, Failure> {
         Ok(serde_json::to_string(self.inner.exam())?)
     }
-    /// Sets the embedded interactive exam HTML/source (`{html, source}` JSON) on the project.
     pub fn set_exam(&mut self, exam: &str) -> Result<(), Failure> {
         let parsed: noteful_core::ProjectExam = if exam.trim().is_empty() {
             noteful_core::ProjectExam::default()
@@ -528,31 +469,22 @@ impl EditorSession {
         };
         Ok(self.inner.set_exam(parsed)?)
     }
-    /// Keeps text recognized in the handwriting (OCR) of page slots, so it is saved with
-    /// the note: `pages` is JSON {slot: [{text, bounds}]}. A page the note refuses (a slot
-    /// it does not have, or words that are not valid) is skipped and the others are kept;
-    /// returns how many pages were kept.
     pub fn set_recognized_text(&mut self, pages: &str) -> Result<usize, Failure> {
         Ok(keep_recognized_text(&mut self.inner, pages)?)
     }
     pub fn history_digest(&self) -> Result<String, Failure> {
         Ok(self.inner.history_digest()?)
     }
-    /// Where the history is now, as JSON {edits, digest} (an automatic save keeps it).
     pub fn history_mark(&self) -> Result<String, Failure> {
         let (edits, digest) = self.inner.history_mark()?;
         Ok(json!({ "edits": edits, "digest": digest }).to_string())
     }
-    /// A digest of the first `edits` edits ("" when the history is shorter).
     pub fn prefix_digest(&self, edits: usize) -> String {
         self.inner.prefix_digest(edits).unwrap_or_default()
     }
-    /// Compacts the history up to `upto` edits (compact.rs), as JSON
-    /// {edits_before, edits_after, bytes_before, bytes_after}.
     pub fn compact_history(&mut self, upto: usize) -> Result<String, Failure> {
         Ok(compact_report(self.inner.compact_history(upto)?))
     }
-    /// The same report without compacting: the sizes a cut up to `upto` edits would give.
     pub fn compact_preview(&self, upto: usize) -> Result<String, Failure> {
         Ok(compact_report(self.inner.compact_preview(upto)?))
     }
@@ -594,8 +526,6 @@ fn unpack_audio<'a>(
     Ok(audio)
 }
 
-/// Sets the recognized text of every page in `pages` (JSON {slot: [word…]}) that the
-/// note accepts, and returns how many it accepted. Only JSON that is not such a map fails.
 fn keep_recognized_text(
     editor: &mut noteful_core::Editor,
     pages: &str,
@@ -658,7 +588,6 @@ fn summary(data: &[u8]) -> noteful_core::Result<String> {
             resources.push(json!({"id":block.id,"kind":block.kind,"bytes":block.size}));
         }
     }
-    // Only bounded counts and byte lengths cross as numbers. IDs remain strings.
     Ok(
         json!({"schema_version":1,"title":title,"bytes":data.len(),"pages":pages,
         "strokes":strokes,"objects":objects,"resources":resources,"warnings":warnings})
@@ -666,8 +595,6 @@ fn summary(data: &[u8]) -> noteful_core::Result<String> {
     )
 }
 
-/// Markdown composed into handwritten pages with their warnings; `options` is the JSON
-/// of `create_handwritten` (empty for the defaults).
 fn compose_with(
     title: &str,
     markdown: &str,
@@ -681,8 +608,6 @@ fn compose_with(
     let o = ink::ComposeOptions::from_json(&v, ink::seed_of(&format!("{title}\n{markdown}")))?;
     Ok(ink::compose(markdown, &o)?)
 }
-/// How Markdown will look in handwriting: JSON {pages: [svg…] (at most
-/// `max_pages`), total, warnings}, each page an SVG with its paper.
 #[wasm_bindgen]
 pub fn compose_preview(markdown: &str, options: &str, max_pages: usize) -> Result<String, Failure> {
     let (pages, warnings) = compose_with("Preview", markdown, options)?;
@@ -693,37 +618,30 @@ pub fn compose_preview(markdown: &str, options: &str, max_pages: usize) -> Resul
         .collect::<Result<Vec<_>, _>>()?;
     Ok(json!({"pages":svgs,"total":pages.len(),"warnings":warnings}).to_string())
 }
-/// Preview HTML for Markdown notes (raw HTML shown as text; see markdown.rs).
 #[wasm_bindgen]
 pub fn markdown_html(src: &str) -> String {
     noteful_core::markdown_html(src)
 }
-/// Notes as a plain .md file, page markers turned into visible breaks.
 #[wasm_bindgen]
 pub fn markdown_export(src: &str, title: &str) -> String {
     noteful_core::markdown_export(src, title)
 }
-/// Pages drawn as JPEGs, packed one after another, bound into one PDF (see page_pdf.rs).
 #[wasm_bindgen]
 pub fn jpeg_pages_pdf(data: &[u8], layout: &str, title: &str) -> Result<Vec<u8>, Failure> {
     noteful_core::jpeg_pages_pdf(data, layout, title).map_err(Failure)
 }
-/// Keep a styled PDF's Markdown source as an embedded file, recoverable later.
 #[wasm_bindgen]
 pub fn attach_pdf_source(pdf: &[u8], source: &[u8], name: &str) -> Result<Vec<u8>, Failure> {
     noteful_core::attach_pdf_source(pdf, source, name).map_err(Failure)
 }
-/// The Markdown dialect the handwriting engine writes (what an AI tool is asked to write).
 #[wasm_bindgen]
 pub fn handwriting_dialect() -> String {
     noteful_core::ink::DIALECT.to_owned()
 }
-/// MD5 hex of a file, to match it with Google Drive's md5Checksum.
 #[wasm_bindgen]
 pub fn md5_hex(data: &[u8]) -> String {
     noteful_core::md5_hex(data)
 }
-/// Recordings added in NoteComplete inside a `.notecomp` file: JSON list with byte ranges of `data`.
 #[wasm_bindgen]
 pub fn notecomplete_audio(data: &[u8]) -> Result<String, Failure> {
     Ok(serde_json::to_string(&noteful_core::notecomplete_audio(
@@ -734,13 +652,11 @@ pub fn notecomplete_audio(data: &[u8]) -> Result<String, Failure> {
 pub fn is_notecomplete(data: &[u8]) -> bool {
     noteful_core::is_notecomplete(data)
 }
-/// Versioned, JavaScript-safe summary. Input is a Uint8Array; result is JSON text.
 #[wasm_bindgen]
 pub fn inspect_document(data: &[u8]) -> Result<String, Failure> {
     Ok(summary(data)?)
 }
 
-/// Full wire re-encoding in WebAssembly, without exporting 64-bit numbers to JS.
 #[wasm_bindgen]
 pub fn verify_document(data: &[u8]) -> Result<bool, Failure> {
     Ok(Package::parse(data)?.rebuild()? == data)
@@ -763,14 +679,11 @@ fn parse_rgba(value: Option<&serde_json::Value>, default: [f64; 4]) -> [f64; 4] 
     out
 }
 
-/// Whether bytes are a v13 `.nfedit` archive (a tar like `.notecomp`, told apart by its manifest).
 #[wasm_bindgen]
 pub fn is_project_archive(data: &[u8]) -> bool {
     noteful_core::is_project_archive(data)
 }
 
-/// A project's JSON form (auto-save copies, what the create flows build) as the v13 archive a
-/// `.nfedit` file holds.
 #[wasm_bindgen]
 pub fn project_archive_from_json(project: &str) -> Result<Vec<u8>, Failure> {
     Ok(noteful_core::Editor::open_project(project)?.save_project_archive()?)
@@ -791,8 +704,6 @@ fn open_any_editor(data: &[u8]) -> Result<noteful_core::Editor, Failure> {
     Ok(noteful_core::Editor::open(data)?)
 }
 
-/// Composes Markdown as a standalone handwritten `.nfedit` project without
-/// replacing the currently open session. Returns JSON `{project, pages, warnings}`.
 #[wasm_bindgen]
 pub fn compose_note_file(
     title: &str,
@@ -816,9 +727,6 @@ pub fn compose_note_file(
     .to_string())
 }
 
-/// Builds a standalone `.nfedit` project from `pdf` and `sizes` (`[[w, h], …]`),
-/// pre-applying Noteful Tape strokes from `tapes_json` (`[{page, x, y, w, h, angle?, rgba?}]`),
-/// and optionally embedding interactive exam HTML/metadata from `exam_json`.
 #[wasm_bindgen]
 pub fn create_pdf_note_with_tapes(
     title: &str,
@@ -877,9 +785,6 @@ fn words_text(list: &serde_json::Value) -> String {
         .unwrap_or_default()
 }
 
-/// Extracts text, handwriting/OCR words, Markdown notes, and PDF background
-/// references from an arbitrary `.noteful` / `.nfedit` / `.notecomp` byte buffer
-/// without disturbing the open editor session.
 #[wasm_bindgen]
 pub fn extract_note_summary(data: &[u8], max_pages: usize) -> Result<String, Failure> {
     let editor = open_any_editor(data)?;
@@ -948,7 +853,6 @@ pub fn extract_note_summary(data: &[u8], max_pages: usize) -> Result<String, Fai
     .to_string())
 }
 
-/// Extracts raw PDF bytes for `pdf_id` from an arbitrary `.noteful` / `.nfedit` / `.notecomp` buffer.
 #[wasm_bindgen]
 pub fn extract_note_pdf(data: &[u8], pdf_id: &str) -> Result<Vec<u8>, Failure> {
     let editor = open_any_editor(data)?;
@@ -978,7 +882,6 @@ mod tests {
             core.view(99).unwrap_err().to_string()
         );
         assert!(session.draw(0, "{").is_err());
-        // A page inserted first moves the exam's first page to display position 1, slot 0.
         session
             .insert_pages(0, r#"[{"size":[600,800]}]"#, None)
             .unwrap();
@@ -1010,8 +913,6 @@ mod tests {
         )
         .unwrap();
         let word = |x: f64| serde_json::json!({"text": "mitosis", "bounds": [x, 10., 60., 20.]});
-        // Slot 9 is not a page, slot 1 has a word with no text, "x" is not a slot and
-        // slot 0's words are not a list: the good page among them is still kept.
         let pages = serde_json::json!({
             "0": "words",
             "1": [{"text": "", "bounds": [0., 0., 60., 20.]}],
@@ -1041,7 +942,6 @@ mod tests {
             "an empty list clears a page"
         );
         assert_eq!(e.recognized_words(0).len(), 1);
-        // JSON that is not a map of pages is still an error, and changes nothing.
         assert!(super::keep_recognized_text(&mut e, "[1, 2").is_err());
         assert!(super::keep_recognized_text(&mut e, "[]").is_err());
         assert_eq!(e.recognized_words(2).len(), 1);

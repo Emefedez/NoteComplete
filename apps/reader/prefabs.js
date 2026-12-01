@@ -1,8 +1,3 @@
-// Prefabs: ready-made figures to put on a page (Insert → Insert prefab, Shift X, or the Shapes
-// tool's prefab box). A function graph and a table are the editable ink objects of graph.js and
-// table.js; the exam figures (histogram, bar chart, process states, CPU timeline, tree, plot)
-// are drawn by exam-html.js, as in generated exams, and placed as a picture with a frame that
-// keeps what they are (part.rs, kind "prefab"), so they can be edited again like a graph.
 import { imageReady } from './image-ready.js';
 import { cards, groups, packById, onModules, nameOf, renderSpec, stamp, moduleOf } from './prefab-registry.js';
 import { installPack, removePack, packSizes, formatSize, hideMissing, setHideMissing, packList, missingPackMessage } from './prefab-packs.js';
@@ -11,10 +6,6 @@ import { jsonErrorAt, codeBox } from './json-code.js';
 import { CODE_DIAGRAMS, savedUmlView, saveUmlView, askUmlView, setAskUmlView } from './uml.js';
 import { toPlantUml } from './uml-plantuml.js';
 
-// What each prefab starts as: the cards of the prefab modules (prefab-registry.js,
-// docs/PREFAB-MODULES.md). `kind`: "graph" and "table" open their own editors; "prefab" is a
-// figure drawn as a picture from its `spec` (the charts module: exam figures); "uml" a diagram
-// edited in the diagram editor. Live lists: modules added at start join them.
 export const PREFABS = [];
 export const PREFAB_GROUPS = [];
 function refreshCards() {
@@ -24,28 +15,20 @@ function refreshCards() {
 refreshCards();
 onModules(refreshCards);
 
-// The prefabs used last (ids, newest first): the picker shows them first, and the page's
-// menu offers them beside Insert prefab.
 const RECENT_KEY = 'notecomplete-prefab-recent';
 export function recentPrefabs(limit = 5) {
   let ids = [];
-  try { ids = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { /* Optional. */ }
+  try { ids = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch {   }
   return (Array.isArray(ids) ? ids : []).map((id) => PREFABS.find((p) => p.id === id)).filter(Boolean).slice(0, limit);
 }
 export function notePrefabUsed(id) {
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentPrefabs(12).map((p) => p.id).filter((q) => q !== id)].slice(0, 12))); } catch { /* Optional. */ }
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentPrefabs(12).map((p) => p.id).filter((q) => q !== id)].slice(0, 12))); } catch {   }
 }
 
-// The name of a prefab's figure, for menus ("Histogram"): its module says.
 export const prefabName = (spec) => nameOf(spec);
 
-// The figure as SVG text with its size, or null when the spec draws nothing (or its module
-// is missing).
 export const prefabSvg = (spec) => renderSpec(spec);
-// Plain-English message when a spec's pack or module is not installed, or null when ready.
 export const prefabMissingReason = (spec) => missingPackMessage(spec);
-// The spec with what its module fetches before drawing (a module's async `prepare`, e.g. the
-// hanzi module's stroke data); used by MCP add_prefab, which writes no data into its specs.
 export const prefabPrepare = async (spec) => (await moduleOf(spec)?.code.prepare?.(spec)) || spec;
 
 const make = (tag, props = {}, ...children) => {
@@ -70,11 +53,6 @@ const previewOf = (svgText) => {
   return box;
 };
 
-// The prefab picker, as the other big dialogs (AI exam, quizzes): a search, the groups as
-// pills, an eye toggle to hide uninstalled packs, the list on the left and a large preview of
-// the one pointed at on the right. Cards from packs not installed show a cloud icon: clicking
-// one downloads its pack with progress and then inserts it. Resolves with the chosen card, or null.
-// `only(card)`: the cards offered (the Markdown editors leave out the page-only function graph).
 export function choosePrefab({ only = null, markdownTables = false } = {}) {
   const offered = (c) => !only || only(c);
   return new Promise((resolve) => {
@@ -120,22 +98,18 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     const big = make('div', { className: 'prefab-big' });
     const name = make('h3', { className: 'exam-sub' });
     const hint = make('p', { className: 'muted' });
-    // Pack info, download progress, and Remove action for non-core installed packs.
     const packBar = make('div', { className: 'prefab-pack-bar', hidden: true });
     const packProgress = make('div', { className: 'prefab-pack-progress', hidden: true });
-    // With the next step turned off: which editor a UML diagram opens in, and a way back to the choice.
     const editorChip = make('button', { type: 'button', className: 'prefab-editor-chip', hidden: true });
     const importInput = make('input', { type: 'file', accept: '.puml,.plantuml,.pu,.iuml,.wsd,.xml,.xmi,.uml,.json,application/xml,text/xml,application/json', hidden: true });
     const importBtn = make('button', { type: 'button', title: 'Open a PlantUML (.puml), Visual Paradigm XML, XMI or NoteComplete diagram file' }, icon('import'), ' Import .puml / diagram…');
     const cancel = make('button', { type: 'button', textContent: 'Cancel' });
     const apply = make('button', { type: 'button', className: 'primary', textContent: 'Insert' });
-    // The modules in use, and the folder of modules (prefab-modules-ui.js).
     const modulesBtn = make('button', { type: 'button', className: 'prefab-modules-open', title: 'Prefab packs and modules: install, remove, or use a folder of your own' }, icon('settings'), ' Packs & modules…');
     modulesBtn.onclick = () => import('./prefab-modules-ui.js').then((m) => m.openModulesDialog({ status: (text) => { hint.textContent = text; } }));
     const filter = make('div', { className: 'prefab-filter' }, search, eyeBtn, pills);
     const split = make('div', { className: 'prefab-split' }, grid, make('section', { className: 'prefab-side' }, big, name, hint, packBar, packProgress, editorChip));
     const actions = make('div', { className: 'ocr-actions' }, importBtn, importInput, modulesBtn, make('span', { className: 'prefab-step-spacer' }), cancel, apply);
-    // The next step for a class or use case diagram: which editor, the two side by side.
     const step = make('div', { className: 'prefab-step', hidden: true });
     dialog.append(
       make('div', { className: 'exam-dlg-head' }, make('h2', {}, icon('graph'), ' Insert prefab'), close),
@@ -149,8 +123,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       const svg = previews.get(p.id);
       return svg ? previewOf(svg) : make('div', { className: 'prefab-preview prefab-icon' }, icon(p.icon));
     };
-    // The cards' pictures are drawn a few at a time after the picker shows: drawing all of
-    // them first (UML diagrams, charts) kept a tablet's first open waiting for seconds.
     const waiting = [];
     let drawing = 0;
     const drawSome = () => {
@@ -169,8 +141,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       if (!drawing) drawing = setTimeout(drawSome, 30);
       return slot;
     };
-    // The large picture of the one shown: drawn after the frame that shows the picker (or the
-    // newly pointed card), so a tap gets its answer first; its icon stands in until then.
     let bigFor = null;
     const showBig = (p) => {
       bigFor = p;
@@ -198,7 +168,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       const file = importInput.files?.[0];
       importInput.value = '';
       if (!file) return;
-      try { const text = await file.text(); finish({ id: 'uml-import', kind: 'uml-import', fileName: file.name, text }); } catch { /* Ignored. */ }
+      try { const text = await file.text(); finish({ id: 'uml-import', kind: 'uml-import', fileName: file.name, text }); } catch {   }
     };
     const codeCapable = (p) => p?.kind === 'uml' && CODE_DIAGRAMS.has(p.spec?.diagram);
     const EDITORS = {
@@ -240,7 +210,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       }
     }
 
-    // Insert: missing pack downloads first; class/use-case diagrams ask for their editor.
     const go = (p) => {
       if (!p || busy) return;
       if (p.missing && p.pack) { downloadPack(p.pack, p.id); return; }
@@ -280,7 +249,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       mark(chosen);
       cardsEl.find((c) => c.dataset.view === chosen).focus();
     }
-    // In the Markdown editors, Table offers the plain GFM template or the table figure.
     function tableStep(p) {
       let chosen = 'markdown';
       const cardsEl = [
@@ -375,8 +343,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
         c.dataset.id = p.id;
         c.dataset.pack = p.pack || '';
         c.setAttribute('role', 'option');
-        // A mouse previews on hover. Not a finger or the Pencil: Safari on iPad treats a change
-        // made on its emulated hover as "show the hover state" and drops the tap's click.
         c.onpointerenter = (e) => { if (e.pointerType === 'mouse') show(p); };
         c.onfocus = () => show(p);
         return c;
@@ -392,7 +358,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       const keep = active && found.find((p) => p.id === active.id);
       show(keep || recent[0] || found[0] || null);
     }
-    // Arrows move through the list from the search; Enter inserts the one shown.
     const move = (d) => {
       const cardsEl = [...grid.querySelectorAll('.prefab-card')];
       const at = cardsEl.findIndex((c) => c.dataset.id === active?.id);
@@ -415,8 +380,6 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
   });
 }
 
-// Asks to reinstall a removed pack before editing a figure already on a page. Resolves true
-// once the pack is installed, false when cancelled.
 export function askReinstallPack(pack) {
   if (!pack) return Promise.resolve(false);
   return new Promise((resolve) => {
@@ -460,8 +423,6 @@ export function askReinstallPack(pack) {
 
 export { jsonErrorAt } from './json-code.js';
 
-// The editor of an exam figure: its title, empty (for students to fill in) or not, and its
-// data as JSON, with a live preview. Resolves with the new spec, or null.
 export function editPrefab({ spec, editing = false } = {}) {
   return new Promise((resolve) => {
     const { dialog, body, error, cancel, apply } = shell(editing ? `Edit ${prefabName(spec).toLowerCase()}` : `Insert ${prefabName(spec).toLowerCase()}`, editing ? 'Apply' : 'Insert');
@@ -497,7 +458,6 @@ export function editPrefab({ spec, editing = false } = {}) {
         apply.disabled = false;
       } catch (e) {
         if (e instanceof SyntaxError) {
-          // Says where, marks that line, and a click on the message goes there.
           const at = jsonErrorAt(text.value, e);
           code.mark(at.line);
           error.replaceChildren(at.line ? make('button', { type: 'button', className: 'json-goto', title: 'Go to the error', textContent: `Line ${at.line}, column ${at.column}`, onclick: () => code.go(at.index) }) : '', ` ${at.line ? '' : 'Data: '}${at.message}.`);
@@ -518,17 +478,12 @@ export function editPrefab({ spec, editing = false } = {}) {
   });
 }
 
-// The figure as a PNG `[w, h]` page units drawn at `scale` pixels per unit, for an image item.
 export async function prefabPng(spec, size, scale = 3) {
   const out = prefabSvg(spec);
   if (!out) throw Error(missingPackMessage(spec) || 'Nothing to draw.');
   const targetW = Math.max(1, Math.round(size[0] * scale));
   const targetH = Math.max(1, Math.round(size[1] * scale));
   const img = new Image();
-  // As a picture it has no page styles: its text takes a sans font, as in the exam pages.
-  // Explicitly set the SVG's raster width/height to targetW x targetH (keeping viewBox) so
-  // the browser rasterizes vector curves and text at full HiDPI resolution instead of
-  // rasterizing at the SVG's base pixel dimensions and upscaling a bitmap.
   let svg = out.svg;
   const rootMatch = svg.match(/<svg\b[^>]*>/);
   if (rootMatch) {
@@ -566,14 +521,11 @@ export async function prefabPng(spec, size, scale = 3) {
   }
 }
 
-// The aspect (height / width) the figure is drawn at.
 export function prefabAspect(spec) {
   const out = prefabSvg(spec);
   return out?.width && out?.height ? out.height / out.width : 0.5;
 }
 
-// `box`: [x, y, w, h] on the page; `png`: prefabPng(). Returns { lines, images } for drawMany:
-// a frame that keeps the spec (invisible under the picture) and the picture, parts of `id`.
 export function prefabItems(box, spec, png, { layer = 0, id = `p${Date.now().toString(36)}` } = {}) {
   const [x, y, w, h] = box;
   const sticky = spec?.type === 'stickynote';

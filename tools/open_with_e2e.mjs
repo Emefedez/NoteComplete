@@ -1,7 +1,3 @@
-// Browser check of files handed over by the system to the installed web app (Chromium,
-// after a web build): launchQueue (file_handlers in the manifest), before and after the
-// engine is ready, and the share target (a POST through sw.js).
-//   node tools/open_with_e2e.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader } from './e2e_common.mjs';
@@ -15,8 +11,6 @@ try {
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('dialog', (d) => d.accept());
-  // Chromium calls the consumer as soon as it is set, usually before the engine is ready.
-  // Chromium has its own launchQueue (a getter), so the mock is defined, not assigned.
   await p.addInitScript(() => {
     Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer(consumer) {
       window.launch = consumer;
@@ -28,12 +22,10 @@ try {
   assert.equal(await p.textContent('#textBody h1'), 'Apuntes');
   console.log('· a Markdown file from launchQueue opened before the engine was ready');
 
-  // A later launch into the same window (focus-existing): a Noteful note.
   await p.evaluate((bytes) => window.launch({ files: [{ kind: 'file', getFile: async () => new File([new Uint8Array(bytes)], 'Nota.noteful') }] }), [...note]);
   await p.waitForFunction(() => document.querySelectorAll('.sheet').length > 0 && document.getElementById('textView').hidden, null, { timeout: 20000 });
   console.log('· a .noteful from a later launch opened as a note');
 
-  // Share target: the service worker takes the POST and the page it opens shows the file.
   const share = await ctx.newPage();
   share.on('pageerror', (e) => errors.push(e.message));
   await share.goto(server.origin + '/');

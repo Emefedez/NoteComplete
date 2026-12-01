@@ -1,8 +1,3 @@
-// Binary trees (activities 2 and 3), through the course's BinaryTree interface (isEmpty,
-// getRootValue, hasLeftChild/getLeftChild, hasRightChild/getRightChild): traversals, height,
-// nodes in a level, complete (every node with 0 or 2 children), rebuild from preorder and
-// inorder, remove the leaves, selection tree, a path from the root; binary search trees and AVL
-// trees (extras). Trees are written "A(B, C(D, E))", a missing child "-".
 import { lineFinder, ints, clampInt, rng } from './common.js';
 import { parseBinary, binaryText, cloneTree } from './trees-common.js';
 
@@ -119,7 +114,6 @@ const heightSource = `public static <T> int calculateHeight(BinaryTree<T> tree) 
   return 1 + Math.max(left, right);
 }`;
 const hAt = lineFinder(heightSource);
-// Shared by height, complete, selection: a recursion over the nodes, stepping at each return.
 export const height = {
   id: 'tree-height', topic: 'trees', name: 'Height of a binary tree',
   hint: 'One more than the taller subtree; an empty tree has height −1',
@@ -354,7 +348,6 @@ export const rebuild = {
     const tr = t.tree('tree', null, { label: 'the tree rebuilt so far' });
     const pre = t.text('pre', preorder, { label: 'preorder (this call)' });
     const ino = t.text('in', inorder, { label: 'inorder (this call)' });
-    // The tree built so far: each call fills its node in place.
     const go = (p, i, place) => {
       t.call('rebuild', `"${p}", "${i}"`);
       pre.set(p || '""'); ino.set(i || '""');
@@ -416,7 +409,6 @@ export const removeLeaves = {
   },
 };
 
-// ── Binary search trees and AVL trees ──
 export function parseTreeOps(text) {
   const ops = [], problems = [];
   for (const raw of String(text || '').split(/[\n;,]+/)) {
@@ -594,7 +586,6 @@ export const avl = {
     const rotations = [];
     const rotR = (y) => { const x = y.left; y.left = x.right; x.right = y; fix(y); fix(x); return x; };
     const rotL = (x) => { const y = x.right; x.right = y.left; y.left = x; fix(x); fix(y); return y; };
-    // Each node is attached to its parent at once (attach), so every step shows the whole tree.
     for (const value of values) {
       t.call('insert', value);
       let made = null;

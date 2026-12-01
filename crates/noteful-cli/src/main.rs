@@ -14,7 +14,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return mcp::serve();
     }
     if cmd == "drive-login" {
-        // Connects the MCP server's Drive tools (same as its drive_connect tool).
         let done = mcp::drive_sign_in(true, &|line| println!("{line}"))?;
         println!("{}", serde_json::to_string_pretty(&done)?);
         return Ok(());
@@ -48,7 +47,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         data.extend_from_slice(&chunk[..n]);
     }
     if cmd == "export" {
-        // A .nfedit project, or a Goodnotes or Notability notebook, as a .noteful note.
         let editor = if noteful_import::format_of(&data).is_some() {
             noteful_import::import(&source.to_string_lossy(), &data)?.editor
         } else {

@@ -1,9 +1,4 @@
 #!/bin/sh
-# Applies one OCI image layer (a .tar.gz) to / inside the NoteComplete-EuroOffice WSL
-# distribution, as root (euro-office.ps1 -Action Import). Whiteouts first, as unpack.py does
-# on Linux: ".wh..wh..opq" empties its folder, ".wh.<name>" deletes <name>; then the layer is
-# extracted keeping owners and modes, without the whiteout markers.
-# usage: apply-layer.sh <layer.tar.gz>     UNTESTED on Windows (see the plan).
 set -eu
 L=$1
 tar -tzf "$L" | while IFS= read -r entry; do

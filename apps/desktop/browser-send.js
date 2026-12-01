@@ -1,13 +1,3 @@
-// The setup wizard's Browser extension card (setup-modules.js browserSendModule): sets up the
-// NoteComplete Send extension (github.com/Emefedez/NoteComplete-send) for Chromium-family
-// browsers. Two parts:
-//   - the native messaging host: send-host.cjs copied out of the app with its config and a
-//     wrapper that runs it with this app's Electron as Node, and a host manifest in every
-//     browser's NativeMessagingHosts folder (the registry on Windows) that lets only the
-//     extension's id start it;
-//   - the extension itself: the latest release of the repository (its top folder is the
-//     extension; test/ and dot folders are left out) unpacked into the app's settings folder,
-//     for chrome://extensions → Load unpacked.
 import path from 'node:path';
 import os from 'node:os';
 import { gunzipSync } from 'node:zlib';
@@ -16,10 +6,8 @@ import { chmod, mkdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
 import { HOST_NAME } from './send-hub.js';
 
 export const EXTENSION_REPO = 'Emefedez/NoteComplete-send';
-// Fixed by the "key" in the extension's manifest.json.
 export const EXTENSION_ID = 'pigfplmpjmlimhhljlkjaoceecfpddei';
 
-// Where each browser looks for host manifests (per user).
 export function browserFolders(platform = process.platform, home = os.homedir()) {
   if (platform === 'linux') {
     const c = path.join(home, '.config');
@@ -36,7 +24,6 @@ export function browserFolders(platform = process.platform, home = os.homedir())
       ['Brave', path.join(s, 'BraveSoftware', 'Brave-Browser')], ['Microsoft Edge', path.join(s, 'Microsoft Edge')], ['Vivaldi', path.join(s, 'Vivaldi')],
     ].map(([name, dir]) => ({ name, dir, hosts: path.join(dir, 'NativeMessagingHosts') }));
   }
-  // Windows: registry keys, one manifest file.
   return [
     ['Google Chrome', 'HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts'], ['Chromium', 'HKCU\\Software\\Chromium\\NativeMessagingHosts'],
     ['Microsoft Edge', 'HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts'], ['Brave', 'HKCU\\Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts'],
@@ -47,15 +34,12 @@ export function hostManifest(wrapper, id = EXTENSION_ID) {
   return { name: HOST_NAME, description: 'NoteComplete Send: files from the browser into NoteComplete notebooks', path: wrapper, type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] };
 }
 
-// The wrapper the browser runs: this app's executable as Node, on the copied host script.
 export function wrapperScript({ platform = process.platform, exe, script }) {
   if (platform === 'win32') return `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${exe}" "${script}" %*\r\n`;
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   return `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(script)} "$@"\n`;
 }
 
-// A tar archive's regular files, as [{ name, bytes }] (ustar, with pax path headers, as GitHub
-// makes them).
 export function untar(buffer) {
   const out = [];
   let at = 0, paxPath = null;
@@ -99,10 +83,9 @@ export function browserSend({ userData, exe, hostSource, platform = process.plat
     const browsers = [];
     for (const b of browserFolders(platform, home)) {
       if (platform === 'win32') {
-        try { await reg(['add', b.key, '/ve', '/t', 'REG_SZ', '/d', manifestFile, '/f']); browsers.push(b.name); } catch { /* not this one */ }
+        try { await reg(['add', b.key, '/ve', '/t', 'REG_SZ', '/d', manifestFile, '/f']); browsers.push(b.name); } catch {   }
         continue;
       }
-      // Only browsers that are installed (their profile folder exists).
       if (!(await stat(b.dir).catch(() => null))) continue;
       await mkdir(b.hosts, { recursive: true });
       await writeFile(path.join(b.hosts, `${HOST_NAME}.json`), manifest);
@@ -141,7 +124,7 @@ export function browserSend({ userData, exe, hostSource, platform = process.plat
     if (!(await stat(wrapper).catch(() => null))) return [];
     if (platform === 'win32') {
       const found = [];
-      for (const b of browserFolders(platform, home)) { try { await reg(['query', b.key, '/ve']); found.push(b.name); } catch { /* none */ } }
+      for (const b of browserFolders(platform, home)) { try { await reg(['query', b.key, '/ve']); found.push(b.name); } catch {   } }
       return found;
     }
     const found = [];
@@ -162,7 +145,6 @@ export function browserSend({ userData, exe, hostSource, platform = process.plat
       const browsers = await installHost();
       return { ok: true, version, browsers, extensionDir: extDir };
     },
-    // The host again (after the app moved, or an update changed the executable's path).
     refreshHost: installHost,
     async uninstall() {
       for (const b of browserFolders(platform, home)) {

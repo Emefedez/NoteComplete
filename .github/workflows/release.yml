@@ -1,8 +1,4 @@
 name: Release installers
-# Releases happen by themselves: every push to main reads the version in
-# apps/desktop/package.json, and when v<version> has no release yet, every package is built
-# and published to a new release (the tag is created at that commit only when all builds pass,
-# so a failed build is retried by the next push). A pushed v* tag or a manual run still works.
 on:
   push:
     branches: [main]
@@ -31,7 +27,6 @@ jobs:
           REQUESTED_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A push to main: release the version in package.json unless it already has a release.
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
             version=$(node -p "require('./apps/desktop/package.json').version")
             tag="v$version"
@@ -93,11 +88,8 @@ jobs:
         run: |
           node tools/release_notes_for_tag.mjs "$RELEASE_TAG" docs/RELEASE_NOTES.md > /tmp/release-notes.md
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            # From main the tag does not exist yet: it is created here, at the commit just built.
             if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null; then where=(--verify-tag); else where=(--target "$GITHUB_SHA"); fi
             gh release create "$RELEASE_TAG" "${where[@]}" --draft --title "NoteComplete $RELEASE_TAG" --notes-file /tmp/release-notes.md
           fi
           gh release upload "$RELEASE_TAG" release-assets/* --clobber
-          # Published as the latest release (not a pre-release): the site and the README link to
-          # releases/latest, which skips pre-releases and so stayed on the last one that was not.
           gh release edit "$RELEASE_TAG" --notes-file /tmp/release-notes.md --draft=false --prerelease=false --latest

@@ -7,7 +7,6 @@ import {
   sanitizeNoteFilename,
 } from './apple-notes-import.js';
 
-// Minimal protobuf encoder helpers for tests
 function encodeVarint(n) {
   const out = [];
   let v = n >>> 0;
@@ -53,11 +52,11 @@ function buildAppleNoteProto(text, runs) {
 test('decodeAppleNoteProto decodes headings, bold/italic, highlights, checklists, links, and hashtags', () => {
   const text = 'Estadística Tema 4\nImportant formula\nDone item\nOpen item\n\uFFFC\n';
   const proto = buildAppleNoteProto(text, [
-    { length: 19, style: { styleType: 0 } }, // "Estadística Tema 4\n" -> # heading
-    { length: 9, fontWeight: 1, emphasisStyle: 1 }, // "Important" -> ==**Important**==
-    { length: 9, link: 'https://uvigo.gal' }, // " formula\n" -> [formula](url)
-    { length: 10, style: { styleType: 103, checklist: { done: true } } }, // "Done item\n"
-    { length: 10, style: { styleType: 103, checklist: { done: false } } }, // "Open item\n"
+    { length: 19, style: { styleType: 0 } },
+    { length: 9, fontWeight: 1, emphasisStyle: 1 },
+    { length: 9, link: 'https://uvigo.gal' },
+    { length: 10, style: { styleType: 103, checklist: { done: true } } },
+    { length: 10, style: { styleType: 103, checklist: { done: false } } },
     { length: 2, attachment: { id: 'att-1', uti: 'com.apple.notes.inlinetextattachment.hashtag' } },
   ]);
   const res = decodeAppleNoteProto(proto, {

@@ -1,18 +1,7 @@
-// Interactive Sticky Note controls on rendered pages:
-// - Knows every stroke and text box owned by each sticky note (explicit `<stickyId>:ink` parts
-//   from Goodnotes imports + any ink/text added on top of the sticky note inside its bounds).
-// - Clicking the top adhesive strip toggles pseudo-transparent peek mode, fading both the sticky
-//   note card and all its owned ink/text to ~13% opacity (pointer-events: none) so the page
-//   content underneath can be read and interacted with, while leaving a sleek top pill to restore.
-// - The same toggle as tape has: a tap on the note with Pan (app.js) and its item and page menus
-//   (item-menus.js) find it with stickyAt(). What it owns is found again at each toggle, so ink
-//   or typed text added on it since the page was drawn fades with it.
 
 const collapsedByNote = new Map();
-// The sticky notes drawn in each page's render: [{ id, bounds, hidden(), toggle() }].
 const stickiesByRender = new WeakMap();
 
-// The top sticky note under page point (x, y) of this render, or null.
 export function stickyAt(render, x, y) {
   const list = render ? stickiesByRender.get(render) : null;
   if (!list) return null;
@@ -45,7 +34,6 @@ function parseBoundsFromGroup(g) {
     const y = Number(img.getAttribute('y') || 0);
     const w = Number(img.getAttribute('width') || 0);
     const h = Number(img.getAttribute('height') || 0);
-    // Account for transform="translate(cx cy) rotate(...) translate(-w/2 -h/2)" emitted by scene.rs
     const parentG = img.parentElement;
     const tf = parentG?.getAttribute('transform') || '';
     const m = /translate\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/.exec(tf);
@@ -57,13 +45,12 @@ function parseBoundsFromGroup(g) {
   try {
     const b = g.getBBox?.();
     if (b && b.width > 0 && b.height > 0) return [b.x, b.y, b.width, b.height];
-  } catch { /* Not laid out yet. */ }
+  } catch {   }
   return null;
 }
 
 function findOwnedElements(svgEl, stickyId, pictureGroup, bounds, parts) {
   const owned = new Set();
-  // 1. Explicitly owned parts (`<stickyId>:ink`, e.g. Goodnotes parented strokes + author text).
   const inkKey = `${stickyId}:ink`;
   for (const part of parts) {
     if (part.id === stickyId || part.id === inkKey) {
@@ -71,7 +58,6 @@ function findOwnedElements(svgEl, stickyId, pictureGroup, bounds, parts) {
       if (el) owned.add(el);
     }
   }
-  // 2. Dynamically written ink/text drawn ON TOP of the sticky note inside its bounds.
   if (pictureGroup && bounds) {
     const [bx, by, bw, bh] = bounds;
     const allItems = [...svgEl.querySelectorAll('[data-item]')];
@@ -80,7 +66,6 @@ function findOwnedElements(svgEl, stickyId, pictureGroup, bounds, parts) {
       for (let i = picIdx + 1; i < allItems.length; i++) {
         const el = allItems[i];
         if (owned.has(el)) continue;
-        // Don't swallow another sticky note card or unrelated compound prefab.
         const itemId = el.getAttribute('data-item');
         const p = parts.find((q) => q.item === itemId);
         if (p && p.id !== stickyId && p.id !== inkKey) continue;
@@ -92,7 +77,7 @@ function findOwnedElements(svgEl, stickyId, pictureGroup, bounds, parts) {
           if (cx >= bx - 6 && cx <= bx + bw + 6 && cy >= by - 6 && cy <= by + bh + 6) {
             owned.add(el);
           }
-        } catch { /* Ignore unmeasurable SVG nodes. */ }
+        } catch {   }
       }
     }
   }
@@ -106,7 +91,6 @@ export function syncStickyNotes(panel, render, noteKey = 'default') {
   const svgEl = render?.querySelector(':scope > svg');
   if (!svgEl || !Array.isArray(parts) || !parts.length) return;
 
-  // Identify every stickynote prefab on this page.
   const stickies = [];
   for (const part of parts) {
     if (part.kind !== 'prefab' || !part.spec) continue;
@@ -148,7 +132,6 @@ export function syncStickyNotes(panel, render, noteKey = 'default') {
 
     const applyState = () => {
       const hidden = collapsedSet.has(st.id);
-      // Ink or typed text drawn on the note since this page was rendered fades with it too.
       for (const el of owned) el.classList.remove('sticky-owned-hidden');
       if (svgEl.isConnected) owned = findOwnedElements(svgEl, st.id, st.picEl, st.bounds, parts);
       btn.classList.toggle('is-hidden', hidden);
@@ -162,7 +145,6 @@ export function syncStickyNotes(panel, render, noteKey = 'default') {
       }
     };
 
-    // Stop pointerdown so clicking the top bar doesn't start a pan/pen stroke.
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
     });

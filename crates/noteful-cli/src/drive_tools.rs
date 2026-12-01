@@ -1,15 +1,3 @@
-//! Google Drive tools for `noteful mcp`: sign in, search, list, download,
-//! upload, move, rename, trash, find duplicates and merge folders (Noteful
-//! backups leave same-name copies and whole duplicate folders behind).
-//!
-//! The server signs in on its own with the desktop app's OAuth client
-//! (`google-desktop-client.json` in NoteComplete's settings folder, or the file
-//! `NOTECOMPLETE_GOOGLE_CLIENT` names), loopback redirect + PKCE, and keeps
-//! only the refresh token, in `mcp-drive-token.json` (mode 0600) next to it.
-//! HTTP goes through `curl`; tokens and secrets travel on its standard input,
-//! never on its command line. Nothing is deleted: removal is Drive's trash,
-//! which the owner can undo for 30 days, and merging is a dry run unless
-//! `apply` is true.
 use super::*;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
@@ -31,11 +19,9 @@ const NOT_CONNECTED: &str = "Google Drive is not connected. Call drive_connect (
 #[derive(Default)]
 pub(super) struct Drive {
     token: Option<(String, Instant)>,
-    // id -> (name, first parent), for paths.
     names: HashMap<String, (String, Option<String>)>,
 }
 
-/// NoteComplete's settings folders, most specific first.
 fn config_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(dir) = std::env::var_os("NOTECOMPLETE_CONFIG") {
@@ -136,7 +122,6 @@ fn saved_token() -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(token_file()).ok()?).ok()
 }
 
-/// Percent-encoding for query strings and form bodies.
 pub(super) fn enc(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -149,7 +134,6 @@ pub(super) fn enc(s: &str) -> String {
     out
 }
 
-/// A Drive query string literal.
 pub(super) fn quoted(s: &str) -> String {
     format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
 }
@@ -166,7 +150,6 @@ struct Reply {
     body: Vec<u8>,
 }
 
-/// Runs curl with `stdin` (headers or a form body) on its standard input.
 fn curl(args: &[String], stdin: &[u8]) -> Res<Reply> {
     let mut child = Command::new("curl")
         .args([
@@ -266,8 +249,6 @@ fn open_browser(url: &str) -> bool {
         .is_ok()
 }
 
-/// Google sign-in with a loopback redirect and PKCE. `show` receives the
-/// sign-in URL (printed by the CLI, sent to stderr by the server).
 pub(crate) fn sign_in(browser: bool, show: &dyn Fn(&str)) -> Res<Value> {
     let client = client()?;
     let mut random = [0u8; 80];
@@ -365,7 +346,6 @@ pub(crate) fn sign_in(browser: bool, show: &dyn Fn(&str)) -> Res<Value> {
     let access = token["access_token"]
         .as_str()
         .ok_or("Google returned no access token")?;
-    // The account, so the agent can say which Drive it is working on.
     let headers = format!("Authorization: Bearer {access}\n");
     let reply = curl(
         &[
@@ -383,7 +363,6 @@ pub(crate) fn sign_in(browser: bool, show: &dyn Fn(&str)) -> Res<Value> {
     )
 }
 
-/// One file as tools report it.
 fn entry(v: &Value) -> Value {
     let mut e = json!({"id": v["id"], "name": v["name"]});
     if v["mimeType"] == FOLDER {
@@ -450,7 +429,6 @@ impl Drive {
         Ok(access)
     }
 
-    /// An authorized request; retries once with a fresh token on 401.
     fn send(&mut self, args: &[String], content_type: Option<&str>) -> Res<Reply> {
         for attempt in 0..2 {
             let mut headers = format!("Authorization: Bearer {}\n", self.access()?);
@@ -476,7 +454,6 @@ impl Drive {
         let mut args = vec!["-X".to_string(), method.into(), url.into()];
         if let Some(body) = body {
             args.extend(["--data-binary".into(), "@-".into()]);
-            // The body cannot share stdin with the headers: write it to a file.
             let file = temp_file("body");
             std::fs::write(&file, serde_json::to_vec(body)?)?;
             args.pop();
@@ -540,7 +517,6 @@ impl Drive {
         Ok(f)
     }
 
-    /// "My Drive/a/b/name", walking parents (cached).
     fn path(&mut self, id: &str) -> String {
         let mut parts = Vec::new();
         let mut at = Some(id.to_string());
@@ -722,7 +698,6 @@ impl Drive {
                 )
             }
         };
-        // A resumable session (any size), then the bytes in one PUT.
         let file = temp_file("meta");
         std::fs::write(&file, serde_json::to_vec(&meta)?)?;
         let session = self.send(
@@ -816,13 +791,10 @@ impl Drive {
     }
 }
 
-/// The name folders are matched by when merging: case and surrounding spaces ignored.
 fn folder_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-/// What merging a set of folders into one does, built as a plan and then
-/// (with `apply`) carried out.
 #[derive(Default)]
 struct Merge {
     apply: bool,
@@ -860,7 +832,6 @@ impl Drive {
                 return Err(format!("{id} is not a folder").into());
             }
         }
-        // A source that contains the target would move the target into itself.
         let mut at = self.names.get(&target).and_then(|e| e.1.clone());
         while let Some(id) = at {
             if sources.contains(&id) {
@@ -905,7 +876,6 @@ impl Drive {
     }
 
     fn remove_if_empty(&mut self, folder: &str, path: &str, m: &mut Merge) {
-        // In a dry run the plan empties the folder unless something failed.
         let empty = if m.apply {
             self.children(folder).map(|c| c.is_empty()).unwrap_or(false)
         } else {
@@ -923,8 +893,6 @@ impl Drive {
         m.sources_removed.push(json!({"id": folder, "path": path}));
     }
 
-    /// Merges the contents of `sources` into `target` (one folder level, then
-    /// same-named subfolders recursively).
     fn merge_level(
         &mut self,
         target: &str,
@@ -932,7 +900,6 @@ impl Drive {
         path: &str,
         m: &mut Merge,
     ) -> Res<()> {
-        // (item, parent it is in, already in the target)
         let mut items: Vec<(Value, String, bool)> = self
             .children(target)?
             .into_iter()
@@ -944,9 +911,6 @@ impl Drive {
         let (folders, files): (Vec<_>, Vec<_>) = items
             .into_iter()
             .partition(|(f, _, _)| f["mimeType"] == FOLDER);
-        // Folders: names that differ only in case or surrounding spaces ("Untagged" and
-        // "Untagged ", as Noteful backups make them) merge into one: the target's own
-        // first, then the one whose name has no stray spaces.
         let mut by_name: BTreeMap<String, Vec<(Value, String, bool)>> = BTreeMap::new();
         for item in folders {
             by_name
@@ -955,7 +919,6 @@ impl Drive {
                 .push(item);
         }
         for (_, group) in by_name {
-            // Then the fullest: fewer moves, and its links (shared folders) keep working.
             let several = group.len() > 1;
             let mut sized = Vec::new();
             for item in group {
@@ -979,7 +942,6 @@ impl Drive {
                 self.step_move(&keep, &keep_parent, target, &sub, m);
             }
             if group.is_empty() {
-                // Still tidied inside: identical copies within it, same-named subfolders.
                 if m.dedupe {
                     self.merge_level(&keep_id, &[], &sub, m)?;
                 }
@@ -995,11 +957,7 @@ impl Drive {
             for other in &others {
                 self.remove_if_empty(other, &format!("{sub} (copy)"), m);
             }
-            // Copies that were not removed are reported by remove_if_empty's absence.
         }
-        // Files: identical content (same MD5) keeps one copy, preferring one
-        // already in the target, then the newest. Files without an MD5
-        // (Google Docs, shortcuts) are never treated as duplicates.
         let mut groups: BTreeMap<String, Vec<(Value, String, bool)>> = BTreeMap::new();
         for (i, item) in files.into_iter().enumerate() {
             let key = match item.0["md5Checksum"].as_str() {
@@ -1008,7 +966,6 @@ impl Drive {
             };
             groups.entry(key).or_default().push(item);
         }
-        // Identical copies first: one keeper per content, the rest to the trash.
         let mut by_name: BTreeMap<String, Vec<(Value, String, bool)>> = BTreeMap::new();
         for (_, mut group) in groups {
             group.sort_by(|a, b| {
@@ -1028,7 +985,6 @@ impl Drive {
                 .or_default()
                 .push(keep);
         }
-        // Then one name, several contents: all kept, or (keep_newest) the newest only.
         for (name, mut versions) in by_name {
             let file_path = format!("{path}/{name}");
             versions.sort_by(|a, b| {

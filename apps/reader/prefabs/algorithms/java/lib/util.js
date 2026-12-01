@@ -1,9 +1,3 @@
-// Java subset library: java.util collections, with Java's behaviour where a program can see
-// it: HashMap/HashSet iterate in Java's bucket order (same hashing, same resizing), the
-// PriorityQueue keeps Java's array layout, iterators fail fast with
-// ConcurrentModificationException, exceptions and messages match the JDK's.
-//
-// Simplifications: keySet()/values()/entrySet()/subList() return copies, not live views.
 
 import { LibObject, JIterator, listString } from './base.js';
 import { JArray } from '../values.js';
@@ -15,11 +9,9 @@ function toArray(rt, c) {
   if (c === null || c === undefined) rt.throwJava('NullPointerException', null);
   if (c instanceof JArray) return c.a.slice();
   if (typeof c._items === 'function') return c._items();
-  // a user Iterable
   return rt.iterateToArray(c);
 }
 
-// ── lists: ArrayList, LinkedList, Vector, Stack, List.of ──────────
 export class JList extends LibObject {
   constructor(rt, name = 'ArrayList', items = [], opts = {}) {
     super(rt);
@@ -86,7 +78,6 @@ export class JList extends LibObject {
   containsAll(c) { return toArray(this.rt, c).every((x) => this.contains(x)); }
   indexOf(x) { for (let i = 0; i < this.a.length; i++) if (this.rt.equals(x, this.a[i])) return i; return -1; }
   lastIndexOf(x) { for (let i = this.a.length - 1; i >= 0; i--) if (this.rt.equals(x, this.a[i])) return i; return -1; }
-  // remove(int index) when the argument is an int, remove(Object) otherwise
   remove(x) {
     if (arguments.length === 0) return this.removeFirst();
     if (typeof x === 'number') {
@@ -137,7 +128,6 @@ export class JList extends LibObject {
   }
   stream() { this.rt.throwJava('UnsupportedOperationException', 'streams are not supported by the simulator'); }
   reversed() { return new JList(this.rt, 'ArrayList', this.a.slice().reverse()); }
-  // SequencedCollection (Java 21) and Deque/Queue methods (LinkedList)
   getFirst() { this._ne(); return this.a[0]; }
   getLast() { this._ne(); return this.a[this.a.length - 1]; }
   addFirst(x) { this._w(); this.a.unshift(x); this._mut('add', [0], null, this.rt.item(x)); }
@@ -154,7 +144,6 @@ export class JList extends LibObject {
   peekLast() { return this.a.length ? this.a[this.a.length - 1] : null; }
   element() { return this.getFirst(); }
   descendingIterator() { return new JIterator(this.rt, this.a.slice().reverse()); }
-  // LinkedList: push/pop/peek work at the head; Stack overrides them
   push(x) { this.addFirst(x); }
   pop() { return this.removeFirst(); }
   peek() { return this.a.length ? this.a[0] : null; }
@@ -177,7 +166,6 @@ export class JStack extends JList {
   _snap() { return { items: this.a.map((x) => this.rt.item(x)) }; }
 }
 
-// ── ArrayDeque ────────────────────────────────────────────────────
 export class JArrayDeque extends JList {
   constructor(rt, items = []) { super(rt, 'ArrayDeque', items); }
   get _types() { return ['ArrayDeque', 'Deque', 'Queue', 'Collection', 'Iterable', 'Object']; }
@@ -198,7 +186,6 @@ export class JArrayDeque extends JList {
   }
 }
 
-// ── PriorityQueue (Java's binary heap layout) ─────────────────────
 export class JPriorityQueue extends LibObject {
   constructor(rt, cmp = null, items = []) {
     super(rt);
@@ -249,7 +236,7 @@ export class JPriorityQueue extends LibObject {
     this.modCount++;
     const i = this.a.length;
     this.a.push(x);
-    if (i === 0 && !this.cmp) this.rt.compare(x, x); // a non-Comparable first element fails like Java
+    if (i === 0 && !this.cmp) this.rt.compare(x, x);
     this._up(i, x);
     this._mut('add', [this.a.indexOf(x)], null, this.rt.item(x));
     return true;
@@ -294,7 +281,6 @@ export class JPriorityQueue extends LibObject {
   toString() { return listString(this.rt, this.a); }
 }
 
-// ── maps: HashMap, LinkedHashMap, TreeMap ─────────────────────────
 export class JEntry extends LibObject {
   constructor(rt, k, v, h, map) { super(rt); this.k = k; this.v = v; this.h = h; this.map = map; }
   get _jname() { return 'Map.Entry'; }
@@ -313,14 +299,13 @@ export class JEntry extends LibObject {
 }
 
 export class JMap extends LibObject {
-  // mode: 'hash' (bucket order), 'linked' (insertion order), 'tree' (sorted)
   constructor(rt, mode = 'hash', opts = {}) {
     super(rt);
     this.mode = mode;
     this.cmp = opts.cmp || null;
     this.cap = opts.cap ? tableSizeFor(opts.cap) : 16;
-    this.table = null; // lazily allocated, as in Java
-    this.order = []; // linked: insertion order; tree: sorted entries
+    this.table = null;
+    this.order = [];
     this.count = 0;
     this.modCount = 0;
     this.immutable = !!opts.immutable;
@@ -343,7 +328,6 @@ export class JMap extends LibObject {
     return out;
   }
   _tcmp(a, b) { return this.cmp ? this.rt.intOf(this.rt.callFn(this.cmp, 'compare', [a, b])) : this.rt.compare(a, b); }
-  // tree: binary search → { i, found }
   _tfind(k) {
     if (k === null || k === undefined) { if (!this.cmp) this.rt.throwJava('NullPointerException', null); }
     let lo = 0, hi = this.order.length - 1;
@@ -377,7 +361,6 @@ export class JMap extends LibObject {
   getOrDefault(k, d) { const e = this._find(k); return e ? e.v : d; }
   containsKey(k) { return !!this._find(k); }
   containsValue(v) { return this._entries().some((e) => this.rt.equals(v, e.v)); }
-  // atHead: HashMap.merge/compute/computeIfAbsent link a new node at the bucket's head (JDK)
   put(k, v, atHead) {
     this._w();
     if (this.mode === 'tree') {
@@ -462,7 +445,6 @@ export class JMap extends LibObject {
     return nv;
   }
   replace(k, v) { const e = this._find(k); if (!e) return null; return this.put(k, v); }
-  // TreeMap navigation
   _tn() { if (this.mode !== 'tree') this.rt.throwJava('NoSuchMethodError', 'not a TreeMap'); }
   firstKey() { this._tn(); if (!this.count) this.rt.throwJava('NoSuchElementException', null); return this.order[0].k; }
   lastKey() { this._tn(); if (!this.count) this.rt.throwJava('NoSuchElementException', null); return this.order[this.count - 1].k; }
@@ -484,7 +466,6 @@ export class JMap extends LibObject {
   toString() { return '{' + this._entries().map((e) => (e.k === this ? '(this Map)' : this.rt.str(e.k)) + '=' + (e.v === this ? '(this Map)' : this.rt.str(e.v))).join(', ') + '}'; }
 }
 
-// ── sets: HashSet, LinkedHashSet, TreeSet (a map's keys) ──────────
 export class JSet extends LibObject {
   constructor(rt, mode = 'hash', opts = {}) {
     super(rt);
@@ -548,7 +529,6 @@ export class JSet extends LibObject {
   forEach(f) { for (const x of this._items()) this.rt.callFn(f, 'accept', [x]); }
   toArray(arr) { return new JArray(arr instanceof JArray ? arr.t : { name: 'Object', dims: 0 }, this._items()); }
   stream() { this.rt.throwJava('UnsupportedOperationException', 'streams are not supported by the simulator'); }
-  // TreeSet navigation
   _t() { if (this.mode !== 'tree') this.rt.throwJava('NoSuchMethodError', 'not a TreeSet'); }
   first() { this._t(); return this.m.firstKey(); }
   last() { this._t(); return this.m.lastKey(); }

@@ -1,8 +1,3 @@
-// End-to-end check of sharing in real browsers (docs/COLLABORATION.md): the desktop's
-// sharing server, a host reader (with a stand-in for the desktop bridge), a drawing tablet
-// with touch and a pressure-sensitive pen, and a notes guest. Needs a web build
-// (python tools/build_web.py) and Playwright with Chromium:
-//   node tools/collab_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -17,7 +12,6 @@ const server = await startReader({ notes: 'edit' });
 const browser = await chromium.launch();
 try {
   const info = { hostUrl: server.hostUrl, hostToken: server.hostToken, guestLink: server.guestLink, tabletLink: server.tabletLink(), address: server.address, port: server.port, ...server.code() };
-  // The host: the reader with the desktop's sharing bridge.
   const hostContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await hostContext.addInitScript((info) => {
     window.notecompleteCollab = { start: async () => info, info: async () => info, stop: async () => {}, minimize: async () => {}, onEnded() {} };
@@ -37,10 +31,7 @@ try {
   await host.click('#collabDialog .dialog-actions button.primary');
   step('host shares: QR code and code ' + code);
 
-  // The tablet: joins with the address and code, like the app does.
   const tabletContext = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  // A stand-in for the on-screen keyboard: keyboardOpens(px) takes px off the bottom of the
-  // visual viewport, as a phone's keyboard does (headless Chromium shows none).
   await tabletContext.addInitScript(() => {
     const real = window.visualViewport;
     if (!real) return;
@@ -74,19 +65,16 @@ try {
   const x0 = box.x + box.width * 0.3, y0 = box.y + 160;
   await pen('mousePressed', x0, y0, 0.2);
   for (let i = 1; i <= 12; i++) await pen('mouseMoved', x0 + i * 12, y0 + Math.sin(i / 2) * 10, 0.2 + i * 0.05);
-  // Live: the stroke shows on the computer while it is being drawn.
   await host.waitForFunction(() => document.querySelector('.remote-ink')?.getAttribute('points')?.split(' ').length > 3);
   await shot(host, 'host-live');
   await pen('mouseReleased', x0 + 150, y0, 0.6);
   await host.waitForFunction(() => document.querySelectorAll('.sheet [data-item^="new:"]').length === 1);
   await tablet.waitForFunction(() => document.querySelectorAll('.sheet [data-item^="new:"]').length === 1);
   assert.equal(await host.evaluate(() => document.querySelectorAll('.remote-ink').length), 0);
-  // The pen's pressure was kept: the stroke is drawn as a filled run of varying width.
   const variable = await host.evaluate(() => document.querySelector('.sheet [data-item^="new:"]').innerHTML);
   assert.match(variable, /<path|<polygon/);
   step('pen stroke with pressure: live on the computer, then saved there as an edit');
 
-  // Highlighter and eraser from the dock; undo through the shared history.
   await tablet.click('#tabletDock [data-dock-tool=highlight]');
   await pen('mousePressed', x0, y0 + 80, 0.5);
   for (let i = 1; i <= 8; i++) await pen('mouseMoved', x0 + i * 15, y0 + 80, 0.5);
@@ -101,7 +89,6 @@ try {
   await host.waitForFunction(() => document.querySelectorAll('.sheet [data-item^="new:"]').length === 2);
   step('highlighter, eraser and undo from the tablet reach the computer');
 
-  // The computer keeps its own tools and view; its strokes reach the tablet.
   await host.evaluate(() => document.querySelector('[data-tool=draw]').click());
   const hostBox = await host.locator('.sheet').first().boundingBox();
   await host.mouse.move(hostBox.x + 100, hostBox.y + 300);
@@ -111,7 +98,6 @@ try {
   await tablet.waitForFunction(() => document.querySelectorAll('.sheet [data-item^="new:"]').length === 3);
   step('a stroke drawn on the computer appears on the tablet');
 
-  // Tape from the dock: the tape's colours and widths replace the pen's while it is chosen.
   await tablet.click('#tabletDock [data-dock-tool=tape]');
   assert.equal(await tablet.isVisible('#tabletDock .dock-tape'), true, 'tape settings show');
   assert.equal(await tablet.locator('#tabletDock .dock-ink .dock-swatch').first().isHidden(), true, 'the pen colours hide for tape');
@@ -129,7 +115,6 @@ try {
   await host.waitForFunction(() => document.querySelectorAll('.sheet[data-page="0"] [data-tape^="new:"]').length === 1);
   await tablet.waitForFunction(() => document.querySelector('.sheet[data-page="0"] [data-tape^="new:"]'));
   assert.equal(await tapes(tablet), 1);
-  // A tap lifts it on the tablet only (a view choice, as on the computer), and draws nothing.
   await pen('mousePressed', x0 + 100, ty, 0.5);
   await pen('mouseReleased', x0 + 100, ty, 0.5);
   await tablet.waitForFunction(() => document.querySelector('.sheet[data-page="0"] [data-tape^="new:"]').getAttribute('opacity') === '0.18');
@@ -142,7 +127,6 @@ try {
   await tablet.waitForFunction(() => document.querySelector('.sheet[data-page="0"] [data-tape^="new:"]').getAttribute('opacity') === '1');
   step('tape from the dock, with its colour and width, reaches the computer; a tap lifts and covers it');
 
-  // Text: a finger tap opens a box and the keyboard; the box stays above the keyboard.
   await tablet.click('#tabletDock [data-dock-tool=text]');
   assert.equal(await tablet.locator('#tabletDock .dock-ink .dock-swatch').first().isHidden(), true, 'the pen colours hide for text');
   const sheet = await tablet.locator('.sheet').first().boundingBox();
@@ -156,7 +140,6 @@ try {
   });
   await tablet.keyboard.type('Hola tablet');
   await shot(tablet, 'tablet-text');
-  // Tapping elsewhere finishes the box, as on the computer; the keyboard closes.
   await tablet.touchscreen.tap(tx, textY - 260);
   await tablet.evaluate(() => window.keyboardOpens(0));
   await host.waitForFunction(() => document.querySelector('.sheet[data-page="0"] svg')?.textContent.includes('Hola tablet'), null, { timeout: 10000 });
@@ -164,7 +147,6 @@ try {
   assert.equal(await tablet.evaluate(() => document.getElementById('pages').style.marginBottom), '');
   step('text typed on the tablet stays above its keyboard and reaches the computer');
 
-  // A new page after the one in view, the same size: the computer and the tablet both get it.
   const firstSize = await host.evaluate(() => getComputedStyle(document.querySelector('.sheet[data-page="0"]')).aspectRatio);
   await tablet.click('#tabletDock [aria-label="New page after this one"]');
   await host.waitForFunction(() => document.querySelectorAll('.sheet').length === 4);
@@ -172,7 +154,6 @@ try {
   assert.equal(await host.evaluate(() => getComputedStyle(document.querySelector('.sheet[data-page="1"]')).aspectRatio), firstSize);
   assert.equal(await tablet.evaluate(() => getComputedStyle(document.querySelector('.sheet[data-page="1"]')).aspectRatio), firstSize);
   await tablet.waitForFunction(() => document.querySelector('.sheet[data-page="1"]').getBoundingClientRect().top < innerHeight / 2);
-  // The computer shows the new page too (every copy goes to an inserted page); back to the first.
   await host.waitForFunction(() => document.querySelector('.sheet[data-page="1"]').getBoundingClientRect().top < innerHeight / 2);
   await host.evaluate(() => document.querySelector('.sheet[data-page="0"]').scrollIntoView());
   await host.waitForFunction(() => document.querySelector('.sheet[data-page="0"] [data-item]'));
@@ -180,7 +161,6 @@ try {
   await tablet.click('#tabletDock [data-dock-tool=draw]');
   assert.equal(await tablet.isVisible('#tabletDock .dock-ink .dock-swatch >> nth=0'), true, 'the pen colours are back');
 
-  // The tablet zooms its own view; the computer's stays where it was.
   const hostZoom = await host.inputValue('#zoomValue');
   await tablet.evaluate(() => {
     const viewport = document.getElementById('viewport');
@@ -200,14 +180,11 @@ try {
   await shot(tablet, 'tablet-right');
   await tablet.setViewportSize({ width: 390, height: 844 });
   await shot(tablet, 'phone');
-  // Held upright the dock is a row: "the other side" is the bottom edge.
   const dock = await tablet.locator('#tabletDock').boundingBox();
   assert.ok(dock.y + dock.height <= 845 && dock.y > 700 && dock.width > 380, `dock along the bottom of an upright phone (${JSON.stringify(dock)})`);
-  // Sideways it is a column on the right.
   await tablet.setViewportSize({ width: 844, height: 390 });
   const side = await tablet.locator('#tabletDock').boundingBox();
   assert.ok(side.x + side.width <= 845 && side.x > 700 && side.height > 380, `dock on the right of a sideways phone (${JSON.stringify(side)})`);
-  // The pressure switch is in the dock and follows the Pen's setting.
   await tablet.click('#tabletDock .dock-pressure');
   assert.equal(await tablet.inputValue('#pressure'), 'off');
   assert.equal(await tablet.getAttribute('#tabletDock .dock-pressure', 'aria-pressed'), 'false');
@@ -215,7 +192,6 @@ try {
   await tablet.setViewportSize({ width: 390, height: 844 });
   step('the dock moves to the other side, lies along the long edge, and switches pressure');
 
-  // A notes guest: name prompt, typing together, presence.
   const guestContext = await browser.newContext({ viewport: { width: 900, height: 700 } });
   const guest = await guestContext.newPage();
   guest.on('pageerror', (e) => console.error('guest error:', e.message));
@@ -225,15 +201,12 @@ try {
   await guest.fill('.collab-name input', 'Ana');
   await guest.press('.collab-name input', 'Enter');
   await guest.waitForSelector('#notesEditor .TinyMDE');
-  // The guest sees the note itself too, live, not only its notes.
   await guest.waitForFunction(() => document.querySelectorAll('.sheet').length === 4 && document.querySelector('.sheet [data-item]'), null, { timeout: 20000 });
-  // ...shown with its tools, and draws on it: the stroke reaches the host.
   await guest.waitForFunction(() => !document.body.classList.contains('guest-mode'));
   assert.equal(await guest.isVisible('#viewport'), true, 'the guest sees the pages');
   assert.equal(await guest.isVisible('#toolbar [data-tool="draw"]'), true, 'the guest has the tool bar');
   const hostInk = () => host.evaluate(() => document.querySelectorAll('.sheet[data-page="0"] [data-item]').length);
   const before = await hostInk();
-  // The Pen, with its settings closed (they open over the top of the page).
   await guest.evaluate(() => { document.querySelector('#toolbar [data-tool="draw"]').click(); const o = document.getElementById('toolOptions'); if (!o.hidden && !o.classList.contains('inline')) document.getElementById('toolbarToggle').click(); });
   const gs = await guest.locator('.sheet').first().boundingBox();
   await guest.mouse.move(gs.x + 60, gs.y + 90); await guest.mouse.down();
@@ -243,9 +216,6 @@ try {
   await guest.evaluate(() => document.querySelector('#toolbar [data-tool="pan"]').click());
   step('the guest sees the note with its tool bar and draws on it; the host gets the stroke');
 
-  // Typed text on the PDF page, which goes through the shared order: the host's box stays
-  // open while a guest's stroke redraws the page under it, its text stays on screen until
-  // the host's own render has it, and the guest sees it appear once.
   const textShown = (words) => [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="image:"]')]
     .some((i) => i.textContent.includes(words) && getComputedStyle(i).visibility !== 'hidden');
   await host.evaluate(() => document.querySelector('#toolbar [data-tool="text"]').click());
@@ -302,7 +272,6 @@ try {
   await shot(guest, 'guest');
   step('a guest named Ana writes the notes; the host sees the text, her chip and her cursor');
 
-  // Auto-save follows the host: the guest's switch shows the host's choice and is locked.
   await guest.waitForFunction(() => document.getElementById('autosaveToggle').disabled && document.getElementById('autosaveToggle').getAttribute('aria-checked') === 'true');
   await host.evaluate(() => document.getElementById('autosaveToggle').click());
   await guest.waitForFunction(() => document.getElementById('autosaveToggle').getAttribute('aria-checked') === 'false');
@@ -310,16 +279,13 @@ try {
   await guest.waitForFunction(() => document.getElementById('autosaveToggle').getAttribute('aria-checked') === 'true');
   step('auto-save follows the host’s switch on the guest');
 
-  // Disconnecting the tablet is clean on both sides.
   await tablet.click('#tabletDock [aria-label=Disconnect]');
   await tablet.waitForFunction(() => !document.body.classList.contains('tablet-mode') && !document.querySelector('.sheet'));
   await host.waitForFunction(() => ![...document.querySelectorAll('#collabPeopleBar .collab-chip')].some((c) => c.title.includes('drawing tablet')));
   assert.equal(await added(host), 6, 'the tablet’s strokes and tape, and the guest’s two strokes');
   step('the tablet disconnects; the computer keeps every edit');
 
-  // Ending: the guest keeps a copy; the host keeps the notes.
   const download = guest.waitForEvent('download');
-  // The sharing item (File's import and export hub) opens the running session.
   await host.evaluate(() => document.getElementById('shareSession').click());
   await host.click('#collabDialog button.danger');
   assert.match((await download).suggestedFilename(), /shared notes\.md$/);

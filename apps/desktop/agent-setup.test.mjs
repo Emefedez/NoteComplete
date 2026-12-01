@@ -80,7 +80,6 @@ test('OpenCode keeps its other settings and gets a backup', async () => {
 test('status and connect drive the tools own commands, replacing an old registration', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'nc-fake-'));
   const log = path.join(dir, 'log');
-  // A fake claude: `mcp get` reports what was last added; `mcp add` remembers it.
   const claude = path.join(dir, 'claude');
   await writeFile(claude, `#!/bin/sh\necho "$@" >> ${log}\nstate=${dir}/claude-state\ncase "$2" in\n get) [ -f $state ] && echo "notecomplete:\\n  Command: $(cat $state)" && exit 0; exit 1;;\n add) echo "$7" > $state;;\n remove) rm -f $state;;\nesac\n`);
   await chmod(claude, 0o755);
@@ -99,7 +98,6 @@ test('status and connect drive the tools own commands, replacing an old registra
   assert.match(await readFile(log, 'utf8'), /mcp remove -s user notecomplete/);
   await assert.rejects(agents.connect('codex'), /not found/);
   await assert.rejects(agents.connect('shell'), /Unknown/);
-  // OpenCode needs no binary to be configured.
   await agents.connect('opencode');
   assert.equal((await agents.status()).find((t) => t.id === 'opencode').connected, true);
 });

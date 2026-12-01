@@ -1,10 +1,3 @@
-// Browser check of Edit PDF (Chromium, after a web build; docs/PDF-EDITOR.md):
-// - a note with PDF pages (Practice book): the tool outlines the page's text blocks; a
-//   double-click turns the largest into a text box in the PDF's own embedded font, open for
-//   typing; the page's background becomes a one-page PDF without that text; typed text stays;
-//   one undo puts the PDF's text back;
-// - a PDF whose letters are drawn as shapes (Examen wuolah.pdf) says it has no text to edit.
-//   node tools/pdf_edit_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -26,14 +19,12 @@ try {
   await sleep(1500);
   const sel = '.sheet[data-page="1"]';
   const textItems = () => p.locator(`${sel} .render [data-item^="image:"] text`).count();
-  // The blocks outlined now (after moving the pointer over the page, which reads them).
   const outlined = async (dy = 150) => {
     await p.mouse.move(sheet.x + sheet.width * 0.4, Math.max(sheet.y, 150) + dy);
     await p.waitForSelector(`${sel} .pdf-edit-layer rect`);
     return p.locator(`${sel} .pdf-edit-layer rect`).count();
   };
 
-  // 1. Outlines under the pointer.
   await p.click('button[data-tool="pdfedit"]');
   let sheet = await p.locator(sel).boundingBox();
   const blocks = await outlined();
@@ -41,7 +32,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'outlines.png' });
   console.log(`· Edit PDF outlines ${blocks} blocks of the page's text`);
 
-  // 2. A double-click: the block as a text box in the PDF's font, open for typing.
   const boxes = await p.$$eval(`${sel} .pdf-edit-layer rect:not(.object)`, (rs) => rs.map((r) => { const q = r.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; }).filter((q) => q.y > 100 && q.y + q.h < 880));
   const target = boxes.sort((m, n) => n.w * n.h - m.w * m.h)[0];
   await p.mouse.dblclick(target.x + 20, target.y + target.h / 2);
@@ -58,7 +48,6 @@ try {
   await sleep(800);
   const typed = await p.$$eval(`${sel} .render [data-item^="image:"] tspan`, (ts) => ts.map((t) => t.textContent).join('\n'));
   assert.match(typed, /Editado\.$/, `typed text kept: ${typed}`);
-  // The bold words of the paragraph stay bold, in the PDF's bold font, after the typing too.
   const bold = await p.$$eval(`${sel} .render [data-item^="image:"] tspan[font-weight="700"]`, (ts) => ts.map((t) => [t.textContent, t.getAttribute('font-family')]));
   assert.deepEqual(bold.map((b) => b[0]), ['Arquitectura de Computadores II'], `bold parts: ${JSON.stringify(bold)}`);
   assert.match(bold[0][1], /Bold pdf[0-9a-f]{8}/, 'in the PDF\'s bold font');
@@ -66,7 +55,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'converted.png' });
   console.log('· a double-click makes the block a text box in the PDF\'s font; the PDF behind loses that text');
 
-  // 2b. Saved, reloaded and opened from Recent: the box is still drawn in the PDF's font.
   const family = editor.font.match(/"([^"]+ pdf[0-9a-f]{8})"/)[1];
   await p.keyboard.press('Control+s');
   await p.waitForFunction(() => !document.getElementById('saveState').classList.contains('dirty'), null, { timeout: 15000 });
@@ -83,7 +71,6 @@ try {
   await sleep(1000);
   sheet = await p.locator(sel).boundingBox();
 
-  // 3. Undo (the typing, then the conversion; kept in the saved history): the PDF's text is back.
   await p.keyboard.press('Control+z');
   await sleep(800);
   await p.keyboard.press('Control+z');
@@ -93,8 +80,6 @@ try {
   assert.equal(await outlined(170), blocks, 'the original PDF page, all its blocks again');
   console.log('· undo puts the PDF\'s text back');
 
-  // 3b. Objects: the logo (an image) taken out of the PDF as a picture, selected, dragged;
-  // one undo puts it back in the PDF.
   const kinds = await p.$$eval(`${sel} .pdf-edit-layer rect.object`, (rs) => rs.map((r) => r.dataset.kind));
   assert.ok(kinds.includes('image') && kinds.includes('drawing'), `objects outlined: ${kinds}`);
   const logo = await p.$eval(`${sel} .pdf-edit-layer rect.object[data-kind="image"]`, (r) => { const q = r.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
@@ -112,7 +97,6 @@ try {
   const to = await picture.boundingBox();
   assert.ok(Math.abs(to.x - at.x - 120) < 3 && Math.abs(to.y - at.y - 30) < 3, `dragged: ${JSON.stringify([to.x - at.x, to.y - at.y])}`);
   if (DIR) await p.screenshot({ path: DIR + 'object-moved.png' });
-  // E: back to Edit PDF (the selection's settings cover the page bar while it is selected).
   await p.keyboard.press('Escape');
   await p.keyboard.press('e');
   await p.waitForFunction(() => document.querySelector('button[data-tool="pdfedit"]').getAttribute('aria-pressed') === 'true');
@@ -125,7 +109,6 @@ try {
   assert.equal(await outlined(180), blocks, 'undo: the image is in the PDF again');
   console.log('· an image of the PDF becomes a picture to drag; undo puts it back');
 
-  // 4. Text drawn as shapes: nothing to edit, and it says so.
   const q = await b.newPage({ viewport: { width: 1280, height: 900 } });
   q.on('pageerror', (e) => errors.push(e.message));
   await openReader(q, server.origin);

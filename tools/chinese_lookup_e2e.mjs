@@ -1,11 +1,3 @@
-// Browser check of the character panel, conversion and vocabulary cards (docs/CHINESE-INPUT.md
-// §8, §10): right-click on 好 in a page text box → "Look up 你好" / "Look up 好" on top of the
-// item menu; the panel shows the readings, the meaning, the stroke animation, and a component
-// opens its own look-up (← goes back); a card goes into a deck; the box's words become
-// vocabulary cards; the deck exports in the Chinese Anki layouts and has writing practice; the
-// box converts to traditional; a look-up from a card in the (modal) deck dialog shows over it;
-// a phone shows the panel as a bottom sheet. Needs a web build with vendor/chinese.
-//   node tools/chinese_lookup_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
@@ -32,14 +24,12 @@ async function noteWithText(p) {
   await p.evaluate(() => document.querySelector('#toolbar [data-tool="select"]')?.click());
   await sleep(300);
 }
-// The screen point of character `i` of the page text box line holding `text`.
 const charPoint = (p, text, i) => p.evaluate(([t, k]) => {
   const el = [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item] text')].find((e) => e.textContent.includes(t) && !e.closest('.zh-ruby'));
   const r = el.getExtentOfChar(el.textContent.indexOf(t) + k), m = el.getScreenCTM();
   const q = new DOMPoint(r.x + r.width / 2, r.y + r.height / 2).matrixTransform(m);
   return [q.x, q.y];
 }, [text, i]);
-// Look-up entries carry the reading and meaning after the word: "Look up 好 (hǎo · good)".
 const menuLabels = async (p) => (await p.locator('.context-menu').first().locator('button span').allTextContents()).map((l) => l.replace(/^(Look up \S+) \(.*$/, '$1'));
 const menuClick = (p, label) => p.locator('.context-menu button', { hasText: label }).first().click();
 
@@ -49,7 +39,6 @@ try {
   p.on('pageerror', (e) => errors.push(e.message));
   await noteWithText(p);
 
-  // ── Right-click on 好 ──
   const [hx, hy] = await charPoint(p, '你好', 1);
   await p.mouse.click(hx, hy, { button: 'right' });
   await p.locator('.context-menu').waitFor();
@@ -74,23 +63,19 @@ try {
   assert.ok(drawn.some(Boolean), 'the animation plays');
   if (DIR) await p.screenshot({ path: `${DIR}/zh-panel.png` });
   console.log('· panel:', readings.join(' / '), '·', (await win.locator('.zh-lk-meanings li').first().textContent()).trim());
-  // A part of 好 (女) opens its own look-up; ← goes back.
   await win.locator('.zh-lk-section:has(summary:text-is("Structure")) .zh-lk-link', { hasText: '女' }).first().click();
   await p.waitForFunction(() => document.querySelector('.zh-lookup .zh-lk-char')?.textContent === '女');
   await win.locator('.zh-lk-back').click();
   await p.waitForFunction(() => document.querySelector('.zh-lookup .zh-lk-char')?.textContent === '好');
-  // Words with it, opened.
   await win.locator('.zh-lk-section summary', { hasText: 'Words with' }).click();
   await win.locator('.zh-lk-words li').nth(9).waitFor();
   if (DIR) await win.screenshot({ path: `${DIR}/zh-panel-words.png` });
-  // Add to flashcards → a new deck.
   await win.locator('button', { hasText: 'Flashcard' }).click();
   await menuClick(p, 'New deck');
   await p.waitForFunction(() => /added to “Chinese vocabulary”/.test(document.body.textContent), null, { timeout: 5000 });
   console.log('· 好 added to a new deck');
   await win.locator('.pk-window-close').click();
 
-  // ── Vocabulary cards from the text box ──
   await p.mouse.click(hx, hy, { button: 'right' });
   await menuClick(p, 'Make vocabulary cards');
   const vocab = p.locator('.zh-vocab');
@@ -98,7 +83,6 @@ try {
   const words = await vocab.locator('.zh-vocab-han').allTextContents();
   assert.ok(words.includes('银行') && words.includes('你好'), `words: ${words}`);
   if (DIR) await p.screenshot({ path: `${DIR}/zh-vocab.png` });
-  // HSK 1 off: fewer words.
   const before = await vocab.locator('.zh-vocab-list li').count();
   await vocab.locator('.zh-vocab-levels .chip', { hasText: 'HSK 1' }).click();
   assert.ok(await vocab.locator('.zh-vocab-list li').count() < before, 'filtered by level');
@@ -116,7 +100,6 @@ try {
   assert.match(backs[fronts.indexOf('银行')], /^yín háng — .+ · HSK \d/);
   console.log('· deck:', fronts.length, 'cards; 银行 →', backs[fronts.indexOf('银行')]);
   if (DIR) await p.screenshot({ path: `${DIR}/zh-deck.png` });
-  // Anki: the Chinese layouts.
   await p.locator('#deckExport').click();
   const anki = await menuLabels(p);
   assert.ok(anki.some((l) => /ruby/.test(l)) && anki.some((l) => /furigana/.test(l)) && anki.some((l) => /Hanzi \/ Pinyin \/ Meaning/.test(l)), anki.join(' | '));
@@ -126,7 +109,6 @@ try {
   assert.match(file, /#columns:Hanzi\tPinyin\tMeaning\tTags/);
   assert.match(file, /\n银行\tyín háng\t[^\t]+\tHSK\d/);
   console.log('· Anki 3-field export:', file.split('\n').find((l) => l.startsWith('银行')));
-  // A look-up from a card, in the modal deck dialog: the panel shows over it.
   const card = p.locator('#deckCards .deck-card-front', { hasText: '银行' });
   const box = await card.boundingBox();
   await p.mouse.click(box.x + 6, box.y + box.height / 2, { button: 'right' });
@@ -137,7 +119,6 @@ try {
   assert.match(await p.locator('#deckDialog .zh-lookup .zh-lk-readings').textContent(), /yín háng/);
   if (DIR) await p.screenshot({ path: `${DIR}/zh-card-lookup.png` });
   await p.locator('#deckDialog .zh-lookup .pk-window-close').click();
-  // Writing practice over the deck's characters.
   await p.locator('#deckList button', { hasText: 'Writing practice' }).click();
   await p.locator('.zh-writing .hz-practice svg').waitFor({ timeout: 10000 });
   assert.match(await p.locator('.zh-writing-progress').textContent(), /^1 of \d+/);
@@ -146,7 +127,6 @@ try {
   await p.locator('#deckClose').click();
   console.log('· export menu, look-up in a card, writing practice');
 
-  // ── Convert the box to traditional ──
   await p.mouse.click(hx, hy, { button: 'right' });
   await menuClick(p, 'Convert this text box');
   const conv = p.locator('.zh-window:has(.zh-cv-preview)');
@@ -155,7 +135,6 @@ try {
   await conv.locator('button.primary').click();
   await p.waitForFunction(() => [...document.querySelectorAll('.sheet[data-page="0"] .render [data-item] text')].some((e) => e.textContent.includes('銀行')), null, { timeout: 8000 });
   console.log('· converted to traditional on the page');
-  // Convert one occurrence back from the panel.
   const [gx, gy] = await charPoint(p, '銀行', 0);
   await p.mouse.click(gx, gy, { button: 'right' });
   await menuClick(p, 'Look up 銀');
@@ -164,7 +143,6 @@ try {
   console.log('· one occurrence converted from the panel');
   await win.locator('.pk-window-close').click();
 
-  // ── The notes: a selection converted in the editor; a look-up in the preview ──
   await p.evaluate(() => document.getElementById('notesToggle').click());
   const md = p.locator('#notesEditor .TinyMDE');
   await md.waitFor();
@@ -195,7 +173,6 @@ try {
   if (DIR) await p.screenshot({ path: `${DIR}/zh-notes.png` });
   await win.locator('.pk-window-close').click();
 
-  // ── A phone: a bottom sheet ──
   const phone = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const q = await phone.newPage();
   q.on('pageerror', (e) => errors.push(e.message));
@@ -204,7 +181,6 @@ try {
   const sheet = q.locator('.zh-lookup.zh-sheet');
   await sheet.locator('.hz-cell > svg').first().waitFor({ timeout: 10000 });
   await sleep(600);
-  // Against the layout viewport (a page a few pixels wider than the phone scales it).
   const r = await sheet.boundingBox(), [vw, vh] = await q.evaluate(() => [innerWidth, innerHeight]);
   assert.ok(Math.abs(r.y + r.height - vh) < 2 && r.width >= vw - 2, `a bottom sheet: ${JSON.stringify(r)} in ${vw} × ${vh}`);
   if (DIR) await q.screenshot({ path: `${DIR}/zh-phone.png` });

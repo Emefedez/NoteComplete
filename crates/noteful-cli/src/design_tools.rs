@@ -1,9 +1,3 @@
-//! Copying a page design into ink: `design_mockup` asks an image model (on
-//! the user's own Google account) for a picture of the page, `mockup_grid`
-//! lays a labelled pixel grid over any page picture so coordinates can be
-//! read off it, and `design_page` draws a spec of what is on the picture as
-//! real ink (see noteful_core::ink::design). The model call goes through
-//! `curl`; the key is passed on its standard input, never on its command line.
 use super::*;
 use noteful_core::ink::{
     design::{design_page, Mockups, SPEC_DOC},
@@ -27,7 +21,6 @@ const PAPER_DARK: &str = "Paper: true black paper, seen flat and straight on, fi
 const AS_EXAMPLE: &str = "The attached image is a study-notes page in exactly the style I want. Create a new page in the same style (same paper, pens, colours, cards, title and layout habits) about this:";
 const AS_PREVIOUS: &str = "The attached image is the previous page of the same notes. Create the next page so it looks like the same student made it with the same pens on the same day: same paper, title style, colours, highlighter and card habits, same handwriting. Only the content and the layout of the blocks change:";
 
-/// Which account mockups go to, from the environment.
 pub(super) enum Provider {
     Studio { key: String },
     Vertex { project: String, location: String },
@@ -49,7 +42,6 @@ fn model() -> String {
         .unwrap_or_else(|| MODEL.into())
 }
 
-/// The request for one page; `reference` is "example" or "previous" when an image goes along.
 pub(super) fn mockup_prompt(
     content: &str,
     look: &str,
@@ -90,7 +82,6 @@ pub(super) fn request_body(prompt: &str, reference: Option<&[u8]>) -> Value {
     }
     json!({"contents":[{"role":"user","parts":parts}],"generationConfig":{"responseModalities":["IMAGE"],"imageConfig":{"aspectRatio":"3:4"}}})
 }
-/// The image in a generateContent reply, or why there is none.
 pub(super) fn image_of(reply: &Value) -> Res<Vec<u8>> {
     for cand in reply["candidates"].as_array().into_iter().flatten() {
         for part in cand["content"]["parts"].as_array().into_iter().flatten() {
@@ -187,7 +178,6 @@ fn call_model(p: &Provider, body: &Value) -> Res<Value> {
     })
 }
 
-/// Decode a PNG or JPEG mockup, resized to the spec's pixel size when it differs.
 fn decode(path: &Path, size: Option<(u32, u32)>) -> Res<Raster> {
     let img = image::open(path)
         .map_err(|e| format!("{}: {e}", path.display()))?
@@ -202,7 +192,6 @@ fn decode(path: &Path, size: Option<(u32, u32)>) -> Res<Raster> {
     Raster::new(w as usize, h as usize, img.into_raw()).ok_or_else(|| "Empty image".into())
 }
 
-/// The picture with a labelled pixel grid, as SVG; `region` [x, y, w, h] zooms in with a finer grid.
 pub(super) fn grid_svg(
     data: &[u8],
     size: (u32, u32),
@@ -392,7 +381,6 @@ impl Server {
         if specs.len() > 50 {
             return Err("At most 50 pages per call".into());
         }
-        // Every mockup the specs name, decoded once at its spec's pixel size.
         let mut mockups = Mockups::new();
         for spec in specs {
             let size = spec["size"]
@@ -508,7 +496,6 @@ mod tests {
     fn grids_and_design_pages_from_a_mockup() {
         let dir = std::env::temp_dir().join(format!("nc-design-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        // A small mockup: ivory page with a blue card.
         let mut img = image::RgbImage::from_pixel(300, 400, image::Rgb([250, 246, 238]));
         for y in 100..180 {
             for x in 30..270 {

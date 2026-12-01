@@ -1,5 +1,3 @@
-// Remembers the last reading position (page + scroll offset for notes/PDFs, scroll offset for
-// text/Markdown documents) per file key so reopening a file from Recents restores where you left off.
 export const POSITIONS_KEY = 'notecomplete-reading-positions';
 const MAX_ENTRIES = 200;
 

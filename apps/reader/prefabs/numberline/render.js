@@ -1,12 +1,8 @@
-// The number line module's drawing (module.json): a line from min to max with a tick and its
-// number every `step`, marked points with labels, and intervals drawn over the line with a
-// filled (closed) or hollow (open) dot at each end. Pure: no DOM.
 import { escapeHtml } from '../kit/svg.js';
 
 const W = 600, PAD = 40, Y = 70;
 const finite = (n, d) => (Number.isFinite(Number(n)) ? Number(n) : d);
 
-// The spec, made whole: numbers where numbers belong, max above min, at most 200 ticks.
 export function normalize(raw = {}) {
   let min = finite(raw.min, -5), max = finite(raw.max, 5);
   if (max <= min) max = min + 1;

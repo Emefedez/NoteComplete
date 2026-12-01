@@ -1,7 +1,3 @@
-// Web links (Notion pages, course sites…) opened as documents. The desktop app shows them in
-// an Electron <webview>: a separate, sandboxed page in its own session (logins are kept there),
-// with no access to NoteComplete; main.js enforces that when the webview attaches. Elsewhere
-// the link opens in the browser.
 export const WEB_SESSION = 'persist:notecomplete-web';
 
 export function normalizeLink(text) {
@@ -28,8 +24,7 @@ export function webViewer({ root, host, title, address, back, forward = null, re
     const script = await darkScript().catch(() => null);
     if (!script || !view) return;
     const on = dark ? 'DarkReader.enable({ brightness: 100, contrast: 100, sepia: 0, darkSchemeBackgroundColor: "#15171b", darkSchemeTextColor: "#e5e8ed" })' : 'DarkReader.disable()';
-    // Runs inside the web page: Dark Reader is added there once, then switched.
-    view.executeJavaScript(`${dark ? `if (!window.DarkReader) { ${script} }` : ''};window.DarkReader && ${on};`).catch(() => { /* Optional. */ });
+    view.executeJavaScript(`${dark ? `if (!window.DarkReader) { ${script} }` : ''};window.DarkReader && ${on};`).catch(() => {   });
   }
   function create() {
     view = document.createElement('webview');
@@ -47,14 +42,12 @@ export function webViewer({ root, host, title, address, back, forward = null, re
   back.onclick = goBack;
   if (forward) forward.onclick = goForward;
   reload.onclick = () => view?.reload();
-  // The webview uses a persistent partition, so logins and cache stay between visits. Clear
-  // only this site's data (and reload) without signing the user out of other sites.
   if (clearCache) {
     clearCache.hidden = !desktop;
     clearCache.onclick = async () => {
       if (!view?.getSession) return;
       let origin = '';
-      try { origin = new URL(url).origin; } catch { /* Keep everything. */ }
+      try { origin = new URL(url).origin; } catch {   }
       clearCache.disabled = true;
       try {
         const session = view.getSession();
@@ -87,11 +80,10 @@ export function webViewer({ root, host, title, address, back, forward = null, re
       }
       fallback.hidden = true;
       create();
-      // src before it is attached: main.js only lets a webview attach with a web address.
       view.setAttribute('src', link);
       host.replaceChildren(view);
     },
-    setZoom(value) { zoom = value; if (view) try { view.setZoomFactor(zoom); } catch { /* Not attached yet: dom-ready applies it. */ } },
+    setZoom(value) { zoom = value; if (view) try { view.setZoomFactor(zoom); } catch {   } },
     setDark(on) { dark = Boolean(on); applyDark(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },

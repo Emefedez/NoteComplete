@@ -1,4 +1,3 @@
-//! What a host draws for a page: `Editor::view`.
 use crate::{
     editor::{added_svg, Edit, Line},
     manipulation::{
@@ -13,41 +12,31 @@ use std::{
     fmt::Write as _,
 };
 
-/// A line added to the page.
 struct Added<'a> {
-    /// The place of its `Add` edit in the history; its id is `new:{index}`.
     index: usize,
     id: String,
-    /// The line as drawn, or the one a later resize of its shape replaced it with.
     line: &'a Line,
     replaced: bool,
 }
 
-/// One item of a layer, as `page_content` draws it in stacking order.
 enum Drawn<'a, 'b> {
     Line(&'b Added<'a>),
     Image(&'b String, &'a Image),
     Imported(&'b crate::scene::Item),
 }
 
-/// What the applied history says about one page, read in one walk.
 struct PageFacts<'a> {
     deleted: HashSet<&'a str>,
     adjustments: HashMap<&'a str, &'a Adjustment>,
     added: Vec<Added<'a>>,
-    /// Added images and text boxes by id, with later text edits applied.
     images: Vec<(String, &'a Image)>,
     layers: Vec<Layer>,
-    /// Display order of the document's slots.
     order: Vec<usize>,
     size: [f64; 2],
     pdf_background: Option<PdfBackground>,
-    /// The size of every page of the document, in display order.
     page_sizes: Vec<[f64; 2]>,
 }
 
-/// The SVG of an added line. A line that was neither moved nor resized is formatted once
-/// and kept in `kept` (by its place in the history) for the next view.
 fn added_fragment<'k>(
     kept: &'k mut [Option<Box<str>>],
     added: &Added,
@@ -62,11 +51,7 @@ fn added_fragment<'k>(
     }
 }
 
-/// An added line as the page's SVG has it. Tape is drawn twice, the second time with its
-/// stripes. `view` and `drawn` both write it here, so a host that adds the item `drawn`
-/// gives to the page it holds has the text `view` would have sent.
 fn write_added(out: &mut String, id: &str, svg: &str, tape: bool) {
-    // Writing to a String cannot fail, so the results of `write!` are dropped.
     let _ = if tape {
         write!(
             out,
@@ -77,15 +62,12 @@ fn write_added(out: &mut String, id: &str, svg: &str, tape: bool) {
         write!(out, "<g data-item=\"{id}\">{svg}</g>")
     };
 }
-/// An added line that is part of a graph or table, as `view` lists it in `parts`.
 fn part_entry(item: &str, part: &Part) -> Value {
     json!({"item": item, "id": part.id, "kind": part.kind, "spec": part.spec})
 }
-/// An added shape, as `view` lists it in `shapes`.
 fn shape_entry(id: &str, line: &Line) -> Value {
     json!({"id": id, "line": line})
 }
-/// Hit bounds for a native tape strip or stroke tape item from the parsed scene.
 pub(crate) fn imported_tape_bounds(item: &crate::scene::Item) -> [f64; 4] {
     let [x, y, w, h] = item.bounds;
     if item.stroke.is_some() {
@@ -95,7 +77,6 @@ pub(crate) fn imported_tape_bounds(item: &crate::scene::Item) -> [f64; 4] {
         item.bounds
     }
 }
-/// An added strip of tape, as `view` lists it in `tapes`.
 fn tape_entry(id: &str, line: &Line) -> Value {
     let [x, y, w, h] = bounds(&line.points);
     let r = line.width / 2.;
@@ -192,7 +173,6 @@ impl Editor {
                 _ => {}
             }
         }
-        // The last resize of a shape and the last edit of a text box are the ones shown.
         if !replacements.is_empty() {
             for a in &mut added {
                 if let Some(line) = replacements.get(a.id.as_str()) {
@@ -227,8 +207,6 @@ impl Editor {
         })
     }
 
-    /// The page's drawing: each visible layer's content, then every layer's tape.
-    /// Returns it with the number of imported and added items it shows.
     fn page_content(&self, p: &Page, facts: &PageFacts) -> Result<(String, usize, usize)> {
         let PageFacts {
             deleted,
@@ -241,11 +219,7 @@ impl Editor {
         }
         let mut content = p.background.clone();
         let (mut imported, mut added) = (0, 0);
-        // Tape covers whatever is under it, so it is drawn after every layer's content
-        // (keeping its own layer's opacity).
         let mut tapes = String::new();
-        // Writing to a String cannot fail, so the results of `write!` are dropped.
-        // Without a place set by Bring to front and the like, the order they were made in.
         let stacked = adjustments.values().any(|a| a.z.is_some());
         for layer in facts.layers.iter().filter(|l| l.visible) {
             let mut layer_tapes = String::new();
@@ -269,7 +243,6 @@ impl Editor {
                 })
             };
             if stacked {
-                // Some item was brought forward or sent back: the layer's items by their place.
                 let mut entries = Vec::new();
                 for a in facts.added.iter() {
                     if a.line.layer == layer.id && !deleted.contains(a.id.as_str()) {
@@ -332,8 +305,6 @@ impl Editor {
                     }
                 }
             } else {
-                // Under-ink additions (highlighter fills, sticky note cards) go below the layer's ink,
-                // in the order they were made.
                 let mut under_pictures = images_in_layer(true).peekable();
                 let mut under_lines = added_in_layer(true).peekable();
                 loop {
@@ -372,9 +343,6 @@ impl Editor {
                         imported += 1;
                     }
                 }
-                // Added pictures, text boxes and ink in the order they were made: a text box added
-                // after a stroke is over it, and a stroke added after it is over the box. Both ids
-                // carry their place in the history, so no order is stored.
                 let mut pictures = images_in_layer(false).peekable();
                 let mut lines = added_in_layer(false).peekable();
                 loop {
@@ -443,7 +411,6 @@ impl Editor {
              height=\"{h}\" style=\"isolation:isolate\">{defs}{content}</svg>"
         );
 
-        // Bounds let search highlight typed text like PDF and OCR words.
         let imported_texts = p.items.iter().filter(|i| shown(&i.id)).filter_map(|i| {
             let mut t = serde_json::to_value(i.text.as_ref()?).ok()?;
             t["bounds"] = json!(self.current_bounds(page, &i.id).unwrap_or(i.bounds));
@@ -486,7 +453,6 @@ impl Editor {
             .map(|r| r.id.as_str())
             .collect();
 
-        // Recording page lists are slots; the host navigates by display position.
         let recordings: Vec<Value> = self
             .scene
             .recordings
@@ -509,7 +475,6 @@ impl Editor {
             })
             .collect();
 
-        // Parts of graphs and tables (part.rs): the reader selects and edits each as a whole.
         let line_parts = facts.added.iter().map(|a| (&a.id, &a.line.part));
         let image_parts = facts.images.iter().map(|(id, image)| (id, &image.part));
         let parts: Vec<Value> = line_parts
@@ -518,7 +483,6 @@ impl Editor {
             .filter_map(|(item, part)| Some(part_entry(item, part.as_ref()?)))
             .collect();
 
-        // Shapes the reader can resize by their corners.
         let shapes: Vec<Value> = facts
             .added
             .iter()
@@ -581,22 +545,6 @@ impl Editor {
         }))
     }
 
-    /// What changed on `page` when the last edit added a line to it (`add_line`), so that
-    /// a host holding the page's view from just before need not be sent the whole page
-    /// again: with `item` and the fields beside it, that view becomes the one `view`
-    /// gives now.
-    ///
-    /// `id` is always there. The rest is left out when the host should ask for the view
-    /// (tape laid under the ink, which is listed as tape but drawn as ink; a line under the
-    /// ink of a page whose items were restacked).
-    ///
-    /// - `item`: the line's `<g data-item>` element, as it is in the view's `svg`.
-    /// - `layer`, and where the element goes: `tape` in the layer's `data-tapes` group
-    ///   (last), `under` in the layer's group before the item `before` (last when there
-    ///   is none), otherwise last in the layer's group.
-    /// - `shape`, `tape_entry`, `part`: what the view's `shapes` and `tapes` end with now,
-    ///   and what `parts` has after its other lines.
-    /// - `edit_count`, `can_undo`, `can_redo` as in the view; `visible_added` is one more.
     pub fn drawn(&self, page: usize) -> Result<Value> {
         let not_a_line = || Error::new(0, "The last edit did not add a line to this page");
         let index = self.cursor.checked_sub(1).ok_or_else(not_a_line)?;
@@ -607,13 +555,9 @@ impl Editor {
         let id = format!("new:{index}");
         let mut out = json!({"id": id, "page": page, "slot": page});
         let tape = line.tool == 2;
-        // Tape laid under the ink, or a line under the ink of a page where an item was sent
-        // back or brought forward (its place depends on theirs): the host asks for the view.
         if line.under && (tape || self.adjustments(page).values().any(|a| a.z.is_some())) {
             return Ok(out);
         }
-        // The element that follows a line under the ink: the layer's first imported item,
-        // else the first of its pictures, text boxes and lines over the ink.
         let before = if line.under {
             let facts = self.page_facts(page)?;
             let shown = |id: &str| !facts.deleted.contains(id);
@@ -640,8 +584,6 @@ impl Editor {
                     .map(|a| a.id.clone())
                     .next()
             };
-            // Pictures and lines over the ink are drawn in the order they were made: the
-            // first of either.
             imported.or_else(|| match (image(), over()) {
                 (Some(a), Some(b)) => Some(
                     if crate::editor::edit_index(&a) < crate::editor::edit_index(&b) {
@@ -657,7 +599,6 @@ impl Editor {
         };
         let mut item = String::new();
         {
-            // Kept for the next view, which then does not format the line again.
             let mut kept = self.added_svg.borrow_mut();
             if kept.len() < self.cursor {
                 kept.resize(self.cursor, None);
@@ -685,7 +626,6 @@ impl Editor {
         Ok(out)
     }
 
-    /// Items locked in place on a page, with their current bounds.
     fn locked_items(&self, page: usize, p: &Page, facts: &PageFacts) -> Vec<Value> {
         let imported = p.items.iter().map(|i| (&i.id, i.locked()));
         let lines = facts.added.iter().map(|a| (&a.id, false));
@@ -708,10 +648,6 @@ impl Editor {
     }
 }
 
-/// Items copied from a page (`Editor::copy_items`): as lines and pictures that can be added to
-/// any page, in page units where they are now. `others`: the ones that cannot be copied as
-/// such (Noteful's own pictures, text and shapes, a rotated or cropped picture); a host can
-/// copy those as a picture of how they look.
 #[derive(Debug, Default, serde::Serialize)]
 pub struct Copied {
     pub lines: Vec<Line>,
@@ -720,8 +656,6 @@ pub struct Copied {
 }
 
 impl Editor {
-    /// The items `ids` of `page` as they are drawn now (moves, resizes and restyles applied),
-    /// as new lines and pictures, in their order on the page.
     pub fn copy_items(&self, page: usize, ids: &[String]) -> Result<Copied> {
         let facts = self.page_facts(page)?;
         let p = self.page(page)?;
@@ -729,8 +663,6 @@ impl Editor {
         let shown = |id: &str| wanted.contains(id) && !facts.deleted.contains(id);
         let adjust = |id: &str| facts.adjustments.get(id).copied();
         let mut out = Copied::default();
-        // A copy stands alone: not undone with another edit. A graph's or prefab's parts keep
-        // their part (the host gives the copy an id of its own).
         let fresh = |mut line: Line| {
             line.joined = false;
             line
@@ -765,8 +697,6 @@ impl Editor {
             let line = match adjust(&a.id) {
                 Some(adj) => {
                     let mut line = adjusted_line(a.line, adj);
-                    // A shape is kept as one when it was only moved or resized (its corners
-                    // follow); turned, it stays as the line it is drawn as.
                     if let Some(shape) = line.shape.as_mut() {
                         if adj.rotation == 0. {
                             let m = adj.matrix(&crate::manipulation::line_geometry(a.line));
@@ -825,12 +755,9 @@ mod tests {
         Adjustment, Editor, Image, InkWord, Layer, Line, NewPage, Part, Shape, ShapeKind, TextBox,
     };
 
-    /// `view` and the implementation it replaced (view_reference.rs) give the same JSON,
-    /// on a first view and on a second one that finds the added lines' SVG already kept.
     fn same_as_before(e: &Editor, step: &str, every_page: bool) {
         let order = e.page_order();
         let original = e.scene.pages.len();
-        // A long note is checked on a few pages and the inserted ones while it is edited.
         let checked = |slot: &usize| {
             every_page || order.len() <= 12 || *slot < 3 || *slot == 8 || *slot >= original
         };
@@ -899,13 +826,11 @@ mod tests {
         }
     }
 
-    /// A session that uses every kind of edit, checked after each step.
     fn session(e: &mut Editor) {
         let step = |e: &Editor, name: &str| same_as_before(e, name, false);
         let new = |index: usize| format!("new:{index}");
         step(e, "opened");
 
-        // Ink of every kind.
         let first = e.cursor;
         e.add_line(0, pen(100.)).unwrap();
         step(e, "pen");
@@ -964,7 +889,6 @@ mod tests {
         e.add_line(0, graph).unwrap();
         step(e, "graph part");
 
-        // Erase, undo, redo.
         assert!(e.erase_path(0, &[[80., 90.], [80., 115.]], 2.).unwrap() > 0);
         step(e, "erase");
         e.undo();
@@ -973,7 +897,6 @@ mod tests {
         step(e, "redo the erasure");
         e.undo();
 
-        // Move, restyle, resize, lock.
         let restyled = Adjustment {
             translation: [50., 40.],
             scale: [2., 1.],
@@ -1009,7 +932,6 @@ mod tests {
         e.redo();
         step(e, "redo");
 
-        // A place in the history used again by another line: what was kept for it goes.
         e.undo();
         e.add_line(0, pen(400.)).unwrap();
         step(e, "a line where an undone edit was");
@@ -1017,7 +939,6 @@ mod tests {
         e.add_line(0, pen(430.)).unwrap();
         step(e, "another line in the same place");
 
-        // Pages.
         let blank = NewPage {
             words: vec![],
             size: [500., 700.],
@@ -1034,7 +955,6 @@ mod tests {
         e.resize_page(inserted, [600., 700.], None).unwrap();
         step(e, "resize the inserted page");
 
-        // Layers.
         let mut layer = Layer {
             id: 1,
             name: "Top".into(),
@@ -1062,7 +982,6 @@ mod tests {
         e.set_layer(layer).unwrap();
         step(e, "locked layer");
 
-        // Pictures and text boxes.
         let picture = format!("image:{}", e.cursor);
         e.add_image(0, Image {
             base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB1sAAAAASUVORK5CYII=".into(),
@@ -1106,7 +1025,6 @@ mod tests {
         e.undo();
         step(e, "undo the removal");
 
-        // Text kept beside the history.
         let word = InkWord {
             text: "mitosis".into(),
             bounds: [10., 100., 60., 20.],
@@ -1115,7 +1033,6 @@ mod tests {
         e.set_recognized_words(0, vec![word]).unwrap();
         step(e, "recognized text");
 
-        // Saved and opened again, then compacted: both rebuild the history.
         let reopened = Editor::open_project(&e.save_project().unwrap()).unwrap();
         step(&reopened, "reopened project");
         e.compact_history(e.cursor).unwrap();
@@ -1126,8 +1043,6 @@ mod tests {
         same_as_before(e, "a line after compacting", true);
     }
 
-    /// What the reader does with `drawn` (apps/reader/draw-patch.js), written again here:
-    /// the view from before the line with the new item put in. None when it cannot be done.
     fn with_drawn(view: &serde_json::Value, d: &serde_json::Value) -> Option<serde_json::Value> {
         let item = d["item"].as_str()?;
         let svg = view["svg"].as_str()?;
@@ -1136,7 +1051,6 @@ mod tests {
         }
         let layer = d["layer"].as_u64()?;
         let closing = svg.len() - "</svg>".len();
-        // A group ends where the next one starts, or where the page does.
         let end_of = |start: usize, next: &[&str]| {
             let rest = &svg[start + 1..];
             let found = next.iter().find_map(|n| rest.find(n));
@@ -1172,7 +1086,6 @@ mod tests {
             next["tapes"].as_array_mut()?.push(d["tape_entry"].clone());
         }
         if !d["part"].is_null() {
-            // Lines' parts come before those of pictures and text boxes.
             let parts = next["parts"].as_array_mut()?;
             let images = |p: &serde_json::Value| p["item"].as_str().unwrap().starts_with("image:");
             let at = parts.iter().position(images).unwrap_or(parts.len());
@@ -1181,12 +1094,9 @@ mod tests {
         Some(next)
     }
 
-    /// Adds `line` to the page and checks what `drawn` answers against the views before
-    /// and after. Returns whether the reader could have put the item in by itself.
     fn draw_checked(e: &mut Editor, slot: usize, line: Line, name: &str) -> bool {
         let before = e.view(slot).unwrap();
         e.add_line(slot, line.clone()).unwrap();
-        // Asked before the next view, as the reader's engine does: nothing is kept yet.
         let d = e.drawn(slot).unwrap();
         let after = e.view(slot).unwrap();
         let id = format!("new:{}", after["edit_count"].as_u64().unwrap() - 1);
@@ -1201,7 +1111,6 @@ mod tests {
             assert!(line.under && line.tool == 2, "{name}: no item");
             return false;
         };
-        // The item is, byte for byte, the line's element in the full view.
         let svg = after["svg"].as_str().unwrap();
         let opening = format!("<g data-item=\"{id}\"");
         let at = svg
@@ -1222,7 +1131,6 @@ mod tests {
                 true
             }
             None => {
-                // Only the page's first tape, or a layer's first, needs the whole view.
                 let had = before["svg"].as_str().unwrap();
                 let group = format!("<g data-tapes=\"{}\" ", line.layer);
                 assert!(
@@ -1234,7 +1142,6 @@ mod tests {
         }
     }
 
-    /// Every kind of line, drawn on `layer` of a page.
     fn lines(layer: u32, y: f64) -> Vec<(&'static str, Line)> {
         let on = |line: Line| Line { layer, ..line };
         let shape = |kind, fill| {
@@ -1366,7 +1273,6 @@ mod tests {
             assert!(e.drawn(usize::MAX).is_err() && (last == 0 || e.drawn(last).is_err()));
             all(&mut e, last, 0, "last page");
 
-            // After erasing, moving, resizing and undoing: the places of later lines hold.
             assert!(e.erase_path(0, &[[80., 90.], [80., 115.]], 2.).unwrap() > 0);
             assert!(e.drawn(0).is_err(), "an erasure is not a drawn line");
             let first = e.cursor;
@@ -1380,8 +1286,6 @@ mod tests {
             e.undo();
             all(&mut e, 0, 0, "where an undone line was");
 
-            // A text box and a picture part: lines over the ink come after them, lines
-            // under it before them, and a line's part before a text box's.
             let mut label = text_box("Hola", false);
             label.part = Some(Part {
                 id: "g1".into(),
@@ -1391,7 +1295,6 @@ mod tests {
             e.add_image(0, label).unwrap();
             all(&mut e, 0, 0, "with a text box");
 
-            // A second layer over the first, then with the first hidden, then dimmed.
             let mut top = Layer {
                 id: 7,
                 name: "Top".into(),
@@ -1410,7 +1313,6 @@ mod tests {
             base.visible = true;
             e.set_layer(base).unwrap();
 
-            // An inserted page, and the pages after a project is opened again or compacted.
             let blank = NewPage {
                 words: vec![],
                 size: [500., 700.],
@@ -1422,7 +1324,6 @@ mod tests {
             all(&mut e, inserted, 7, "inserted page, top layer");
             let mut reopened = Editor::open_project(&e.save_project().unwrap()).unwrap();
             all(&mut reopened, 0, 0, "reopened project");
-            // Compacted: undo stops where the history was cut, and lines are still added.
             let mut cut = Editor::open(&data).unwrap();
             all(&mut cut, 0, 0, "before compacting");
             cut.compact_history(cut.cursor).unwrap();
@@ -1430,8 +1331,6 @@ mod tests {
             cut.undo();
             all(&mut cut, last, 0, "compacted, after an undo");
 
-            // Most lines were put in without the view; the first tapes and tape under the
-            // ink were not.
             assert!(patched > 150, "{name}: {patched} lines patched");
         }
     }

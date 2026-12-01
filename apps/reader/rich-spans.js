@@ -1,14 +1,8 @@
-// Text boxes with parts in their own style (core TextBox.spans): a bold word in a paragraph
-// taken from a PDF, a word in another font or colour. A span is { len, bold?, italic?,
-// font?, rgba? }: `len` characters (Unicode code points, as the core counts them) and only what
-// differs from the box. The text box is typed in a plain textarea; these functions keep the
-// spans with the text as it changes.
 
 const chars = (s) => [...(s || "")];
 const sameColour = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 const KEYS = ["bold", "italic", "font", "rgba"];
 
-// What a style differs in from the box's: the span's fields.
 export function overrides(style, base) {
   const out = {};
   if (!!style.bold !== !!base.bold) out.bold = !!style.bold;
@@ -19,8 +13,6 @@ export function overrides(style, base) {
 }
 const sameOverrides = (a, b) => KEYS.every((k) => (k === "rgba" ? (a.rgba == null && b.rgba == null) || sameColour(a.rgba, b.rgba) : a[k] === b[k]));
 
-// Spans from parts of text, each with its overrides: neighbours alike are joined, and none at
-// all when every part looks like the box.
 export function spansOf(parts) {
   const spans = [];
   for (const { text, style } of parts) {
@@ -33,12 +25,9 @@ export function spansOf(parts) {
   return spans.some((s) => Object.keys(s).length > 1) ? spans : [];
 }
 
-// The spans for `next` after the box's text changed from `before`: characters kept keep their
-// style; typed ones take the style of the character before them (at the start, the one after).
 export function remapSpans(before, next, spans) {
   if (!spans?.length) return [];
   const a = chars(before), b = chars(next);
-  // Each old character's span.
   const owner = [];
   spans.forEach((s, i) => { for (let k = 0; k < s.len; k++) owner.push(i); });
   if (owner.length !== a.length) return [];
@@ -61,8 +50,6 @@ export function remapSpans(before, next, spans) {
   }));
 }
 
-// A style changed for the whole box (the format bar): the spans give up that field, so the
-// change shows everywhere; spans left with nothing to say go.
 export function withoutKeys(spans, keys) {
   const drop = KEYS.filter((k) => keys.includes(k));
   if (!drop.length || !spans?.length) return spans || [];
@@ -72,8 +59,6 @@ export function withoutKeys(spans, keys) {
   }));
 }
 
-// A typed box as the core gives it back (its runs, the last a zero-width space): the box's
-// style is the one most of its characters have, and the spans the rest.
 export function fromRuns(runs, styleOf) {
   const parts = (runs || []).map((r) => ({ text: (r.text || "").replaceAll("​", ""), style: styleOf(r) })).filter((p) => p.text);
   if (parts.length < 2) return { base: parts[0]?.style || styleOf(runs?.[0]), spans: [] };
@@ -87,5 +72,4 @@ export function fromRuns(runs, styleOf) {
   return { base, spans: spansOf(parts.map((p) => ({ text: p.text, style: overrides(p.style, base) }))) };
 }
 
-// A span list that covers `text` exactly, else none (never sent to the core broken).
 export const spansFor = (text, spans) => (spans?.length && spans.reduce((n, s) => n + s.len, 0) === chars(text).length ? spans : []);

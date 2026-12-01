@@ -1,4 +1,3 @@
-// Index of AI-generated exams linked back to the resources they came from.
 
 const SETTINGS_STORE = 'settings';
 const EXAMS_KEY = 'exams:index';
@@ -24,11 +23,6 @@ function uniqueStrings(items) {
   return out;
 }
 
-/**
- * Normalizes a persisted exam record so list/matching helpers stay predictable.
- * @param {object} raw
- * @returns {object|null}
- */
 export function normalizeExamRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const entryKey = cleanText(raw.entryKey);
@@ -47,11 +41,6 @@ export function normalizeExamRecord(raw) {
   };
 }
 
-/**
- * Loads all indexed exams from the library store.
- * @param {object} store
- * @returns {Promise<object[]>}
- */
 export async function listExams(store) {
   if (!store) return [];
   const raw = await store.get(SETTINGS_STORE, EXAMS_KEY);
@@ -59,24 +48,12 @@ export async function listExams(store) {
   return items.map(normalizeExamRecord).filter(Boolean);
 }
 
-/**
- * Saves the normalized exam index to the library store.
- * @param {object} store
- * @param {object[]} items
- * @returns {Promise<object[]>}
- */
 async function saveExams(store, items) {
   const normalized = (items || []).map(normalizeExamRecord).filter(Boolean).slice(0, MAX_EXAMS);
   if (store) await store.put(SETTINGS_STORE, EXAMS_KEY, normalized);
   return normalized;
 }
 
-/**
- * Prepends or updates an exam entry in the resource-linked exam index.
- * @param {object} store
- * @param {object} spec
- * @returns {Promise<object|null>}
- */
 export async function recordExam(store, spec) {
   const record = normalizeExamRecord(spec);
   if (!record || !store) return record;
@@ -86,12 +63,6 @@ export async function recordExam(store, spec) {
   return record;
 }
 
-/**
- * Removes an indexed exam by id or entryKey.
- * @param {object} store
- * @param {string} id
- * @returns {Promise<object|null>}
- */
 export async function removeExam(store, id) {
   if (!store || !id) return null;
   const existing = await listExams(store);
@@ -101,11 +72,6 @@ export async function removeExam(store, id) {
   return removed;
 }
 
-/**
- * Builds canonical resource lookup keys for a resource identity or open document.
- * @param {object} resource
- * @returns {string[]}
- */
 export function resourceKeysFor(resource = {}) {
   const folderKeys = (resource.folderIds || []).flatMap((id) => {
     const clean = cleanText(id);
@@ -120,12 +86,6 @@ export function resourceKeysFor(resource = {}) {
   ]);
 }
 
-/**
- * Filters indexed exams to those generated from the given resource (or its folder).
- * @param {object[]} exams
- * @param {object} resource
- * @returns {object[]}
- */
 export function examsForResource(exams, resource = {}) {
   const list = Array.isArray(exams) ? exams : [];
   const wantedKeys = new Set(resourceKeysFor(resource));

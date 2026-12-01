@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine, RECYCLE_BYTES } from './engine.js';
 
-// A stand-in worker that answers each request on demand.
 function fakeWorkers() {
   const made = [];
   const create = () => {
@@ -57,7 +56,6 @@ test('closing a big note replaces the worker and rejects what it still owed', as
   assert.equal(engine.worker, made[1]);
   await assert.rejects(late, /Document closed/);
   assert.equal(engine.pending.size, 0);
-  // The new worker takes the next request; no 'close' is needed on a fresh one.
   engine.call({ op: 'open' }).catch(() => {});
   assert.equal(made[1].posted[0].op, 'open');
 });
@@ -69,7 +67,6 @@ test('messages from a replaced worker are ignored', async () => {
   engine.opened(RECYCLE_BYTES);
   engine.release();
   const next = engine.call({ op: 'view' });
-  // A late reply with the same id from the old worker must not settle the new request.
   made[0].onmessage({ data: { id: made[1].posted[0].id, result: 'stale' } });
   made[0].onmessage({ data: { ready: true } });
   made[0].onerror({ message: 'old failure' });

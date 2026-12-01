@@ -1,8 +1,3 @@
-// Reader and editor for text files. Markdown (with LaTeX) is rendered by the core and KaTeX,
-// as in the Notes panel; other text is shown as written, source code (.java, .py, .sh…)
-// coloured by its language. Edit opens TinyMDE for Markdown (loaded on first use, like the
-// Notes editor), a code editor for source code (code-highlight.js) or a plain editor for other
-// text; the app saves the result (onChange reports every edit).
 import { renderMarkdown } from './rich-text.js';
 import { parse } from './parse-spinner.js';
 import { Engine } from './engine.js';
@@ -11,11 +6,10 @@ import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
 import { rubyOn, setRuby, rubyElement } from './chinese/ruby.js';
 import { decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
-import { buildSourceMap, indexFromRowCol, rowColFromIndex } from './md-source-map.js';
+import { buildSourceMap } from './md-source-map.js';
 
 export { isTextName, isMarkdownName, isDiagramName } from './text-types.js';
 
-// What the Diagram view says when it cannot draw (draw() results from diagrams.js, or no bridge).
 export function diagramMessage(result) {
   if (result?.unavailable) return 'PlantUML diagrams are drawn by the NoteComplete desktop app, with PlantUML installed on the computer. Here you see the source.';
   if (result?.missing) return 'PlantUML is not installed on this computer, so this is the source. Install PlantUML (it needs Java): for example sudo pacman -S plantuml, sudo apt install plantuml or brew install plantuml. Then press UML twice to draw it.';
@@ -24,8 +18,6 @@ export function diagramMessage(result) {
   return '';
 }
 
-// Code bigger than this is shown uncoloured (it would still be quick, but a huge log-like
-// file gains nothing from it).
 const CODE_LIMIT = 2_000_000;
 
 const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
@@ -38,10 +30,9 @@ export const MARKDOWN_PREVIEW_RATES = [
   { value: 'relaxed', title: 'Relaxed', sub: 'Refresh less often', small: 750, large: 1500 },
 ];
 
-// Zoom steps shared by text documents and HTML pages; remembered on this device.
 export function zoomControl({ key = ZOOM_KEY, out, into, value, apply }) {
   let zoom = 1;
-  try { const z = Number(localStorage.getItem(key)); if (ZOOMS.includes(z)) zoom = z; } catch { /* Optional. */ }
+  try { const z = Number(localStorage.getItem(key)); if (ZOOMS.includes(z)) zoom = z; } catch {   }
   const show = () => {
     value.textContent = `${Math.round(zoom * 100)}%`;
     out.disabled = zoom <= ZOOMS[0];
@@ -51,7 +42,7 @@ export function zoomControl({ key = ZOOM_KEY, out, into, value, apply }) {
   const step = (dir) => {
     const i = ZOOMS.indexOf(zoom);
     zoom = dir === 0 ? 1 : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
-    try { localStorage.setItem(key, String(zoom)); } catch { /* Optional. */ }
+    try { localStorage.setItem(key, String(zoom)); } catch {   }
     show();
   };
   out.onclick = () => step(-1);
@@ -61,16 +52,13 @@ export function zoomControl({ key = ZOOM_KEY, out, into, value, apply }) {
   return { step, get zoom() { return zoom; }, show };
 }
 
-// GitHub-style heading anchors: "## Tema 1: Introducción" is #tema-1-introducción;
-// repeated headings get -1, -2…
 export function headingSlug(text) {
   return String(text).trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 }
 const loose = (slug) => slug.normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]+/g, '-').replace(/^-|-$/g, '');
-// Which heading (index into `headings`, their texts) an in-document link (#…) names, or -1.
 export function headingFor(headings, fragment) {
   let wanted = String(fragment || '');
-  try { wanted = decodeURIComponent(wanted); } catch { /* Kept as written. */ }
+  try { wanted = decodeURIComponent(wanted); } catch {   }
   wanted = wanted.toLowerCase();
   const seen = new Map(), slugs = headings.map((text) => {
     const base = headingSlug(text), n = seen.get(base) || 0;
@@ -81,13 +69,6 @@ export function headingFor(headings, fragment) {
   return exact >= 0 ? exact : slugs.findIndex((slug) => loose(slug) === loose(wanted));
 }
 
-// Links in a Markdown document: #anchors scroll to their heading or footnote, web
-// links open in the browser (target=_blank, rich-text.js), other links go to openLink
-// (a file next to this one).
-// diagram = { is(name), draw(text) }: files it names (PlantUML) show as a drawing while the format
-// button (UML instead of MD) is on; draw() resolves to { svg, error? }, { missing } or { unavailable }.
-// tablePage(info): where a rendered table can go as a page table, tableNotify(message, error):
-// a word after a table's copy (table-filter.js attachTableFilters says more).
 export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, onRendered = () => {}, openLink = () => {}, openFragment = () => false, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   const turboButton = root?.querySelector?.('#textTurbo');
@@ -96,7 +77,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     turbo = localStorage.getItem(TURBO_KEY) === '1';
     const saved = localStorage.getItem(RATE_KEY);
     previewRate = MARKDOWN_PREVIEW_RATES.find(rate => rate.value === saved) || previewRate;
-  } catch { /* Optional. */ }
+  } catch {   }
   function releaseTurbo() {
     const worker = turboWorker;
     turboWorker = null;
@@ -111,7 +92,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function setTurbo(on) {
     turbo = Boolean(on);
     if (!turbo) releaseTurbo();
-    try { localStorage.setItem(TURBO_KEY, turbo ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(TURBO_KEY, turbo ? '1' : '0'); } catch {   }
     syncTurbo();
     if (name && !body.hidden) void render();
   }
@@ -133,8 +114,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       return toHtml(value);
     }
   }
-  // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
-  // belongs to the preview currently in `body`; it is rebuilt on every render.
   let sourceMap = null, previewText = null, selectionFrame = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, lastEditorCaret = null;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
@@ -182,8 +161,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       zhToggle.setAttribute('aria-pressed', String(isZh));
       zhToggle.dataset.zhMode = mode;
     }
-    // 拼 (pinyin over characters) is there whenever the text has Chinese, to read it; 笔 (trace)
-    // only while typing Chinese.
     if (zhOptionsEl) zhOptionsEl.hidden = !isZh && !/\p{Script=Han}/u.test(text || '');
     if (traceBtn) traceBtn.hidden = !isZh;
   };
@@ -231,7 +208,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       return;
     }
     if (!han) {
-      // Fallback: last Chinese characters in the document
       const allHan = text.match(/\p{Script=Han}+/gu);
       han = allHan?.at(-1)?.slice(0, 6) || '';
     }
@@ -293,14 +269,44 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   }
   const editorZoomEl = root?.querySelector?.('#textEditorZoom') || null;
   const previewZoomEl = root?.querySelector?.('#textZoomGroup') || null;
+  const viewOptions = root?.querySelector?.('.text-view-options');
+  if (viewOptions && typeof matchMedia === 'function') {
+    const summary = viewOptions.querySelector('summary');
+    const panel = viewOptions.querySelector('.text-view-options-panel');
+    const rStudio = root.querySelector('#textOpenRStudio');
+    const secondary = [...root.querySelectorAll('#textLayout, #textEditorZoom, #textZoomGroup, #textHelpBtn, #textOpenOffice')];
+    const narrow = matchMedia('(max-width: 1240px)');
+    const placeControls = () => {
+      if (narrow.matches) panel.append(rStudio, turboButton, ...secondary);
+      else {
+        edit.before(rStudio);
+        root.querySelector('#textLinesToggle').before(turboButton);
+        viewOptions.before(...secondary);
+        viewOptions.open = false;
+      }
+      viewOptions.hidden = !narrow.matches;
+    };
+    narrow.addEventListener('change', placeControls);
+    placeControls();
+    root.ownerDocument.addEventListener('pointerdown', (event) => {
+      if (viewOptions.open && !viewOptions.contains(event.target)) viewOptions.open = false;
+    });
+    viewOptions.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !viewOptions.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      viewOptions.open = false;
+      summary.focus();
+    });
+  }
   const splitHandle = root?.querySelector?.('#textSplitResize') || null;
   const SPLIT_RATIO_KEY = 'notecomplete-text-split-ratio';
   const setSplitRatio = (pct, persist = false) => {
     const clamped = Math.max(15, Math.min(85, Math.round(Number(pct) * 10) / 10));
     root?.style?.setProperty?.('--split-editor-basis', `${clamped}%`);
-    if (persist) { try { localStorage.setItem(SPLIT_RATIO_KEY, String(clamped)); } catch { /* Optional. */ } }
+    if (persist) { try { localStorage.setItem(SPLIT_RATIO_KEY, String(clamped)); } catch {   } }
   };
-  try { const savedRatio = Number(localStorage.getItem(SPLIT_RATIO_KEY)); if (savedRatio >= 15 && savedRatio <= 85) setSplitRatio(savedRatio); } catch { /* Optional. */ }
+  try { const savedRatio = Number(localStorage.getItem(SPLIT_RATIO_KEY)); if (savedRatio >= 15 && savedRatio <= 85) setSplitRatio(savedRatio); } catch {   }
   if (splitHandle) {
     splitHandle.addEventListener('pointerdown', (down) => {
       if (down.button !== 0 || !root?.classList?.contains('split-preview')) return;
@@ -347,7 +353,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     root?.classList?.toggle('text-markdown-edit', canSplit);
     if (inSplit) body.hidden = false;
     else if (editing) body.hidden = true;
-    // Show independent Edit & View zoom controls in Split mode, or just the active pane's zoom otherwise.
     if (editorZoomEl) editorZoomEl.hidden = !editing;
     if (previewZoomEl) previewZoomEl.hidden = editing && !inSplit;
   };
@@ -359,12 +364,11 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       if (editing && splitPreview) render();
     };
   }
-  // ---- Source ↔ preview: selection, line numbers and the caret shown in the preview. ----
   const linesBtn = root?.querySelector?.('#textLinesToggle') || null;
   const caretHost = root?.querySelector?.('.text-body-pane') || body.parentElement;
   const LINES_KEY = 'notecomplete-text-lines';
-  let linesOn = false;
-  try { linesOn = localStorage.getItem(LINES_KEY) === '1'; } catch { /* Optional. */ }
+  let linesOn = false, activeLine = null;
+  try { linesOn = localStorage.getItem(LINES_KEY) === '1'; } catch {   }
   const marks = globalThis.CSS?.highlights && typeof globalThis.Highlight !== 'undefined';
   function currentSourceMap() {
     if (previewText !== text) return null;
@@ -386,16 +390,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (caretMark) caretMark.hidden = true;
   }
   body.addEventListener('scroll', clearCaret, { passive: true });
-  // A thin caret in the preview, at the character matching the editor's caret. It is only
-  // shown while typing (and for 20 s after the last keystroke), never as a second selection.
   function showCaret(index) {
     const elapsed = Date.now() - lastTyped;
-    // The map still describes the preview before the last keystroke, so a just-typed index
-    // can be missing for a moment. Hide the mark, but keep wanting it: render() shows it
-    // again once the map is rebuilt. Only leaving split or the 20 s idle clears that wish.
     if (!lastTyped || elapsed > 20_000 || !sourceMap || !splitPreview) { clearCaret(); caretWanted = false; return; }
-    // The preview is still showing the text from before the last keystroke: hide the mark for
-    // now, but keep wanting it so the next render puts it at the right place.
     if (previewText !== text || index == null) { clearCaret(); return; }
     const point = sourceMap.fromSource(index);
     if (!point) { clearCaret(); return; }
@@ -430,10 +427,10 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (sel.isCollapsed && !caretWanted) { clearPreviewMarks(); return; }
     const focus = mde.editor.getSelection(false);
     if (!focus || !currentSourceMap()) return;
-    const b = indexFromRowCol(text, focus);
+    const b = sourceMap.indexFromRowCol(focus);
     if (sel.isCollapsed) clearPreviewMarks();
     else {
-      const a = indexFromRowCol(text, mde.editor.getSelection(true) || focus);
+      const a = sourceMap.indexFromRowCol(mde.editor.getSelection(true) || focus);
       paintSelection(Math.min(a, b), Math.max(a, b));
     }
     showCaret(b);
@@ -443,7 +440,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     const a = sourceMap.toSource(range.startContainer, range.startOffset);
     const b = sourceMap.toSource(range.endContainer, range.endOffset);
     if (a == null || b == null) return;
-    mde.editor.setSelection(rowColFromIndex(text, b), rowColFromIndex(text, a));
+    mde.editor.setSelection(sourceMap.rowColFromIndex(b), sourceMap.rowColFromIndex(a));
     paintSelection(Math.min(a, b), Math.max(a, b));
   }
   globalThis.document?.addEventListener?.('selectionchange', () => {
@@ -457,11 +454,17 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       else if (body.contains(sel.anchorNode) && sel.rangeCount && !sel.isCollapsed) syncFromPreview(sel.getRangeAt(0));
     });
   });
+  function markActiveLine(line = null) {
+    if (activeLine === line) return;
+    if (activeLine) delete activeLine.dataset.mdActiveLine;
+    activeLine = line;
+    if (line) line.dataset.mdActiveLine = '';
+  }
   body.addEventListener('click', (event) => {
     if (!editing || !splitPreview || !mde?.editor || previewText !== text) return;
     if (event.target.closest?.('a[href], button, input, select, .tf-bar, .md-page, [data-prefab]')) return;
     const sel = globalThis.getSelection?.();
-    if (sel && !sel.isCollapsed && body.contains(sel.anchorNode)) return; // a selection, not a click
+    if (sel && !sel.isCollapsed && body.contains(sel.anchorNode)) return;
     if (!currentSourceMap()) return;
     let at = null;
     if (sel?.rangeCount && body.contains(sel.anchorNode)) at = sourceMap.toSource(sel.anchorNode, sel.anchorOffset);
@@ -472,7 +475,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (at == null) return;
     const editorEl = editorHost.querySelector('.TinyMDE');
     editorEl?.focus?.({ preventScroll: true });
-    const pos = rowColFromIndex(text, at);
+    const pos = sourceMap.rowColFromIndex(at);
     mde.editor.setSelection(pos, pos);
     paintSelection(at, at);
     mde.editor.lineElements?.[pos.row]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
@@ -480,7 +483,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function numberPreviewLines() {
     if (!currentSourceMap()) return;
     const blocks = [];
-    for (const el of Array.from(body.children || [])) {
+    for (const child of body.children) {
+      const el = child.classList.contains('tf-wrap') ? child.querySelector('table') : child;
+      if (!el) continue;
       const tag = String(el.tagName || '').toUpperCase();
       if (tag === 'UL' || tag === 'OL') blocks.push(...Array.from(el.children || []).filter((c) => String(c.tagName).toUpperCase() === 'LI'));
       else if (tag === 'TABLE') blocks.push(...Array.from(el.querySelectorAll?.('tr') || []));
@@ -497,22 +502,21 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function applyLineNumbers() {
     root?.classList?.toggle('md-line-numbers', linesOn);
     linesBtn?.setAttribute?.('aria-pressed', String(linesOn));
-    if (linesOn) numberPreviewLines();
+    if (linesOn) {
+      markActiveLine(mde?.editor?.lineElements[lastEditorCaret?.row]);
+      numberPreviewLines();
+    } else markActiveLine();
   }
   if (linesBtn) {
     linesBtn.onclick = () => {
       linesOn = !linesOn;
-      try { localStorage.setItem(LINES_KEY, linesOn ? '1' : '0'); } catch { /* Optional. */ }
+      try { localStorage.setItem(LINES_KEY, linesOn ? '1' : '0'); } catch {   }
       applyLineNumbers();
     };
   }
   applyLineNumbers();
-  // The language of the open file when it is source code ('' for plain text and Markdown).
   const codeLang = () => { const lang = langFromName(key || name); return lang === 'markdown' ? '' : lang; };
-  // The UML editor showing a .puml file (diagram.mount), while it is open.
   const dropDiagramDoc = () => { diagramDoc?.destroy(); diagramDoc = null; body.classList.remove('text-diagram-editor'); dockBar(null); };
-  // One bar: the editor's toolbar goes into the document bar, after the title, while it is open
-  // (its own zoom replaces the document's). The wrapper keeps the editor's colours and buttons.
   function dockBar(host) {
     diagramBar?.remove(); diagramBar = null;
     root?.classList.remove('diagram-editing');
@@ -532,9 +536,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     format.textContent = uml ? 'UML' : formatLabel.text;
     format.title = uml ? 'UML: the diagram drawn with PlantUML. Off: the source as written' : formatLabel.title;
   }
-  // The drawing as a picture (an <img> runs no script from the SVG), sized by the text zoom.
   async function renderDiagram(token) {
-    // Class, package and use case diagrams: the UML editor, writing back PlantUML as it changes.
     if (diagram.mount) {
       const host = body.ownerDocument.createElement('div');
       host.className = 'diagram-editor-host';
@@ -575,7 +577,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   const editorZoomer = editorZoom
     ? zoomControl({ ...editorZoom, key: 'notecomplete-text-editor-zoom', apply: (z) => root.style.setProperty('--text-editor-zoom', String(z)) })
     : zoomer;
-  // Over the UML editor, the bar's − / + / 100% zoom its canvas (100%: the whole diagram).
   for (const [button, dir] of [[zoom.out, -1], [zoom.into, 1], [zoom.value, 0]]) {
     const own = button.onclick;
     button.onclick = (event) => (diagramDoc ? diagramDoc.zoom(dir) : own?.(event));
@@ -626,9 +627,12 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     const renderedText = text;
     const scratch = body.ownerDocument.createElement('div');
     const current = () => token === renders && renderedText === text;
-    await parse.whileParsing(renderMarkdown(scratch, renderedText, value => previewHtml(value, current), { document: true, imageUrl, current }));
+    await parse.whileParsing(renderMarkdown(scratch, renderedText, value => previewHtml(value, current), { document: true, imageUrl, current, decorateRuby: false }));
+    if (current() && scratch.querySelector('table')) {
+      const filters = await import('./table-filter.js').catch(() => null);
+      if (current()) filters?.attachTableFilters(scratch, { pageMenu: tablePage, notify: tableNotify });
+    }
     if (!current()) return;
-    // The preview can still be scrolled while Markdown and its pictures are loading.
     const top = body.scrollTop, left = body.scrollLeft;
     clearPreviewMarks();
     const fragment = body.ownerDocument.createDocumentFragment();
@@ -636,16 +640,18 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     body.replaceChildren(fragment);
     sourceMap = null;
     previewText = renderedText;
+    if (/\p{Script=Han}/u.test(text)) {
+      rubyElement(body).then((changed) => {
+        if (!changed || !current() || !sourceMap) return;
+        sourceMap = null;
+        clearPreviewMarks();
+        if (caretWanted) syncFromEditor();
+      }).catch(() => {});
+    }
     if (linesOn) numberPreviewLines();
     body.scrollTop = top;
     body.scrollLeft = left;
     if (caretWanted) syncFromEditor();
-    // Tables get a filter bar and sorting (view only), and Put on page (table-filter.js).
-    if (body.querySelector('table')) {
-      import('./table-filter.js').then(({ attachTableFilters }) => { if (token === renders) attachTableFilters(body, { pageMenu: tablePage, notify: tableNotify }); }).catch(() => {});
-    }
-    // Pinyin over the Chinese where it now is (chinese/ruby.js), kept registered for live toggles.
-    if (/\p{Script=Han}/u.test(text)) rubyElement(body).catch(() => {});
     onRendered(body);
   }
   function changed(next) {
@@ -660,7 +666,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       splitTimer = setTimeout(() => { if (editing && splitPreview) render(); }, delay);
     }
   }
-  // The editor follows MD: with it, TinyMDE (formatting toolbar) for any text file; without, plain.
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
@@ -672,6 +677,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     caretWanted = false;
     sourceMap = null;
     lastEditorCaret = null;
+    markActiveLine();
     ime?.detach?.();
     ime = null;
     syncZhBar();
@@ -707,7 +713,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       const TinyMDE = await loadEditor();
       if (!editing || mine !== mount) return;
       const commands = document.createElement('div'), area = document.createElement('div');
-      // The Notes panel's classes, so TinyMDE follows the app theme the same way.
       commands.className = 'notes-commands';
       area.className = 'notes-editor';
       editorHost.append(commands, area);
@@ -715,11 +720,14 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       if (!editing || mine !== mount) return;
       const editor = new TinyMDE.Editor({ ...MARKDOWN_GRAMMAR, element: area, content: text, placeholder: 'Write Markdown here (# heading, **bold**, ==highlight==, $math$, - list)…' });
       editor.addEventListener('selection', ({ focus }) => {
-        if (focus) lastEditorCaret = focus;
+        if (!focus) return;
+        lastEditorCaret = focus;
+        if (linesOn) markActiveLine(editor.lineElements[focus.row]);
       });
-      const markEditorLines = () => decorateTinyMdeLines(area.querySelector('.TinyMDE'));
-      // Beside the formatting: Insert prefab (any figure, as a picture that edits again). Open in
-      // Euro-Office is the document bar's button, as for an office file.
+      const markEditorLines = () => {
+        decorateTinyMdeLines(editor.e);
+        if (linesOn) markActiveLine(editor.lineElements[lastEditorCaret?.row]);
+      };
       const extra = [
         choosePrefab && prefabCommand((ed) => insertPrefabInto(ed, choosePrefab, () => requestAnimationFrame(markEditorLines))),
       ].filter(Boolean);
@@ -743,8 +751,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       };
       editor.updateFormatting = () => {
         clearTimeout(formatTimer);
-        // A native, single-line input has already changed the DOM. Commands that write
-        // the model first (Enter, paste, undo) need the updated DOM before returning.
         if (!nativeInput || editor.lineElements.length !== editor.lines.length) return applyFormatting();
         editor.lineDirty.forEach((dirty, i) => { if (dirty) pendingDirty.add(editor.lineElements[i]); });
         formatTimer = setTimeout(() => {
@@ -765,10 +771,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
         nativeInput = editor.lineElements.length === editor.lines.length;
         try { updateFromDOM(); } finally { nativeInput = false; }
       };
-      // Replacing a line during an IME composition would cancel the browser's entry.
       editor.e.addEventListener('compositionstart', () => clearTimeout(formatTimer));
-      // Tab indents this editor instead of moving focus to the next control. Capture on the
-      // stable host so an IME handler on .TinyMDE cannot swallow it; a real candidate list wins.
       tabAbort?.abort();
       tabAbort = new AbortController();
       editorHost.addEventListener('keydown', (event) => {
@@ -792,14 +795,11 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       }, { capture: true, signal: tabAbort.signal });
       markEditorLines();
       wireIme(area.querySelector('.TinyMDE'), (t) => editor.paste(t));
-      // Pictures pasted or dropped in go in as Markdown pictures (md-pictures.js).
       const { attachPictureInput } = await import('./md-pictures.js');
       if (mine !== mount) return;
       attachPictureInput(area, (md) => editor.paste(md));
       area.querySelector('.TinyMDE')?.focus?.();
     } else if (!markdown && codeLang() && text.length <= CODE_LIMIT) {
-      // Source code: coloured as it is typed; Tab indents, Enter keeps the indentation. The
-      // textarea keeps the plain editor's class, so Find in the document works the same.
       code = codeEditor(editorHost, { value: text, lang: codeLang(), onChange: changed, className: 'doc-code', inputClass: 'doc-editor-plain', label: name || 'Code' });
       wireIme(editorHost.querySelector('textarea.doc-editor-plain'));
       code.focus();
@@ -825,20 +825,18 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     edit.setAttribute('aria-pressed', 'false');
     render();
   }
-  // MD on or off is remembered per file on this device.
   const remembered = (k, fallback) => { try { const v = localStorage.getItem(`notecomplete-text-md:${k}`); return v === null ? fallback : v === '1'; } catch { return fallback; } };
   format.onclick = () => {
     markdown = !markdown;
     if (!markdown) releaseTurbo();
     syncTurbo();
-    try { if (key) localStorage.setItem(`notecomplete-text-md:${key}`, markdown ? '1' : '0'); } catch { /* Optional. */ }
+    try { if (key) localStorage.setItem(`notecomplete-text-md:${key}`, markdown ? '1' : '0'); } catch {   }
     format.setAttribute('aria-pressed', String(markdown));
     syncSplitLayout();
     if (editing) startEditing(); else render();
   };
   edit.onclick = () => (editing ? stopEditing() : startEditing());
   return {
-    // Markdown files start formatted, other text as written, until MD is switched for that file.
     open({ text: content, name: shown, markdown: formatted, key: id = shown, edit: openEdit = false, split: openSplit = false }) {
       stopEditing();
       text = content; name = shown; key = id; markdown = openEdit && formatted ? true : remembered(id, formatted);
@@ -862,7 +860,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       const next = MARKDOWN_PREVIEW_RATES.find(rate => rate.value === value);
       if (!next) return;
       previewRate = next;
-      try { localStorage.setItem(RATE_KEY, value); } catch { /* Optional. */ }
+      try { localStorage.setItem(RATE_KEY, value); } catch {   }
       if (editing && splitPreview && markdown && !isDiagram() && text !== previewText) void render();
     },
     async insertMarkdown(value) {
@@ -885,7 +883,6 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       }
       return true;
     },
-    // New text for the open document (a shared one following its host), keeping the place read.
     async setText(content) {
       if (editing || !name) return;
       text = content;
@@ -894,9 +891,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       body.scrollTop = top;
     },
     get markdown() { return markdown; },
-    // The file was renamed on disk: new title and the key MD on/off is remembered under.
     rename(shown, id = shown) { name = shown; key = id; labelFormat(); syncTurbo(); if (title) title.textContent = shown; },
-    // Draw again (pictures beside the file can be read once its place is known).
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },

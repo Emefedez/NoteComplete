@@ -1,12 +1,3 @@
-//! `noteful mcp`: a stdio Model Context Protocol server over the core, so AI
-//! agents (Claude Code, Antigravity, Codex, OpenCode) can read notes, make study
-//! material and write real Noteful handwriting with the user's own subscription.
-//! Files are written by `extract_resource`, `write_anki_deck`, `write_notes`
-//! (the Markdown notes kept in `.notecomp`/`.notepart`/`.nfedit` files) and the
-//! ink tools in ink_tools.rs, which write copies unless asked to change a note
-//! in place (keeping a `.bak`). Page images and PDF text use poppler
-//! (`pdftoppm`, `pdftotext`) and librsvg (`rsvg-convert`) when installed;
-//! generated paper is drawn without poppler.
 #[path = "design_tools.rs"]
 mod design_tools;
 #[path = "doc_prefabs.rs"]
@@ -59,7 +50,6 @@ pub fn serve() -> Res<()> {
 
 #[derive(Default)]
 struct Server {
-    // The last few opened notes, keyed by path and checked against size and mtime.
     notes: Vec<(PathBuf, u64, Option<SystemTime>, Editor)>,
     pdf_text: HashMap<(PathBuf, String), Vec<String>>,
     drive: drive_tools::Drive,
@@ -99,8 +89,6 @@ fn parse_ai_format(s: &str) -> Option<AiFormat> {
     }
 }
 
-/// Reads the desktop app's `mcp-settings.json` (`aiFormat` / legacy `preferMarkdown`)
-/// or the `NOTECOMPLETE_AI_FORMAT` / `NOTECOMPLETE_PREFER_MARKDOWN` env var overrides.
 pub(super) fn ai_format_setting() -> AiFormat {
     if let Ok(val) = std::env::var("NOTECOMPLETE_AI_FORMAT") {
         if let Some(fmt) = parse_ai_format(&val) {
@@ -286,7 +274,6 @@ impl Server {
             "page_text" => {
                 let (path, display) = (note_path(args)?, page_arg(args)?);
                 let v = self.view(args, display)?;
-                // Without poppler the PDF text is left out, not the typed and handwritten text.
                 let (pdf, pdf_error) = match v["pdf_background"].as_object() {
                     Some(bg) => match self.pdf_page_text(&path, bg) {
                         Ok(t) => (t, None),
@@ -400,7 +387,6 @@ impl Server {
         }
         Ok(self.pdf_text[&key].get(index).cloned().unwrap_or_default())
     }
-    // The page SVG from the core, with the PDF page rasterized into its rect, rendered to PNG.
     fn page_png(&mut self, args: &Value, v: &Value, width: u32) -> Res<Vec<u8>> {
         let mut svg = v["svg"].as_str().unwrap_or_default().to_owned();
         let size = [
@@ -415,7 +401,6 @@ impl Server {
             let [x, y, w, h] = <[f64; 4]>::try_from(rect).unwrap_or([0., 0., size[0], size[1]]);
             let resource = bg["resource_id"].as_str().unwrap_or_default();
             let index = bg["page_index"].as_u64().unwrap_or(0);
-            // Generated paper is drawn directly; other PDFs are rasterized.
             let paper = self
                 .open(args)?
                 .pdf_bytes(resource)
@@ -467,7 +452,6 @@ impl Server {
     }
 }
 
-/// SVG to PNG with rsvg-convert.
 fn rasterize(svg: String, width: u32) -> Res<Vec<u8>> {
     {
         let mut child = Command::new("rsvg-convert")
@@ -516,7 +500,6 @@ impl Server {
                 let folded = fold(&content);
                 if terms.iter().all(|t| folded.contains(t.as_str())) {
                     let at = folded.find(terms[0].as_str()).unwrap_or(0);
-                    // fold keeps one char per char, so char offsets map back to the original.
                     let start = folded[..at].chars().count().saturating_sub(60);
                     let excerpt: String = content.chars().skip(start).take(200).collect();
                     hits.push(json!({"page":display + 1,"source":source,"snippet":excerpt.split_whitespace().collect::<Vec<_>>().join(" ")}));
@@ -644,8 +627,6 @@ fn format_mmss(secs: f64) -> String {
     }
 }
 
-/// Groups stroke timings (`v["timings"]`) per recording into contiguous writing
-/// bursts (merging gaps <= `gap_s`).
 fn page_audio_windows(v: &Value, gap_s: f64) -> Vec<Value> {
     let Some(timings) = v["timings"].as_array().filter(|t| !t.is_empty()) else {
         return Vec::new();
@@ -736,9 +717,6 @@ fn page_arg(args: &Value) -> Res<usize> {
         .ok_or("page must be 1 or more")? as usize
         - 1)
 }
-/// The words of a page's handwriting in reading order, one line per row of words:
-/// written from Markdown (`ink_text`) and recognized with OCR (`recognized_text`).
-/// The second value says where they came from, None when neither is known.
 fn handwriting_text(v: &Value) -> (String, Option<&'static str>) {
     let words = |key: &str| -> Vec<(String, [f64; 4])> {
         v[key]
@@ -762,8 +740,6 @@ fn handwriting_text(v: &Value) -> (String, Option<&'static str>) {
     let mut all: Vec<_> = written.into_iter().chain(recognized).collect();
     let middle = |b: &[f64; 4]| b[1] + b[3] / 2.;
     all.sort_by(|a, b| middle(&a.1).total_cmp(&middle(&b.1)));
-    // Rows: a word joins the row when its middle is within ~half a word height of the
-    // row's first word; each row then reads left to right.
     let mut rows: Vec<Vec<(String, [f64; 4])>> = Vec::new();
     for word in all {
         match rows.last_mut() {
@@ -826,7 +802,6 @@ fn hash(s: &str) -> u64 {
         (h ^ b as u64).wrapping_mul(0x100000001b3)
     })
 }
-/// Lowercase and drop common Latin diacritics, one output char per input char.
 fn fold(s: &str) -> String {
     s.chars()
         .flat_map(char::to_lowercase)
@@ -842,7 +817,6 @@ fn fold(s: &str) -> String {
         })
         .collect()
 }
-/// The note's own first-page image (n:/7/1), as the reader's Home cards use.
 fn cover(data: &[u8]) -> Option<Vec<u8>> {
     let package = noteful_core::Package::parse(data).ok()?;
     let meta = package.blocks.iter().find(|b| b.id.starts_with("n:"))?;
@@ -900,7 +874,6 @@ fn list_notes(folder: PathBuf) -> Res<Value> {
     });
     Ok(json!({"folder":folder,"notes":notes}))
 }
-/// Title and page count from the index and metadata blocks only.
 fn peek(path: &Path) -> Res<(String, usize)> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(path)?;
@@ -989,7 +962,6 @@ fn write_deck(args: &Value) -> Res<Value> {
         .as_array()
         .filter(|c| !c.is_empty())
         .ok_or("cards must be a non-empty list")?;
-    // Anki's text import: tab-separated, HTML allowed, newlines as <br>.
     let cell = |s: &str| {
         s.replace('\t', "    ")
             .replace("\r\n", "<br>")
@@ -1031,7 +1003,6 @@ fn write_deck(args: &Value) -> Res<Value> {
     )
 }
 
-/// The Markdown notes of a `.notecomp`/`.notepart` archive or an `.nfedit` project.
 fn notes_of(path: &Path, data: &[u8]) -> Res<String> {
     if is_nfedit(path) {
         Ok(Editor::open_project_bytes(data)?.markdown().to_owned())
@@ -1041,8 +1012,6 @@ fn notes_of(path: &Path, data: &[u8]) -> Res<String> {
         Err("Notes are kept in .notecomp, .notepart or .nfedit files; a plain .noteful file has none. Save it from NoteComplete as one of those first.".into())
     }
 }
-/// Any note the tools read: a `.nfedit` project (v13 archive or JSON), a `.notecomp`, a
-/// Goodnotes or Notability notebook (imported as a Noteful note), or a `.noteful`.
 pub(crate) fn open_note(path: &Path, data: &[u8]) -> Res<Editor> {
     Ok(
         if is_nfedit(path) || noteful_core::is_project_archive(data) {
@@ -1069,7 +1038,6 @@ fn read_notes(args: &Value) -> Res<Value> {
     let pages: Vec<usize> = markdown_pages(&markdown).iter().map(|(p, _)| *p).collect();
     Ok(json!({"markdown":markdown,"pages_with_notes":pages}))
 }
-/// The new notes text: appended (under a page marker when `page` is given) or replaced.
 fn merged_notes(old: &str, text: &str, mode: &str, page: Option<usize>) -> Res<String> {
     let text = text.trim_end();
     if text.trim().is_empty() {
@@ -1110,7 +1078,6 @@ fn write_notes(args: &Value) -> Res<Value> {
         editor.set_markdown(&merged)?;
         editor.save_project_archive()?
     } else {
-        // Repack the same note and recordings with the new notes.
         let (note, _) = unpack_notecomplete(&data)?;
         let title = Editor::open(&note)?.view(0)?["title"]
             .as_str()
@@ -1184,7 +1151,6 @@ mod tests {
             bounds: [x, y, 50., 20.],
             link: None,
         };
-        // Recognized in the reader: two rows, out of order on purpose.
         e.set_recognized_words(
             0,
             vec![
@@ -1211,7 +1177,6 @@ mod tests {
             json!({"path":path,"query":"anafase"}),
         );
         assert_eq!(found["hits"][0]["source"], "handwriting");
-        // A note with no known handwriting text: the tool says to look at the image.
         let plain_path = dir.join("plain.notecomp");
         let plain =
             Editor::create_document_with("Plain", &[([800., 600.], None)], &[], "x", 1.).unwrap();
@@ -1287,7 +1252,6 @@ mod tests {
         assert_eq!(merged_notes("a", "b", "replace", None).unwrap(), "b\n");
         assert!(merged_notes("a", " ", "append", None).is_err());
         assert!(merged_notes("a", "b", "x", None).is_err());
-        // A real archive: notes change, the note and a recording survive.
         let dir = std::env::temp_dir().join(format!("nc-notes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let note = std::fs::read(EXAM).unwrap();

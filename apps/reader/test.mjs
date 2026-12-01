@@ -32,7 +32,6 @@ assert.throws(()=>session.draw(0,JSON.stringify({points:[],width:2,rgba:[0,0,1,1
 loaded.free();session.free();
 {const m=await import('./pkg/noteful_wasm.js');const {fileKind}=await import('./media-import.js');
  const session=new EditorSession(readFileSync(new URL('../../samples/Examen%20wuolah.noteful',import.meta.url)));session.draw(0,JSON.stringify({points:[[10,10],[90,40]],width:2,rgba:[0,0,1,1]}));
- // .nfedit v13: the archive a file holds; the JSON form still opens; tar routing reaches the project.
  const archive=session.save_project_archive();assert.ok(m.is_project_archive(archive));assert.equal(fileKind('x.nfedit',archive),'project');assert.equal(fileKind('no-name',archive),'project');
  const v13=EditorSession.load_project_bytes(archive);assert.deepEqual(JSON.parse(v13.view(0)),JSON.parse(session.view(0)));assert.equal(v13.save_project(),session.save_project());v13.free();
  const viaTar=EditorSession.open_notecomplete(archive);assert.equal(viaTar.save_project(),session.save_project());viaTar.free();
@@ -41,8 +40,6 @@ loaded.free();session.free();
  const notecomp=session.export_notecomplete(new Uint8Array(),'');assert.ok(!m.is_project_archive(notecomp));assert.equal(fileKind('x.notecomp',notecomp),'notecomplete');session.free();}
 console.log('WASM .nfedit v13: archive round trip, JSON form, tar routing and file kind passed.');
 console.log('WASM editor: 2082 imported elements, draw, swept erase, undo/redo, project reload, invalid edit rejection passed.');
-// A drawn line answers with the new item alone. Put into the view from before it by the
-// reader's own code (draw-patch.js), it gives the view the engine gives afterwards.
 {
  const {applyDrawPatch}=await import('./draw-patch.js');
  const strokes=(layer,y)=>{
@@ -70,7 +67,6 @@ console.log('WASM editor: 2082 imported elements, draw, swept erase, undo/redo, 
     assert.ok(after.svg.includes(drawn.item),label);
     const next=applyDrawPatch(before,drawn);
     if(!next){
-     // The page's first tape, or a layer's first.
      assert.ok(line.tool===2&&(!before.svg.includes('nc-tape-pattern')||!before.svg.includes(`<g data-tapes="${layer}" `)),label);
      continue;
     }
@@ -86,13 +82,11 @@ console.log('WASM editor: 2082 imported elements, draw, swept erase, undo/redo, 
   all(0,0,'with a text box');
   e.set_layer(JSON.stringify({id:7,name:'Top',visible:true,locked:false,opacity:1}));all(0,7,'new layer');all(0,0,'layer under another');
   e.set_layer(JSON.stringify({id:7,name:'Top',visible:true,locked:false,opacity:.5}));all(0,7,'dimmed layer');
-  // An inserted page moves the first one: the answer names the page where it is shown.
   e.insert_pages(0,JSON.stringify([{size:[500,700]}]));all(0,0,'inserted page');all(1,7,'page moved by an insertion');
   const reopened=EditorSession.load_project(e.save_project());assert.deepEqual(JSON.parse(reopened.view(1)),JSON.parse(e.view(1)),name);reopened.free();
   e.free();
  }
  assert.equal(checked,5*10*14);assert.ok(patched>checked*.8,`${patched} of ${checked}`);
- // A canvas that grows answers with the id alone: the page's size changed too.
  const canvas=EditorSession.create_document('Canvas','[[600,800]]',new Uint8Array());canvas.set_canvas(true);
  const inside=JSON.parse(canvas.draw(0,JSON.stringify({points:[[10,10],[100,100]],width:2,rgba:[0,0,1,1]})));
  assert.equal(inside.id,'new:0');assert.ok(inside.item);
@@ -123,7 +117,6 @@ for(const file of ['../../samples/Practice book (vol. 1).noteful','../../tests/f
  const restored=EditorSession.load_project(e.save_project());
  for(const asset of v.audio)assert.deepEqual(restored.audio_bytes(asset.id),e.audio_bytes(asset.id));
  assert.deepEqual(restored.pdf_bytes(v.pdf_background.resource_id),e.pdf_bytes(v.pdf_background.resource_id));
- // Timed stroke hit-testing works even when its layer is locked or covered by an untimed layer, and layers can be reordered.
  const [bx,by,bw,bh]=JSON.parse(e.selection(8,v.timings[0].item_id)).bounds,cx=bx+bw/2,cy=by+bh/2;
  e.set_layer(JSON.stringify({id:0,name:'Capa 1',visible:true,locked:true,opacity:1}));
  e.set_layer(JSON.stringify({id:1,name:'Layer 2',visible:true,locked:false,opacity:1}));
@@ -167,14 +160,12 @@ const modifiedNative=new EditorSession(modifiedProject.export_noteful());assert.
 modifiedNative.free();modifiedProject.free();modifySession.free();
 console.log('WASM item editing: hit selection, compact item patch, style/rotation, project undo/redo and native export passed.');
 
-// Exercise the actual worker protocol, including failed replacement preservation.
 const responses=[];
 globalThis.self={};globalThis.postMessage=message=>responses.push(message);
 await import('./worker.js');
 const send=async data=>{await self.onmessage({data});return responses.findLast(r=>r.id===data.id);};
 const source=readFileSync(new URL('../../samples/nota_vacia.noteful',import.meta.url));
 assert.ok((await send({id:1,op:'open',bytes:source})).result);
-// A line answers with itself, for the view of the state before it; a turned shape with the view.
 {
  const {applyDrawPatch}=await import('./draw-patch.js');
  const opened=responses.findLast(r=>r.id===1).result,line={points:[[10,10],[100,100]],width:2,rgba:[0,0,1,1]};
@@ -184,13 +175,11 @@ assert.ok((await send({id:1,op:'open',bytes:source})).result);
  const shown=(await send({id:20,op:'view'})).result;
  assert.equal(shown.engine_state,first.drawn.engine_state,'a view does not move the state on');
  assert.deepEqual(applyDrawPatch(opened,first.drawn),shown);
- // Read-only operations in between leave the view good for the next line.
  await send({id:21,op:'save'});await send({id:22,op:'pick',x:1,y:1,tolerance:1});await send({id:23,op:'historyMark'});await send({id:24,op:'digest'});
  const cd=(await send({id:240,op:'contentDigest'})).result,ex=(await send({id:241,op:'export'})).result;
  const re=new EditorSession(ex);assert.equal(re.content_digest(),cd);re.free();
  const second=(await send({id:25,op:'draw',line})).result.drawn;
  assert.deepEqual(applyDrawPatch(shown,second),(await send({id:26,op:'view'})).result);
- // Any edit in between, also one that is refused, and the view from before is not used.
  const third=(await send({id:27,op:'draw',line})).result.drawn;
  assert.equal(applyDrawPatch(shown,third),null);
  const current=(await send({id:28,op:'view'})).result;

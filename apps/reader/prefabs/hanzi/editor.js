@@ -1,10 +1,3 @@
-// The hanzi module's editor, in the kit's movable window: a look-up of the characters with their
-// stroke order. In the middle the player (play/pause Space, ← →, Home/End, speed, timeline,
-// repeat), an optional still copy beside it, the sheet as it goes on the page, and the header:
-// characters, pinyin whose syllables play their tone, 🔊, ☆ favourite, HSK level, variants. On the
-// right the characters (with built-in Chinese input), then collapsible Meanings (each one put on
-// the page or taken off with a click), Structure, Words with it and On the page. Practise traces
-// each character with the pen or a finger.
 import { editorShell, make, button, field, textInput, selectInput, checkInput } from '../kit/index.js';
 import { normalize, dictionaryFor, pageGloss, render as renderHanziSheet, name, MAX_CHARS } from './render.js';
 import { meaningsOf, lowestLevel } from '../../chinese/lookup-panel.js';
@@ -20,18 +13,18 @@ import { zhLang, setZhLang } from '../../chinese/translate.js';
 const HANZI_IME_KEY = 'notecomplete-hanzi-prefab-ime';
 const STILL_KEY = 'notecomplete-hanzi-still', SECTION_KEY = 'notecomplete-hanzi-section-';
 const remembered = (key, fallback = null) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Optional. */ } };
+const keep = (key, value) => { try { localStorage.setItem(key, value); } catch {   } };
 const hasLatin = (s) => /[a-zA-Z]/.test(String(s || ''));
 const yellowBridgeUrl = (c) => `https://www.yellowbridge.com/chinese/character-stroke-order.php?word=${encodeURIComponent(c)}`;
 function getHanziImeMode() {
   try {
     const v = localStorage.getItem(HANZI_IME_KEY);
     if (v === 'hanzi' || v === 'off') return v;
-  } catch { /* Optional */ }
+  } catch {   }
   return 'hanzi';
 }
 function setHanziImeMode(mode) {
-  try { localStorage.setItem(HANZI_IME_KEY, mode); } catch { /* Optional */ }
+  try { localStorage.setItem(HANZI_IME_KEY, mode); } catch {   }
 }
 
 function loadStyles() {
@@ -72,9 +65,7 @@ export function open(root, { spec, editing, host }) {
   shell.canvas.classList.add('hz-canvas');
   shell.canvas.removeAttribute('tabindex');
 
-  // What goes on the page is chosen once, in the side panel (On the page → Show); Insert just inserts it.
 
-  // ── Middle: the main trace animation player, English & variants summary bar, or practice ──
   const stage = make('div', { className: 'hz-stage-host' });
   const sheetPreview = make('div', { className: 'hz-sheet-preview' });
   let showSheet = model.show !== 'strokes';
@@ -117,12 +108,10 @@ export function open(root, { spec, editing, host }) {
     return Math.max(floor, Math.min(cap, Math.floor(cw / (Math.max(1, [...model.text].length) * (still ? 2 : 1)) - 24)));
   };
 
-  // The dictionary's look-up of the characters (load()), for the list of every meaning.
   let lookup = null, charLookups = [];
   const say = sayer({ script: () => model.script, status: (msg, bad) => shell.say(msg, bad) });
   const defsBox = make('div', { className: 'hz-defs' });
   const lookupBox = make('div', { className: 'hz-lookup' });
-  // A collapsible section of the side panel, its open state remembered.
   const sectionBox = (key, title, { open = true } = {}) => {
     const d = make('details', { className: 'hz-section' });
     d.open = remembered(`${SECTION_KEY}${key}`, open ? '1' : '0') === '1';
@@ -132,7 +121,6 @@ export function open(root, { spec, editing, host }) {
   };
   const meaningsSection = sectionBox('meanings', 'Meanings');
   meaningsSection.append(defsBox);
-  // Another character in the window (a part, a word): traced with its own look-up.
   function trace(text) {
     compareBase = '';
     if (charInputEl) charInputEl.value = text;
@@ -140,7 +128,6 @@ export function open(root, { spec, editing, host }) {
     change({ text, pinyin: '', gloss: '', variants: '' }, true);
   }
   const traceLink = (t) => make('button', { type: 'button', className: 'zh-lk-link zh-cjk', textContent: t, title: `Trace ${t}`, onclick: () => trace(t) });
-  // The favourite star of the characters (the look-up panel's favourites).
   function starButton(hanzi) {
     const b = make('button', { type: 'button', className: 'star-toggle zh-lk-star' }, icon('star'));
     const paint = (on) => { b.setAttribute('aria-pressed', String(on)); b.title = on ? `Remove ${hanzi} from favorites` : `Add ${hanzi} to favorites`; b.setAttribute('aria-label', b.title); };
@@ -156,7 +143,6 @@ export function open(root, { spec, editing, host }) {
     };
     return b;
   }
-  // Structure (each character) and Words with it (one character), collapsible.
   function renderLookup() {
     const parts = [];
     const structure = charLookups.map(({ char, info }) => ({ char, rows: structureRows(info, traceLink) })).filter((x) => x.rows.length);
@@ -182,7 +168,6 @@ export function open(root, { spec, editing, host }) {
     lookupBox.replaceChildren(...parts);
   }
   if (editing && (model.lang === 'es' || model.lang === 'en') && model.lang !== zhLang()) setZhLang(model.lang);
-  // es | en: the meanings again in the other language (updating the caption & trace SVG preview too).
   const langSwitch = langToggle({ onChange: (lang) => { glossAuto = true; model = normalize({ ...model, lang }); load(false); } });
   const pageMeanings = () => (model.gloss || '').split(/\s*;\s*/).filter(Boolean);
   function setPageMeanings(list) {
@@ -209,8 +194,6 @@ export function open(root, { spec, editing, host }) {
         : make('span', { className: 'muted', textContent: lookup || !model.text ? 'No meaning on the page' : 'Looking up the meaning…' }),
     );
     dictBar.append(headRow);
-    // In the side panel: non-editable, scrollable definitions box grouped by reading;
-    // clicking a meaning toggles whether it appears on the page.
     const list = make('ol', { className: 'zh-lk-meanings hz-defs-list' });
     for (const m of meanings) {
       const li = make('li', {}, m.pinyin ? make('span', { className: 'hz-defs-reading', textContent: m.pinyin }) : null);
@@ -238,7 +221,6 @@ export function open(root, { spec, editing, host }) {
       none.onclick = () => setPageMeanings([]);
       quick.append(few, every, none);
     }
-    // replaceChildren() would write a null child as the text "null": leave it out instead.
     if (all.length) quick.append(make('span', { className: 'pk-spacer' }), make('small', { className: 'muted', textContent: `${onPage.length} of ${all.length} on the page` }));
     defsBox.replaceChildren(...[
       make('div', { className: 'hz-defs-head' }, all.length ? quick : make('span'), langSwitch),
@@ -356,20 +338,17 @@ export function open(root, { spec, editing, host }) {
     shell.say(missing.length ? `No stroke order for ${missing.join(' ')}` : '', !!missing.length);
   };
 
-  // ── Right: characters (with remembered Chinese IME icon) & page appearance ──
   function panel() {
     charIme?.detach?.();
     const charInput = textInput(model.text, (text) => {
       const raw = String(text ?? '');
       const hanOnly = [...raw].filter(isHan).join('');
-      // If a Chinese character appears (and no trailing Latin Pinyin letters are being composed), update immediately without needing Enter!
       if (hanOnly && !hasLatin(raw)) {
         if (hanOnly !== model.text) {
           pinyinAuto = true; glossAuto = true; variantsAuto = true;
           change({ text: hanOnly, pinyin: '', gloss: '', variants: '' }, true);
         }
       }
-      // If Latin letters are present, wait for Enter (or IME candidate selection) so Latin letters are never rendered on the trace canvas.
     }, { placeholder: 'Type Chinese, or Pinyin + Enter…' });
     charInputEl = charInput;
     charInput.addEventListener('keydown', async (ev) => {
@@ -424,7 +403,6 @@ export function open(root, { spec, editing, host }) {
       pageSection(),
     );
   }
-  // How it looks on the page.
   function pageSection() {
     const sec = sectionBox('page', 'On the page');
     sec.append(
@@ -468,7 +446,6 @@ export function open(root, { spec, editing, host }) {
     renderSheetPreview();
     if (show) showPlayer(autoplay);
   }
-  // Each character's own look-up, for Structure (one character: the text's).
   async function charsLookedUp(found) {
     const han = [...new Set([...model.text].filter(isHan))];
     if (han.length === 1) return found?.char ? [{ char: han[0], info: found.char }] : [];
@@ -499,7 +476,6 @@ export function open(root, { spec, editing, host }) {
     model = JSON.parse(from.pop());
     shell.history(past.length > 0, future.length > 0);
     panel();
-    // Other characters: their own look-up (the list of meanings) and strokes.
     if (model.text !== before) { pinyinAuto = glossAuto = variantsAuto = false; load(true); return; }
     renderDictBar();
     showPlayer();

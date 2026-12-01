@@ -19,7 +19,6 @@ fn moved(dx: f64) -> Adjustment {
         ..Default::default()
     }
 }
-/// Every page's drawing, without item names (compacting renumbers them).
 fn pages(e: &Editor) -> Vec<String> {
     e.page_order()
         .into_iter()
@@ -46,8 +45,6 @@ fn pages(e: &Editor) -> Vec<String> {
 fn can_undo(e: &Editor) -> bool {
     e.view(0).unwrap()["can_undo"].as_bool().unwrap()
 }
-/// A long session: strokes drawn and erased, items moved again and again, locked and
-/// unlocked, an imported stroke erased.
 fn busy() -> Editor {
     let mut e = exam();
     for n in 0..60 {
@@ -90,27 +87,21 @@ fn compacting_to_the_present_keeps_the_note_and_shrinks_the_history() {
     let edits = e.view(0).unwrap()["edit_count"].as_u64().unwrap() as usize;
     let done = e.compact_history(edits).unwrap();
     assert_eq!(pages(&e), before, "every page draws the same");
-    // 60 strokes - 40 erased = 20 kept; the 40 erasures go; 10 moves → 1; new:51 keeps
-    // the lock and unlock (and the move before them goes, the one after stays); stroke:3's erasure stays.
     assert!(done.edits_after < done.edits_before / 3, "{done:?}");
-    // The history's part of the file (beyond the original note it starts from) halves at least.
     let base = exam().save_project().unwrap().len();
     assert!(
         done.bytes_after - base < (done.bytes_before - base) / 2,
         "{done:?}, base {base}"
     );
     assert!(!can_undo(&e), "the history before is gone");
-    // A new edit can be undone, back to where the history was compacted.
     e.add_line(1, stroke(1)).unwrap();
     assert!(can_undo(&e));
     e.undo();
     assert!(!can_undo(&e));
     assert_eq!(pages(&e), before);
-    // Saved and opened again: the same note, still no undo past the compacted point.
     let again = Editor::open_project(&e.save_project().unwrap()).unwrap();
     assert_eq!(pages(&again), before);
     assert!(!can_undo(&again));
-    // Items keep working under their new names: a kept stroke moves and erases.
     let mut again = again;
     let shapes: Vec<String> = again.view(0).unwrap()["svg"]
         .as_str()
@@ -128,7 +119,6 @@ fn compacting_to_the_present_keeps_the_note_and_shrinks_the_history() {
 fn compacting_to_an_earlier_point_keeps_what_came_after_undoable() {
     let mut e = busy();
     let (mark, digest) = e.history_mark().unwrap();
-    // After the point: more strokes, a move of a stroke from before it, an erasure.
     for n in 0..5 {
         e.add_line(1, stroke(n)).unwrap();
     }
@@ -140,7 +130,6 @@ fn compacting_to_an_earlier_point_keeps_what_came_after_undoable() {
         "the point is still part of this history"
     );
     let now = pages(&e);
-    // What undoing the edits after the point shows, before compacting.
     let mut reference = Editor::open_project(&e.save_project().unwrap()).unwrap();
     for _ in 0..7 {
         reference.undo();
@@ -223,7 +212,6 @@ fn the_lines_of_one_gesture_are_one_undo_step() {
         ..Line::new(vec![[20., y], [200., y]], 12., [1., 0.9, 0.2, 0.5])
     };
     let before = pages(&e);
-    // A highlight over three lines of text: the first line starts the step, the others join it.
     e.add_line(0, band(100., false)).unwrap();
     e.add_line(0, band(116., true)).unwrap();
     e.add_line(0, band(132., true)).unwrap();
@@ -234,14 +222,11 @@ fn the_lines_of_one_gesture_are_one_undo_step() {
     assert!(!can_undo(&e));
     e.redo();
     assert_eq!(pages(&e), three, "one redo brings them back");
-    // A line drawn after it is a step of its own.
     e.add_line(0, band(200., false)).unwrap();
     e.undo();
     assert_eq!(pages(&e), three);
     e.undo();
     assert_eq!(pages(&e), before);
-    // The flag survives saving and opening the project, and is not written when unset: the
-    // reopened group still undoes and redoes as one step.
     e.redo();
     assert_eq!(pages(&e), three);
     let project = e.save_project().unwrap();

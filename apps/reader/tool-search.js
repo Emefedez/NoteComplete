@@ -1,7 +1,3 @@
-// A search box over an editor's tools (the UML palette, the chart editor's brushes): typing
-// hides the tools whose name does not match, Enter takes the first one left, Escape empties
-// it. The query outlives the palette being rebuilt (pass `state`, an object kept by the editor).
-// `list`: the element holding the tools; `items`: their selector; `name(el)`: a tool's name.
 export function toolSearch(list, { items, name = (el) => el.textContent, state = {}, className = '' } = {}) {
   const box = document.createElement('input');
   Object.assign(box, { type: 'search', className: `tool-search ${className}`.trim(), placeholder: 'Search tools', value: state.query || '', spellcheck: false });

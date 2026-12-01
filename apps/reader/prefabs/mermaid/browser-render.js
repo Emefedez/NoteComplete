@@ -1,5 +1,3 @@
-// Browser-only Mermaid renderer. The vendored UMD bundle (mermaid.min.js) is loaded on first
-// use; the SVG is normalised to inline styles before the kit's strict sanitizer sees it.
 import { sanitizeSvg } from '../kit/svg.js';
 
 let loading = null;

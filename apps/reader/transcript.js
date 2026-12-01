@@ -28,7 +28,6 @@ async function storedTranscript(key, value) {
   } finally { db.close(); }
 }
 
-// Export formats: plain text, SRT and WebVTT subtitles (one cue per ~12 words), JSON words.
 const stamp = (t, comma) => {
   const ms = Math.round(t * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}${comma ? ',' : '.'}${String(ms % 1000).padStart(3, '0')}`;
@@ -41,21 +40,17 @@ export function transcriptExport(words, format) {
   const body = cues.map((cue, i) => `${format === 'srt' ? `${i + 1}\n` : ''}${stamp(cue[0].start, format === 'srt')} --> ${stamp(cue.at(-1).end ?? cue.at(-1).start, format === 'srt')}\n${cue.map(w => w.text).join(' ')}\n`).join('\n');
   return format === 'vtt' ? `WEBVTT\n\n${body}` : body;
 }
-// Segments with times (Voxtype pieces, Gemini) become words with interpolated starts.
 export function segmentWords(segments) {
   return segments.flatMap(({ start, end, text }) => {
     const parts = text.split(/\s+/).filter(Boolean), span = Math.max(0.2, (end ?? start) - start);
     return parts.map((t, i) => ({ text: t, start: start + (span * i) / parts.length, end: start + (span * (i + 1)) / parts.length }));
   });
 }
-// Words transcribed from a cut segment [start, end] replace any earlier words in that span and stay ordered.
 export function mergeRangeWords(existing = [], words = [], start, end) {
   const kept = existing.filter(w => (w.end ?? w.start) <= start || w.start >= end);
   return [...kept, ...words].sort((a, b) => a.start - b.start || (a.end ?? a.start) - (b.end ?? b.start));
 }
 const MIME = { txt: 'text/plain', srt: 'application/x-subrip', vtt: 'text/vtt', json: 'application/json' };
-// Whisper in its own worker over 16 kHz samples: timed words. `job.worker` holds the worker so
-// a cancel can stop it; `progress(share, label, text)` reports loading and transcribing.
 function whisperWords(samples, duration, { language, model }, job, progress) {
   return new Promise((resolve, reject) => {
     const worker = job.worker = new Worker(new URL('./transcript-worker.js', import.meta.url), { type: 'module' });
@@ -94,19 +89,17 @@ export class TranscriptController {
       catch (error) { this.status(error.message); }
     };
     $('transcriptBackend').onchange = () => {
-      try { localStorage.setItem('notecomplete-transcript-backend', $('transcriptBackend').value); } catch { /* Optional. */ }
+      try { localStorage.setItem('notecomplete-transcript-backend', $('transcriptBackend').value); } catch {   }
       this.describe();
     };
   }
-  // Backends: Whisper in the reader, plus what the desktop app finds (Voxtype, Gemini via Antigravity).
   async loadBackends() {
     const select = $('transcriptBackend');
     if (select.dataset.loaded) return;
     select.dataset.loaded = '1';
     const extra = await globalThis.notecompleteTranscribe?.backends?.().catch(() => []) || [];
     for (const b of extra) { const o = new Option(b.available ? b.label : `${b.label} · not installed`, b.id); o.disabled = !b.available; select.add(o); }
-    try { const saved = localStorage.getItem('notecomplete-transcript-backend'); if ([...select.options].some(o => o.value === saved && !o.disabled)) select.value = saved; } catch { /* Optional. */ }
-    // Nothing to choose with Whisper alone: the engine list shows only when there is a second one.
+    try { const saved = localStorage.getItem('notecomplete-transcript-backend'); if ([...select.options].some(o => o.value === saved && !o.disabled)) select.value = saved; } catch {   }
     select.hidden = select.options.length < 2;
     this.describe();
   }
@@ -119,7 +112,6 @@ export class TranscriptController {
     if (!this.job) this.status(b === 'antigravity' ? 'Gemini transcribes through your Antigravity account: the audio is sent to Google.' : b === 'voxtype' ? 'Voxtype transcribes on this computer with whisper.cpp, piece by piece.' : 'Whisper runs on this device and downloads its model on first use.');
   }
   status(message) { $('transcriptStatus').textContent = message; }
-  // Controls for the recording on screen: a job may be running for another one.
   controls() {
     const mine = this.job && this.job.asset.id === this.asset?.id;
     $('transcribeAudio').disabled = !this.asset || !!this.job;
@@ -148,7 +140,6 @@ export class TranscriptController {
     this.status('Transcription cancelled.');
   }
   reset() { this.cancel(); this.select(null); this.results.clear(); this.full.clear(); }
-  // Show a segment's words inside the Transcript dropdown as well as the cut-audio box.
   showRangeWords(asset, allWords, rangeWords, from) {
     if (this.asset?.id !== asset.id) return;
     $('transcriptPanel').open = true;
@@ -163,10 +154,6 @@ export class TranscriptController {
     this.update();
     this.status(rangeWords.length ? (from === 'transcript' ? 'Showing segment in transcript. Click a word to seek.' : 'Segment transcript ready. Click a word to seek.') : 'No speech detected in this segment.');
   }
-  // Only [start, end] of a recording (audio-trim.js): the words of the whole transcript when
-  // there is one, or that part of the audio alone transcribed with the panel's engine and
-  // settings. Segment words are also placed into the Transcript dropdown. `job` (cancelled,
-  // worker, external) lets the caller stop it; `progress(share, label)` reports.
   async transcribeRange(asset, start, end, progress = () => {}, job = {}) {
     const whole = (this.full.has(asset.id) ? this.results.get(asset.id) : null) || await this.cached(asset).catch(() => null);
     if (whole?.length) {
@@ -197,7 +184,6 @@ export class TranscriptController {
     this.showRangeWords(asset, merged, shifted, 'audio');
     return { words: shifted, from: 'audio' };
   }
-  // Switching recordings keeps a running transcription going in the background.
   select(asset) {
     this.asset = asset;
     this.editing = false;
@@ -207,8 +193,6 @@ export class TranscriptController {
     if (!this.job) this.describe();
     this.lookup();
   }
-  // A transcript saved earlier for this recording and engine appears without
-  // transcribing again (also making Export available). Only while the panel shows.
   lookup() {
     const asset = this.asset;
     if (!asset || this.full.has(asset.id) || this.job?.asset.id === asset.id || $('audioBar')?.hidden) return;
@@ -219,7 +203,6 @@ export class TranscriptController {
       this.status('Saved transcript loaded. Click a word to seek.');
     }, () => {});
   }
-  // The transcript as it was before an AI revision, kept so the revision can be undone.
   async originalOf(asset) {
     const key = asset && this.keys.get(asset.id);
     return key ? storedTranscript(`${key}:original`).catch(() => null) : null;
@@ -232,9 +215,6 @@ export class TranscriptController {
     this.render(original);
     this.status('Revision undone: the automatic transcript is back.');
   }
-  // Revise with AI offers, besides correcting words, to flag what was likely not part of the
-  // lesson (side talk, fragments). Flagged words are underlined in red: nothing is removed
-  // until the user says so, phrase by phrase or all at once.
   reviseMenu() {
     const r = $('transcriptRevise').getBoundingClientRect(), flagged = noiseRuns(this.words);
     openContextMenu(r.left, r.bottom + 4, [
@@ -245,7 +225,6 @@ export class TranscriptController {
       flagged && { label: 'Keep all flagged phrases (clear the flags)', icon: 'check', run: () => this.keepNoise() },
     ], { title: 'Revise with AI' });
   }
-  // A flagged phrase clicked: remove it, keep it, or listen to it first.
   noiseMenu(index, button) {
     const run = noiseRun(this.words, index);
     if (!run) return;
@@ -257,7 +236,6 @@ export class TranscriptController {
       Number.isFinite(word.start) && { label: 'Listen from here', icon: 'play', run: () => this.audio.seek(word.start) },
     ], { title: preview.length > 60 ? `${preview.slice(0, 57)}…` : preview });
   }
-  // Flagged words removed: one run, or all of them.
   dropNoise(run = null) {
     const before = this.words.length;
     this.words = run ? [...this.words.slice(0, run[0]), ...this.words.slice(run[1])] : this.words.filter(w => !w.noise);
@@ -275,12 +253,11 @@ export class TranscriptController {
     const left = noiseRuns(this.words);
     this.status(left ? `Kept. ${left} flagged ${left === 1 ? 'phrase is' : 'phrases are'} left.` : 'Kept: no phrases are flagged now.');
   }
-  // Clean up the transcript with the user's AI tool; timings are kept per word.
   async revise({ flagNoise = false } = {}) {
     const ai = this.ai || sharedAI(), asset = this.asset, words = this.words;
     if (!ai || !asset || !words.length || this.revising) return;
     let provider = '';
-    try { provider = localStorage.getItem('notecomplete-ai-provider') || ''; } catch { /* Optional. */ }
+    try { provider = localStorage.getItem('notecomplete-ai-provider') || ''; } catch {   }
     const providers = await ai.providers();
     if (!providers.some(p => p.id === provider && p.available)) provider = providers.find(p => p.available)?.id || '';
     if (!provider) { this.status('Revision needs an AI tool installed and signed in.'); return; }
@@ -367,18 +344,15 @@ export class TranscriptController {
         box.scrollTop += top - box.clientHeight / 2;
     }
   }
-  // Cache key for a recording under the chosen backend, model, language and processing settings.
   async key(asset, bytes) {
     const language = $('transcriptLanguage').value || '';
     const backend = this.backend();
     const model = backend === 'whisper' ? $('transcriptModel').value || 'base' : backend;
     const settings = speechSettings();
     const buffer = bytes instanceof ArrayBuffer ? bytes.slice(0) : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    // Local-network HTTP readers can run WASM but may lack SubtleCrypto.
     const digest = globalThis.crypto?.subtle ? await crypto.subtle.digest('SHA-256', buffer) : null;
     return { buffer, language, model, settings, key: digest ? `whisper-v2:${model}:${language}:${JSON.stringify(settings)}:` + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('') : null };
   }
-  // A transcript made earlier with the current settings, without transcribing.
   async cached(asset) {
     if (this.full.has(asset.id) && this.results.has(asset.id)) return this.results.get(asset.id);
     const { key } = await this.key(asset, await this.audio.read(asset.id));
@@ -387,8 +361,6 @@ export class TranscriptController {
     if (words) { this.results.set(asset.id, words); this.full.add(asset.id); }
     return words;
   }
-  // One transcription at a time, kept as a background job with a chip in the bar.
-  // `again` (Shift-click) transcribes anew instead of loading the saved transcript.
   async start({ again = false } = {}) {
     if (!this.asset || this.job) return;
     const asset = this.asset, backend = this.backend();
@@ -400,7 +372,6 @@ export class TranscriptController {
     this.progress(0.02, 'Preparing audio');
     const alive = () => this.job === job;
     const shows = () => this.asset?.id === asset.id;
-    // Partial text, shown greyed while the rest is being transcribed.
     const partial = words => { job.partial = words; if (shows() && !this.full.has(asset.id)) this.render(words, true); };
     try {
       const bytes = await this.audio.read(asset.id);
@@ -442,8 +413,6 @@ export class TranscriptController {
       this.controls();
     }
   }
-  // Edit mode: a word becomes a text box; its timing is kept. Corrections are
-  // stored with the cached transcript and reach Find and the AI context.
   toggleEdit() {
     this.editing = !this.editing;
     $('transcriptEdit').setAttribute('aria-pressed', String(!!this.editing));

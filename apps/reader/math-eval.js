@@ -1,7 +1,3 @@
-// A function of x from LaTeX, to graph it (docs/SHAPES-TABLES-MATH.md, G1): what study notes
-// write (polynomials, fractions, roots, powers, trigonometry, exponentials and logarithms,
-// absolute values, implicit products like 2x or x\sin x). Parsed into closures: no eval, so
-// it runs under the app's content security policy. Anything else is refused with a reason.
 import { normalizeUnicodeMath } from './math/unicode-math.js';
 
 const FUNCTIONS = {
@@ -11,7 +7,6 @@ const FUNCTIONS = {
 };
 const CONSTANTS = { pi: Math.PI };
 
-// The right side of `y = …`, `f(x) = …` or a bare expression.
 export function functionSource(tex) {
   const source = normalizeUnicodeMath(tex).replace(/^\s*\$+|\$+\s*$/g, '').trim();
   const parts = source.split('=');
@@ -46,7 +41,6 @@ function tokenize(tex) {
   return tokens;
 }
 
-// Recursive descent: sum → product (explicit or implied) → sign → power → atom.
 export function compileFunction(tex) {
   const tokens = tokenize(functionSource(tex));
   if (!tokens.length) throw new Error('Nothing to graph yet.');
@@ -55,7 +49,6 @@ export function compileFunction(tex) {
   const expect = (t) => { if (peek()?.t !== t) throw new Error(`Missing “${t === '}' ? '}' : t}”.`); next(); };
   const group = () => {
     if (peek()?.t === '{') { next(); const e = sum(); expect('}'); return e; }
-    // \frac12, x^2: one character or symbol.
     const tok = peek();
     if (tok?.t === 'num' && tok.v.length > 1) { tokens[at] = { t: 'num', v: tok.v.slice(1) }; const d = Number(tok.v[0]); return () => d; }
     return atom();
@@ -100,7 +93,6 @@ export function compileFunction(tex) {
     }
     return base;
   }
-  // A function's argument without brackets: \sin 2x is sin(2x), \sin x + 1 is sin(x) + 1.
   function argument() {
     if (peek()?.t === '(' || peek()?.t === '{') return power();
     let a = power();
@@ -135,7 +127,6 @@ export function compileFunction(tex) {
       if (tok.v === 'abs') { const a = group(); return (x) => Math.abs(a(x)); }
       const f = FUNCTIONS[tok.v];
       if (f) {
-        // \log_2 x, \sin^2 x (the square of the sine), \sin^{-1} x (the arcsine).
         let base = null, exponent = null;
         if (tok.v === 'log' && peek()?.t === '_') { next(); base = group(); }
         if (peek()?.t === '^') { next(); exponent = peek()?.t === '-' ? (next(), ((e) => (x) => -e(x))(group())) : group(); }
@@ -154,7 +145,6 @@ export function compileFunction(tex) {
   return fn;
 }
 function nthRoot(v, n) {
-  // Odd roots of negative numbers are real.
   return v < 0 && Math.round(n) === n && n % 2 === 1 ? -Math.pow(-v, 1 / n) : Math.pow(v, 1 / n);
 }
 function factorial(v) {

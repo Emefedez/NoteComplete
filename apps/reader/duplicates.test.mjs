@@ -18,7 +18,6 @@ const SAMPLE_EMPTY = readFileSync(new URL('../../samples/nota_vacia.noteful', im
 const SAMPLE_EXAM = readFileSync(new URL('../../samples/Examen wuolah.noteful', import.meta.url));
 
 function legacyImportedNoteful(salt = 1) {
-  // Minimal valid .noteful binary containing tag 10 key "n:imported" (and extra salt byte so two files differ in hash).
   const enc = new TextEncoder();
   const str = enc.encode('n:imported');
   const payload = Buffer.from([salt & 0xff]);
@@ -80,13 +79,11 @@ test('scanDuplicates groups by content hash, exclusive ID (ignoring n:imported),
     remove: async (name) => { memFiles.delete(name); },
   };
 
-  // Group 1: exact same PDF content under different names (Hash match)
   const samePdf = new File([new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10, 1, 2, 3])], 'RandomNameA.pdf', { type: 'application/pdf' });
   const samePdf2 = new File([new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10, 1, 2, 3])], 'DifferentNameB.pdf', { type: 'application/pdf' });
   await library.rememberImported(samePdf, { origin: 'File picker' });
   await library.keep({ id: 'drv-pdf', name: 'DifferentNameB.pdf' }, samePdf2);
 
-  // Group 2: .noteful and renamed .nfedit sharing exclusive noteful UUID (Note ID match)
   const origBytes = patchSampleUuid(SAMPLE_EXAM, '7A218A7B854042129E7BC21136141F5E', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
   const orig = new File([origBytes], 'Original Note.noteful');
   const b64 = Buffer.from(origBytes).toString('base64');
@@ -97,13 +94,11 @@ test('scanDuplicates groups by content hash, exclusive ID (ignoring n:imported),
   await library.keep({ id: 'drv-orig', name: 'Original Note.noteful', modifiedTime: '2026-01-01T00:00:00Z' }, orig);
   await library.rememberImported(proj, { origin: 'File picker' });
 
-  // Group 3 (Non-match): Two DIFFERENT notes that both use legacy n:imported — must NOT match by Note ID or hash.
   const leg1 = new File([legacyImportedNoteful(1)], 'Physics.noteful');
   const leg2 = new File([legacyImportedNoteful(2)], 'Chemistry.noteful');
   await library.keep({ id: 'drv-phy', name: 'Physics.noteful' }, leg1);
   await library.keep({ id: 'drv-chem', name: 'Chemistry.noteful' }, leg2);
 
-  // Group 4: Normalized name match ("Algebra (2).pdf" vs "Algebra.pdf" with different bytes)
   await library.keep({ id: 'drv-alg1', name: 'Algebra.pdf' }, new File(['pdf-v1'], 'Algebra.pdf'));
   await library.keep({ id: 'drv-alg2', name: 'Algebra (2).pdf' }, new File(['pdf-v2'], 'Algebra (2).pdf'));
 

@@ -14,8 +14,6 @@ export function corners(item,a=item.adjustment){
  const cx=x+w/2+a.translation[0],cy=y+h/2+a.translation[1],hw=Math.max(w,1)*a.scale[0]/2,hh=Math.max(h,1)*a.scale[1]/2;
  return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([x,y])=>[cx+c*x-s*y,cy+s*x+c*y]);
 }
-// A corner dragged to `moving`, the opposite corner staying. It keeps the proportions the
-// item has now, unless `free` (Shift held): then width and height follow the pointer apart.
 export function resizeAdjustment(item,index,moving,free=false){
  const a=structuredClone(item.adjustment),fixed=corners(item)[(index+2)%4];
  const angle=(item.base_rotation+a.rotation)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
@@ -25,7 +23,6 @@ export function resizeAdjustment(item,index,moving,free=false){
  const lx0=(dx*c+dy*s)*signX,ly0=(-dx*s+dy*c)*signY;
  if(free)a.scale=[clamp(lx0/w),clamp(ly0/h)];
  else{
-  // The pointer projected on the diagonal of the box as it is: one factor for both sides.
   const sx=Math.max(1e-9,item.adjustment.scale[0]),sy=Math.max(1e-9,item.adjustment.scale[1]);
   const W=w*sx,H=h*sy;
   const minK=Math.max(.001/sx,.001/sy),maxK=Math.min(1000/sx,1000/sy);
@@ -37,9 +34,6 @@ export function resizeAdjustment(item,index,moving,free=false){
  a.translation=[fixed[0]+c*lx-s*ly-item.bounds[0]-item.bounds[2]/2,fixed[1]+s*lx+c*ly-item.bounds[1]-item.bounds[3]/2];
  return a;
 }
-// Erase in a grabbed region (app.js): the eraser's path through the whole region, row by row.
-// Rows are two radii apart, so every stroke that enters the region is touched; the radius is
-// small next to the region, so strokes outside it are left alone.
 export function regionSweep([x, y, w, h]) {
   const r = Math.min(100, Math.max(0.5, Math.min(w, h) / 16, h / 400));
   const rows = Math.max(1, Math.ceil(h / (2 * r)));

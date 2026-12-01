@@ -1,11 +1,3 @@
-//! Goodnotes (`.goodnotes`) and Notability (`.ntb`) notebooks made into Noteful notes that
-//! NoteComplete edits. The notebook is read with oblyx and rebuilt as a Noteful note: ink as
-//! strokes (smoothed curves, highlighters under ink with multiply blend), typed text as text
-//! boxes, pictures as images, shapes as real editable shapes, sticky notes as editable
-//! sticky-note prefabs with owned ink/text on top, and the notebook's own PDF pages as page
-//! backgrounds. What Noteful cannot hold as an item (paper templates, arbitrary filled paths)
-//! is drawn into a vector PDF behind the page, so the page still looks as it did; anything else
-//! is left out with a warning. The original file is kept with the project as its `origin`.
 use base64::{engine::general_purpose::STANDARD, Engine};
 use flate2::{write::ZlibEncoder, Compression};
 use noteful_core::{
@@ -20,18 +12,14 @@ use std::io::{Cursor, Read, Write};
 pub mod pdf_edit;
 pub mod rnote;
 
-/// Noteful page units per PDF point.
 const UNITS_PER_POINT: f64 = 11. / 6.;
-/// Default translucent fill alpha Goodnotes 6 applies to shape boxes whose proto3 fill omits `a`.
 const GOODNOTES_SHAPE_FILL_ALPHA: f32 = 0.18;
 
-/// A note made from a notebook, with what could not be brought over.
 pub struct Imported {
     pub editor: Editor,
     pub warnings: Vec<String>,
 }
 
-/// `"goodnotes"`, `"notability"` or `"rnote"` when `bytes` is a notebook this crate imports.
 pub fn format_of(bytes: &[u8]) -> Option<&'static str> {
     if rnote::is_rnote(bytes) {
         return Some("rnote");
@@ -55,18 +43,13 @@ pub fn format_of(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// A notebook made into a Noteful note (or a v13 `.nfedit` project archive when the notebook
-/// contains preserved native shapes or sticky-note prefabs), before any user edit.
 pub struct Converted {
     pub noteful: Vec<u8>,
     pub format: &'static str,
     pub warnings: Vec<String>,
-    /// Infinite canvases (an Rnote infinite canvas): each page grows as you write.
     pub canvas: bool,
 }
 
-/// Import a Goodnotes or Notability notebook named `name` (its file name) as an editor whose
-/// project keeps the notebook as its origin.
 pub fn import(name: &str, bytes: &[u8]) -> Result<Imported, String> {
     let converted = convert(name, bytes)?;
     let mut editor = if noteful_core::is_project_archive(&converted.noteful) {
@@ -89,8 +72,6 @@ pub fn import(name: &str, bytes: &[u8]) -> Result<Imported, String> {
     })
 }
 
-/// The Noteful note (or `.nfedit` project archive with preserved editable shapes and sticky
-/// notes) a notebook becomes (the browser builds the editor in its own engine).
 pub fn convert(name: &str, bytes: &[u8]) -> Result<Converted, String> {
     let format = format_of(bytes).ok_or("Not a Goodnotes, Notability or Rnote notebook")?;
     let mut warnings = Warnings::default();
@@ -134,7 +115,6 @@ fn goodnotes(bytes: &[u8]) -> Result<(Document, Vec<Page>, f64), String> {
         .pages
         .iter()
         .map(|src| {
-            // A page oblyx cannot read stays as a blank page, so the others keep their places.
             let ordered = chronological(src);
             let source = ordered.as_ref().unwrap_or(src);
             let mut page = doc
@@ -144,14 +124,9 @@ fn goodnotes(bytes: &[u8]) -> Result<(Document, Vec<Page>, f64), String> {
             page
         })
         .collect();
-    // Goodnotes pages are already in Noteful units (A4 points × 11/6).
     Ok((doc, pages, 1.))
 }
 
-/// Goodnotes 6 filled shape boxes (kind 21) store `{r, g, b}` in field 30 and omit field 4 (`a`)
-/// when using Goodnotes' default translucent fill tint (~18% opacity). `oblyx::decode_rgba`
-/// defaults an absent field 4 to `1.0` (solid opaque fill); normalize those shapes to
-/// `GOODNOTES_SHAPE_FILL_ALPHA` so the background tint shows cleanly without hiding ink.
 fn normalize_k21_shape_fills(src: &oblyx::doc::PageSource, page: &mut Page) {
     use oblyx::pb::{bytes_of, fixed32_of, parse, records, varint_of};
     let Ok(recs) = records(&src.data) else {
@@ -198,8 +173,6 @@ fn normalize_k21_shape_fills(src: &oblyx::doc::PageSource, page: &mut Page) {
     }
 }
 
-/// Whether a Goodnotes page record is an element's header (oblyx's `is_wrapper`): its id, its
-/// replica and clock (fields 8 and 9), and the element's own record after it.
 fn is_header(keys: &[u32]) -> bool {
     keys.contains(&8)
         && keys
@@ -207,7 +180,6 @@ fn is_header(keys: &[u32]) -> bool {
             .all(|k| matches!(k, 1 | 2 | 3 | 4 | 8 | 9 | 14 | 16 | 20 | 22 | 23))
 }
 
-/// A Goodnotes page with its elements in the order they were last written.
 fn chronological(src: &oblyx::doc::PageSource) -> Option<oblyx::doc::PageSource> {
     use oblyx::pb::{field_nums, parse, records, varint_of};
     let recs = records(&src.data).ok()?;
@@ -241,7 +213,6 @@ fn chronological(src: &oblyx::doc::PageSource) -> Option<oblyx::doc::PageSource>
     })
 }
 
-/// A page record as Goodnotes frames it: its length (a varint), then its bytes.
 fn push_record(data: &mut Vec<u8>, rec: &[u8]) {
     let mut n = rec.len() as u64;
     loop {
@@ -256,7 +227,6 @@ fn push_record(data: &mut Vec<u8>, rec: &[u8]) {
     data.extend_from_slice(rec);
 }
 
-/// The `.ntb` path of oblyx's web build: the bundle, its assets, and the worksheet PDFs.
 fn notability(bytes: &[u8]) -> Result<(Document, Vec<Page>, f64), String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut bundle = Vec::new();
@@ -316,7 +286,6 @@ fn notability(bytes: &[u8]) -> Result<(Document, Vec<Page>, f64), String> {
     Ok((doc, pages, UNITS_PER_POINT))
 }
 
-/// Warnings counted by kind, written once each.
 #[derive(Default)]
 struct Warnings(BTreeMap<&'static str, usize>);
 impl Warnings {
@@ -331,14 +300,12 @@ impl Warnings {
     }
 }
 
-/// One drawn base element baked into the `.noteful` archive: ink, a picture or a text box.
 enum Element {
     Line(Line),
     Image(Image),
 }
 
 impl Element {
-    /// Stacking rank for Goodnotes: 0 = picture, 1 = highlighter stroke, 2 = opaque ink & text.
     fn stack_rank(&self) -> u8 {
         match self {
             Element::Image(image) if image.text.is_none() => 0,
@@ -348,9 +315,6 @@ impl Element {
     }
 }
 
-/// An editable NoteComplete overlay kept above the base `.noteful` (locked under the undo floor)
-/// so native shapes stay real resizable shapes and sticky notes stay editable prefabs with their
-/// own strokes and text sitting cleanly on top of the card.
 #[allow(clippy::large_enum_variant)]
 enum Overlay {
     Shape {
@@ -367,7 +331,6 @@ enum Overlay {
     },
 }
 
-/// What one page becomes.
 #[derive(Default)]
 struct PageOut {
     elements: Vec<Element>,
@@ -380,15 +343,11 @@ fn rgba(c: [f32; 4]) -> [f64; 4] {
     c.map(|v| f64::from(v).clamp(0., 1.))
 }
 
-/// A colour with its alpha over white paper (the paper PDF has no transparency).
 fn over_white(c: [f32; 4]) -> [f32; 3] {
     let a = c[3].clamp(0., 1.);
     [0, 1, 2].map(|i| c[i].clamp(0., 1.) * a + (1. - a))
 }
 
-/// Smooths sparse Goodnotes stroke control points using quadratic midpoint subdivision so curved
-/// handwriting (e.g. parentheses, letters) renders cleanly instead of polygonal straight segments,
-/// while preserving sharp corners and keeping total point counts well below Noteful's 8192 limit.
 fn smooth_stroke_points(pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     let n = pts.len();
     if !(3..=2000).contains(&n) {
@@ -414,7 +373,6 @@ fn smooth_stroke_points(pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
         let v2 = [p2[0] - p1[0], p2[1] - p1[1]];
         let l1 = v1[0].hypot(v1[1]);
         let l2 = v2[0].hypot(v2[1]);
-        // Keep genuine sharp corners crisp (e.g. acute cusps) and avoid subdividing tiny micro-steps.
         let sharp = l1 > 1e-4 && l2 > 1e-4 && ((v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2)) < -0.2;
         let span = (m1[0] - m0[0]).hypot(m1[1] - m0[1]);
         if sharp || span < 0.6 {
@@ -448,12 +406,9 @@ fn smooth_stroke_points(pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     out
 }
 
-/// How a notebook stacks pictures, highlighters and ink on a page.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stacking {
-    /// Goodnotes: pictures under highlighters under opaque pen ink & typed text.
     PicturesUnderInk,
-    /// Highlighters under opaque ink; otherwise in notebook order.
     AsDrawn,
 }
 
@@ -486,7 +441,6 @@ fn build_bytes(
         .map(|(slot, (page, size))| convert_page(doc, page, slot, *size, scale, warnings))
         .collect();
 
-    // The notebook's own PDFs, one background change per PDF.
     let mut by_pdf: BTreeMap<&str, Vec<PageBackground>> = BTreeMap::new();
     for (slot, out) in outs.iter().enumerate() {
         if let Some((att, n, rect)) = &out.pdf {
@@ -519,7 +473,6 @@ fn build_bytes(
         }
     }
 
-    // Paper templates and fills, one generated PDF for every page that has them.
     let paper: Vec<(usize, Vec<u8>)> = outs
         .iter_mut()
         .enumerate()
@@ -556,10 +509,8 @@ fn build_bytes(
     for (slot, mut out) in outs.into_iter().enumerate() {
         page_overlays.push(std::mem::take(&mut out.overlays));
         if stacking == Stacking::PicturesUnderInk {
-            // Stable sort: pictures first, then highlighters (tool 1), then opaque pen ink & text.
             out.elements.sort_by_key(Element::stack_rank);
         } else {
-            // Even in AsDrawn notebooks, highlighters stay underneath opaque pen ink.
             out.elements.sort_by_key(|e| match e {
                 Element::Line(l) if l.tool == 1 => 0u8,
                 _ => 1u8,
@@ -586,8 +537,6 @@ fn build_bytes(
         return Ok(base_noteful);
     }
 
-    // Reopen the base .noteful and attach real shapes and sticky-note prefabs (plus sticky-owned
-    // ink/text right on top of each sticky note) as locked-floor project items.
     let mut editor = Editor::open(&base_noteful).map_err(|e| e.message)?;
     for (slot, overlays) in page_overlays.into_iter().enumerate() {
         for overlay in overlays {
@@ -613,7 +562,6 @@ fn build_bytes(
                         warnings.add("Sticky notes that could not be read");
                         continue;
                     }
-                    // Highlighters written on the sticky note go before opaque strokes on the sticky.
                     let mut lines = owned_lines;
                     lines.sort_by_key(|l| if l.tool == 1 { 0u8 } else { 1u8 });
                     for l in lines {
@@ -649,7 +597,6 @@ fn paper_pdf<'a>(sizes: &[[f32; 2]], contents: impl Iterator<Item = &'a [u8]>) -
         white.rect(0., 0., size[0], size[1]);
         white.fill_nonzero();
         let mut bytes = white.finish().to_vec();
-        // The page's own drawing follows on its own line ("f" + "0 0 0 rg" read as "f0 …").
         if !bytes.ends_with(b"\n") {
             bytes.push(b'\n');
         }
@@ -666,7 +613,6 @@ fn paper_pdf<'a>(sizes: &[[f32; 2]], contents: impl Iterator<Item = &'a [u8]>) -
     pdf.finish()
 }
 
-/// A shape's outline in notebook coordinates, closed.
 fn shape_outline(sh: &ShapeEl) -> Vec<[f32; 2]> {
     let (cs, sn) = (sh.rotation.cos(), sh.rotation.sin());
     let turn = |p: [f32; 2], o: [f32; 2]| {
@@ -823,9 +769,6 @@ fn native_shape(
     }
 }
 
-/// Renders a crisp 2×2 supersampled anti-aliased RGBA PNG for a Sticky Note prefab, anchored
-/// flush at top-left (0, 0) with a soft bottom-right shadow, subtle darker top adhesive strip,
-/// and smooth folded bottom-right corner.
 fn sticky_note_png(width: f64, height: f64, rgb: [f32; 3], fold: bool) -> Vec<u8> {
     let w_u = width.clamp(60., 800.);
     let h_u = height.clamp(60., 800.);
@@ -916,7 +859,6 @@ fn sticky_note_png(width: f64, height: f64, rgb: [f32; 3], fold: bool) -> Vec<u8
         px
     };
 
-    // 2×2 supersampling for crisp anti-aliased folded corner and borders.
     let offsets = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
     let mut raw = Vec::with_capacity(ph * (1 + pw * 4));
     for y in 0..ph {
@@ -1064,8 +1006,6 @@ fn convert_page(
         let is_highlighter = col[3] < 0.95 && col[3] >= 0.01;
         let mut l = Line::new(points, width, col);
         if is_highlighter {
-            // Noteful highlighter (`tool = 1`) renders with `mix-blend-mode: multiply` and
-            // halves stored alpha (`scene::composite`), so double alpha up to 1.0 to match.
             l.tool = 1;
             col[3] = (col[3] * 2.0).min(1.0);
             l.rgba = col;
@@ -1073,8 +1013,6 @@ fn convert_page(
         Some(l)
     };
 
-    // Pass 1: create sticky note overlays first so we can bind their author text and `parented`
-    // handwritten strokes directly onto them.
     let mut sticky_indices: Vec<usize> = Vec::new();
     let mut consumed_texts: HashSet<usize> = HashSet::new();
     let mut sticky_idx = 0usize;
@@ -1089,7 +1027,6 @@ fn convert_page(
         sticky_idx += 1;
         let mut owned_texts = Vec::new();
         let mut author_name = String::new();
-        // Goodnotes/oblyx emits the sticky note's author footer as the Item::Text right after it.
         if let Some(Item::Text(t)) = page.items.get(idx + 1) {
             let tx = s(t.x);
             let ty = s(t.y);
@@ -1099,7 +1036,6 @@ fn convert_page(
                     consumed_texts.insert(idx + 1);
                     author_name = text.clone();
                     let size = s(t.size).clamp(8., 16.);
-                    // Place cleanly inside the bottom-left padding so it never clips the border.
                     let pad_x = 12.0_f64.min(w * 0.12);
                     let box_h = size * 1.45;
                     let box_y = (y + h - box_h - 8.0).max(y + 18.0);
@@ -1189,13 +1125,11 @@ fn convert_page(
         sticky_indices.push(overlay_pos);
     }
 
-    // Pass 2: convert all other items, attaching `parented` strokes to their sticky note overlay.
     for (idx, item) in page.items.iter().enumerate() {
         match item {
             Item::Stroke(st) => match make_line(&st.points, st.width, st.rgba, true) {
                 Some(mut l) => {
                     if st.parented && !sticky_indices.is_empty() {
-                        // Find the sticky note containing this parented stroke (or the only sticky).
                         let mid = l.points[l.points.len() / 2];
                         let target = sticky_indices
                             .iter()
@@ -1262,7 +1196,6 @@ fn convert_page(
                             end: b,
                             fill: has_fill.then(|| rgba(sh.fill)),
                         });
-                        // Filled shapes sit cleanly below imported ink so handwriting stays legible.
                         l.under = has_fill;
                         out.overlays.push(Overlay::Shape {
                             line: l,
@@ -1290,9 +1223,7 @@ fn convert_page(
                     warnings.add("Filled drawings over a PDF page left out");
                 }
             }
-            Item::Sticky(_) => {
-                // Already handled in Pass 1.
-            }
+            Item::Sticky(_) => {}
             Item::Background(bg) => {
                 for (x, y, w, h, rgb) in &bg.rects {
                     fill(
@@ -1505,7 +1436,6 @@ mod tests {
         let page = Page::new(
             "page",
             vec![
-                // Background page stroke underneath the sticky note (not parented)
                 Item::Stroke(Stroke {
                     points: vec![[80., 280.], [160., 280.]],
                     width: 2.,
@@ -1520,7 +1450,6 @@ mod tests {
                     h: 256.,
                     rgb: [0.98, 0.91, 0.47],
                 }),
-                // Author text immediately following sticky
                 Item::Text(oblyx::doc::TextBox {
                     x: 68.,
                     y: 324.,
@@ -1530,7 +1459,6 @@ mod tests {
                     rgb: [0.3, 0.15, 0.0],
                     bold: false,
                 }),
-                // Stroke written ON TOP of the sticky note (parented)
                 Item::Stroke(Stroke {
                     points: vec![[100., 120.], [140., 140.], [180., 130.]],
                     width: 2.,
@@ -1591,7 +1519,6 @@ mod tests {
                     dash: None,
                     parented: false,
                 }),
-                // Translucent highlighter drawn AFTER the pen stroke
                 Item::Stroke(Stroke {
                     points: vec![[35., 70.], [165., 70.]],
                     width: 18.,

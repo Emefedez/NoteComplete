@@ -1,14 +1,3 @@
-// Harness succession priority & orchestrator/subagent failover for AI document generation.
-//
-// When generating AI documents (exams, solved exams, handwritten notes, expansions,
-// batch notes), if the active AI harness errors out, hits a usage/rate limit, or times out:
-//  1. The current orchestrator chat + completed work is preserved in full.
-//  2. Control hands off automatically to the next harness in the user's succession
-//     priority list (configured in the Setup Wizard or Connect AI tools).
-//  3. Remaining/interrupted subagents are regenerated under the new harness with
-//     zero loss of already-completed work.
-//  4. Every document-generation request carries `docGen: true` so the desktop runner
-//     routes it through T3 Code and closes T3 automatically when idle.
 import { runAI } from './small-model.js';
 import { buildContinuationPrompt } from './ai-context.js';
 
@@ -66,15 +55,10 @@ export function writeSuccession({ order, disabled = [] }, store = globalThis.loc
   }
   const cleanDisabled = [...new Set((Array.isArray(disabled) ? disabled : []).filter((x) => typeof x === 'string' && x))];
   const payload = { order: cleanOrder, disabled: cleanDisabled };
-  try { store?.setItem(SUCCESSION_KEY, JSON.stringify(payload)); } catch { /* Optional. */ }
+  try { store?.setItem(SUCCESSION_KEY, JSON.stringify(payload)); } catch {   }
   return payload;
 }
 
-/**
- * Builds the ordered list of provider IDs to try for a generation run:
- * starts with `primaryProvider`, then follows the user's enabled succession
- * priority list (filtered to currently available providers).
- */
 export function buildSuccessionQueue(primaryProvider, availableProviders = [], { store = globalThis.localStorage } = {}) {
   const availSet = new Set(
     (availableProviders || [])
@@ -101,11 +85,6 @@ export function savedModelFor(provider, store = globalThis.localStorage) {
   try { return store?.getItem(`notecomplete-ai-model:${provider}`) || ''; } catch { return ''; }
 }
 
-/**
- * True when an error represents a harness failure (usage/quota/rate limit, timeout,
- * crash, non-zero exit, empty answer, network/HTTP error) that should hand off to
- * the next harness in the succession priority list. False for user cancellations.
- */
 export function isFailoverError(error, signal = null) {
   if (signal?.aborted) return false;
   if (!error) return false;
@@ -117,10 +96,6 @@ export function isFailoverError(error, signal = null) {
   return true;
 }
 
-/**
- * Builds an orchestrator handoff prompt transferring the current orchestrator chat
- * and any completed/partial work to the next harness in the succession priority list.
- */
 export function buildOrchestratorHandoffPrompt({
   basePrompt = '',
   partialText = '',
@@ -145,13 +120,6 @@ export function buildOrchestratorHandoffPrompt({
   return `${header.join('\n\n')}\n\n${core}`;
 }
 
-/**
- * Creates a resilient document-generation orchestrator that:
- *  - Routes every document-generation call with `docGen: true` (through T3 Code).
- *  - Automatically hands off the orchestrator chat and regenerates remaining/failed
- *    subagents on the next harness in the user's succession priority list whenever
- *    a harness errors out or hits usage limits, without losing completed work.
- */
 export async function createDocOrchestrator({
   ai,
   primaryProvider,
@@ -176,14 +144,9 @@ export async function createDocOrchestrator({
     return providerLabel(id, providers);
   }
 
-  /**
-   * Advances to the next harness in the succession priority list if `failedProvider`
-   * is still the active harness (coalesces concurrent subagent failures into one switch).
-   */
   async function advanceOnFailure(failedProvider, error, { stage = '', preservedCount = 0, preservedChars = 0 } = {}) {
     if (failoverPromise) return failoverPromise;
     if (failedProvider !== currentProvider) {
-      // Another subagent already switched us to a newer harness; retry on the new one!
       return { switched: true, provider: currentProvider, model: currentModel };
     }
     failoverPromise = (async () => {
@@ -224,10 +187,6 @@ export async function createDocOrchestrator({
     }
   }
 
-  /**
-   * Runs a single orchestrator or document stage with automatic harness handoff
-   * and partial-output preservation.
-   */
   async function runStage({
     prompt,
     images = [],
@@ -314,12 +273,6 @@ export async function createDocOrchestrator({
     }
   }
 
-  /**
-   * Runs parallel subagents controlled by the orchestrator. If any subagent's
-   * harness fails or hits usage limits, all completed subagent results are kept,
-   * the orchestrator switches to the next harness in the succession priority list,
-   * and remaining/failed subagents are regenerated under the new harness.
-   */
   async function runSubagents({
     items,
     concurrency = 4,
@@ -399,7 +352,6 @@ export async function createDocOrchestrator({
             fatalError = Error(`${err?.message || String(err)}${tried}`);
             return;
           }
-          // Re-queue this unfinished item so a regenerated subagent runs it on the new harness.
           pendingQueue.unshift(itemIdx);
         }
       }
@@ -424,12 +376,7 @@ export async function createDocOrchestrator({
   };
 }
 
-// ---- Shared UI widgets for Setup Wizard & Connect AI tools ----
 
-/**
- * Renders an interactive Harness Failover Priority list with Move Up / Move Down
- * buttons and enable/disable checkboxes.
- */
 export function renderSuccessionEditor(container, { providers = [], store = globalThis.localStorage, onChange = null } = {}) {
   const byId = new Map((providers || []).map((p) => [p.id, p]));
   let state = readSuccession(store);
@@ -518,10 +465,6 @@ export function renderSuccessionEditor(container, { providers = [], store = glob
   return { refresh: draw };
 }
 
-/**
- * Renders a T3 Code status & 1-click installer card (like R Commander Studio)
- * for the Setup Wizard and Connect AI tools dialog.
- */
 export function renderT3StatusCard(container, { ai = null, onInstalled = null } = {}) {
   const api = ai?.t3Status ? ai : globalThis.notecompleteAI;
   if (!api?.t3Status) {

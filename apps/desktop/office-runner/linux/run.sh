@@ -1,10 +1,4 @@
 #!/bin/sh
-# Starts the Euro-Office rootfs as a rootless "container" without docker (office-bridge.js,
-# proven in the Euro-Office spike): unshare with the user's subuid range for the namespaces,
-# pasta for the network. Only 127.0.0.1:PORT on this computer is published (-> nginx :80
-# inside); inside, HOSTGW reaches this computer's loopback (the document and save callbacks).
-# usage: run.sh <rootfs> <statedir> <port> [hostgw]   env: JWT_SECRET (required), GENERATE_FONTS
-# Writes <statedir>/{unshare,child,pasta}.pid and container.log, then returns.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOTFS=$1; STATE=$2; PORT=$3; HOSTGW=${4:-169.254.1.2}
@@ -19,8 +13,6 @@ unshare --map-auto --map-root-user --mount --pid --fork --net --uts --ipc --kill
   -- sh "$HERE/inner.sh" "$ROOTFS" "$HOSTGW" > "$STATE/container.log" 2>&1 < /dev/null &
 UPID=$!
 echo "$UPID" > "$STATE/unshare.pid"
-# The forked child (pid 1 of the new pid namespace) holds the namespaces. Wait until it has
-# exec'd sh inner.sh and entered its own user+net namespaces so pasta can attach reliably.
 MY_USER_NS=$(readlink "/proc/$$/ns/user" 2>/dev/null || true)
 i=0; CHILD=""
 while [ -z "$CHILD" ]; do

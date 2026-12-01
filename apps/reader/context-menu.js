@@ -1,13 +1,3 @@
-// A menu at the pointer, as on a computer: right-click on the page, a long press of a finger,
-// or the ⋯ circle of a selection. Entries: { label, icon, run, danger?, disabled?, key?,
-// submenu? }, or "-" for a divider. `submenu` (entries, or a function that returns them)
-// slides out to the side when the pointer rests on the entry or the right arrow is pressed
-// (`swatch`: a colour shown in place of the icon; `iconEl`: an svg to show, copied; `checked`: marks the current choice);
-// `{ pair: [left, right] }` puts two entries side by side on one line (Page before | Page after),
-// each showing its `short` label when it has one;
-// a click runs the entry's own `run`, or opens the submenu when it has none. `host`: where it
-// goes (a modal dialog it opens over). It closes on a choice, Escape, a press elsewhere,
-// scrolling or resizing.
 import { icon } from './icons.js';
 
 let open = null;
@@ -26,7 +16,6 @@ export function closeContextMenu() {
   onClose?.();
 }
 
-// One menu panel (the menu itself, or a submenu of it).
 function panel(list, title, root, depth) {
   const el = document.createElement('div');
   el.className = depth ? 'context-menu context-submenu' : 'context-menu';
@@ -38,15 +27,12 @@ function panel(list, title, root, depth) {
     el.append(head);
   }
   let timer = 0;
-  // `opensLeft`: its submenu opens to the left (the left half of a pair), so its arrow is on
-  // the left and points left.
   const button = (entry, half = false, opensLeft = false) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('role', 'menuitem');
     if (entry.danger) b.classList.add('danger');
     b.disabled = !!entry.disabled;
-    // `swatch`: a colour dot in place of the icon; `checked`: the current choice.
     const lead = entry.swatch ? Object.assign(document.createElement('i'), { className: 'context-swatch' })
       : entry.iconEl ? entry.iconEl.cloneNode(true) : icon(entry.icon || 'note');
     if (entry.iconEl) lead.classList.add('context-glyph');
@@ -74,7 +60,6 @@ function panel(list, title, root, depth) {
       closeContextMenu();
       entry.run?.();
     };
-    // Resting on an entry: its submenu slides out, or the one open goes.
     b.addEventListener('pointerenter', () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -104,23 +89,18 @@ function panel(list, title, root, depth) {
       el.append(row);
     } else el.append(button(halves?.[0] || entry));
   });
-  // Presses inside stay inside (no drawing or panning under the menu).
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
   el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
   return el;
 }
 
-// Inside the window: flipped to the left or up when it would run past an edge.
 function uiZoom() {
   const z = parseFloat(document.documentElement.style.zoom);
   return Number.isFinite(z) && z > 0 ? z : 1;
 }
-// `leftFirst`: open to the left of flipX (the left half of a pair), to the right of x only when
-// there is no room there.
 function place(el, x, y, flipX = null, leftFirst = false) {
   const z = uiZoom();
   const vw = innerWidth / z, vh = innerHeight / z, m = 8;
-  // A menu taller than the window scrolls inside itself instead of running off the screen.
   el.style.maxHeight = '';
   el.style.overflowY = '';
   let r = el.getBoundingClientRect();
@@ -154,46 +134,35 @@ function openSub(root, parent, button, items, title, depth) {
   el.__owner = button;
   button.setAttribute('aria-expanded', 'true');
   (root.__host || document.body).append(el);
-  // A half of a pair (context-pair) opens past the menu's own edge on its side: the left half
-  // to the left of the menu, the right half to its right, so neither covers the other half.
   const pair = button.parentElement?.classList.contains('context-pair') ? button.parentElement : null;
   if (pair) {
     const menu = parent.getBoundingClientRect();
     const left = pair.firstElementChild === button;
     place(el, menu.right - 2, r.top - 5, menu.left + 2, left);
   } else place(el, r.right - 2, r.top - 5, r.left + 2);
-  // Flipped to the left (no room on the right): its arrow follows.
   button.classList.toggle('opens-left', el.getBoundingClientRect().right <= r.left + 4);
   (root.__subs ||= []).push(el);
 }
 
-// The menu open now (its element), or null.
 export const openMenu = () => open?.el || null;
-// Entries found after `el` opened (something read in the background) put at its top, under its
-// title, with a divider; false when that menu has gone meanwhile.
 export function extendContextMenu(el, entries) {
   const list = entries.filter(Boolean);
   if (!open || open.el !== el || !list.some((e) => e !== '-')) return false;
   const extra = panel(list, '', open.state, 0);
   for (const b of extra.querySelectorAll(':scope > button')) b.classList.add('context-added');
-  // At the bottom, the menu where it was: what the pointer is on stays under it. Past the
-  // window's edge the menu scrolls instead of moving up.
   el.append(document.createElement('hr'), ...extra.childNodes);
   const z = uiZoom(), top = el.getBoundingClientRect().top / z, room = innerHeight / z - top - 8;
   if (el.getBoundingClientRect().height / z > room) { el.style.maxHeight = `${Math.max(120, room)}px`; el.style.overflowY = 'auto'; }
   return true;
 }
 
-// `onClose`: called when it goes, chosen from or not (before the chosen entry runs).
 export function openContextMenu(x, y, entries, { title = '', host = null, onClose = null } = {}) {
   closeContextMenu();
   const list = entries.filter(Boolean);
   if (!list.some((e) => e !== '-')) return null;
-  // `state`: the host and the submenus open (deepest last), shared by every panel.
   const state = { __host: host || document.body, __subs: [], __timers: new Set(), __closed: false };
   const el = panel(list, title, state, 0);
   el.__subs = state.__subs;
-  // Inside an open modal dialog when asked (the rest of the page is inert under one).
   state.__host.append(el);
   place(el, x, y);
   const inside = (t) => el.contains(t) || el.__subs.some((s) => s.contains(t));
@@ -213,10 +182,7 @@ export function openContextMenu(x, y, entries, { title = '', host = null, onClos
     items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   };
   const gone = () => closeContextMenu();
-  // A wheel outside closes the menu; over a menu that had to scroll to fit the screen, it
-  // scrolls the entries instead of dismissing them.
   const wheel = (e) => { if (!inside(e.target)) gone(); };
-  // A tick later, so the press or release that opened it does not close it.
   const timer = setTimeout(() => {
     document.addEventListener('pointerdown', away, true);
     addEventListener('wheel', wheel, { passive: true });

@@ -1,5 +1,3 @@
-//! How opening, saving and drawing a page cost as the edit history grows. Not run by default:
-//! `cargo test --release -p noteful-core --test it -- --ignored history_timing --nocapture`
 use noteful_core::{Editor, Line};
 use std::time::Instant;
 #[test]

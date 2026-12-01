@@ -1,5 +1,3 @@
-//! Handwriting written from Markdown keeps its text (`Editor::ink_words`), so the
-//! reader can search it at once, and the text travels with projects and .notecomp files.
 use noteful_core::{
     ink::{compose, insert_pages, new_notebook, ComposeOptions, A4},
     Editor,
@@ -38,7 +36,6 @@ fn composed_pages_carry_their_words_with_boxes() {
             "{w:?}"
         );
     }
-    // Reading order: the heading comes before the list.
     let heading = all
         .iter()
         .position(|w| w.contains("FACTORIZACIÓN"))
@@ -71,7 +68,6 @@ fn a_new_notebook_keeps_its_text_through_projects_and_notecomp_files() {
     let packed = editor.export_notecomplete().unwrap();
     let unpacked = Editor::open_notecomplete(&packed).unwrap();
     assert_eq!(words(&unpacked, 0), words(&editor, 0));
-    // Notes without written text stay version 5 or lower and have no page text.
     let plain = Editor::open(crate::samples::EXAM).unwrap();
     assert!(plain.ink_words(0).is_empty());
     assert!(!plain.save_project().unwrap().contains("ink_text"));
@@ -88,16 +84,12 @@ fn inserted_handwritten_pages_follow_undo_redo_and_flattening() {
     let shown = insert_pages(&mut editor, 1, &pages).unwrap();
     let slot = editor.slot(shown[0]).unwrap();
     assert!(words(&editor, slot).contains(&"Vectores".to_owned()));
-    // The page under it keeps no text.
     assert!(editor.ink_words(editor.slot(0).unwrap()).is_empty());
-    // Undo removes the page; redo brings it back with its words.
     editor.undo();
     editor.redo();
     assert!(words(&editor, slot).contains(&"Vectores".to_owned()));
-    // A project keeps them in the insert edit.
     let reopened = Editor::open_project(&editor.save_project().unwrap()).unwrap();
     assert_eq!(words(&reopened, slot), words(&editor, slot));
-    // A .notecomp file flattens the note: the words follow the page to its display position.
     let unpacked = Editor::open_notecomplete(&editor.export_notecomplete().unwrap()).unwrap();
     assert_eq!(
         words(&unpacked, unpacked.slot(1).unwrap()),

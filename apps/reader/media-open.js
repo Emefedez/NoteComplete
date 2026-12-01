@@ -1,7 +1,3 @@
-// Files that open outside the note editor: audio plays in the global audio bar, video opens
-// in the system player (or a new tab), and R data and scripts open in R Commander Studio
-// (offering to set it up when it is not installed). Each is remembered in Recent.
-// app.js wires it in with mediaOpener().
 import { isAudioName, isRDataName, isVideoName } from "./text-types.js";
 import { openNewRDialog } from "./math/new-r-dialog.js";
 
@@ -18,7 +14,7 @@ export function mediaOpener({ globalAudio, status, app }) {
         await app.library.rememberImported(file, { origin });
       }
       if (app.home?.visible) app.home.renderRecent?.();
-    } catch { /* Best-effort Recent tracking. */ }
+    } catch {   }
   }
   async function openExternalVideo(path, name = "video.mp4", file = null, { origin = "Imported" } = {}) {
     await rememberMediaInRecent(file, { path, name, origin });

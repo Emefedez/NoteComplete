@@ -1,5 +1,3 @@
-// The dictionary engine on the fixture pack (test-fixtures/, ≈ 230 entries built by
-// tools/build_chinese_data.mjs --fixture), and on the real packs when they were built.
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, existsSync } from 'node:fs';
@@ -39,7 +37,6 @@ test('the sentence candidate and partial choice', () => {
   assert.equal(wo.consumed, 2);
   const rest = e.candidates('wobuzhidao'.slice(wo.consumed));
   assert.equal(rest.items[0].text, '不知道');
-  // A whole-input word is not repeated as a sentence.
   assert.ok(!e.candidates('nihao').items.some(i => i.sentence));
 });
 
@@ -76,7 +73,6 @@ test('user history moves 得 above 的 after 3 choices', async () => {
   for (let i = 0; i < 3; i++) e.learn(await dict.choose(de, 'simplified'));
   const after = texts(e.candidates('de'));
   assert.ok(after.indexOf('得') < after.indexOf('的'), after.join(' '));
-  // The same rows given at start (setUser) do the same.
   const fresh = make();
   fresh.setUser(await dict.all());
   assert.equal(texts(fresh.candidates('de'))[0], '得');
@@ -169,7 +165,6 @@ test('favourites: toggle, list newest-first, and boost in client', async () => {
   assert.deepEqual(await dict.listWords(), []);
 });
 
-// The real packs (tools/build_chinese_data.mjs); skipped when they were not built.
 const vendor = new URL('../vendor/chinese/', import.meta.url);
 const real = existsSync(new URL('ime-core.bin', vendor)) && existsSync(new URL('chars.bin', vendor));
 test('the built ime-core.bin', { skip: !real && 'vendor/chinese not built' }, () => {
@@ -181,7 +176,7 @@ test('the built ime-core.bin', { skip: !real && 'vendor/chinese not built' }, ()
   const xian = texts(e.candidates('xian'));
   assert.ok(xian.indexOf('先') < xian.indexOf('见'), xian.slice(0, 10).join(' '));
   assert.ok(e.candidates('ma3').items.filter(i => i.consumed === 3).every(i => i.pinyin === 'mǎ'));
-  assert.equal(e.candidates('ma3').items[0].text, '马'); // not 吗, whose mǎ is only used in 吗啡
+  assert.equal(e.candidates('ma3').items[0].text, '马');
   assert.equal(e.candidates('hou4', { script: 'traditional' }).items[0].text, '後');
   const a = Object.fromEntries(e.annotate('我不知道银行在哪里').map(w => [w.text, w.pinyin.join('')]));
   assert.equal(a['银行'], 'yínháng');
@@ -190,10 +185,8 @@ test('the built ime-core.bin', { skip: !real && 'vendor/chinese not built' }, ()
   const t0 = performance.now();
   for (let i = 0; i < 50; i++) e.candidates('woxihuanxuexizhongwen');
   assert.ok((performance.now() - t0) / 50 < 20, 'a keystroke stays far below a frame');
-  // Single-letter syllables like n/m/r fall back to partial prefix matching instead of empty lists.
   assert.ok(e.candidates('n').items.length > 0, 'typing n shows candidates without needing another letter');
   assert.ok(e.candidates('m').items.length > 0, 'typing m shows candidates');
-  // Multi-sense definitions: 妈 includes mom and mother (not just bare "ma").
   const ma = e.lookup('妈').entries[0]?.gloss || [];
   assert.ok(ma.includes('mother') && ma.includes('mom'), `妈 glosses: ${ma.join(', ')}`);
   const ta = e.lookup('他').entries[0]?.gloss || [];

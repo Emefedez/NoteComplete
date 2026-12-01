@@ -1,5 +1,3 @@
-// Small Word, OpenDocument, Excel and CSV files built in code, for the reader's office
-// import tests (apps/reader/office.test.mjs, tools/office_import_e2e.mjs).
 import { createRequire } from 'node:module';
 import { crc32, deflateRawSync } from 'node:zlib';
 
@@ -7,7 +5,6 @@ const require = createRequire(new URL('../../apps/reader/package.json', import.m
 export const XLSX = require('xlsx');
 export const mammoth = require('mammoth');
 
-// A zip archive: stored entries, or deflated ones (as office files usually are).
 export function zip(files, { deflate = true } = {}) {
   const parts = [], central = [];
   let offset = 0;
@@ -42,7 +39,6 @@ export function docx({ image = null } = {}) {
     p('Segundo punto', '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'),
     `<w:tbl><w:tr><w:tc>${p('Mes')}</w:tc><w:tc>${p('Total')}</w:tc></w:tr><w:tr><w:tc>${p('Marzo')}</w:tc><w:tc>${p('1|200')}</w:tc></w:tr></w:tbl>`,
     `<w:p><w:hyperlink r:id="rLink"><w:r><w:t>Sitio</w:t></w:r></w:hyperlink></w:p>`,
-    // A picture (a one-pixel PNG, say), inline, with a description.
     ...(image ? [`<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="990000" cy="792000"/><wp:docPr id="1" name="Imagen 1" descr="Esquema del circuito"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="a.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`] : []),
   ].join('');
   const files = {
@@ -61,7 +57,6 @@ export function docx({ image = null } = {}) {
   return zip(files);
 }
 
-// content.xml of a small OpenDocument text, written by hand.
 export const ODT_CONTENT = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
  <office:automatic-styles>
@@ -105,7 +100,6 @@ export function odt({ pictures = {} } = {}) {
   });
 }
 
-// A workbook with two sheets, as .xlsx or .ods.
 export function workbook(bookType = 'xlsx') {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Producto', 'Precio', 'Fecha'], ['Lápiz', 1.5, new Date(Date.UTC(2026, 2, 14))], ['Goma | blanda', 0.75, '']]), 'Ventas');

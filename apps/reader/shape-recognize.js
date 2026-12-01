@@ -1,7 +1,3 @@
-// A pen stroke as a clean shape (docs/SHAPES-TABLES-MATH.md, S2): line, arrow, rectangle or
-// square, ellipse or circle, triangle, star. Pure: points in page units in, a shape out
-// ({kind, start, end, rotation}: the shape's box in its own frame and the angle in degrees
-// it is turned by about its centre), or null when the stroke is not clearly one.
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const DEG = 180 / Math.PI;
 
@@ -10,7 +6,6 @@ function pathLength(points) {
   for (let i = 1; i < points.length; i++) total += dist(points[i - 1], points[i]);
   return total;
 }
-// `n` points evenly spaced along the stroke, so fast and slow parts weigh the same.
 export function resample(points, n = 64) {
   const length = pathLength(points);
   if (!(length > 0)) return [points[0]];
@@ -37,9 +32,6 @@ function diagonal(points) {
   for (const [x, y] of points) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   return Math.hypot(x1 - x0, y1 - y0);
 }
-// The stroke without what the hand adds at its ends: the jitter while the pen is held still
-// to snap (a cluster of points round where it stops, which a line or an arrow head would
-// otherwise count as length and turns) and the little tick where the pen lands.
 function steady(points, diag) {
   const reach = Math.min(Math.max(5, 0.04 * diag), 0.2 * diag);
   let end = points.length - 1;
@@ -47,16 +39,13 @@ function steady(points, diag) {
   let start = 0;
   while (start < end - 1 && dist(points[start + 1], points[0]) <= reach) start++;
   const kept = points.slice(start, end + 1);
-  // The held end is where the pen came to rest: the middle of the cluster.
   const rest = points.slice(end);
   kept[kept.length - 1] = rest.reduce((s, p) => [s[0] + p[0] / rest.length, s[1] + p[1] / rest.length], [0, 0]);
-  // Tremor: points closer together than a hair's width add nothing but noise.
   const hair = Math.max(0.5, 0.008 * diag), out = [kept[0]];
   for (let i = 1; i < kept.length - 1; i++) if (dist(kept[i], out.at(-1)) >= hair) out.push(kept[i]);
   out.push(kept.at(-1));
   return out;
 }
-// Convex hull, counter-clockwise in page coordinates (monotone chain).
 function hull(points) {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return p;
@@ -80,8 +69,6 @@ function area(polygon) {
   }
   return Math.abs(s) / 2;
 }
-// The smallest rectangle around the hull (one of its sides lies on a hull edge): centre,
-// size along and across `angle` (radians).
 function minAreaRect(h) {
   let best = null;
   for (let i = 0; i < h.length; i++) {
@@ -100,7 +87,6 @@ function minAreaRect(h) {
   }
   return best;
 }
-// Douglas–Peucker on an open polyline.
 function simplify(points, eps) {
   if (points.length < 3) return points;
   let far = 0, index = 0;
@@ -113,15 +99,11 @@ function simplify(points, eps) {
   if (far <= eps) return [a, b];
   return simplify(points.slice(0, index + 1), eps).slice(0, -1).concat(simplify(points.slice(index), eps));
 }
-// The corners of a closed stroke, in drawing order, and their signed turning angles. The
-// stroke is split at its point farthest from the start, so where it starts is not a corner
-// unless the shape has one there.
 function corners(points, eps) {
   let far = 0;
   for (let i = 1; i < points.length; i++) if (dist(points[i], points[0]) > dist(points[far], points[0])) far = i;
   let v = simplify(points.slice(0, far + 1), eps).slice(0, -1).concat(simplify(points.slice(far), eps));
   if (v.length > 1 && dist(v[0], v.at(-1)) < eps * 2) v.pop();
-  // Merge corners too close together and drop the ones where the stroke hardly turns.
   for (let changed = true; changed && v.length > 2;) {
     changed = false;
     for (let i = 0; i < v.length && v.length > 2; i++) {
@@ -139,19 +121,16 @@ function turnAt(a, b, c) {
   while (t <= -180) t += 360;
   return t;
 }
-// Angle in degrees to the nearest of a set of steps, when within `tolerance`.
 function snapAngle(degrees, step, tolerance) {
   const nearest = Math.round(degrees / step) * step;
   return Math.abs(degrees - nearest) <= tolerance ? nearest : degrees;
 }
 const box = (c, w, h) => ({ start: [c[0] - w / 2, c[1] - h / 2], end: [c[0] + w / 2, c[1] + h / 2] });
-// Sides within 13% of each other become equal (a square, a circle).
 function evenSides(w, h) {
   if (Math.max(w, h) / Math.min(w, h) > 1.13) return [w, h];
   const s = (w + h) / 2;
   return [s, s];
 }
-// A rectangle's angle in (-45°, 45°], with its width and height swapped to match.
 function levelled(rect) {
   let deg = rect.angle * DEG, w = rect.w, h = rect.h;
   while (deg > 45) { deg -= 90; [w, h] = [h, w]; }
@@ -159,8 +138,6 @@ function levelled(rect) {
   return { deg, w, h };
 }
 
-// `strict` (shapes made on lift, without the pen held): only large, clean shapes, and only
-// long straight lines, so handwriting stays handwriting.
 export function recognizeShape(points, { strict = false } = {}) {
   const raw = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0.01);
   if (raw.length < 3) return null;
@@ -174,8 +151,6 @@ export function recognizeShape(points, { strict = false } = {}) {
   const first = clean[0], last = clean.at(-1);
   const r = resample(clean, 64);
 
-  // A line: close to the straight line between its ends all along, and not doubling back
-  // (the length is measured on a coarse copy, so a shaky hand does not add to it).
   const chord = dist(first, last);
   const off = chord > 0 ? Math.max(...clean.map((p) => Math.abs((last[0] - first[0]) * (first[1] - p[1]) - (first[0] - p[0]) * (last[1] - first[1])) / chord)) : Infinity;
   if (off <= (strict ? 0.035 : 0.07) * chord && chord / pathLength(resample(clean, 16)) >= 0.9) {
@@ -187,8 +162,6 @@ export function recognizeShape(points, { strict = false } = {}) {
   const arrow = arrowOf(r, strict);
   if (arrow) return arrow;
 
-  // Everything else is closed: the ends meet, or the pen goes on past the start (then the
-  // part drawn twice is left out).
   const loop = closed(clean, Math.max(bw, bh), strict);
   if (!loop) return null;
   const r2 = resample(loop, 64);
@@ -198,8 +171,6 @@ export function recognizeShape(points, { strict = false } = {}) {
   const { v, turns } = corners(r2, 0.06 * diag);
   const k = v.length, turning = turns.reduce((s, t) => s + t, 0);
 
-  // A star: a pentagram (five sharp corners, turning twice round) or its outline (about ten
-  // corners, far and near the centre in turn).
   const pentagram = k >= 4 && k <= 7 && Math.abs(turning) > 540 && turns.filter((t) => Math.abs(t) > 100).length >= 4;
   let outline = false;
   if (k >= 8 && k <= 12) {
@@ -215,9 +186,6 @@ export function recognizeShape(points, { strict = false } = {}) {
   }
   if (strict && fill < 0.4) return null;
 
-  // A rectangle, an ellipse or a triangle: each is fitted to the stroke and the one whose
-  // outline the stroke follows most closely (both ways round: the stroke stays near the
-  // outline, and the outline is drawn all round) wins, if it is close enough.
   const { deg, w, h: hh } = levelled(rect);
   const angle = deg / DEG;
   const start = { c: rect.c, a: w / 2, b: hh / 2, angle };
@@ -239,17 +207,12 @@ export function recognizeShape(points, { strict = false } = {}) {
   return { kind: best.kind, ...box(fit.c, sw, sh), rotation: level ? 0 : e.deg };
 }
 
-// One stroke: a straight shaft, then a short head at the far end that stays behind the tip.
 function arrowOf(r, strict) {
-  // The tip is where the stroke first gets (nearly) farthest from the start: drawing the head
-  // passes the tip again, and that second pass may be a little farther.
   const far = Math.max(...r.map((p) => dist(p, r[0])));
   let tip = r.findIndex((p) => dist(p, r[0]) >= 0.97 * far);
   while (tip + 1 < r.length && dist(r[tip + 1], r[0]) > dist(r[tip], r[0])) tip++;
   if (tip < r.length * 0.4 || tip > r.length - 4) return null;
   const a = r[0], b = r[tip], shaft = dist(a, b);
-  // Straight: near the line from start to tip all along, and not doubling back (measured on a
-  // coarse copy, as for a line, so a shaky hand does not count as a bend).
   const part = r.slice(0, tip + 1);
   const off = Math.max(...part.map((p) => Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / shaft));
   if (off > (strict ? 0.04 : 0.08) * shaft || shaft / pathLength(resample(part, 20)) < (strict ? 0.96 : 0.9)) return null;
@@ -265,9 +228,6 @@ function arrowOf(r, strict) {
   if (side < 0.045 * shaft) return null;
   return { kind: "arrow", start: a, end: b, rotation: 0 };
 }
-// The closed part of a stroke whose ends meet (a gap of up to a third of its size, a quarter
-// when strict), or which goes on past its start and then follows its own beginning: cut
-// where it comes closest to the start.
 function closed(points, size, strict) {
   if (dist(points[0], points.at(-1)) <= (strict ? 0.25 : 0.35) * size) return points;
   const total = pathLength(points);
@@ -282,10 +242,6 @@ function closed(points, size, strict) {
     if (Math.min(...early.map((q) => dist(points[i], q))) > 0.1 * size) return null;
   return points.slice(0, back + 1);
 }
-// The ellipse or rectangle a stroke follows: starting from the one its smallest rectangle
-// gives, the centre, half sizes and angle are nudged while that brings the outline closer to
-// the stroke (a hand-drawn oval or box seldom fills exactly the box around it: a wobble
-// outwards on one side pushes that box out).
 const toEllipse = (u, v, a, b) => Math.abs(Math.hypot(u / a, v / b) - 1) * Math.sqrt(a * b);
 const toRectangle = (u, v, a, b) => {
   const x = Math.abs(u) - a, y = Math.abs(v) - b;
@@ -324,9 +280,6 @@ function segmentDistance(p, a, b) {
   const t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
-// How far a closed stroke is from a closed outline, as a share of the outline's size: the
-// mean distance from the stroke to the outline plus the mean distance from points all round
-// the outline back to the stroke (so a stroke that leaves out a side does not fit).
 function misfit(stroke, outline) {
   const ring = [...outline, outline[0]], size = Math.sqrt(area(outline));
   if (!(size > 0)) return Infinity;
@@ -338,13 +291,9 @@ function misfit(stroke, outline) {
   const strokeRing = [...stroke, stroke[0]], round = resample(ring, 48);
   const there = stroke.map((p) => near(p, ring)), back = round.map((p) => near(p, strokeRing));
   const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
-  // A tail or a loop off the outline (an "a", a "6") is a short part far from it, which the
-  // means hardly see: the farthest few points count on their own.
   const worst = there.sort((a, b) => b - a)[Math.floor(there.length * 0.05)];
   return Math.max((mean(there) + mean(back)) / 2, worst / 4) / size;
 }
-// The triangle that fits the stroke best: the biggest one on its hull, grown a little about
-// its centre when the corners were drawn round.
 function bestTriangle(h, stroke) {
   const big = biggestTriangle(h);
   if (!big || !(big.area > 0)) return null;
@@ -358,7 +307,6 @@ function bestTriangle(h, stroke) {
   return best;
 }
 function biggestTriangle(h) {
-  // A hull of a hand-drawn stroke has tens of points; fewer are enough to find the corners.
   const p = h.length > 40 ? h.filter((_, i) => i % Math.ceil(h.length / 40) === 0) : h;
   let best = null;
   for (let i = 0; i < p.length; i++)
@@ -369,10 +317,6 @@ function biggestTriangle(h) {
       }
   return best;
 }
-// The core's triangle is isosceles, point up in its box: the corner whose two sides are the
-// most alike is the point, the other two the base; the box turns to match. When the triangle
-// is nearly equilateral, so that any corner could be the point, the one that leaves the base
-// level (or upright) wins.
 function triangleOf(t) {
   let best = null;
   for (let i = 0; i < 3; i++) {
@@ -384,7 +328,6 @@ function triangleOf(t) {
   }
   const { apex, b1, b2 } = best, m = [(b1[0] + b2[0]) / 2, (b1[1] + b2[1]) / 2];
   const width = dist(b1, b2);
-  // Across the base, towards the point: the height is the point's distance from the base line.
   let n = [-(b2[1] - b1[1]) / width, (b2[0] - b1[0]) / width];
   if (n[0] * (apex[0] - m[0]) + n[1] * (apex[1] - m[1]) < 0) n = [-n[0], -n[1]];
   const height = n[0] * (apex[0] - m[0]) + n[1] * (apex[1] - m[1]);
@@ -392,7 +335,6 @@ function triangleOf(t) {
   while (deg > 180) deg -= 360;
   while (deg <= -180) deg += 360;
   const c = [m[0] + n[0] * height / 2, m[1] + n[1] * height / 2];
-  // Pointing down: the same box upside down, with no turn.
   if (Math.abs(Math.abs(deg) - 180) < 1e-9) {
     const { start, end } = box(c, width, height);
     return { kind: "triangle", start: [start[0], end[1]], end: [end[0], start[1]], rotation: 0 };

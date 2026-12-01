@@ -40,7 +40,6 @@ test('pageSvg restores paper colour and embeds the PDF raster when present', asy
     view: { pdf_background: { index: 0 } },
     render: {
       dataset: { paper: '#faf8f2' },
-      // The raster canvas comes first on a PDF page; the page's SVG is found by its tag.
       firstElementChild: { cloneNode: () => { throw new Error('the canvas is not the page'); } },
       querySelector(sel) {
         if (sel === ':scope > svg') return { cloneNode: () => clonedSvg };
@@ -162,7 +161,6 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
   assert.equal(exporter.exportRequest.kind, '');
   assert.ok(closedMenus >= 0);
 
-  // Clicking a tab button inside #exportDialog must not close the dialog.
   const dlg = els.get('exportDialog');
   dlg.open = true;
   const tabBtn = { id: 'exportTabResources', getAttribute: (k) => (k === 'role' ? 'tab' : null), hasAttribute: (k) => k === 'data-export-tab', closest: () => null };

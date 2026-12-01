@@ -1,5 +1,3 @@
-/* The quick menu (quick-menu.js) on the editors' own pages (uml.html, charts.html), which do not
-   load the reader's style.css: the same rules, with the reader's colours given here. */
 :is(.uml-page, .chart-page) { --menu: #fff; --surface: #fff; --fill: #eef0f3; --line: #dce0e5; --ink: #242830; --muted: #626b76; --accent: #245dc4; --accent-soft: #eaf0fc; --radius: 6px; --radius-box: 10px; }
 @media (prefers-color-scheme: dark) { :is(.uml-page, .chart-page) { --menu: #2a2d33; --surface: #24272c; --fill: #30343b; --line: #3b4048; --ink: #e5e8ed; --muted: #a6aeb9; --accent: #91b4ff; --accent-soft: #303e57; } }
 .quick-menu { font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
@@ -18,10 +16,8 @@
 .quick-menu .qm-swatch::before { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 2px #fff6; }
 .quick-menu .qm-swatch[aria-pressed="true"] { background-color: transparent; }
 .quick-menu .qm-swatch[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--menu), 0 0 0 4px var(--accent); }
-/* A crowded ring's items, a little smaller (quick-menu.js layoutSections). */
 .quick-menu .qm-item.qm-compact svg { width: 18px; height: 18px; }
 .quick-menu .qm-item.qm-compact.qm-swatch::before { width: 18px; height: 18px; }
-/* An item's settings, held or right-clicked: change it, hide it, show hidden ones. */
 .quick-menu .qm-item-menu { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 2px; min-width: 180px; max-width: 260px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--menu); box-shadow: var(--shadow-pop); font-size: 13px; }
 .quick-menu .qm-item-menu strong { padding: 2px 8px 4px; font-size: 12px; color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-menu .qm-item-menu > button { min-height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; }

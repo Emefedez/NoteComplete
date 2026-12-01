@@ -19,7 +19,6 @@ test('a download that does not match its checksum is never kept or run', async (
   const dir = await mkdtemp(path.join(os.tmpdir(), 'cf-'));
   await assert.rejects(ensureCloudflared({ dir, platform: 'linux', arch: 'x64', fetch: async () => response(Buffer.from('not cloudflared')) }), /checksum/);
   await assert.rejects(readFile(path.join(dir, 'cloudflared')));
-  // A kept binary changed afterwards is not used: it is downloaded again (and refused here).
   await writeFile(path.join(dir, 'cloudflared'), 'tampered');
   await writeFile(path.join(dir, 'cloudflared.sha256'), `${assetFor('linux', 'x64').sha256} ${'0'.repeat(64)}`);
   let fetched = 0;

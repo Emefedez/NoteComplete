@@ -1,6 +1,3 @@
-// The template module's editor (docs/PREFAB-MODULES-GUIDE.md), built only with the kit: the
-// figure in the middle as it will be on the page, its fields on the right. Every change
-// redraws it; Ctrl Z / Ctrl Shift Z step through the changes.
 import { editorShell, field, textInput, listInput, make } from '../kit/index.js';
 import { normalize, render } from './render.js';
 
@@ -21,7 +18,6 @@ export function open(root, { spec, editing, host }) {
       { keys: 'Esc', does: 'Cancel' },
     ] }],
   });
-  // Undo and redo: whole models as JSON, moved between the two stacks.
   function step(from, to) {
     if (!from.length) return;
     to.push(JSON.stringify(model));
@@ -34,8 +30,6 @@ export function open(root, { spec, editing, host }) {
     model = normalize({ ...model, ...next });
     draw(false);
   }
-  // The canvas always; the panel only after undo/redo (rebuilding it while typing would take
-  // the focus away from the field being typed in).
   function draw(rebuild) {
     shell.canvas.innerHTML = render(model).svg;
     shell.history(past.length > 0, future.length > 0);

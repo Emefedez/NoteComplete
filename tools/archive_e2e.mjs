@@ -1,10 +1,3 @@
-// Browser check of archives (Chromium, after a web build): a zip holding a PDF, a Noteful note
-// and a text file opens in the archive window, all intact; the PDF and the note open from
-// inside it with "archive.zip › path" as their title; a zip with a corrupted entry is reported
-// damaged; a zipped Goodnotes notebook opens as the notebook; a zip of several notebooks
-// (a Goodnotes folder export, one of them inside a nested zip) opens as a group of documents.
-//   node tools/archive_e2e.mjs [screenshots folder]
-// GOODNOTES_ZIP=/path/to/real.goodnotes.zip also opens that file and prints its page count.
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +9,6 @@ import { crc32 } from '../apps/reader/zip.js';
 
 const DIR = process.argv[2] || '';
 const fixture = (name) => fileURLToPath(new URL(`../tests/fixtures/import/${name}`, import.meta.url));
-// A zip with deflated entries (stored when deflate does not help), as zip tools write them.
 function zip(files) {
   const parts = [], central = [];
   let offset = 0;
@@ -43,12 +35,10 @@ const text = Buffer.from('Lista de la compra\n- pan\n- leche\n'.repeat(20));
 const good = zip([{ name: 'Apuntes/Examen wuolah.pdf', bytes: pdf }, { name: 'Apuntes/nota_1linea.noteful', bytes: note }, { name: 'leeme.txt', bytes: text }, { name: 'setup.exe', bytes: Buffer.from('MZ not really') }]);
 const goodPath = path.join(work, 'Curso.zip');
 await writeFile(goodPath, good);
-// The same archive with one byte of the text file changed (its data is deflated: the CRC fails).
 const bad = Buffer.from(good), at = bad.indexOf(Buffer.from('leeme.txt')) + 'leeme.txt'.length + 10;
 bad[at] ^= 0x55;
 const badPath = path.join(work, 'Roto.zip');
 await writeFile(badPath, bad);
-// Goodnotes: one notebook zipped as it is, and a pack of three (one in a zip inside).
 const gnBasic = await readFile(fixture('goodnotes-basic.goodnotes')), gnPdf = await readFile(fixture('goodnotes-pdf.goodnotes'));
 const onePath = path.join(work, 'Mi libreta.goodnotes.zip');
 await writeFile(onePath, gnBasic);
@@ -88,7 +78,6 @@ await p.waitForFunction(() => document.getElementById('title').textContent === '
 await p.locator('.sheet[data-page="0"] .render').waitFor();
 if (DIR) await p.screenshot({ path: `${DIR}/archive-note.png` });
 console.log('· the note opens from inside too');
-// Save file… (web: a download).
 const [download] = await Promise.all([p.waitForEvent('download'), row('leeme.txt').locator('.zip-save').click()]);
 assert.equal(download.suggestedFilename(), 'leeme.txt');
 assert.equal((await readFile(await download.path())).toString(), text.toString());
@@ -106,7 +95,6 @@ await p.click('#zipX');
 await p.setInputFiles('#file', onePath);
 await p.waitForFunction(() => document.getElementById('title').textContent && !document.getElementById('zipWindow').open && document.querySelector('.sheet[data-page="0"] .render'));
 await p.waitForFunction(() => /Mi libreta/.test(document.getElementById('title').textContent));
-// The title shows before the notebook has finished opening: a file chosen meanwhile is ignored.
 await p.waitForFunction(() => /notebook opened as a note/.test(document.getElementById('status').textContent));
 assert.doesNotMatch(await p.textContent('#title'), /\.zip|\.goodnotes/);
 console.log(`· a zipped Goodnotes notebook opens as the notebook: "${await p.textContent('#title')}"`);

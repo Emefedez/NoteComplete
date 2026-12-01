@@ -1,26 +1,8 @@
-// The Chinese dictionary engine (docs/CHINESE-INPUT.md §4.3–4.4, §6.4, §8): pure, used by
-// engine-worker.js and the Node tests. It reads the packs written by tools/build_chinese_data.mjs
-// (container: pack.js) without building an object per entry:
-//
-// ime-*.bin (meta.kind "ime"), rows sorted by the alphabetical rank of their syllables, then tones,
-// then frequency, so every "words whose syllables start with ni, h…" is one contiguous range:
-//   1 nsyl u8           syllables per row
-//   2 keys u16          per syllable: id << 3 | tone (1–5); id indexes meta.syllables (pinyin.js order)
-//   3 fs, 4 ft u16      log2(count + 1) × meta.freqScale from FrequencyWords zh_cn / zh_tw; single
-//                       characters weighted per reading by kHanyuPinlu (so 先 xiān beats 见 xiàn)
-//   5 level u8          HSK 3.0 level 1–6, 7 = 7–9, 0 = none
-//   6 flags u8          1 proper noun / surname, 2 only "variant of", 4 frequency estimated, 8 from the HSK list
-//   7–8 simplified, 9–10 traditional ("" = same as simplified), 11–12 first gloss (≤ 40 chars):
-//                       string columns (u8 lengths in UTF-16 units + UTF-8 blob)
-//   13 index u32        first row per first-syllable rank (rank = position in sorted meta.syllables)
-// chars.bin (kind "chars"): 1 code points u32 sorted, 2 total strokes u8, then string columns in
-//   meta.fields order (u16 lengths + blob): readings "xíng:2943 háng:218 xìng", radical "144.0",
-//   definition, simplified, traditional, variants, decomposition "⿰彳亍", etymology "type|hint|phonetic|semantic".
 import { readContainer } from './pack.js';
 import { segment, fuzzySegment, normalizeToneDigits, markTone, SYLLABLES } from './pinyin.js';
 
 const W_USER = 3, W_SPLIT = 6, WORD_PENALTY = 2, MAX_WORD = 8, UNKNOWN_COST = 30, HALF_LIFE = 30 * 864e5;
-const sc = s => String(s || 's')[0] === 't' ? 't' : 's'; // 's' | 't' | 'simplified' | 'traditional'
+const sc = s => String(s || 's')[0] === 't' ? 't' : 's';
 const isHan = ch => /\p{Script=Han}/u.test(ch);
 const HAN_RUN = /\p{Script=Han}+/gu;
 
@@ -46,7 +28,6 @@ export function decodeChars(bytes) {
   return { meta: m, cps: p.u32(1), strokes: p.u8(2), fields };
 }
 
-// A syllable's rank range: exact ("hao") or every syllable starting with an unfinished one ("h").
 function rankRange(pack, syl, partial) {
   if (!partial) { const r = pack.rankOf.get(syl); return r == null ? null : [r, r]; }
   let lo = -1, hi = -1;
@@ -54,8 +35,6 @@ function rankRange(pack, syl, partial) {
   return lo < 0 ? null : [lo, hi];
 }
 
-// The input as syllables, in up to 4 ways ("xian" → xian | xi'an), each syllable with its rank range,
-// tone and the input length it ends at. rest: trailing letters that fit no syllable.
 export function parseInput(pack, rawInput) {
   const raw = String(rawInput ?? '');
   const input = normalizeToneDigits(raw);
@@ -66,7 +45,6 @@ export function parseInput(pack, rawInput) {
     if (/^['\s]+$/.test(text)) { for (const w of ways) if (w.syls.length) w.syls.at(-1).end = c.index + text.length; continue; }
     const m = /^(.*?)([0-5])?$/.exec(text), letters = m[1].toLowerCase(), tone = m[2] == null ? null : +m[2] || 5;
     const last = !chunks.slice(k + 1).some(c => !/^['\s]+$/.test(c[0]));
-    // Letters that fit no syllable end the parse: the longest start that fits is used, the rest kept.
     let cut = letters.length, splits = segment(letters, { partial: last && tone == null, limit: 4 });
     while (!splits && --cut > 0) splits = segment(letters.slice(0, cut), { partial: false, limit: 4 });
     const whole = cut === letters.length, end = whole ? c.index + text.length : c.index + cut;
@@ -93,7 +71,6 @@ export function parseInput(pack, rawInput) {
     if (rest) break;
   }
   const out = ways.filter(w => w.syls.length);
-  // If tone normalization changed string length (e.g. accented é → e2), map full-input end back to raw.length.
   if (!rest && input.length !== raw.length) {
     for (const w of out) if (w.syls.length && w.syls.at(-1).end === input.length) w.syls.at(-1).end = raw.length;
   }
@@ -132,7 +109,6 @@ export function createEngine({ ime, chars = null }) {
   };
   const lfView = (v, script) => script === 't' ? v.lfT : v.lfS;
 
-  // Rows (and extras) whose first syllables match the given ranges/tones exactly in count `len`.
   function matches(seq, len, visit) {
     const first = seq[0];
     let a = pack.index[first.range[0]], b = pack.index[first.range[1] + 1];
@@ -164,7 +140,6 @@ export function createEngine({ ime, chars = null }) {
   }
   const item = (v, script, consumed, extra = {}) => ({ text: display(v, script), pinyin: pinyinOf(v.keys), consumed, level: v.level || 0, gloss: v.gloss || '', sentence: false, ...extra });
 
-  // Best word for syllables i..j of one way (for the sentence).
   function viterbi(syls, script, now) {
     const n = syls.length, best = Array(n + 1).fill(null);
     best[0] = { cost: 0, words: [] };
@@ -186,7 +161,6 @@ export function createEngine({ ime, chars = null }) {
     script = sc(script);
     const rawLen = String(input ?? '').length;
     const { ways, rest } = parseInput(pack, input);
-    // One item per written form and coverage: the best-scoring reading of it (的 de5 over di1).
     const found = new Map();
     const collect = (list, penaltyOffset = 0, extra = {}) => {
       list.forEach((way, wi) => {
@@ -203,7 +177,6 @@ export function createEngine({ ime, chars = null }) {
       });
     };
     collect(ways);
-    // Typo-tolerant fallback when exact parsing failed, left trailing letters, or found no full-input match.
     const hasExactFull = !rest && ways.length > 0 && [...found.values()].some((it) => it.consumed >= rawLen);
     let fuzzyWays = [];
     if (!hasExactFull && rawLen >= 2) {
@@ -212,8 +185,6 @@ export function createEngine({ ime, chars = null }) {
     }
     if (!ways.length && !fuzzyWays.length) return { reading: '', rest: String(input), items: [] };
     let items = [...found.values()].sort((a, b) => b.consumed - a.consumed || (a.fuzzy ? 1 : 0) - (b.fuzzy ? 1 : 0) || b.score - a.score);
-    // The sentence: the cheapest path over the whole input (any way of splitting it), shown
-    // when it has several words.
     let best = null;
     const sentenceWays = (!rest && ways.length) ? ways : fuzzyWays;
     sentenceWays.forEach((way, wi) => {
@@ -235,7 +206,6 @@ export function createEngine({ ime, chars = null }) {
     };
   }
 
-  // Written form → best entry per script (for annotate) and all entries (for lookup).
   function forms() {
     if (formMap) return formMap;
     formMap = new Map();
@@ -255,7 +225,6 @@ export function createEngine({ ime, chars = null }) {
     return best?.x || null;
   }
 
-  // Han runs → words, each with the reading of its most frequent entry (no tone sandhi).
   function annotate(text, { script = 's' } = {}) {
     script = sc(script);
     const out = [], total = pack.logTotal[script === 't' ? 't' : 's'];
@@ -302,7 +271,6 @@ export function createEngine({ ime, chars = null }) {
     };
   }
 
-  // Character → rows of multi-character words containing it, built on first use.
   function wordsWith(text, script, max = 30) {
     if (!reverse) {
       reverse = new Map();
@@ -331,8 +299,6 @@ export function createEngine({ ime, chars = null }) {
     return out;
   }
 
-  // Extra words: installed HSK expansions and the user's own words.
-  // rows: [{simp, trad, n: "ni3 hao3", gloss, level, user?}]
   function keysOf(n) {
     const keys = [];
     for (const s of String(n).toLowerCase().replace(/u:|v/g, 'ü').trim().split(/\s+/)) {
@@ -363,8 +329,6 @@ export function createEngine({ ime, chars = null }) {
     for (const x of extras) { const k = pack.rankById[x.keys[0] >> 3]; if (!extraBuckets.has(k)) extraBuckets.set(k, []); extraBuckets.get(k).push(x); }
   }
   let expansionRows = [], storedWords = [];
-  // A sequence chosen twice that the dictionary lacks as one word becomes one (§4.6): chosen rows
-  // with `word` (its numbered pinyin) and count ≥ 2.
   function refreshUser() {
     userWords = [...storedWords, ...[...user.values()].filter(c => c.word && c.count >= 2).map(c => { const h = c.key.split(':')[2]; return { simp: h, trad: h, n: c.word, user: true }; })];
     setExtras(expansionRows);
@@ -372,9 +336,7 @@ export function createEngine({ ime, chars = null }) {
   return {
     pack, candidates, annotate, lookup, charInfo, parseInput: input => parseInput(pack, input),
     hasChars: () => !!charPack, setChars(bytes) { charPack = bytes.meta ? bytes : decodeChars(bytes); },
-    // rows: [{simp, trad, n: "ni3 hao3", gloss, level}] of the installed HSK expansions.
     setExpansions(rows) { expansionRows = rows; setExtras(expansionRows); },
-    // chosen: [{key: "s:ni'hao:你好", count, last, word?}], words: [{hanzi, pinyin: "xiao3 ming2"}]
     setUser({ chosen = [], words = [] } = {}) {
       user = new Map(chosen.map(c => [c.key, c]));
       storedWords = words.map(w => ({ simp: w.hanzi, trad: w.hanzi, n: w.pinyin, user: true }));

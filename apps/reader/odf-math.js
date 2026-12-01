@@ -1,4 +1,3 @@
-// Prefer original TeX when embedded. Writer also produces plain presentation MathML.
 const local = node => node?.name?.split(':').at(-1);
 const children = node => node.children.filter(child => typeof child !== 'string');
 const text = node => typeof node === 'string' ? node : node.children.map(text).join('');

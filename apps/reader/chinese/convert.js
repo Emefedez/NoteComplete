@@ -1,8 +1,3 @@
-// Simplified ↔ traditional (docs/CHINESE-INPUT.md §4.5): OpenCC tables, longest match over
-// phrases first, then characters (头发 → 頭髮, 干部 → 幹部, 以后 → 以後, 皇后 → 皇后). Pure.
-// opencc.bin (tools/build_chinese_data.mjs): per table of meta.tables, keys then values as string
-// columns (u16 lengths + UTF-8 blob); a value lists alternatives separated by spaces, OpenCC's
-// default first.
 import { readContainer } from './pack.js';
 
 export function decodeOpenCC(bytes) {
@@ -23,8 +18,6 @@ export function decodeOpenCC(bytes) {
   return { s2t: pair('STPhrases', 'STCharacters'), t2s: pair('TSPhrases', 'TSCharacters') };
 }
 
-// The text in parts: converted runs and characters with their alternatives (for the convert
-// dialog, which underlines a character that still has several targets).
 export function convertParts(text, direction, tables) {
   const t = tables[direction];
   if (!t) throw new Error(`unknown direction ${direction}`);

@@ -1,7 +1,4 @@
-// Pinyin rules: syllables, normalisation, tone marks, segmentation (docs/CHINESE-INPUT.md §4.2).
-// Pure: main thread, module worker and Node. ü is always written "ü" (never v or u:).
 
-// Stable order: a syllable's id is its index here. Packs store these ids; only append, never reorder.
 export const SYLLABLE_LIST = Object.freeze((
   'a o e ê ai ei ao ou an en ang eng er ' +
   'ba bo bai bei bao ban ben bang beng bi bie biao bian bin bing bu ' +
@@ -30,14 +27,12 @@ export const SYLLABLE_LIST = Object.freeze((
   'm n ng hm hng r yai cei sei kiu biang'
 ).split(' '));
 export const SYLLABLES = new Set(SYLLABLE_LIST);
-// Syllables almost never meant when a split is ambiguous (interjections, erhua, rare readings).
 const RARE = new Set(['m', 'n', 'ng', 'hm', 'hng', 'r', 'ê', 'yai', 'cei', 'sei', 'kiu', 'biang', 'o', 'e', 'lo', 'yo', 'den', 'nun', 'tei', 'pou']);
 const PREFIXES = new Set(SYLLABLE_LIST.flatMap(s => [...s].map((_, i) => s.slice(0, i + 1))));
 const MARKS = ['', '̄', '́', '̌', '̀', ''];
 const TONE_OF = { '̄': 1, '́': 2, '̌': 3, '̀': 4 };
 const VOWELS = 'aeiouüê';
 
-// "Lv3" → "lü3", "u:" / "v" → ü, ü after j q x y written u, NFC, lower case, marks → numbers.
 export function normalise(raw) { return normaliseInfo(raw).text; }
 export function normaliseInfo(raw) {
   const s = String(raw ?? '').normalize('NFC');
@@ -48,7 +43,6 @@ function fixU(s) {
   return s.replace(/u:|v/g, 'ü').replace(/U:|V/g, 'Ü').replace(/([jqxyJQXY])([üÜ])/g, (_, c, u) => c + (u === 'ü' ? 'u' : 'U'));
 }
 
-// ("hao", 3) → "hǎo"; tone 5/0/null → unmarked; keeps an initial capital.
 export function markTone(syl, tone) {
   const s = fixU(String(syl).normalize('NFC'));
   const t = Number(tone);
@@ -57,17 +51,13 @@ export function markTone(syl, tone) {
   let i = low.search(/[aeê]/);
   if (i < 0 && low.includes('ou')) i = low.indexOf('o');
   if (i < 0) for (let k = low.length - 1; k >= 0; k--) if (VOWELS.includes(low[k])) { i = k; break; }
-  if (i < 0) i = low.search(/[mn]/); // m, n, ng, hm, hng
+  if (i < 0) i = low.search(/[mn]/);
   if (i < 0) return s;
   return (s.slice(0, i + 1) + MARKS[t] + s.slice(i + 1)).normalize('NFC');
 }
 
-// Move mid-syllable tone digits to the end of their syllable: "zho1ngwén" → "zhong1wen2",
-// "zhongwe2n" → "zhongwen2", "q1in" → "qin1", "qin1g" → "qing1", "qi1an" → "qian1",
-// "zh1ong" → "zhong1", "ha3o" → "hao3", while keeping "ni3hao", "ma1ne", and "xi1nan" intact.
 export function normalizeToneDigits(text) {
   const s = marksToNumbers(String(text ?? '').normalize('NFC'));
-  // Tokenize into alternating runs of letters, digits, and separators so adjacent digits never mask each other.
   const toks = s.match(/[A-Za-zÜüÊê:]+|[0-5]|[^A-Za-zÜüÊê:0-5]+/g);
   if (!toks || toks.length < 3) return s;
   const isWord = (t) => /^[A-Za-zÜüÊê:]+$/.test(t);
@@ -87,10 +77,6 @@ export function normalizeToneDigits(text) {
     const rightStartsIncomplete = !rightSeg || !SYLLABLES.has(rightFirst) || RARE.has(rightFirst);
     const rightStartsVowel = /^[aeiouüê]/.test(rightLow);
     const nextIsDigit = i + 2 < toks.length && isDigit(toks[i + 2]);
-    // Pick the best coda completing the syllable before the digit: prefer completing the full
-    // single syllable (e.g. "q1in" → "qin1", "q1ing" → "qing1", "qin1g" → "qing1", "qi1an" → "qian1")
-    // while avoiding splits that strand a vowel-initial remainder when a clean consonant-initial
-    // split exists (e.g. "qi2ngan" → "qin2gan" for 情感 rather than "qing2an").
     let bestPick = 0, bestScore = -Infinity;
     const maxTake = Math.min(5, right.length);
     for (let take = 1; take <= maxTake; take++) {
@@ -122,7 +108,6 @@ export function normalizeToneDigits(text) {
   return toks.join('');
 }
 
-// Fast edit-distance <= 1 check (returns 'transpose' | 'sub' | 'insdel' | false).
 function editDist1(a, b) {
   const la = a.length, lb = b.length;
   if (Math.abs(la - lb) > 1) return false;
@@ -130,9 +115,7 @@ function editDist1(a, b) {
     let i = 0;
     while (i < la && a[i] === b[i]) i++;
     if (i === la) return false;
-    // Substitution
     if (a.slice(i + 1) === b.slice(i + 1)) return 'sub';
-    // Adjacent transposition
     return (i + 1 < la && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)) ? 'transpose' : false;
   }
   const [short, long] = la < lb ? [a, b] : [b, a];
@@ -162,7 +145,6 @@ function nearSyllables(piece) {
       for (const cand of SYL_BY_LEN.get(l) || []) {
         const kind = editDist1(piece, cand);
         if (!kind) continue;
-        // Prefer transpositions (xei→xie, hoa→hao, zhnog→zhong), missing g in -on→-ong, or same initial.
         let bonus = 0;
         if (kind === 'transpose') bonus = -6;
         else if (piece + 'g' === cand) bonus = -5;
@@ -179,8 +161,6 @@ function nearSyllables(piece) {
   return hit;
 }
 
-// Typo-tolerant segmentation: finds up to `limit` valid syllable sequences within `maxEdits`
-// single-character typos (e.g. "zhonwen" → [["zhong","wen"]], "nihoa" → [["ni","hao"]]).
 export function fuzzySegment(letters, { limit = 4, maxEdits = 2 } = {}) {
   const src = fixU(String(letters ?? '').normalize('NFC'));
   const low = src.toLowerCase();
@@ -228,7 +208,6 @@ export function fuzzySegment(letters, { limit = 4, maxEdits = 2 } = {}) {
   return out.length ? out.slice(0, limit).map((b) => b.parts) : null;
 }
 
-// A syllable (any case, v / u: allowed) followed by a tone digit: "ni3 hao3, Zhong1guo2" → "nǐ hǎo, Zhōngguó".
 export function numbersToMarks(text) {
   return normalizeToneDigits(text).replace(/([A-Za-zÜüÊê:]+)([0-5])/g, (all, letters, d) => {
     const n = fixU(letters).toLowerCase();
@@ -240,7 +219,6 @@ export function numbersToMarks(text) {
   });
 }
 
-// "nǐ hǎo" → "ni3 hao3"; "Zhōngguó" → "Zhong1guo2". Only words with tone marks change; neutral syllables get no digit.
 export function marksToNumbers(text) {
   return String(text).normalize('NFC').replace(/[\p{L}̀-ͯ]+/gu, word => {
     const d = word.normalize('NFD');
@@ -250,7 +228,6 @@ export function marksToNumbers(text) {
       if (TONE_OF[ch]) tones[base.length - 1] = TONE_OF[ch];
       else base += ch;
     }
-    // Recompose ü / ê while keeping tone positions: map index by index.
     let nfc = '', at = [];
     for (let k = 0; k < base.length; k++) {
       const ch = base[k];
@@ -274,19 +251,16 @@ export function marksToNumbers(text) {
   });
 }
 
-// Continuous pinyin → ranked splits, e.g. "xian" → [["xian"], ["xi","an"]]. "'" is a hard boundary.
-// partial: the last part may be the start of a syllable ("zh", "xia" for xiang). Returns null when nothing fits.
 export function segment(letters, { partial = true, limit = 8 } = {}) {
   const src = fixU(String(letters ?? '').normalize('NFC'));
   const low = src.toLowerCase();
   if (!low || /[^a-zü']/.test(low)) return null;
   const n = low.length;
-  // best[i]: up to `limit` splits of low[0..i) as {parts, cost, cut}; cut = index where the last part starts.
   const best = Array.from({ length: n + 1 }, () => []);
   best[0] = [{ parts: [], cost: 0 }];
   for (let i = 0; i < n; i++) {
     if (!best[i].length) continue;
-    if (low[i] === "'") { // a boundary: carry over, marking that the next part was separated by the user
+    if (low[i] === "'") {
       for (const b of best[i]) push(best[i + 1], { parts: b.parts, cost: b.cost, apos: true }, limit);
       continue;
     }
@@ -299,7 +273,6 @@ export function segment(letters, { partial = true, limit = 8 } = {}) {
         let cost = b.cost + 10;
         if (RARE.has(piece)) cost += 25;
         if (pre) cost += 3;
-        // A vowel-initial syllable right after another syllable needs an apostrophe (xi'an, fang'an).
         if (b.parts.length && !b.apos && /^[aeoê]/.test(piece)) cost += 12;
         push(best[j], { parts: [...b.parts, src.slice(i, j)], cost }, limit);
       }
@@ -314,8 +287,6 @@ function push(list, item, limit) {
   if (list.length > limit) list.length = limit;
 }
 
-// The IME buffer → syllables with tones: "ni3hao" → [{syl:"ni", tone:3}, {syl:"hao", tone:null}].
-// A part that is only the start of a syllable gets partial:true; letters that fit nothing get invalid:true.
 export function splitInput(buffer) {
   const out = [];
   const norm = normalizeToneDigits(buffer);
@@ -337,7 +308,6 @@ export function splitInput(buffer) {
   return out;
 }
 
-// The reading shown while typing: "ni3hao" → "nǐ hao".
 export function readingOf(buffer) {
   return splitInput(buffer).map(s => markTone(s.syl, s.tone)).join(' ');
 }

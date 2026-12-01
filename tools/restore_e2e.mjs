@@ -1,9 +1,3 @@
-// Browser check of reopening documents after a restart for an update (Chromium, after a web
-// build). The desktop bridge (preload.cjs notecompleteRestore, main.js session.js) is stood in
-// for: one tab asks the reader for its state (window.notecompleteSession), another starts with
-// it. An edited note comes back on its page with its unsaved changes; a saved note reopens
-// from Recent as saved.
-//   node tools/restore_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 const server = await startReader({ port: 0 });
@@ -28,7 +22,6 @@ assert.equal(await strokes(p), 1);
 const state = await p.evaluate(() => window.notecompleteSession());
 assert.ok(state.entryKey && state.slot && state.page === 2);
 await p.close();
-// "After the restart": a fresh page whose desktop bridge hands back that state.
 const q = await ctx.newPage(); q.on('pageerror', (e) => errors.push(e.message));
 await q.addInitScript((st) => { window.notecompleteRestore = { take: async () => st }; }, state);
 await openReader(q, server.origin);
@@ -39,7 +32,6 @@ const info = await q.evaluate(() => ({ title: document.getElementById('title').t
 console.log('· an edited note comes back on its page, with its unsaved changes');
 assert.equal(info.page, '3');
 assert.ok(info.dirty, 'unsaved, as before the restart');
-// A saved note with nothing unsaved: reopened from Recent, no automatic save.
 const r = await ctx.newPage(); r.on('pageerror', (e) => errors.push(e.message));
 await r.addInitScript((st) => { window.notecompleteRestore = { take: async () => st }; }, { ...state, slot: '', page: 0 });
 await openReader(r, server.origin);

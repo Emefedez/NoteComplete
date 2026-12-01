@@ -1,6 +1,3 @@
-// Maps (activity 6: anagrams, related words, the graph as a map of maps) and graphs
-// (activity 7: predecessors, regular, connected from a vertex, a path between two vertices,
-// is a list a cycle, connected components).
 import { lineFinder, normalizeGraph, placed, adjacency, edgeKey, randomGraph, startOf, rng } from './common.js';
 
 const words = (text) => String(text || '').split(/[\s,;]+/).filter(Boolean).slice(0, 24);
@@ -91,7 +88,6 @@ export const relatedWords = {
       }
     }
     const edges = [];
-    // Edges come from the keys shared by more than one word.
     for (const [key, group] of sets) {
       if (group.length < 2) continue;
       for (const a of group) for (const b of group) {
@@ -106,7 +102,6 @@ export const relatedWords = {
   },
 };
 
-// ── Graphs ──
 const DIRECTED = {
   nodes: [{ id: 'A', x: 40, y: 120 }, { id: 'B', x: 160, y: 40 }, { id: 'C', x: 160, y: 200 }, { id: 'D', x: 290, y: 40 }, { id: 'E', x: 290, y: 200 }, { id: 'F', x: 410, y: 120 }],
   edges: [{ from: 'A', to: 'B' }, { from: 'A', to: 'C' }, { from: 'B', to: 'D' }, { from: 'C', to: 'D' }, { from: 'D', to: 'F' }, { from: 'E', to: 'C' }, { from: 'F', to: 'E' }],
@@ -204,7 +199,6 @@ const dfsHelper = `private static <T, E> void dfs(Graph<T, E> graph, Vertex<T> v
     if (!visited.contains(adjacent)) dfs(graph, adjacent, visited);
   }
 }`;
-// A depth-first visit that steps at the helper's lines; `colour` marks each visited vertex.
 function visit(t, adj, at, start, visited, { colour = 'visited', label = null } = {}) {
   const go = (v) => {
     t.call('dfs', v);
@@ -431,7 +425,6 @@ export const mapOfMap = {
     const g = t.graph('graph', { nodes: [], edges: [], directed: true }, { label: 'the graph it is' });
     let edgeCount = 0;
     const text = (m) => `{${[...m].map(([k, v]) => `${k}=${v}`).join(', ')}}`;
-    // Vertices on a circle, placed again as they come and go.
     const draw = () => ids.forEach((id, i) => g.moveNode(id, 170 + 120 * Math.cos(-Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, ids.length)), 130 + 100 * Math.sin(-Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, ids.length))));
     t.step('An empty graph: an empty map', { line: mAt('private Map<Vertex<T>, Map<Vertex<T>, E>> mapOfVertices') });
     for (const line of ops.split(/\n|;/).map((l) => l.trim()).filter(Boolean)) {

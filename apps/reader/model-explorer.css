@@ -1,6 +1,3 @@
-/* Model Explorer side panel (Visual Paradigm-style) and rename-everywhere dialogs.
-   Uses NoteComplete's CSS variables (--surface, --bg, --ink, --muted, --line, --accent,
-   --accent-soft) so it adapts cleanly to light and dark themes. */
 
 #modelExplorerPanel {
   width: 276px;
@@ -261,7 +258,6 @@
 }
 
 .me-occs {
-  /* Rows as wide as the panel, not their text: long names end in … and slide on hover. */
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   margin: 1px 0 4px 18px;
@@ -331,7 +327,6 @@
   color: var(--muted);
 }
 
-/* Rename-everywhere & rename-scope modal dialogs */
 dialog.me-dialog {
   width: min(400px, calc(100vw - 32px));
   padding: 0;

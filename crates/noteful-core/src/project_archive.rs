@@ -1,9 +1,3 @@
-//! `.nfedit` version 13: the project as a tar archive (the container `.notecomp` uses) instead of
-//! one JSON text. `manifest.json` is the project JSON of versions 1–12 with format
-//! `notecomplete-project`, without the files it would carry as Base64; those are members:
-//! `note.noteful` (the Noteful archive the history applies to), `origin` (the file an imported
-//! note came from, unchanged) and `audio/N` (the Nth added recording). Versions 1–12 still open:
-//! both forms fill the same project (editor.rs `from_project`).
 use crate::editor::{Project, ProjectExportOptions};
 use crate::{Editor, Error, Result};
 use std::io::Read;
@@ -14,7 +8,6 @@ const MANIFEST: &str = "manifest.json";
 const NOTE: &str = "note.noteful";
 const ORIGIN: &str = "origin";
 
-/// Whether `data` is a v13 project archive (a tar whose manifest says so).
 pub fn is_project_archive(data: &[u8]) -> bool {
     crate::is_notecomplete(data)
         && manifest(data).is_some_and(|m| m["format"].as_str() == Some(FORMAT))
@@ -40,7 +33,6 @@ fn pack(
     audio: &[&[u8]],
 ) -> Result<Vec<u8>> {
     project.format = FORMAT.to_owned();
-    // With Chinese settings 14, so an app that cannot keep them says so instead of failing.
     project.version = if project.chinese.is_empty() {
         VERSION
     } else {
@@ -62,7 +54,6 @@ fn pack(
 }
 
 impl Editor {
-    /// The project as a v13 archive: what a `.nfedit` file holds.
     pub fn save_project_archive(&self) -> Result<Vec<u8>> {
         let audio: Vec<&[u8]> = self.added_audio.iter().map(|(_, b)| b.as_slice()).collect();
         pack(
@@ -72,7 +63,6 @@ impl Editor {
             &audio,
         )
     }
-    /// `export_filtered_project` as a v13 archive.
     pub fn export_filtered_project_archive(
         &self,
         options: ProjectExportOptions,
@@ -90,7 +80,6 @@ impl Editor {
             &audio,
         )
     }
-    /// Opens a v13 archive.
     pub fn open_project_archive(data: &[u8]) -> Result<Self> {
         let invalid = |e: std::io::Error| Error::new(0, format!("Not a NoteComplete project: {e}"));
         let mut project: Option<Project> = None;

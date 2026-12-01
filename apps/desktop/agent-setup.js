@@ -1,10 +1,3 @@
-// Connects the user's own AI tools (Claude Code, Codex, Antigravity, OpenCode, Muse Code)
-// to NoteComplete's notes, with no separate install: the app ships the
-// `noteful` MCP server, copies it to a stable place (an AppImage mounts at a new
-// path on every launch) and registers it with each tool the way that tool
-// expects: its own `mcp add` command, or OpenCode's config file. Nothing runs
-// without the user asking, and the exact commands are shown so they can be run
-// by hand instead.
 import { execFile } from 'node:child_process';
 import { chmod, copyFile, cp, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -21,7 +14,6 @@ export const TOOLS = {
   muse: { label: 'Muse Code' },
 };
 
-// Where each AI harness discovers user-level skills.
 export function skillTargets(tool, home = homedir()) {
   if (tool === 'claude') return [path.join(home, '.claude', 'skills')];
   if (tool === 'codex') return [path.join(home, '.codex', 'skills')];
@@ -71,7 +63,6 @@ export async function installSkillsFor(tool, { skillsDir, home = homedir() } = {
     if (i === 0) {
       dirs.push(dir);
     } else {
-      // Secondary target (e.g. ~/.gemini/skills for Antigravity) is populated when its parent exists.
       const parentExists = await stat(path.dirname(dir)).then((s) => s.isDirectory()).catch(() => false);
       if (parentExists) dirs.push(dir);
     }
@@ -93,8 +84,6 @@ function normalizeAiFormat(value, legacyPreferMd) {
   return 'both';
 }
 
-// Shared MCP preferences stored in <userData>/mcp-settings.json so both the
-// desktop app UI and the `noteful mcp` Rust binary read the same settings.
 export async function readMcpSettings(file) {
   try {
     const raw = await readFile(file, 'utf8');
@@ -125,7 +114,6 @@ export async function writeMcpSettings(file, patch = {}) {
   return next;
 }
 
-// The bundled server, copied where its path does not change between launches.
 export async function stableBinary({ bundled, folder }) {
   const name = path.basename(bundled);
   const target = path.join(folder, name);
@@ -133,7 +121,6 @@ export async function stableBinary({ bundled, folder }) {
   const to = await stat(target).catch(() => null);
   if (!to || to.size !== from.size || to.mtimeMs < from.mtimeMs) {
     await mkdir(folder, { recursive: true });
-    // Copy beside it, then rename: a running agent may hold the old file open.
     const temp = `${target}.new`;
     await copyFile(bundled, temp);
     await chmod(temp, 0o755);
@@ -142,7 +129,6 @@ export async function stableBinary({ bundled, folder }) {
   return target;
 }
 
-// The command that registers the server with a tool (its program is the tool's own binary).
 export function addCommand(tool, server) {
   if (tool === 'claude') return ['mcp', 'add', '-s', 'user', SERVER, '--', server, 'mcp'];
   if (tool === 'muse') return ['mcp', 'add', SERVER, '--user', '--', server, 'mcp'];
@@ -156,7 +142,6 @@ export function removeCommand(tool) {
   return null;
 }
 const quote = (s) => (/^[\w./:@=-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
-// What the user could type instead, per tool.
 export function manualSteps(tool, server, program = tool === 'antigravity' ? 'agy' : tool) {
   const args = addCommand(tool, server);
   if (args) return `${program} ${args.map(quote).join(' ')}`;
@@ -164,7 +149,6 @@ export function manualSteps(tool, server, program = tool === 'antigravity' ? 'ag
 }
 const openCodeEntry = (server) => ({ type: 'local', command: [server, 'mcp'], enabled: true });
 
-// OpenCode keeps MCP servers in its JSON config; ours is set, the rest kept.
 export async function connectOpenCode(server, home = homedir()) {
   const dir = path.join(home, '.config', 'opencode');
   const file = path.join(dir, 'opencode.json');
@@ -220,7 +204,6 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
     }
     return { tool: id, installed };
   }
-  // Where a tool's registration points now: the path, '' when registered elsewhere or unknown, or null.
   async function registered(tool, binary) {
     if (tool === 'opencode') return openCodeServer(home);
     if (tool === 'codex') return codexServer(home);
@@ -241,7 +224,6 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
     return ok && new RegExp(`\\b${SERVER}\\b`).test(out) ? (out.includes(server()) ? server() : '') : null;
   }
   return {
-    // Each tool: installed?, connected (to this app's server)?, skillsInstalled?, and the manual step.
     async status() {
       const found = await tools();
       const target = server();
@@ -267,7 +249,6 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
         };
       }));
     },
-    // Register (or re-point) this app's server with one tool and install bundled NoteComplete skills.
     async connect(id) {
       if (!TOOLS[id]) throw Error('Unknown AI tool.');
       const target = server();
@@ -279,7 +260,6 @@ export function agentSetup({ tools, server, skillsDir = null, home = homedir() }
         return { id, file, skills: skills.installed };
       }
       if (!binary) throw Error(`${TOOLS[id].label} was not found. Install it and sign in, then try again.`);
-      // A server registered at another path (an older install) is replaced.
       if ((await registered(id, binary)) != null) await run(binary, removeCommand(id));
       const { ok, out } = await run(binary, addCommand(id, target), 60000);
       if (!ok) throw Error(`${TOOLS[id].label} could not add the server: ${out.split('\n').slice(-3).join(' ').slice(0, 300) || 'no reason given'}`);

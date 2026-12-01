@@ -1,5 +1,3 @@
-// Versions are compared in two packages: the desktop updater (updater.js) and the Android
-// reader (reader android-updates.js). These tests keep the two answers the same.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as desktop from './updater.js';
@@ -23,11 +21,9 @@ test('both agree on which of two versions is newer, for every pair', () => {
     const answer = desktop.newer(a, b);
     assert.equal(answer, android.newer(a, b), `${a} over ${b}`);
     if (answer) newerCount += 1;
-    // Never both ways round.
     assert.ok(!(answer && desktop.newer(b, a)), `${a} and ${b}`);
   }
   assert.ok(newerCount > 50);
-  // The answers themselves, so that the two cannot be wrong together unnoticed.
   for (const [a, b, expected] of [
     ['1.1.68', '1.1.67', true], ['v1.1.68', '1.1.67', true], ['1.1.67', 'v1.1.67', false], ['1.10.0', '1.9.9', true], ['1.9.9', '1.10.0', false],
     ['2.0.0', '1.99.99', true], ['1.1.67', '1.1.67-beta', true], ['1.1.67-beta', '1.1.67', false], ['1.1.67-beta.10', '1.1.67-beta.2', true],

@@ -10,7 +10,6 @@
   <g opacity="0.08" stroke="#fff" stroke-width="1">
     <path d="M0 60h1200M0 120h1200M0 180h1200M0 240h1200"/>
   </g>
-  <!-- Two pages: a slide with handwriting, and a dark night-view page. -->
   <g transform="translate(760 46) rotate(-4)" filter="url(#shadow)">
     <rect width="250" height="190" rx="10" fill="#fff"/>
     <rect x="22" y="22" width="150" height="12" rx="3" fill="#c8d3e6"/>

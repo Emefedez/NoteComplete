@@ -1,23 +1,11 @@
-// The kit's step player (docs/ALGORITHM-ANIMATIONS.md, docs/CHINESE-INPUT.md §7.2): play/pause
-// (Space), step back/forward (← →), first/last (Home/End), speed, a scrubbable timeline and a
-// caption, with prefers-reduced-motion. It owns no picture: `draw(i, t)` draws steps < i done and
-// step i at t ∈ [0, 1] (t = 0 also when i = steps: everything done). Stepping forward animates
-// the step (`duration(i)` ms at 1×); stepping back and scrubbing jump. The algorithms player
-// has the same controls and keys (its own copy, older than this).
-//   const p = stepPlayer(host, { steps: 7, draw, caption: (at) => `Stroke ${at} of 7` });
-//   p.play(); p.go(3); p.replay(); p.setSteps(n); p.destroy();
 import { make, button, selectInput, loadKitStyles } from './shell.js';
 import { icon } from '../../icons.js';
 
 export const SPEEDS = [['0.5', '0.5×'], ['1', '1×'], ['2', '2×'], ['4', '4×']];
 const remembered = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Optional. */ } };
+const keep = (key, value) => { try { localStorage.setItem(key, value); } catch {   } };
 const typing = (t) => t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable=""], [contenteditable="true"]');
 
-// `steps`: how many; `start`: steps done at first (default 0); `duration(i)`: ms of step i at 1×;
-// `gap`: ms between steps while playing; `key`: names the remembered speed; `onChange(at)`.
-// `nextStep(at, { repeating })`: optional custom stepper returning the next step index to animate,
-// or `{ start, wait }` to begin a repeat cycle after `wait` ms, or `null` to finish playback.
 export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n) => `${at} / ${n}`, duration = () => 700, gap = 220, key = 'steps', onChange = null, onStop = null, nextStep = null, keys = true } = {}) {
   loadKitStyles();
   let n = steps, at = Math.max(0, Math.min(n, start)), raf = 0, timer = 0, playing = false, repeating = false;
@@ -55,7 +43,6 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
     playIcon();
   }
   const halt = () => { cancelAnimationFrame(raf); clearTimeout(timer); raf = 0; timer = 0; };
-  // Step `at` animated to its end, then `then()`.
   function animate(then) {
     const i = at, ms = duration(i) / speed;
     if (reduced.matches || ms <= 0) { at = i + 1; paint(); onChange?.(at); then?.(); return; }
@@ -79,7 +66,6 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
       const wait = Math.max(0, Number(planNext.wait ?? 520)) / speed;
       timer = setTimeout(() => {
         if (!playing) return;
-        // Re-check repeat condition right when the beat ends (in case repeat was unchecked during the pause).
         const recheck = nextStep ? nextStep(at, { repeating: true, recheck: true }) : null;
         if (recheck == null) { playing = false; repeating = false; onStop?.(false); playIcon(); return; }
         const startIdx = typeof recheck === 'object' ? recheck.start : recheck;
@@ -109,7 +95,6 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
   }
   function pause() { halt(); playing = false; repeating = false; onStop?.(true); paint(); }
   function go(i) { halt(); playing = false; repeating = false; onStop?.(true); at = Math.max(0, Math.min(n, i)); paint(); onChange?.(at); }
-  // A step pressed while one animates: that one ends at once, the next animates.
   function forward() {
     if (raf) { halt(); at = Math.min(n, at + 1); paint(); onChange?.(at); }
     if (at >= n) return;

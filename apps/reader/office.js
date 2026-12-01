@@ -1,31 +1,16 @@
-// Word, OpenDocument, PowerPoint, spreadsheet, RTF, EPUB, Jupyter notebook and CSV/TSV files
-// turned into Markdown for the text view, as the "jimmy" note converter does. Fidelity is not
-// the aim: headings, paragraphs, lists, tables, links, bold, italic, slides, notes and pictures
-// (kept as files in a folder beside the Markdown) come through; layout does not.
-// Most formats are read directly here; .docx prefers mammoth (with a built-in OOXML fallback)
-// and spreadsheets (.xlsx/.xlsm/.xlsb/.xls/.ods/.fods) use SheetJS. Both libraries (vendor/)
-// and this module are fetched only when such a file is opened.
 import { decodeText } from './text-types.js';
 import { cleanMerges, mergedTableHtml } from './html-table.js';
 import { wrapHighlight } from './md-highlight.js';
 import { odfEquation } from './odf-math.js';
 
-// Big sheets are cut, so the view stays responsive.
 export const MAX_ROWS = 1000, MAX_COLUMNS = 50;
 
-// ---- Markdown text -------------------------------------------------------------------
 
-// Characters the notes renderer would read as formatting ($ is math there).
 export const escapeText = (text) => String(text).replace(/[\\`*_[\]<$~]/g, '\\$&');
-// A paragraph must not start a heading, quote or list by accident.
 const blockStart = (text) => text.replace(/^([#>+-])/, '\\$1').replace(/^(\d+)([.)])/, '$1\\$2');
-// ---- Pictures --------------------------------------------------------------------------
 
-// Pictures found in a document are kept as files in a folder beside the Markdown, "<name>_files",
-// and linked from it, so they show in the text view and travel with a saved copy.
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
 const MAX_IMAGES = 300, MAX_IMAGE_BYTES = 25 * 1048576;
-// The extension for a content type or a file name; null for pictures a browser cannot show (EMF, WMF, TIFF).
 export function imageExtension(typeOrName) {
   const text = String(typeOrName || '').toLowerCase();
   const byType = Object.entries(IMAGE_TYPES).find(([, type]) => type === text.split(';')[0].trim());
@@ -33,12 +18,9 @@ export function imageExtension(typeOrName) {
   const ext = text.match(/\.([a-z0-9]+)$/)?.[1];
   return ext && IMAGE_TYPES[ext] ? (ext === 'jpeg' ? 'jpg' : ext) : null;
 }
-// The folder for a document's pictures: its name without extension, with nothing a file system dislikes.
 export const imageFolder = (name) => `${String(name).replace(/\.[^./\\]+$/, '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '').trim().slice(0, 120) || 'document'}_files`;
-// A path inside a Markdown link: spaces and brackets encoded, slashes kept.
 export const linkPath = (path) => path.split('/').map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
 const imageMarkdown = (alt, path) => `![${escapeText(alt || '').replace(/[\]\n]/g, ' ')}](${linkPath(path)})`;
-// Pictures collected while converting: numbered, the same bytes stored once.
 function imageCollector(folder) {
   const images = [], seen = new Map();
   return {
@@ -59,8 +41,6 @@ const fromBase64 = (b64) => Uint8Array.from(atob(String(b64).replace(/\s+/g, '')
 
 const cellText = (text) => String(text ?? '').replace(/\s*\n\s*/g, ' ').trim();
 
-// Runs of text with their style become Markdown; neighbouring runs styled alike are
-// joined first, so "**a****b**" never happens.
 function inlineMarkdown(runs) {
   const groups = [];
   for (const run of runs) {
@@ -83,11 +63,9 @@ function inlineMarkdown(runs) {
     if (g.mark) body = wrapHighlight(body, g.mark);
     out += lead + body + trail;
   }
-  // A hard break at the very start or end of a paragraph means nothing.
   return out.replace(/^(\s|\\\n)+|(\s|\\\n)+$/g, '').replace(/ +/g, ' ');
 }
 
-// rows: arrays of cell Markdown. The first row is the header, as in a spreadsheet.
 export function tableMarkdown(rows) {
   const width = rows.reduce((n, r) => Math.max(n, r.length), 0);
   if (!width) return '';
@@ -95,18 +73,12 @@ export function tableMarkdown(rows) {
   return [line(rows[0]), `|${' --- |'.repeat(width)}`, ...rows.slice(1).map(line)].join('\n');
 }
 
-// A table that may have merged cells: merges [row, col, rows, cols] as in table.js. With any
-// (that fit the grid), an HTML <table> with rowspan / colspan, which the text view renders
-// (html-table.js); without, a pipe table as always.
 export function tableBlock(rows, merges = []) {
   const width = rows.reduce((n, r) => Math.max(n, r.length), 0);
   const kept = cleanMerges(merges, rows.length, width);
   return kept.length ? mergedTableHtml(rows, kept) : tableMarkdown(rows);
 }
 
-// Places cells that span rows and columns on a grid: rows of { cell, rs, cs } in reading order
-// (covered spots left out, as in HTML). Gives rows of cells with null on covered spots, and the
-// merges.
 export function spanGrid(rows) {
   const grid = [], merges = [], taken = [];
   rows.forEach((row, r) => {
@@ -128,11 +100,7 @@ export function spanGrid(rows) {
   return out;
 }
 
-// rows: plain cell values (a spreadsheet or CSV). Empty rows and columns at the end are
-// dropped, the rest is cut to MAX_ROWS × MAX_COLUMNS with a note saying so.
-// merges: [row, col, rows, cols] from the sheet, kept as merged cells.
 export function gridMarkdown(rows, { totalRows, totalColumns, merges = [] } = {}) {
-  // Loops rather than Math.max(...rows): a CSV can have a million rows.
   const filled = (v) => cellText(v) !== '';
   let count = rows.length, width = 0;
   while (count && !rows[count - 1].some(filled)) count--;
@@ -141,16 +109,13 @@ export function gridMarkdown(rows, { totalRows, totalColumns, merges = [] } = {}
   const allRows = Math.max(totalRows || 0, count), allColumns = Math.max(totalColumns || 0, width);
   const shown = rows.slice(0, Math.min(count, MAX_ROWS)).map((r) => Array.from({ length: Math.min(width, MAX_COLUMNS) }, (_, c) => escapeText(cellText(r[c]))));
   const cut = [];
-  // A sheet's stated size can count formatted but empty cells: only a full cut is a cut.
   if (allRows > MAX_ROWS && count >= MAX_ROWS) cut.push(`the first ${MAX_ROWS} of ${allRows} rows`);
   if (allColumns > MAX_COLUMNS && width >= MAX_COLUMNS) cut.push(`the first ${MAX_COLUMNS} of ${allColumns} columns`);
   const table = tableBlock(shown, merges);
   return cut.length ? `${table}\n\n*Showing ${cut.join(' and ')}.*` : table;
 }
 
-// ---- CSV and TSV -----------------------------------------------------------------------
 
-// RFC 4180: quoted fields may hold the separator, newlines and doubled quotes.
 export function parseDelimited(text, separator = ',') {
   const rows = [];
   let row = [], field = '', quoted = false, i = 0;
@@ -176,7 +141,6 @@ export function parseDelimited(text, separator = ',') {
   if (field !== '' || row.length || quoted) { row.push(field); rows.push(row); }
   return rows;
 }
-// Excel in many languages writes ";" between fields; the first line tells.
 export function guessSeparator(text) {
   const counts = { ',': 0, ';': 0, '\t': 0 };
   let quoted = false;
@@ -191,10 +155,7 @@ export function delimitedMarkdown(text, separator = guessSeparator(text)) {
   return gridMarkdown(parseDelimited(text, separator));
 }
 
-// ---- XML ---------------------------------------------------------------------------------
 
-// A small XML reader (no DOMParser in workers or Node): elements as { name, attrs,
-// children }, text as strings. Lenient with unbalanced closing tags.
 const ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0', mdash: '\u2014', ndash: '\u2013', hellip: '\u2026', lsquo: '\u2018', rsquo: '\u2019', ldquo: '\u201c', rdquo: '\u201d', copy: '\u00a9', reg: '\u00ae', trade: '\u2122', times: '\u00d7', divide: '\u00f7', bull: '\u2022', middot: '\u00b7' };
 const decodeEntities = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
   if (e[0] === '#') {
@@ -241,11 +202,7 @@ const plainTextOf = (node) => {
   return (node.children || []).map(plainTextOf).join('');
 };
 
-// ---- Documents: a shared walk -----------------------------------------------------------
 
-// A dialect says what each element is: kind(node) is 'heading', 'para', 'list', 'table',
-// 'skip', 'block' (a container of blocks) or 'inline'; inline(node, style) gives the style
-// inside an inline element, or { br }, { text }, { note }, { image }, { skip }.
 function documentMarkdown(root, dialect) {
   const notes = [];
   function runs(nodes, style, out) {
@@ -289,11 +246,9 @@ function documentMarkdown(root, dialect) {
       if (text) out.push(blockStart(text));
     };
     for (const n of node.children) {
-      // Spaces count between inline elements only.
       const kind = typeof n === 'string' ? (n.trim() || pending.length ? 'inline' : 'skip') : dialect.kind(n);
       if (kind === 'inline') { pending.push(n); continue; }
       flush();
-      // A heading keeps to one line, without its style's bold.
       if (kind === 'heading') { const text = inline(n, {}).replace(/\\\n/g, ' '); if (text) out.push(`${'#'.repeat(dialect.level(n))} ${text}`); }
       else if (kind === 'para') { const text = inline(n); if (text) out.push(blockStart(text)); }
       else if (kind === 'list') { const text = list(n, depth); if (text) out.push(text); }
@@ -301,7 +256,6 @@ function documentMarkdown(root, dialect) {
         const cells = dialect.rows(n);
         const rows = cells.map((row) => row.map((cell) => (cell ? inline(cell, {}).replace(/\\\n/g, ' ') : '')));
         while (rows.length && rows.at(-1).every((c) => !c)) rows.pop();
-        // Trailing empty cells, often repeated to the page's edge, are not columns.
         let width = rows.reduce((w, r) => Math.max(w, r.length), 0);
         while (width && rows.every((r) => !r[width - 1])) width--;
         const text = tableBlock(rows.map((r) => r.slice(0, width)), cells.merges);
@@ -315,7 +269,6 @@ function documentMarkdown(root, dialect) {
   return (body + (notes.length ? `\n\n${notes.map((t, i) => `[^${i + 1}]: ${t}`).join('\n')}` : '')).trim() + '\n';
 }
 
-// ---- Zip (for .odt, .docx, .pptx, .odp, .epub) -------------------------------------------
 
 async function inflate(data) {
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
@@ -341,7 +294,6 @@ function zipDirectory(bytes) {
 export function zipList(bytes) {
   return zipDirectory(bytes).map((e) => e.name);
 }
-// One file of a zip archive, or null when it has none by that name.
 export async function zipEntry(bytes, name) {
   const target = String(name || '').replace(/^\.\//, '');
   const entries = zipDirectory(bytes);
@@ -358,7 +310,6 @@ async function readZipEntry(bytes, hit) {
   throw Error('Unsupported zip compression.');
 }
 
-// Resolve a relative path inside a zip archive (e.g. from "ppt/slides/slide1.xml" to "../media/image1.png").
 function resolveZipPath(baseFile, relative) {
   const rel = String(relative || '').replace(/\\/g, '/');
   if (!rel) return '';
@@ -382,17 +333,13 @@ function parseRels(xml) {
   return map;
 }
 
-// ---- OpenDocument text (.odt, .fodt) & presentations (.odp) ------------------------------
 
-// Bold, italic and struck-through text styles, and numbered or bulleted list levels, from
-// content.xml's automatic styles and styles.xml's named ones.
 function odfStyles(...trees) {
   const hex = value => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : '';
   const text = new Map(), lists = new Map();
   for (const tree of trees) {
     for (const s of descendants(tree, 'style:style')) {
       const p = find(s, 'style:text-properties')?.attrs || {};
-      // Set when the style says, so "normal" undoes a bold parent.
       const style = {}, weight = p['fo:font-weight'], slant = p['fo:font-style'], strike = p['style:text-line-through-style'];
       if (weight) style.b = weight === 'bold' || Number(weight) >= 600;
       if (slant) style.i = slant === 'italic' || slant === 'oblique';
@@ -451,7 +398,6 @@ function odfDialect(styles, pictures = new Map(), equations = new Map()) {
             const cells = [];
             for (const cell of c.children) {
               if (cell.name !== 'table:table-cell' && cell.name !== 'table:covered-table-cell') continue;
-              // A merged area is its first cell with the spans, then covered cells in its spots.
               const rs = Number(cell.attrs['table:number-rows-spanned']) || 1, cs = Number(cell.attrs['table:number-columns-spanned']) || 1;
               if (cell.name === 'table:table-cell' && rs * cs > 1) merges.push([rows.length, cells.length, rs, cs]);
               const repeat = Math.min(Number(cell.attrs['table:number-columns-repeated']) || 1, MAX_COLUMNS);
@@ -475,7 +421,6 @@ function odfDialect(styles, pictures = new Map(), equations = new Map()) {
         case 'text:span': return { style: { ...style, ...styles.text(n.attrs['text:style-name']) } };
         case 'text:a': return { style: { ...style, href: n.attrs['xlink:href'] } };
         case 'draw:frame': {
-          // Text boxes keep their text; a picture is named by its title or description.
           if (find(n, 'draw:text-box')) return { style };
           const object = find(n, 'draw:object');
           const math = object && (odfEquation(findLocal(object, 'math')) || equations.get(object.attrs['xlink:href']));
@@ -483,7 +428,6 @@ function odfDialect(styles, pictures = new Map(), equations = new Map()) {
           const picture = find(n, 'draw:image');
           if (!picture) return { style };
           let label = plainTextOf(find(n, 'svg:title') || find(n, 'svg:desc')).trim();
-          // Prefab metadata belongs to the figure, outside the visible Markdown caption.
           if (label.startsWith('notecomplete-prefab:')) {
             try { label = JSON.parse(label.slice('notecomplete-prefab:'.length))?.title || ''; }
             catch { label = ''; }
@@ -514,7 +458,7 @@ async function extractOdfEquations(bytes, content, entries) {
     if (!href || /^[a-z][a-z\d+.-]*:|^\/\//i.test(href) || seen.has(href)) continue;
     seen.add(href);
     let path = href;
-    try { path = decodeURIComponent(path); } catch { /* Try the literal archive path. */ }
+    try { path = decodeURIComponent(path); } catch {   }
     const hit = entries.get(`${resolveZipPath('content.xml', path).replace(/\/$/, '')}/content.xml`);
     if (!hit || hit.expanded > 512 * 1024) continue;
     const data = await readZipEntry(bytes, hit).catch(() => null);
@@ -538,7 +482,6 @@ async function extractOdfPictures(bytes, xml, folder) {
   return { collector, pictures };
 }
 
-// { markdown, images }: the pictures of the text, as files under `folder`.
 export async function odtDocument(bytes, folder = 'document_files') {
   const entries = new Map(zipDirectory(bytes).map(e => [e.name, e]));
   const content = await readZipEntry(bytes, entries.get('content.xml'));
@@ -597,12 +540,10 @@ export async function odpDocument(bytes, folder = 'document_files') {
 }
 export async function odpToMarkdown(bytes) { return (await odpDocument(bytes)).markdown; }
 
-// ---- HTML -> Markdown (used by mammoth .docx, .epub, HTML-disguised .doc) ----------------
 
 export function htmlToMarkdown(html) {
   const BLOCK = /^(p|h[1-6]|ul|ol|li|table|thead|tbody|tfoot|tr|td|th|div|blockquote|pre|body|html|section|article|header|footer|figure|figcaption|dl|dt|dd|hr|main|nav|aside)$/i;
   const root = parseXml(html), notes = new Map();
-  // mammoth lists footnotes and endnotes at the end; they become Markdown footnotes, as in .odt.
   const NOTE = /^(foot|end)note-\d+$/;
   (function collect(node) {
     node.children = node.children.filter((c) => {
@@ -630,7 +571,6 @@ export function htmlToMarkdown(html) {
     level: (n) => Number(n.name[1]),
     ordered: (n) => tag(n) === 'ol',
     items: (n) => n.children.filter((c) => tag(c) === 'li'),
-    // Merged cells (colspan, rowspan) take their spots, kept as merges.
     rows: (n) => spanGrid(rowsOf(n).slice(0, MAX_ROWS).map((r) => r.map((cell) => ({ cell, rs: Number(cell.attrs.rowspan) || 1, cs: Number(cell.attrs.colspan) || 1 })))),
     inline(n, style) {
       switch (tag(n)) {
@@ -643,7 +583,6 @@ export function htmlToMarkdown(html) {
           const href = n.attrs.href || '';
           if (notes.has(href.slice(1))) return { note: notes.get(href.slice(1)) };
           if (/^#(foot|end)note-ref-/.test(href)) return { skip: true };
-          // Other links within the document are kept as text.
           return { style: href && !href.startsWith('#') ? { ...style, href } : style };
         }
         default: return { style };
@@ -653,11 +592,7 @@ export function htmlToMarkdown(html) {
   return documentMarkdown(root, dialect);
 }
 
-// ---- Word (.docx, .docm, .dotx): mammoth + built-in OOXML fallback -----------------------
 
-// mammoth: the library (window.mammoth, or require('mammoth') in tests); input as it takes
-// it ({ arrayBuffer } in the browser, { buffer } in Node). Pictures are saved as files under
-// `folder` and linked; { markdown, images }.
 export async function docxDocument(mammoth, input, folder = 'document_files') {
   const collector = imageCollector(folder);
   const convertImage = mammoth.images.imgElement(async (image) => {
@@ -671,8 +606,6 @@ export async function docxDocument(mammoth, input, folder = 'document_files') {
 }
 export async function docxToMarkdown(mammoth, input) { return (await docxDocument(mammoth, input)).markdown; }
 
-// Pure-JS OOXML Word reader: works without mammoth (Strict OOXML, workers, Node, or fallback
-// when mammoth rejects a quirk). Reads word/document.xml, styles, numbering, footnotes and media.
 export async function docxXmlDocument(bytes, folder = 'document_files') {
   const decode = (b) => new TextDecoder().decode(b);
   const rootRels = parseRels((await zipEntry(bytes, '_rels/.rels')) ? decode(await zipEntry(bytes, '_rels/.rels')) : '');
@@ -688,7 +621,6 @@ export async function docxXmlDocument(bytes, folder = 'document_files') {
   const numBytes = await zipEntry(bytes, resolveZipPath(docPath, 'numbering.xml'));
   const fnBytes = await zipEntry(bytes, resolveZipPath(docPath, 'footnotes.xml'));
 
-  // Style ID -> heading level (1..6)
   const headingLevel = new Map();
   if (stylesBytes) {
     for (const s of descendantsLocal(parseXml(decode(stylesBytes)), 'style')) {
@@ -703,7 +635,6 @@ export async function docxXmlDocument(bytes, folder = 'document_files') {
       }
     }
   }
-  // Numbering numId -> level -> ordered?
   const abstractFmt = new Map(), numToAbstract = new Map();
   if (numBytes) {
     const numTree = parseXml(decode(numBytes));
@@ -723,7 +654,6 @@ export async function docxXmlDocument(bytes, folder = 'document_files') {
   }
   const isOrderedNum = (numId, ilvl) => abstractFmt.get(numToAbstract.get(numId))?.get(ilvl) ?? false;
 
-  // Footnotes map
   const footnotes = new Map();
   if (fnBytes) {
     for (const fn of descendantsLocal(parseXml(decode(fnBytes)), 'footnote')) {
@@ -732,7 +662,6 @@ export async function docxXmlDocument(bytes, folder = 'document_files') {
     }
   }
 
-  // Extract linked images lazily on demand
   const collector = imageCollector(folder);
   const picturePaths = new Map();
   for (const [rid, rel] of rels) {
@@ -803,8 +732,6 @@ export async function docxXmlDocument(bytes, folder = 'document_files') {
     return inlineMarkdown(paragraphRuns(p, {}, [])).replace(asHeading ? /\\\n/g : /(?!)/, ' ');
   }
 
-  // gridSpan merges across; vMerge "restart" starts a merge down that the cells below marked
-  // vMerge (continue) join.
   function renderTable(tbl) {
     const rows = [], merges = [], down = new Map();
     for (const tr of tbl.children) {
@@ -897,7 +824,6 @@ export async function docxXmlDocument(bytes, folder = 'document_files') {
   return { markdown: (bodyMd + suffix).trim() + '\n', images: collector.images };
 }
 
-// ---- OLE2 Compound File Binary (for legacy .doc and .ppt) --------------------------------
 
 const CFB_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const isCfb = (bytes) => bytes?.length >= 512 && CFB_MAGIC.every((b, i) => bytes[i] === b);
@@ -918,7 +844,6 @@ export function parseCfb(bytes) {
   const ENDOFCHAIN = 0xfffffffe, FREESECT = 0xffffffff;
   const sectorAt = (s) => (s + 1) * sectorSize;
 
-  // Build FAT sector list from header DIFAT (109 entries) + DIFAT chain
   const fatSectors = [];
   for (let i = 0; i < 109; i++) {
     const s = view.getUint32(76 + i * 4, true);
@@ -936,7 +861,6 @@ export function parseCfb(bytes) {
     difat = view.getUint32(off + per * 4, true);
   }
 
-  // Read FAT
   const entriesPerSector = sectorSize / 4;
   const fat = new Uint32Array(fatSectors.length * entriesPerSector);
   for (let i = 0; i < fatSectors.length; i++) {
@@ -968,7 +892,6 @@ export function parseCfb(bytes) {
     return out;
   };
 
-  // Directory stream
   const dirBytes = readChain(firstDirSector, bytes.length);
   const dirView = new DataView(dirBytes.buffer, dirBytes.byteOffset, dirBytes.byteLength);
   const dirs = [];
@@ -1017,10 +940,8 @@ export function parseCfb(bytes) {
 }
 export function cfbStream(bytes, name) { return parseCfb(bytes).get(name); }
 
-// ---- Legacy Word (.doc) ------------------------------------------------------------------
 
 function cleanDocText(raw) {
-  // Strip Word field codes: \x13 <instruction> [\x14 <visible>] \x15 (nested-safe).
   let out = '';
   const stack = [];
   for (let i = 0; i < raw.length; i++) {
@@ -1031,7 +952,6 @@ function cleanDocText(raw) {
     if (stack.length && !stack.every(Boolean)) continue;
     out += ch;
   }
-  // Convert paragraphs and Word table rows (\x07 separates cells; \x07\x07 ends a row).
   const blocks = [];
   let tableRows = [];
   const flushTable = () => {
@@ -1043,7 +963,6 @@ function cleanDocText(raw) {
   for (const seg of out.split(/[\r\x0c]+/)) {
     if (seg.includes('\x07')) {
       const cells = seg.split('\x07').map((c) => escapeText(c.replace(/[\x00-\x08\x0e-\x1f]/g, '').replace(/\x0b/g, ' ').replace(/\t+/g, ' ').trim()));
-      // Drop trailing empty cell markers from row terminator.
       while (cells.length && cells.at(-1) === '') cells.pop();
       if (cells.length) tableRows.push(cells);
       continue;
@@ -1058,7 +977,6 @@ function cleanDocText(raw) {
 
 export async function docDocument(bytes, folder = 'document_files') {
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 64)).trimStart();
-  // Many .doc files in the wild are actually RTF, DOCX (zip), HTML or plain text.
   if (head.startsWith('{\\rtf')) return { markdown: rtfToMarkdown(bytes), images: [] };
   if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) return docxXmlDocument(bytes, folder);
   if (/^(<!doctype\s+html|<html|<meta\b|<head\b|<\?xml[^>]*>[\s\S]*<(html|w:wordDocument))/i.test(head)) {
@@ -1080,7 +998,6 @@ export async function docDocument(bytes, folder = 'document_files') {
   const cp1252 = new TextDecoder('windows-1252');
   const utf16 = new TextDecoder('utf-16le');
 
-  // Word 97+ piece table (PlcPcd inside Clx in 0Table/1Table).
   if (nFib >= 0x00c1 && word.length >= 0x01aa) {
     const tableStream = cfb.get(flags & 0x0200 ? '1Table' : '0Table');
     const csw = wv.getUint16(32, true);
@@ -1128,7 +1045,6 @@ export async function docDocument(bytes, folder = 'document_files') {
       }
     }
   }
-  // Word 6/95 or fallback: raw text between fcMin and fcMac.
   const fcMin = wv.getUint32(0x18, true), fcMac = wv.getUint32(0x1c, true);
   if (fcMac > fcMin && fcMac <= word.length) {
     return { markdown: cleanDocText(cp1252.decode(word.subarray(fcMin, fcMac))), images: [] };
@@ -1137,7 +1053,6 @@ export async function docDocument(bytes, folder = 'document_files') {
 }
 export async function docToMarkdown(bytes) { return (await docDocument(bytes)).markdown; }
 
-// ---- Rich Text Format (.rtf) -------------------------------------------------------------
 
 const RTF_SKIP_DEST = new Set(['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'headerl', 'headerr', 'headerf',
   'footer', 'footerl', 'footerr', 'footerf', 'listtable', 'listoverridetable', 'revtbl', 'rsidtbl', 'themedata', 'colorschememapping',
@@ -1165,7 +1080,6 @@ export function rtfToMarkdown(input) {
   };
   const flushPara = () => {
     if (inTable) {
-      // Paragraphs inside cells just insert a space until \cell.
       if (curRuns.length) curRuns.push({ t: ' ' });
       return;
     }
@@ -1215,7 +1129,6 @@ export function rtfToMarkdown(input) {
         continue;
       }
       if (c === '*') {
-        // Ignorable destination unless it's \*\fldinst (hyperlinks).
         const ahead = text.slice(idx + 1, idx + 16);
         if (/^\\fldinst\b/.test(ahead)) { cur.fldinst = true; cur.skip = false; inField = true; }
         else cur.skip = true;
@@ -1293,7 +1206,6 @@ export function rtfToMarkdown(input) {
   return (blocks.join('\n\n') || '*This document has no text.*') + '\n';
 }
 
-// ---- PowerPoint (.pptx, .pptm) -----------------------------------------------------------
 
 export async function pptxDocument(bytes, folder = 'document_files') {
   const decode = (b) => new TextDecoder().decode(b);
@@ -1355,7 +1267,6 @@ export async function pptxDocument(bytes, folder = 'document_files') {
     let title = '';
     const blocks = [];
 
-    // Shapes (text boxes & titles)
     for (const shape of descendantsLocal(tree, 'sp')) {
       const ph = [...descendantsLocal(shape, 'ph')][0];
       const phType = ph?.attrs.type || '';
@@ -1380,7 +1291,6 @@ export async function pptxDocument(bytes, folder = 'document_files') {
       if (lines.length) blocks.push(lines.join('\n'));
     }
 
-    // Tables
     for (const tbl of descendantsLocal(tree, 'tbl')) {
       const rows = [];
       const merges = [];
@@ -1389,8 +1299,6 @@ export async function pptxDocument(bytes, folder = 'document_files') {
         const cells = [];
         for (const tc of tr.children) {
           if (typeof tc === 'string' || localName(tc.name) !== 'tc') continue;
-          // A merged area's first cell says gridSpan / rowSpan; the cells it covers (hMerge,
-          // vMerge) are there too, empty.
           const rs = Number(tc.attrs.rowSpan) || 1, cs = Number(tc.attrs.gridSpan) || 1;
           if (rs * cs > 1 && !tc.attrs.hMerge && !tc.attrs.vMerge) merges.push([rows.length, cells.length, rs, cs]);
           const cellLines = tc.attrs.hMerge || tc.attrs.vMerge ? [] : [...descendantsLocal(tc, 'p')].map((p) => drawPara(p, rels).replace(/\\\n/g, ' ')).filter(Boolean);
@@ -1402,7 +1310,6 @@ export async function pptxDocument(bytes, folder = 'document_files') {
       if (md) blocks.push(md);
     }
 
-    // Pictures
     for (const pic of descendantsLocal(tree, 'pic')) {
       const blip = [...descendantsLocal(pic, 'blip')][0];
       const rid = blip?.attrs['r:embed'] || blip?.attrs['r:link'];
@@ -1416,7 +1323,6 @@ export async function pptxDocument(bytes, folder = 'document_files') {
       if (path) blocks.push(imageMarkdown(alt, path));
     }
 
-    // Speaker notes
     for (const rel of rels.values()) {
       if (!/notesSlide$/i.test(rel.type) || !rel.target) continue;
       const nBytes = await zipEntry(bytes, resolveZipPath(sp, rel.target)).catch(() => null);
@@ -1442,7 +1348,6 @@ export async function pptxDocument(bytes, folder = 'document_files') {
 }
 export async function pptxToMarkdown(bytes) { return (await pptxDocument(bytes)).markdown; }
 
-// ---- Legacy PowerPoint (.ppt) ------------------------------------------------------------
 
 export async function pptDocument(bytes, folder = 'document_files') {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) return pptxDocument(bytes, folder);
@@ -1464,14 +1369,14 @@ export async function pptDocument(bytes, folder = 'document_files') {
       const bodyStart = pos + 8, bodyEnd = Math.min(end, bodyStart + recLen);
       if (bodyEnd < bodyStart) break;
       const isContainer = (verInst & 0x0f) === 0x0f;
-      if (recType === 0x03ee && isContainer) { // Slide container
+      if (recType === 0x03ee && isContainer) {
         if (current.length) { slides.push(current); current = []; }
         walk(bodyStart, bodyEnd, depth + 1);
         if (current.length) { slides.push(current); current = []; }
-      } else if (recType === 0x0fa0) { // TextCharsAtom (UTF-16LE)
+      } else if (recType === 0x0fa0) {
         const t = utf16.decode(stream.subarray(bodyStart, bodyEnd));
         if (t.trim()) current.push(t);
-      } else if (recType === 0x0fa8) { // TextBytesAtom (CP1252)
+      } else if (recType === 0x0fa8) {
         const t = cp1252.decode(stream.subarray(bodyStart, bodyEnd));
         if (t.trim()) current.push(t);
       } else if (isContainer) {
@@ -1495,7 +1400,6 @@ export async function pptDocument(bytes, folder = 'document_files') {
 }
 export async function pptToMarkdown(bytes) { return (await pptDocument(bytes)).markdown; }
 
-// ---- EPUB e-books (.epub) ----------------------------------------------------------------
 
 export async function epubDocument(bytes, folder = 'document_files') {
   const decode = (b) => new TextDecoder().decode(b);
@@ -1514,7 +1418,7 @@ export async function epubDocument(bytes, folder = 'document_files') {
   for (const item of descendantsLocal(opf, 'item')) {
     if (item.attrs.id && item.attrs.href) {
       let href = item.attrs.href;
-      try { href = decodeURIComponent(href); } catch { /* keep raw */ }
+      try { href = decodeURIComponent(href); } catch {   }
       manifest.set(item.attrs.id, { path: resolveZipPath(opfPath, href), type: item.attrs['media-type'] || '' });
     }
   }
@@ -1532,13 +1436,12 @@ export async function epubDocument(bytes, folder = 'document_files') {
     const chBytes = await zipEntry(bytes, ch.path).catch(() => null);
     if (!chBytes) continue;
     let html = decode(chBytes);
-    // Extract and rewrite local images referenced by the chapter.
     const imgTargets = new Map();
     for (const m of html.matchAll(/(?:src|xlink:href)\s*=\s*["']([^"']+)["']/gi)) {
       const raw = decodeEntities(m[1]).split('#')[0];
       if (!raw || /^(data:|https?:|mailto:)/i.test(raw) || imgTargets.has(m[1])) continue;
       let decoded = raw;
-      try { decoded = decodeURIComponent(raw); } catch { /* keep raw */ }
+      try { decoded = decodeURIComponent(raw); } catch {   }
       const ext = imageExtension(decoded);
       if (!ext) continue;
       const target = resolveZipPath(ch.path, decoded);
@@ -1557,7 +1460,6 @@ export async function epubDocument(bytes, folder = 'document_files') {
 }
 export async function epubToMarkdown(bytes) { return (await epubDocument(bytes)).markdown; }
 
-// ---- Jupyter Notebooks (.ipynb) ----------------------------------------------------------
 
 export function ipynbDocument(bytes, folder = 'document_files') {
   const nb = JSON.parse(decodeText(bytes));
@@ -1600,9 +1502,7 @@ export function ipynbDocument(bytes, folder = 'document_files') {
 }
 export function ipynbToMarkdown(bytes) { return ipynbDocument(bytes).markdown; }
 
-// ---- Spreadsheets (.xlsx, .xlsm, .xlsb, .xls, .ods, .fods), through SheetJS --------------
 
-// One "##" heading per sheet, then its cells as a table, as formatted in the file.
 export function workbookMarkdown(XLSX, workbook) {
   const parts = [];
   for (const name of workbook.SheetNames) {
@@ -1613,21 +1513,17 @@ export function workbookMarkdown(XLSX, workbook) {
     range.e.r = Math.min(range.e.r, range.s.r + MAX_ROWS - 1);
     range.e.c = Math.min(range.e.c, range.s.c + MAX_COLUMNS - 1);
     const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: true, range });
-    // Merged cells, counted from the first cell shown (gridMarkdown cuts what lies outside).
     const merges = (sheet['!merges'] || []).map(({ s, e }) => [s.r - range.s.r, s.c - range.s.c, e.r - s.r + 1, e.c - s.c + 1]).filter(([r, c]) => r >= 0 && c >= 0);
     parts.push(gridMarkdown(rows, { totalRows: full.e.r - full.s.r + 1, totalColumns: full.e.c - full.s.c + 1, merges }));
   }
   return parts.join('\n\n') + '\n';
 }
 export function readWorkbook(XLSX, bytes) {
-  // sheetRows stops reading a sheet after the rows shown; !fullref keeps its real size.
   return XLSX.read(bytes, { type: 'array', sheetRows: MAX_ROWS, cellFormula: false, cellHTML: false, cellStyles: false });
 }
 
-// ---- Opening a file ------------------------------------------------------------------------
 
 const libraries = {};
-// The UMD builds set a global; a script tag loads them as the Notes editor is loaded.
 function library(file, global, what) {
   if (globalThis[global]) return Promise.resolve(globalThis[global]);
   if (typeof document === 'undefined') return Promise.reject(Error(`The ${what} reader is unavailable here.`));
@@ -1653,8 +1549,6 @@ const NAMES = {
   csv: 'CSV table', tsv: 'TSV table',
 };
 
-// The Markdown shown for an opened office file, e-book, notebook or CSV/TSV table, and its
-// pictures as files under `imageFolder` ({ markdown, images, folder }).
 export async function officeDocument(name, bytes) {
   const ext = String(name).toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
   if (!NAMES[ext]) throw Error('This file type cannot be converted.');
@@ -1666,13 +1560,11 @@ export async function officeDocument(name, bytes) {
     if (ext === 'fodt') return { markdown: odfToMarkdown(decodeText(bytes)), images: [], folder };
     if (ext === 'odp') return { ...(await odpDocument(bytes, folder)), folder };
     if (WORD_XML_EXTS.has(ext)) {
-      // Prefer mammoth in the browser for richer HTML conversion, but fall back cleanly to
-      // our built-in OOXML reader if mammoth fails to load or rejects a dialect (e.g. Strict OOXML).
       const mammothLib = await library('mammoth/mammoth.browser.min.js', 'mammoth', 'Word').catch(() => null);
       if (mammothLib) {
         try {
           return { ...(await docxDocument(mammothLib, { arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }, folder)), folder };
-        } catch { /* Fall through to built-in OOXML reader. */ }
+        } catch {   }
       }
       return { ...(await docxXmlDocument(bytes, folder)), folder };
     }

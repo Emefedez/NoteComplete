@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rubyChars, rubySegments, rubyLabel, toneOf } from './ruby.js';
 
-// annotate("我不知道银行在哪里") as client.js answers it (§15 contract).
 const text = '我不知道银行在哪里';
 const annotations = [
   { start: 0, end: 1, text: '我', pinyin: ['wǒ'], level: 1 },
@@ -23,7 +22,6 @@ test('a reading chosen for one place wins; words below the level stay bare', () 
   assert.equal(rubyChars(text, annotations, { overrides: new Map([[5, 'xíng']]) })[5].pinyin, 'xíng');
   const hard = rubyChars(text, annotations, { minLevel: 2 });
   assert.deepEqual(hard.map(c => c.char).join(''), '银行');
-  // Words of no level (not in HSK) always get pinyin.
   assert.equal(rubyChars('龘', [{ start: 0, end: 1, text: '龘', pinyin: ['dá'], level: 0 }], { minLevel: 6 }).length, 1);
 });
 

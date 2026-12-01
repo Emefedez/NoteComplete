@@ -1,8 +1,3 @@
-// The Select mode of Recent: tick notes (the circle on each card), then act on all of them at
-// once: Export…, Transcribe… or Recognize… (OCR). Transcribe and Recognize hand the ticked notes
-// to their own selection (batch-transcribe.js, batch-ocr.js), which checks what each note can
-// give (recordings, pages) and opens its dialog. Export takes notes, PDFs, Markdown and other
-// files in the same run: each gets the formats that fit its type, and the rest are said.
 import { batchSelection, plural } from './batch-select.js';
 import { download as save } from './download.js';
 
@@ -10,7 +5,6 @@ const NOTE = /\.(noteful|nfedit|notecomp|notecomplete|notepart)$/i;
 const PDF = /\.pdf$/i;
 const TEXT = /\.(md|markdown|txt|rst|adoc|asciidoc|org|html?)$/i;
 
-// What kind of document a Recent entry is, for choosing the exports that fit it.
 export function kindOf(entry) {
   const name = entry?.name || '';
   if (!entry || entry.source === 'web' || entry.source === 'archive') return 'none';
@@ -28,7 +22,6 @@ export const FORMATS = [
   { id: 'original', label: 'The file as kept', hint: 'any file: Markdown, PDF, notes, pictures…', kinds: ['note', 'pdf', 'text', 'file'] },
 ];
 
-// Which formats each chosen entry gets: { jobs: [{ entry, formats }], skipped: [entry] }.
 export function exportPlan(entries, formatIds) {
   const wanted = FORMATS.filter((f) => formatIds.includes(f.id));
   const jobs = [], skipped = [];
@@ -48,7 +41,6 @@ export function setupBatchRecent({ library, status = () => {}, exportNote = null
   const selection = batchSelection({
     doc, status, onEnter,
     ids: { mode: 'recentSelectMode', selectAll: 'recentSelectAll', start: 'recentExportStart', cancel: 'recentSelectCancel' },
-    // One item per note; web links and archive members cannot be exported from here.
     discover: async (entry) => (kindOf(entry) === 'none' ? [] : [{ id: 'note', name: entry.name, detail: '' }]),
     noun: ['file', 'files'],
     startLabel: (notes) => (notes > 0 ? `Export (${notes})…` : 'Export (0)…'),

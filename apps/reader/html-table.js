@@ -1,10 +1,3 @@
-// Tables with merged cells in a Markdown document. Markdown's pipe tables cannot merge cells,
-// so office.js writes such a table as a small HTML <table> with rowspan / colspan, its cells
-// holding Markdown text (HTML-escaped). The Rust core shows raw HTML as text, never as markup;
-// so before rendering, renderMarkdown (rich-text.js) turns each such block back into a pipe
-// table with a marker before it (htmlTablesToPipes), lets the core render the cells as usual,
-// and then gives the rendered table its spans (applyTableMerges). Nothing but table structure
-// and the two span attributes is ever read from the HTML: other tags are dropped, their text kept.
 
 const LIMIT_ROWS = 5000, LIMIT_COLUMNS = 200;
 
@@ -18,8 +11,6 @@ const decodeEntities = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) 
   return ENTITIES[e.toLowerCase()] ?? m;
 });
 
-// Merges [row, col, rows, cols] (as in table.js) that fit the grid, cover 2+ cells and do not
-// overlap one another; the rest are dropped.
 export function cleanMerges(merges, rowCount, columnCount) {
   const taken = new Set(), out = [];
   for (const m of merges || []) {
@@ -34,8 +25,6 @@ export function cleanMerges(merges, rowCount, columnCount) {
   return out;
 }
 
-// How many rows from the top are the header: the first row, and every row a header cell
-// reaches down to.
 export function headerRows(merges) {
   let head = 1;
   for (let grown = true; grown;) {
@@ -45,8 +34,6 @@ export function headerRows(merges) {
   return head;
 }
 
-// rows: arrays of cell Markdown (covered cells may hold anything; they are left out). One line
-// per row, no blank lines, so the whole table stays one HTML block for any Markdown reader.
 export function mergedTableHtml(rows, merges) {
   const width = rows.reduce((n, r) => Math.max(n, r.length), 0);
   if (!width) return '';
@@ -70,8 +57,6 @@ export function mergedTableHtml(rows, merges) {
   return ['<table>', '<thead>', ...rows.slice(0, head).map(line), '</thead>', ...(rows.length > head ? ['<tbody>', ...rows.slice(head).map((row, i) => line(row, i + head)), '</tbody>'] : []), '</table>'].join('\n');
 }
 
-// An HTML table as a grid: { rows: Markdown per cell (covered cells ''), merges, head }, or
-// null when there is no row. Header rows are the <thead> rows (or the first row).
 export function parseHtmlTable(html) {
   const rows = [], spans = [], heads = [];
   let row = null, cell = null, section = '';
@@ -93,7 +78,6 @@ export function parseHtmlTable(html) {
   }
   finishRow();
   if (!rows.length) return null;
-  // Cells go to the next spot not taken by a span from a row above.
   const grid = [], taken = [];
   for (let r = 0; r < rows.length && r < LIMIT_ROWS; r++) {
     grid[r] ||= [];
@@ -123,8 +107,6 @@ const pipeTable = (rows) => {
   return [line(rows[0]), `|${' --- |'.repeat(rows[0].length)}`, ...rows.slice(1).map(line)].join('\n');
 };
 
-// Each HTML <table> block (outside fenced code) becomes a marker paragraph ("<marker>-<n>")
-// and a pipe table with the same cells; tables[n] keeps its merges and header rows.
 export function htmlTablesToPipes(markdown, marker) {
   const lines = String(markdown ?? '').split('\n'), out = [], tables = [];
   let fence = '';
@@ -134,7 +116,6 @@ export function htmlTablesToPipes(markdown, marker) {
     if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = ''; out.push(line); continue; }
     if (f) { fence = f[1]; out.push(line); continue; }
     if (!/^ {0,3}<table[\s>]/i.test(line)) { out.push(line); continue; }
-    // The block runs to </table>, or to a blank line (an unfinished table stays text).
     let end = i;
     while (end < lines.length && lines[end].trim() && !/<\/table\s*>/i.test(lines[end])) end++;
     if (end >= lines.length || !lines[end].trim()) { out.push(line); continue; }
@@ -148,8 +129,6 @@ export function htmlTablesToPipes(markdown, marker) {
   return { text: out.join('\n'), tables };
 }
 
-// After rendering: each marker paragraph goes, and the table after it gets its spans (covered
-// cells removed) and its header rows in <thead> as <th>.
 export function applyTableMerges(root, marker, tables) {
   if (!tables.length) return;
   for (const p of [...root.querySelectorAll('p')]) {

@@ -1,6 +1,3 @@
-// Binary max heaps (activity 4), stored as the course does: an ArrayList from position 1
-// (position 0 holds null), the parent of i at i/2. Insert sifts up; removing the maximum puts
-// the last value at the root and sinks it; heapsort orders a heap built with insert + orderHeap.
 import { lineFinder, ints, clampInt, rng } from './common.js';
 
 const heapCode = `public void add(T value) throws NullPointerException {
@@ -45,7 +42,6 @@ private void sink(int hollow) {
   }
 }`;
 
-// Sift up and sink on a tracked heap, stepping at the lines of `at`.
 function heapOps(t, h, at, extra = () => ({})) {
   const add = (value) => {
     t.call('add', value);

@@ -1,7 +1,3 @@
-/* The prefab kit's styles (docs/PREFAB-MODULES-GUIDE.md): the frame of a module's editor
-   (prefabs/kit/shell.js), and what every editor shares — the panel grips (panel-resize.js) and
-   the pen's hover ring (editor-touch.js). The chart and diagram editors load it too. Colours
-   come from the app's tokens where they are defined, so dark and light follow the app. */
 .pk-editor {
   --k-ink: var(--ink, #242830); --k-muted: var(--muted, #626b76); --k-accent: var(--accent, #245dc4);
   --k-soft: var(--accent-soft, #eaf0fc); --k-line: var(--line, #dce0e5); --k-surface: var(--surface, #fff); --k-chrome: var(--chrome, #f7f8fa);
@@ -41,11 +37,8 @@
 .pk-row > input { flex: 1 1 0; min-width: 52px; }
 .pk-status { min-height: 20px; padding: 3px 10px; font-size: 12px; color: var(--k-muted); border-top: 1px solid var(--k-line); }
 .pk-status.error { color: #b83228; }
-/* A module editor over a note: the whole window under the tab strip. */
 .pk-dialog { position: fixed; inset: var(--modal-top, 0px) 0 0 0; width: 100vw; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--chrome, #f7f8fa); }
 .pk-dialog > .pk-host { height: 100%; }
-/* Narrow (a phone, or a narrow movable window): palette as a row on top, the canvas, the panel
-   under it. Measured on the editor itself, so a small window on a wide screen stacks too. */
 .pk-editor { container-type: inline-size; container-name: pk-editor; }
 @container pk-editor (max-width: 640px) {
   .pk-main, .pk-main.with-palette, .pk-main.with-panel, .pk-main.with-palette.with-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; }
@@ -66,12 +59,10 @@
   .pk-editor .pk-button, .pk-editor select, .pk-editor input[type="text"], .pk-editor input[type="number"] { min-height: 36px; }
 }
 
-/* Shared by every editor: the grip on a side panel's inner edge (panel-resize.js) … */
 .panel-grip { position: absolute; top: 0; bottom: 0; width: 7px; z-index: 3; cursor: col-resize; touch-action: none; }
 .panel-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background .12s; }
 .panel-grip:hover::after, .panel-grip.dragging::after { left: 2px; width: 3px; background: var(--k-accent, var(--c-accent, var(--u-accent, var(--accent, #245dc4)))); }
 body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
-/* Collapsible sidebar edge tab (left/right arrow handle, like the Pages panel tab). */
 .panel-collapse-tab {
   position: absolute; top: 50%; transform: translateY(-50%); z-index: 4;
   display: grid; place-items: center; width: 18px; min-width: 18px; height: 44px; min-height: 44px; padding: 0;
@@ -89,18 +80,14 @@ body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select
 .panel-collapse-tab[data-side="left"] { border-left: 0; border-radius: 0 7px 7px 0; }
 .panel-collapse-tab[data-side="right"] { border-right: 0; border-radius: 7px 0 0 7px; }
 @container pk-editor (max-width: 640px) { .pk-main > .panel-collapse-tab { display: none; } }
-/* … and where a hovering pen points (editor-touch.js). */
 .pen-hover-ring { position: fixed; left: 0; top: 0; z-index: 2147483000; width: 10px; height: 10px; margin: -6px 0 0 -6px; border: 1.5px solid #0a84ff; border-radius: 50%; background: #0a84ff22; pointer-events: none; }
 .pen-hover-ring[hidden] { display: none; }
 
-/* Prefab modules… (prefab-modules-ui.js), a reader dialog. */
 .prefab-modules-dialog { width: min(560px, calc(100vw - 32px)); }
 .prefab-modules-list { display: grid; gap: 2px; max-height: 50vh; overflow: auto; margin: 6px 0 10px; }
 .prefab-module-row { display: flex; align-items: baseline; gap: 10px; padding: 4px 6px; border-radius: 6px; }
 .prefab-module-row:nth-child(odd) { background: color-mix(in srgb, currentColor 5%, transparent); }
 .prefab-module-row.error small { color: #d0453a; }
-/* A movable window over the page (window.js): not modal, dragged by its title bar, resized
-   from its right and bottom edges, kept inside the window. */
 .pk-window { display: flex; flex-direction: column; min-width: 0; overflow: hidden; color: var(--ink, #242830); background: var(--surface, #fff); border: 1px solid var(--line, #dce0e5); border-radius: var(--radius-box, 10px); box-shadow: var(--shadow-dialog, 0 18px 60px #0004); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 .pk-window-head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 2px 4px 2px 12px; border-bottom: 1px solid var(--line, #dce0e5); background: var(--chrome, #f7f8fa); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pk-window.moving .pk-window-head { cursor: grabbing; }
@@ -114,7 +101,6 @@ body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select
 .pk-window.moving, .pk-window.sizing { user-select: none; -webkit-user-select: none; }
 .pk-window.in-tray { display: none !important; }
 .pk-window.pushed { min-width: 0; min-height: 0; }
-/* On a phone (window.js isPhone, phone: 'full'): the whole screen under the tab strip, not moved. */
 .pk-window.pk-phone { border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; box-shadow: none; }
 .pk-window.pk-phone .pk-window-head { cursor: default; }
 .pk-window.pk-phone :is(.pk-window-grip, .pk-window-btn) { display: none; }
@@ -128,11 +114,8 @@ body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select
 .pk-grip-lb { left: 0; bottom: 0; width: 14px; height: 14px; cursor: nesw-resize; }
 .pk-grip-rb { right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 55%, var(--line, #c8ccd2) 55% 62%, transparent 62% 72%, var(--line, #c8ccd2) 72% 79%, transparent 79%); }
 @media (pointer: coarse) { .pk-grip-l, .pk-grip-r { width: 16px; } .pk-grip-t, .pk-grip-b { height: 16px; } .pk-grip-lt, .pk-grip-rt, .pk-grip-lb, .pk-grip-rb { width: 28px; height: 28px; } }
-/* A "window" module's own editor (prefab-host.js) fills its movable window. */
 .pk-module-window .pk-window-body { padding: 0; }
 .pk-module-window .pk-host { flex: 1; min-height: 0; }
-/* The step player (step-player.js): caption, timeline, controls; usable inside an editor or alone
-   (the Chinese look-up panel), so its buttons carry their own look. */
 .pk-step-player { --k-line: var(--line, #dce0e5); --k-accent: var(--accent, #245dc4); --k-soft: var(--accent-soft, #eaf0fc); --k-surface: var(--surface, #fff); display: grid; gap: 4px; outline: none; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 .pk-step-player:focus-visible { box-shadow: 0 0 0 2px var(--k-accent); border-radius: 6px; }
 .pk-step-caption { margin: 0; min-height: 1.45em; text-align: center; }
@@ -146,7 +129,6 @@ body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select
 .pk-step-player .pk-button svg { width: 16px; height: 16px; flex: none; }
 @media (pointer: coarse) { .pk-step-player .pk-button, .pk-step-player select { min-height: 40px; min-width: 40px; justify-content: center; } }
 
-/* Operator / token chip rows (truth table formula builder): wrap, never overflow */
 .pk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .pk-chips .pk-button { min-height: 28px; min-width: 28px; padding: 0 7px; justify-content: center; }
 .pk-preview { display: block; padding: 4px 8px; border-radius: 6px; background: var(--k-soft); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; min-height: 20px; }

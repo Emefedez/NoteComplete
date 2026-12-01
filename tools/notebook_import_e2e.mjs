@@ -1,8 +1,3 @@
-// Browser check of Goodnotes and Notability notebooks (Chromium, after a web build): each
-// fixture in tests/fixtures/import opens as a note through the importer module (pkg/import),
-// takes ink and a prefab, saves as a v13 .nfedit that keeps the notebook as its origin, and
-// reopens with its undo.
-//   node tools/notebook_import_e2e.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -11,7 +6,6 @@ import { chromium, startReader, openReader } from './e2e_common.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (bytes, from, to) => Buffer.from(bytes.subarray(from, to)).toString('latin1');
 
-// The members of a tar, in order: name and bytes.
 function tarMembers(bytes) {
   const out = [];
   for (let at = 0; at + 512 <= bytes.length;) {
@@ -24,8 +18,6 @@ function tarMembers(bytes) {
   }
   return out;
 }
-// A v13 project archive: ustar, manifest.json first, format notecomplete-project, version 13,
-// and its note as a member. Returns the manifest and the member names.
 function assertV13(bytes, label) {
   assert.ok(bytes.length > 1024, `${label}: ${bytes.length} bytes`);
   assert.equal(text(bytes, 257, 262), 'ustar', `${label}: not a tar (starts ${JSON.stringify(text(bytes, 0, 40))})`);
@@ -48,7 +40,6 @@ const errors = [];
 try {
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, acceptDownloads: true });
   ctx.setDefaultTimeout(20000);
-  // The page the helpers below act on (check 6 starts a fresh one).
   let p;
   const freshPage = async () => {
     p = await ctx.newPage();
@@ -65,11 +56,9 @@ try {
   const statusText = (re) => p.waitForFunction((source) => new RegExp(source).test(document.getElementById('status').textContent), re.source)
     .catch(async (e) => { throw Error(`${e.message}\nwanted ${re}; status: ${await p.textContent('#status')}`); });
   const keepFile = async () => {
-    // A newer automatic save of the same note asks first: keep the file.
     await sleep(300);
     if (await p.locator('#recoverDialog[open]').count()) await p.click('#recoverManual');
   };
-  // Open bytes as a file of this name; waits until the app says it opened.
   const openBytes = async (name, bytes) => {
     await p.evaluate(() => { document.getElementById('status').textContent = ''; });
     await p.setInputFiles('#file', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
@@ -87,8 +76,6 @@ try {
     await p.mouse.up();
   };
   const undo = () => p.evaluate(() => document.getElementById('undo').click());
-  // What a save kept in NoteComplete (the web's save target: no file of its own, no picker),
-  // read back from the library as stored.
   const savedCopy = (name, edited = true) => p.evaluate(async ([name, edited]) => {
     const { Library } = await import('./library.js');
     const lib = new Library();
@@ -109,8 +96,6 @@ try {
     return savedCopy(name);
   };
 
-  // Every notebook fixture: it opens as a note (with its PDF pages), takes ink, a text box and
-  // a prefab, saves as a v13 .nfedit that keeps the notebook, and reopens with its undo.
   const notebookOpened = async (name, bytes) => {
     await p.evaluate(() => { document.getElementById('status').textContent = ''; });
     await p.setInputFiles('#file', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
@@ -134,11 +119,9 @@ try {
     await sleep(500);
     const before = await items();
     assert.ok(before > 0, `${file}: the notebook's ink is on the page`);
-    // A notebook PDF (or its paper) is drawn behind the page.
     if (/pdf|notability/.test(file)) await p.waitForSelector('.sheet[data-page="0"] canvas, .sheet[data-page="0"] .pdf-layer, .sheet[data-page="0"] img', { state: 'attached' });
     await stroke(300);
     await waitItems(before + 1);
-    // A prefab on the imported page.
     await p.evaluate(() => document.getElementById('insertGraph').click());
     await p.waitForSelector('.prefab-grid');
     await p.click('.prefab-card:has(strong:text-is("Process states"))');
@@ -165,8 +148,6 @@ try {
     console.log(`· ${file}: opened as a note (${before} items), ink and a prefab added, saved as v13 with the notebook kept, reopened with undo`);
   }
 
-  // Recent covers: a notebook (and a zipped one, as Goodnotes exports them) gets its first
-  // page as its cover once it is open (its own thumbnail stands in before), kept after a restart.
   const coverOf = (name) => p.evaluate(async (name) => {
     const { Library } = await import('./library.js');
     const lib = new Library();

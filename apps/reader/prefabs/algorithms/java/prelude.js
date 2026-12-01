@@ -1,9 +1,5 @@
-// Java subset: classes written in Java itself and loaded before the user's code (quietly: they
-// record no steps). The exception hierarchy, so that user exceptions can extend them and
-// catch clauses match by superclass.
 
 const HIERARCHY = [
-  // [name, superclass, package]
   ['Exception', 'Throwable', 'java.lang'],
   ['Error', 'Throwable', 'java.lang'],
   ['RuntimeException', 'Exception', 'java.lang'],

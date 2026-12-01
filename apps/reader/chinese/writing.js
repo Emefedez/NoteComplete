@@ -1,8 +1,3 @@
-// Writing practice over a deck (docs/CHINESE-INPUT.md §12 phase 6): every character of the
-// deck's Chinese cards written stroke by stroke with practise() (the pen, a finger or the
-// mouse), one after another, with the HSK levels to practise as chips. Missed characters come
-// back once at the end; the result is kept in the practice log (practice.js).
-//   writingPractice(host, { cards, onExit }) → { destroy }
 import { deckHanzi, levelsIn, levelLabel } from './vocab.js';
 import { practise } from './practice.js';
 import { toneOf } from './lookup-panel.js';
@@ -53,7 +48,6 @@ export function writingPractice(host, { cards = [], onExit = null } = {}) {
     progress.textContent = `${done + 1} of ${done + queue.length}${again.size ? ` · ${again.size} again` : ''}`;
     const py = el('span', 'zh-lk-py');
     if (c.pinyin) py.append(el('span', `zh-t${toneOf(c.pinyin)}`, c.pinyin));
-    // The pinyin and the word it comes from; the character itself only as the grey outline.
     prompt.replaceChildren(py, c.level ? el('span', 'zh-lk-level', levelLabel(c.level)) : '');
     drill = practise(stage, { char: c.char, size: Math.min(280, Math.max(180, (host.clientWidth || 320) - 40)), onDone: (r) => {
       const first = !again.has(c.char);

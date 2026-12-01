@@ -7,25 +7,20 @@ import { hideDuplicates, copyKey, copyGroups, copyCount, chooseCopy } from './du
 import { onlyEuroOffice } from './open-with.js';
 import { queueButton, markQueueDone, selectionCheck, updateQueueControls as queueControls } from './queue-controls.js';
 
-// The Drive section of the home screen. show()/hide() follow the home screen:
-// hiding cancels listings, downloads, previews and a pending sign-in.
 export function driveBrowser({ open, client = new DriveClient(), identityLoader = loadGoogleIdentity, authorize = requestDriveAccess, thumbs = null, library = null, onCards = () => {}, queue = null, exportRequest = null }) {
   const $ = id => document.getElementById(id);
   const copies = copyGroups();
   const previews = thumbs || driveThumbnails(client, { library });
   const configKey = 'notecomplete-drive-config-v1', folderKey = 'notecomplete-drive-folder-v1', sessionKey = 'notecomplete-drive-session-v1';
   const stored = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
-  const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage is optional. */ } };
+  const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {   } };
   const config = stored(configKey) || {};
   let identity, controller, generation = 0, loading = false, importing = false, visible = false;
   let everywhere = config.everywhere === true, folder = null, trail = [], nextPage = '', search = 'Noteful', filter = '';
-  // Views to go back to: entering a folder, searching or filtering pushes the view it leaves.
-  // `box` is the search text that produced the current view.
   let history = [], forwardHistory = [], box = '';
   const view = () => ({ trail: [...trail], folder, search, filter, box });
   const push = () => { history.push(view()); if (history.length > 50) history.shift(); forwardHistory = []; };
   $('driveClientId').value = (typeof config.clientId === 'string' ? config.clientId : '') || document.querySelector('meta[name="google-drive-client-id"]')?.content || '';
-  // The site's shared key is the default; a personal key typed here overrides it on this device.
   const siteApiKey = document.querySelector('meta[name="google-drive-api-key"]')?.content?.trim() || '';
   const applyApiKey = () => { client.apiKey = $('driveApiKey').value.trim() || siteApiKey; };
   $('driveApiKey').value = typeof config.apiKey === 'string' ? config.apiKey : '';
@@ -91,7 +86,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     $('driveConnect').disabled = !identity || loading;
     $('driveConnect').textContent = config.connected ? 'Reconnect Google Drive' : 'Connect Google Drive';
     $('driveSignin').hidden = client.connected;
-    // While a public folder is open, the instructions shrink to the connect button.
     $('driveSignin').classList?.toggle('compact', !!folder);
     $('driveScope').hidden = !folder;
     $('driveScope').setAttribute('aria-pressed', String(everywhere));
@@ -102,7 +96,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     $('driveDisconnect').disabled = importing || (!client.token && !loading);
     $('driveFind').disabled = loading || !(folder ? client.ready : client.connected);
     $('driveUseFolder').disabled = !client.ready || loading;
-    // Public access can only browse from a folder link, not search the Drive.
     $('driveRefresh').disabled = !client.ready || loading || (client.publicAccess && !folder);
     const canBack = Boolean(client.ready && (history.length || (folder && !(client.publicAccess && trail.length <= 1))));
     $('driveBack').hidden = !canBack;
@@ -207,7 +200,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
   }
 
   const megabytes = size => `${(Number(size) / 1048576).toFixed(1)} MB`;
-  // Cards whose note has a current copy in the library say so.
   const cards = new Map();
   function badge(entry, file) {
     library?.cached(file).then(hit => {
@@ -218,10 +210,7 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
       entry.append(label);
     }, () => {});
   }
-  // Covers and facts still to load. One that was cancelled (leaving Home) or failed
-  // stays here and is asked for again the next time Home is shown.
   const pending = new Map();
-  // Quick list: covers and facts are not read until cards are shown again.
   let quick = false;
   function load(preview) {
     const job = pending.get(preview);
@@ -241,7 +230,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
       settle();
     });
   }
-  // Same-named items share one card when "One of each" is on (duplicate-copies.js).
   const copyWhere = '';
   globalThis.addEventListener?.('notecomplete:duplicates', () => {
     if (!currentFiles.length) return;
@@ -278,7 +266,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
         preview.alt = '';
         preview.loading = 'lazy';
         button.append(preview, entry);
-        // What the home filters look at; facts arrive after the cover.
         button.note = { name: file.name, modified: Date.parse(file.modifiedTime) || 0, size: Number(file.size) || 0, facts: null };
         pending.set(preview, { file, button, cover: false, facts: false, busy: 0 });
         if (!quick) load(preview);
@@ -347,7 +334,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
       : search ? 'No folders or notes match. Try another name, or clear the box to list the top level of Drive.'
       : 'This level of Drive is empty.');
   }
-  // The folder trail is remembered so the next visit opens straight into it.
   const remember = () => store(folderKey, trail.map(({ id, name, resourceKey, mimeType }) => ({ id, name, resourceKey, mimeType })));
   function enter(file) {
     if (loading) return;
@@ -362,12 +348,11 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
         if (!valid()) return;
         trail = [...saved.slice(0, -1), last]; folder = last; filter = ''; box = ''; $('driveSearch').value = '';
         return fetchList(signal, valid);
-      } catch (error) { if (error.name === 'AbortError') throw error; /* Moved or deleted: search instead. */ }
+      } catch (error) { if (error.name === 'AbortError') throw error;   }
     }
     folder = null; trail = [];
     return fetchList(signal, valid);
   }
-  // The kept copy, or a download kept for next time. onProgress(received, total).
   async function fetchFile(file, signal, onProgress = () => {}) {
     let local = await library?.cached(file).catch(() => null);
     if (local) { await library.touch(library.key(file)); return local; }
@@ -451,7 +436,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
       }, authOpts);
     } catch (error) {
       loading = false; message(error.message); controls();
-      // Missing configuration: reveal the setup fields the message points to.
       if (!$('driveClientId').value.trim()) { $('driveClientId').closest('details').open = true; $('driveClientId').focus?.(); }
     }
   };
@@ -469,12 +453,10 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
   };
   $('driveFind').onclick = () => {
     const value = $('driveSearch').value.trim();
-    // "All Drive" from inside a folder: search names everywhere, folders and notes alike.
     if (folder && everywhere && value) {
       push(); box = value; search = value; filter = ''; trail = []; folder = null; resetList();
       return run((signal, valid) => fetchList(signal, valid));
     }
-    // Inside a folder the same box filters its children; at the top it searches names, or lists the top level when cleared.
     if (value === (folder ? filter : search)) return run((signal, valid) => fetchList(signal, valid));
     push(); box = value;
     if (folder) { filter = value; run((signal, valid) => fetchList(signal, valid)); return; }
@@ -507,12 +489,10 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     resetList(); remember(); run((signal, valid) => fetchList(signal, valid));
     return true;
   }
-  // Back returns to the previous view (before a search, filter or folder); without one it goes up a folder.
   $('driveBack').onclick = back;
   $('driveRefresh').onclick = () => run((signal, valid) => fetchList(signal, valid));
   $('driveMore').onclick = () => run((signal, valid) => fetchList(signal, valid, true));
   controls();
-  // Upload an exported note over its Drive file, asking for write access first.
   async function writeAccess() {
     if (client.canWrite) return;
     identity ||= await identityLoader();
@@ -550,11 +530,10 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     if (on) previews.cancel();
     else if (visible) for (const preview of [...pending.keys()]) load(preview);
   }
-  // For Recent: the newest Drive files with an entry's name in its folder, and fetching one.
   async function newest(entry) {
     const parent = entry.parent || (client.connected ? await client.parentOf(entry.driveId).catch(() => null) : null) || (client.publicAccess ? folder?.id : null);
     if (!parent && !client.connected) return [];
-    if (parent && !entry.parent) { entry.parent = parent; await library?.store.set('entries', entry.key, entry).catch(() => { /* Optional. */ }); }
+    if (parent && !entry.parent) { entry.parent = parent; await library?.store.set('entries', entry.key, entry).catch(() => {   }); }
     return (await client.sameName(entry.name, parent)).filter(f => supportedDriveFile(f));
   }
   function onQueueItemDone(item) {
@@ -566,8 +545,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
       }
     }
   }
-  // Desktop: the app keeps one Drive session for every tab, so a new tab starts signed in and
-  // signing in or out in one tab applies to all (the tokens live in the main process only).
   function adopt(session) {
     try {
       if (session?.read?.access_token) {
@@ -581,9 +558,8 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
         client.clear(); config.connected = false; saveConfig(); controls();
       }
       if (session?.write?.access_token && client.writeToken !== session.write.access_token) client.authorizeWrite(session.write);
-    } catch { /* A stale or malformed session just means signing in again. */ }
+    } catch {   }
   }
-  // Restore an active web/PWA token on launch, or silently refresh the native mobile/desktop session.
   restoreSession();
   const shared = window.notecompleteDrive;
   if (shared?.session) {
@@ -595,7 +571,6 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
   return {
     show, hide, update, trash, setQuick, newest, onQueueItemDone, back, forward, canGoBack, canGoForward,
     fetch: (file, onProgress) => fetchFile(file, undefined, onProgress),
-    // Saving to cloud: the folder trail, write permission and create/upload are reused here.
     writeAccess,
     get client() { return client; },
     get currentFolder() { return folder; },

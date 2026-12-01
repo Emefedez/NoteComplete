@@ -1,5 +1,3 @@
-// The pure parts of the character panel (lookup-panel.js), its entry points (zh-menu.js) and
-// the convert dialog's model (convert-dialog.js).
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, existsSync } from 'node:fs';
@@ -41,7 +39,6 @@ test('meanings by reading, forms and level', () => {
   assert.deepEqual(formsOf({ entries: [{ simp: '发', trad: '發' }, { simp: '发', trad: '髮' }] }, '发'), [{ label: 'Traditional', chars: ['發', '髮'] }]);
   assert.deepEqual(formsOf(HAO, '好'), []);
   assert.equal(lowestLevel({ entries: [{ level: 0 }, { level: 3 }, { level: 2 }] }), 2);
-  // Semicolon-separated glosses split into individual deduplicated senses; char.definition fallback works.
   const split = meaningsOf({ entries: [{ simp: '妈', trad: '媽', pinyin: 'mā', gloss: ['mom; mother; Mom'], level: 1 }] }, '妈');
   assert.deepEqual(split[0].gloss, ['mom', 'mother']);
   const charOnly = meaningsOf({ entries: [], char: { readings: [{ pinyin: 'mā' }], definition: 'mother, mama' } }, '妈');
@@ -61,12 +58,10 @@ test('the character and word at a place', () => {
 });
 
 test('a drawn line back to its text box', () => {
-  // Wrapped: "我喜欢学习中文" drawn as "我喜欢学" + "习中文", then a second paragraph.
   const box = '我喜欢学习中文\n你好', lines = ['我喜欢学', '习中文', '你好'];
   assert.equal(boxIndex(box, lines, 1, 1), 5);
   assert.equal(box[boxIndex(box, lines, 2, 1)], '好');
   assert.equal(boxIndex(box, ['别的'], 0, 0), -1, 'a line the box no longer has');
-  // ruby.js counts each drawn line plus one.
   assert.equal(rubyIndex(lines, 2, 1), 4 + 1 + 3 + 1 + 1);
   assert.equal(rubyIndex(lines, 0, 2), 2);
 });

@@ -18,7 +18,6 @@ test('no saved state: everything is installed (existing users lose nothing, new 
   const s = readPackState(memory());
   assert.deepEqual(s, { v: 1, all: true, packs: {}, off: [], hideMissing: false });
   for (const p of PACKS) assert.equal(packOn(s, p), true, p.id);
-  // Broken or unreadable storage: the same defaults.
   assert.equal(readPackState(memory({ [PACKS_KEY]: '{nope' })).all, true);
   assert.equal(readPackState({ getItem: () => { throw Error('denied'); } }).all, true);
   assert.equal(readPackState(null).all, true);
@@ -51,20 +50,16 @@ test('the tree is tri-state: Everything, packs and prefabs', () => {
   const every = toggleNode(PACKS, new Set(), 'all', true);
   assert.equal(treeState(PACKS, every).all, 'on');
   assert.equal(treeState(PACKS, toggleNode(PACKS, every, 'all', false)).all, 'off');
-  // A pack ticks or clears all its prefabs; a prefab only itself.
   const noCharts = toggleNode(PACKS, every, 'charts', false);
   assert.equal(treeState(PACKS, noCharts).packs.charts, 'off');
   assert.equal(treeState(PACKS, toggleNode(PACKS, noCharts, 'bar', true)).packs.charts, 'some');
 });
 
 test('a pack another one needs comes along, and clearing it clears what needs it', () => {
-  // Ticking Textual analysis ticks Diagrams.
   let sel = toggleNode(PACKS, new Set(), 'textual', true);
   assert.deepEqual(treeState(PACKS, sel).packs, { core: 'off', charts: 'off', diagrams: 'on', textual: 'on', bare: 'off' });
-  // One diagram prefab off: Textual stays (the pack is still installed).
   sel = toggleNode(PACKS, sel, 'tree', false);
   assert.equal(treeState(PACKS, sel).packs.textual, 'on');
-  // The last one off, or the whole pack: Textual goes too.
   assert.equal(treeState(PACKS, toggleNode(PACKS, sel, 'uml-class', false)).packs.textual, 'off');
   assert.equal(treeState(PACKS, toggleNode(PACKS, sel, 'diagrams', false)).packs.textual, 'off');
 });
@@ -74,10 +69,8 @@ test('Finish: what to install and remove, and the prefabs left off', () => {
   const sel = selectionFrom(PACKS, now);
   assert.equal(sel.has('bare'), false);
   assert.equal(sel.has('histogram'), true);
-  // Nothing changed: nothing to do.
   assert.deepEqual(planFrom(PACKS, sel, now).install, []);
   assert.deepEqual(planFrom(PACKS, sel, now).remove, []);
-  // Charts down to one prefab, Diagrams off (so Textual too), the bare pack on.
   let next = toggleNode(PACKS, sel, 'bar', false);
   next = toggleNode(PACKS, next, 'diagrams', false);
   next = toggleNode(PACKS, next, 'bare', true);
@@ -87,10 +80,8 @@ test('Finish: what to install and remove, and the prefabs left off', () => {
   assert.deepEqual(plan.state.off, ['bar']);
   assert.equal(plan.state.all, false);
   assert.deepEqual(plan.state.packs, { charts: true, diagrams: false, textual: false, bare: true });
-  // The core pack is never removed, even with all its prefabs off.
   const noCore = planFrom(PACKS, toggleNode(PACKS, next, 'core', false), now);
   assert.ok(!noCore.remove.includes('core'));
   assert.deepEqual(noCore.state.off.slice(0, 2), ['graph', 'table']);
-  // Everything ticked: `all`, so packs added in a later version come installed.
   assert.equal(planFrom(PACKS, toggleNode(PACKS, next, 'all', true), now).state.all, true);
 });

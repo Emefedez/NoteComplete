@@ -1,11 +1,3 @@
-// The native messaging host of the NoteComplete Send browser extension (send-hub.js has the
-// protocol). The browser starts it (through the wrapper the setup wizard writes next to it, which
-// runs NoteComplete's own Electron as Node) and talks to it over stdin/stdout: each message a
-// 32-bit length in the machine's byte order, then that much JSON. This relays every request to
-// the running app's socket and every reply back; a send while the app is closed starts it and
-// waits for it. While the app is closed, `targets` answers from the Recent list the app last
-// wrote (send-targets.json), so the menu still offers those notebooks.
-//   config (host-config.json beside this file): { socketPath, targetsFile, launch: [command, ...args] }
 'use strict';
 const fs = require('node:fs');
 const net = require('node:net');
@@ -15,7 +7,6 @@ const { spawn } = require('node:child_process');
 const config = JSON.parse(fs.readFileSync(process.env.NOTECOMPLETE_SEND_CONFIG || path.join(__dirname, 'host-config.json'), 'utf8'));
 const LAUNCH_WAIT_MS = 45_000;
 
-// ---- browser side: length-prefixed JSON ----
 let input = Buffer.alloc(0);
 function toBrowser(message) {
   const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -37,9 +28,8 @@ process.stdin.on('data', (chunk) => {
 });
 process.stdin.on('end', () => process.exit(0));
 
-// ---- app side: newline-delimited JSON over the socket ----
 let socket = null, connecting = null, subscribed = false, wantSubscribe = false;
-const waiting = new Map(); // request id → true (replies are matched by id in the browser)
+const waiting = new Map();
 function connect() {
   if (socket) return Promise.resolve(socket);
   connecting ||= new Promise((resolve, reject) => {
@@ -53,7 +43,7 @@ function connect() {
       for (let at = buffered.indexOf('\n'); at >= 0; at = buffered.indexOf('\n')) {
         const line = buffered.slice(0, at); buffered = buffered.slice(at + 1);
         if (!line.trim()) continue;
-        try { const m = JSON.parse(line); if (m.id != null) waiting.delete(m.id); toBrowser(m); } catch { /* skip */ }
+        try { const m = JSON.parse(line); if (m.id != null) waiting.delete(m.id); toBrowser(m); } catch {   }
       }
     });
     s.on('close', () => {
@@ -87,12 +77,12 @@ function launchApp() {
   spawn(command, args, { detached: true, stdio: 'ignore', env }).unref();
 }
 async function connectStarting() {
-  try { return await connect(); } catch { /* not running */ }
+  try { return await connect(); } catch {   }
   launchApp();
   const until = Date.now() + LAUNCH_WAIT_MS;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 400));
-    try { return await connect(); } catch { /* still starting */ }
+    try { return await connect(); } catch {   }
   }
   throw Error('NoteComplete did not start in time.');
 }
@@ -100,7 +90,7 @@ let watching = 0;
 function watch() {
   clearInterval(watching);
   watching = setInterval(async () => {
-    try { const s = await connect(); clearInterval(watching); subscribe(s); } catch { /* still closed */ }
+    try { const s = await connect(); clearInterval(watching); subscribe(s); } catch {   }
   }, 3000);
 }
 function subscribe(s) {
@@ -118,7 +108,7 @@ async function fromBrowser(message) {
     }
     if (message?.op === 'targets' || message?.op === 'hello') {
       let s = null;
-      try { s = await connect(); } catch { /* closed */ }
+      try { s = await connect(); } catch {   }
       if (!s) return toBrowser(message.op === 'hello' ? { id, ok: true, app: 'NoteComplete', running: false } : { id, ok: true, ...offlineTargets() });
       return relay(s, message);
     }

@@ -1,6 +1,3 @@
-// Grids: a matrix (DP tables: rows × cols with row and column labels; marks by "r,c", a cell
-// set in this step is marked "new" unless marked otherwise) and a board (N queens: a chess
-// board, a queen drawn as ♛; marks by "r,c"). Also a single value and a line of text.
 import { esc, markStyle, badge, changeText, keyed, r1, show, FONT, MONO, textWidth } from './theme.js';
 
 const CH = 26;
@@ -52,7 +49,6 @@ export function drawBoard(snap, { id, marks = {}, c }) {
       parts.push(`<rect x="${18 + col * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" fill="${mark ? st.fill : dark ? c.surface2 : c.surface}" stroke="${mark ? st.stroke : c.line}" stroke-width="${mark ? st.width : 0.8}"/>`);
     }
   }
-  // Sudoku: thicker lines between its boxes.
   const box = Number(snap.box) || 0;
   if (box > 1) for (let k = 0; k <= n; k += box) parts.push(`<line x1="${18 + k * SQ}" y1="0" x2="${18 + k * SQ}" y2="${n * SQ}" stroke="${c.ink}" stroke-width="2"/><line x1="18" y1="${k * SQ}" x2="${18 + n * SQ}" y2="${k * SQ}" stroke="${c.ink}" stroke-width="2"/>`);
   for (let col = 0; col < n; col++) parts.push(`<text x="${r1(18 + col * SQ + SQ / 2)}" y="${n * SQ + 14}" text-anchor="middle" font-family="${MONO}" font-size="10.5" fill="${c.muted}">${col}</text>`);
@@ -62,7 +58,6 @@ export function drawBoard(snap, { id, marks = {}, c }) {
       if (!v) continue;
       const mark = marks[`${r},${col}`] || '';
       const colour = mark === 'error' ? c.bad : mark === 'compare' ? c.hint : c.ink;
-      // A queen drawn as a crown (no font has to hold ♛ where the picture is shown).
       const crown = `<path d="M-11 8 L-12 -6 L-6 0 L0 -10 L6 0 L12 -6 L11 8 Z" fill="${colour}"/><rect x="-11" y="9" width="22" height="3.5" rx="1.5" fill="${colour}"/><circle cx="-12" cy="-7" r="2.2" fill="${colour}"/><circle cx="0" cy="-11" r="2.2" fill="${colour}"/><circle cx="12" cy="-7" r="2.2" fill="${colour}"/>`;
       const t = show(v), size = t.length <= 2 ? 15 : Math.max(8, Math.floor((SQ - 4) / (t.length * 0.62)));
       const fill = mark === 'done' ? c.muted : colour;
@@ -73,7 +68,6 @@ export function drawBoard(snap, { id, marks = {}, c }) {
 }
 
 const boxOf = (snap) => Math.max(56, textWidth(show(snap.value), 16, true) + 24);
-// Room on the right for an "old → new" badge.
 export function valueSize(snap) { return { w: boxOf(snap) + 70, h: 34 }; }
 export function drawValue(snap, { id, marks = {}, changes = [], c }) {
   const s = { w: boxOf(snap), h: 34 }, t = show(snap.value);

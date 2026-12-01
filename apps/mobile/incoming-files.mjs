@@ -1,5 +1,3 @@
-// Files NoteComplete opens from other apps ("Open with", Share), and the MIME types it
-// declares for them in app.json. Own formats first; the rest are offered, never claimed.
 export const OPEN_TYPES = {
  'application/x-noteful':['noteful'],
  'application/x-nfedit':['nfedit'],
@@ -44,15 +42,10 @@ export const OPEN_TYPES = {
  'audio/flac':['flac'],
  'video/mp4':['mp4','m4v'],
 };
-// Generic types other apps (WhatsApp, mail, file managers) attach to files they cannot name:
-// declared for sharing and opening, but never used to guess a file name.
 export const CARRIER_TYPES = ['application/octet-stream','application/zip','application/x-zip-compressed','application/gzip','application/x-gzip'];
 export const OWN_EXTENSIONS = ['noteful','nfedit','notecomp','notecomplete','notepart','ncstudy'];
 const SUPPORTED = new RegExp(`\\.(${[...new Set(Object.values(OPEN_TYPES).flat())].join('|')})$`,'i');
 
-// The name the reader gets: the provider's display name, else the URI's last segment, as long
-// as it has a supported extension; else one from the MIME type. With neither, a plain name:
-// the reader recognises notes, PDFs, images and text by their bytes.
 export function incomingName(uri, {name, mime} = {}) {
  for (const candidate of [name, lastSegment(uri)]) {
   if (typeof candidate === 'string' && SUPPORTED.test(candidate.trim())) return candidate.trim();
@@ -63,7 +56,6 @@ export function incomingName(uri, {name, mime} = {}) {
 }
 function lastSegment(uri) {
  let path; try { path = new URL(uri).pathname; } catch { return ''; }
- // Document providers encode the whole path in one segment (primary%3ADownload%2Fa.pdf).
  try { return decodeURIComponent(path).split(/[/:]/).at(-1); } catch { return ''; }
 }
 const ORIGIN_PROVIDERS = [
@@ -77,7 +69,6 @@ const ORIGIN_PROVIDERS = [
  [/android\.providers\.downloads/i, 'Downloads'],
 ];
 
-// Human-readable source or folder label for Android content:// and file:// URIs.
 export function incomingOrigin(uri) {
  let parsed; try { parsed = new URL(uri); } catch { return 'Shared'; }
  const host = (parsed.hostname || '').toLowerCase();
@@ -96,15 +87,11 @@ export function incomingOrigin(uri) {
  return 'Shared';
 }
 
-// Android URI grants are used only for the file explicitly opened by the user.
 export function incomingFile(uri) {
  if (typeof uri !== 'string' || !/^(content|file):\/\//i.test(uri)) return null;
  try { new URL(uri); } catch { return null; }
  return {uri, name: incomingName(uri), origin: incomingOrigin(uri)};
 }
-// describe(uri) (optional): the provider's {name, mime}, read before the bytes.
-// read(uri): the file as base64, or {url} where the reader fetches it (large files never cross
-// the bridge). release(file) (optional): the reader has it, or gave up; drop any copy.
 export class IncomingFiles {
  constructor({read,post,error,describe,release}) { Object.assign(this,{read,post,error,describe,release}); this.queue=[]; this.sequence=0; this.ready=false; this.busy=false; this.current=null; }
  open(uri) {
@@ -117,11 +104,11 @@ export class IncomingFiles {
   if(!this.ready || this.busy || this.current || !this.queue.length) return;
   this.busy=true; this.current=this.queue.shift();
   try {
-   if (this.describe) { try { this.current.name=incomingName(this.current.uri, await this.describe(this.current.uri) || {}); } catch { /* Keep the URI's name. */ } }
+   if (this.describe) { try { this.current.name=incomingName(this.current.uri, await this.describe(this.current.uri) || {}); } catch {   } }
    const data=await this.read(this.current.uri); this.current.data=typeof data==='string'?{base64:data}:data; if(this.ready)this.post(this.message());
   }
   catch(error) { this.error(error); this.current=null; }
   finally { this.busy=false; if(!this.current)this.flush(); }
  }
- acknowledge(id) { if(this.current?.id!==id)return; const done=this.current; this.current=null; try { this.release?.(done); } catch { /* A stale copy is cleared on the next launch. */ } this.flush(); }
+ acknowledge(id) { if(this.current?.id!==id)return; const done=this.current; this.current=null; try { this.release?.(done); } catch {   } this.flush(); }
 }

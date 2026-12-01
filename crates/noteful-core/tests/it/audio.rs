@@ -120,7 +120,6 @@ fn multiple_recordings_have_independent_clocks_and_preserve_every_asset() {
         );
     }
     let before = e.view(8).unwrap();
-    // Erasing imported ink also removes its timeline entry; undo restores both.
     let p = Package::parse(data).unwrap();
     let point = p
         .blocks
@@ -154,7 +153,6 @@ fn deleting_native_audio_is_undoable_and_drops_it_from_export() {
         e.view(8).unwrap()["recordings"].as_array().unwrap().len(),
         1
     );
-    // Project round-trip preserves the deletion and its undo step.
     let mut reopened = Editor::open_project(&e.save_project().unwrap()).unwrap();
     assert_eq!(
         reopened.view(8).unwrap()["audio"].as_array().unwrap().len(),
@@ -180,7 +178,6 @@ fn deleting_native_audio_is_undoable_and_drops_it_from_export() {
         2
     );
     assert!(reopened.audio_bytes(&victim).is_ok());
-    // Native export drops the deleted asset and its recording metadata, keeping the other.
     let exported = Editor::open(&e.export_noteful().unwrap()).unwrap();
     assert_eq!(exported.scene.audio.len(), 1);
     assert_eq!(exported.scene.audio[0].id, kept);
@@ -243,8 +240,6 @@ fn nfedit_v11_bundles_added_audio_and_filtered_export_strips_selected_resources(
     assert!(breakdown.text_bytes > 0);
     assert!(breakdown.study_bytes > 0);
 
-    // Stripping PDFs, audio, history, markdown, text, and study produces a clean lean .nfedit
-    // with zero warnings and keeps drawn ink intact.
     let stripped = e
         .export_filtered_project(ProjectExportOptions {
             include_history: true,
@@ -272,8 +267,6 @@ fn nfedit_v11_bundles_added_audio_and_filtered_export_strips_selected_resources(
     assert_eq!(lean.view(0).unwrap()["warnings"], serde_json::json!([]));
     assert!(lean.view(0).unwrap()["visible_imported"].as_u64().unwrap() > 0);
 
-    // Stripping only history flattens edits while keeping PDFs, native audio, added audio,
-    // markdown, recognized text, and study sets.
     let flat_json = e
         .export_filtered_project(ProjectExportOptions {
             include_history: false,
@@ -301,7 +294,6 @@ fn strip_audio_media_turns_recording_into_animation_with_undo_and_export() {
     assert_eq!(before.native_audio_count, 1);
 
     e.strip_audio_media(&asset_id).unwrap();
-    // Stripping a second time is rejected so edit history stays clean.
     assert!(e.strip_audio_media(&asset_id).is_err());
 
     let after = e.project_breakdown().unwrap();
@@ -315,7 +307,6 @@ fn strip_audio_media_turns_recording_into_animation_with_undo_and_export() {
     assert_eq!(recs[0]["animation"], serde_json::json!(true));
     assert!(!view["timings"].as_array().unwrap().is_empty());
 
-    // Project save/reopen and .noteful export preserve animation metadata without audio bytes.
     let reopened = Editor::open_project(&e.save_project().unwrap()).unwrap();
     assert_eq!(
         reopened.view(8).unwrap()["recordings"][0]["animation"],
@@ -330,7 +321,6 @@ fn strip_audio_media_turns_recording_into_animation_with_undo_and_export() {
     assert_eq!(exported.scene.recordings.len(), 1);
     assert_eq!(exported.scene.recordings[0].asset_id, asset_id);
 
-    // Undo restores native audio bytes and removes animation flag.
     e.undo();
     let restored = e.project_breakdown().unwrap();
     assert_eq!(restored.native_audio_bytes, before.native_audio_bytes);

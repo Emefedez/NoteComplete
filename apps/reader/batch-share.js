@@ -1,20 +1,10 @@
-// Share several Recent notes at once (Home → Recent → Share), with the same selection mode as
-// Batch transcribe and Batch OCR (batch-select.js). The notes are sent as they are kept in
-// Recent (their saved copy), either:
-//   - through the system share sheet, as separate files (where the browser can share files),
-//   - packed in one .zip and sent by the usual Share note via QR window (Wi-Fi link, P2P QR,
-//     offline QR; collab.js), whose receiver opens the .zip in the archive window,
-//   - or saved as that .zip.
 import { batchSelection, plural } from './batch-select.js';
 import { zipFiles } from './zip.js';
 import { formatSize } from './archive.js';
 import { download as save } from './download.js';
 
-// Recent entries that are a file this device keeps (not links, not archive members).
 export const shareable = (entry) => Boolean(entry) && entry.source !== 'web' && entry.source !== 'archive';
 
-// The names inside the .zip: unsafe characters replaced, and repeated names numbered
-// ("Notes.nfedit", "Notes (2).nfedit").
 export function zipNames(names) {
   const used = new Set();
   return names.map((raw) => {
@@ -28,29 +18,24 @@ export function zipNames(names) {
   });
 }
 
-// The .zip's own name: "NoteComplete 3 notes 2026-11-19.zip" (plain characters: some browsers
-// drop a download name with others).
 export function bundleName(count, now = new Date()) {
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return `NoteComplete ${plural(count, ['note', 'notes'])} ${day}.zip`;
 }
 
-// Files the system share sheet accepts as they are, or null (then only the .zip is offered).
 export function shareSheetFiles(files, nav = globalThis.navigator) {
   if (!files.length || typeof nav?.share !== 'function' || typeof nav?.canShare !== 'function') return null;
   try { return nav.canShare({ files }) ? files : null; } catch { return null; }
 }
 
-// home.js: `shareZip(file)` opens the Share via QR window with { name, mime, bytes }.
 export function setupBatchShare({ library, status = () => {}, shareZip = null, download = save, doc = document, onEnter = () => {} }) {
   const $ = (id) => doc.getElementById(id);
-  let files = null; // The chosen notes read for the open dialog: [File].
+  let files = null;
   let readToken = 0;
 
   const selection = batchSelection({
     doc, status, onEnter,
     ids: { mode: 'batchShareMode', selectAll: 'batchShareSelectAll', start: 'batchShareStart', cancel: 'batchShareCancel' },
-    // One item per note: the file itself. Its size when Recent knows it (nothing is read here).
     discover: async (entry) => (shareable(entry) ? [{ id: 'file', name: entry.name, detail: Number(entry.size) > 0 ? formatSize(Number(entry.size)) : '' }] : []),
     noun: ['note', 'notes'],
     startLabel: (notes) => (notes > 0 ? `Share (${plural(notes, ['note', 'notes'])})…` : 'Share (0)…'),
@@ -71,19 +56,17 @@ export function setupBatchShare({ library, status = () => {}, shareZip = null, d
     selection.renderChecklist({
       list: $('bsNotesList'), summary: $('bsSummary'), confirm: null, selectAll: $('bsSelectAll'),
       labels: (notes) => {
-        files = null; // The choice changed: read again on the next action.
+        files = null;
         for (const id of ['bsSystem', 'bsQr', 'bsZip']) if ($(id)) $(id).disabled = notes === 0;
         return { summary: `${plural(notes, ['note', 'notes'])} to share`, confirm: '' };
       },
     });
-    // The share sheet button only where this browser can share files at all.
     const probe = typeof File === 'function' ? [new File([''], 'probe.nfedit', { type: 'application/octet-stream' })] : [];
     if ($('bsSystem')) $('bsSystem').hidden = !shareSheetFiles(probe);
     if ($('bsQr')) $('bsQr').hidden = !shareZip;
     dlg.showModal();
   }
 
-  // The chosen notes' saved copies, read once per choice.
   async function read() {
     if (files) return files;
     const token = ++readToken;

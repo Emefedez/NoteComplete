@@ -1,7 +1,3 @@
-// Browser check of a tab's right-click menu in the web app's tabs (tabs.html): on the open
-// note's tab it offers save, export and share; on another tab, switching to it; and New tab
-// and Close tab work from it.
-//   node tools/tab_menu_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { chromium, startReader, samplePath } from './e2e_common.mjs';
 
@@ -35,12 +31,10 @@ try {
   const exp = await f.locator('.context-submenu button span').allTextContents();
   assert.ok(exp.some((e) => /PDF/.test(e)) && exp.some((e) => /nfedit/.test(e)), `export: ${exp}`);
   if (DIR) await p.screenshot({ path: DIR + 'tab-menu.png' });
-  // New tab from the menu: two tabs.
   await f.click('.context-menu:not(.context-submenu) button:has-text("New tab")');
   await p.waitForFunction(() => document.querySelectorAll('iframe').length === 2);
   f = await reader();
   await f.waitForFunction(() => document.querySelectorAll('#tabStrip .tab').length === 2);
-  // Ctrl + 1 and Ctrl + 2 go to the first and the second tab.
   const shown = () => p.evaluate(() => [...document.querySelectorAll('iframe')].findIndex((fr) => fr.offsetParent));
   assert.equal(await shown(), 1, 'the new tab is shown');
   await f.locator('body').press('Control+1');
@@ -50,7 +44,6 @@ try {
   await p.waitForFunction(() => [...document.querySelectorAll('iframe')].findIndex((fr) => fr.offsetParent) === 1);
   f = await reader();
   console.log('· Ctrl + 1 goes to the first tab, Ctrl + 9 to the last');
-  // In the new tab, the other tab's menu: switch to it, and no save or export for it.
   await f.click('#tabStrip .tab:not(.current)', { button: 'right' });
   await f.waitForSelector('.context-menu');
   const other = await entries();

@@ -1,16 +1,12 @@
-// Files the operating system hands over ("Open with…", double-click, dock drop): which
-// ones NoteComplete accepts, and how to find them in a launch's arguments.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// NoteComplete's own formats: the app is their owner and default handler.
 export const OWN_TYPES = [
   { ext: ['noteful'], name: 'Noteful note', mimeType: 'application/x-noteful', uti: 'com.notecomplete.noteful' },
   { ext: ['nfedit'], name: 'NoteComplete project', mimeType: 'application/x-nfedit', uti: 'com.notecomplete.nfedit' },
   { ext: ['notecomp', 'notecomplete'], name: 'NoteComplete package', mimeType: 'application/x-notecomp', uti: 'com.notecomplete.notecomp' },
   { ext: ['notepart'], name: 'NoteComplete part', mimeType: 'application/x-notepart', uti: 'com.notecomplete.notepart' },
 ];
-// Common files it can show: offered in "Open with", never made the default.
 export const OTHER_TYPES = [
   { ext: ['pdf'], name: 'PDF document', mimeType: 'application/pdf' },
   { ext: ['png'], name: 'PNG image', mimeType: 'image/png' },
@@ -51,12 +47,8 @@ export const OTHER_TYPES = [
 export const SYSTEM_EXTENSIONS = [...OWN_TYPES, ...OTHER_TYPES].flatMap(t => t.ext);
 const SYSTEM_NAME = new RegExp(`\\.(${SYSTEM_EXTENSIONS.join('|')})$`, 'i');
 
-// Only names with a supported extension: the OS may pass anything (a folder, a stray flag).
 export const openablePath = (file) => typeof file === 'string' && path.isAbsolute(file) && SYSTEM_NAME.test(file);
 
-// The files in a launch's arguments. argv[0] is the executable; an unpackaged run (electron .)
-// also has the app folder. Flags are skipped: Chromium adds its own to a second instance's
-// argv. Linux desktop entries pass file:// URLs (%U), relative paths come from a terminal.
 export function launchFiles(argv, { cwd = process.cwd(), packaged = true } = {}) {
   if (!Array.isArray(argv)) return [];
   const found = [];

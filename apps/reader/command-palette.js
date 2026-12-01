@@ -1,7 +1,4 @@
-// Ctrl/Cmd+K palette over every command the app registers, plus dynamic
-// entries (recent notes, "page 12") produced from the typed query.
 
-// Subsequence match: consecutive and word-start hits score higher. null = no match.
 export function score(query, text) {
   const q = query.trim().toLowerCase(), t = text.toLowerCase();
   if (!q) return 0;
@@ -17,7 +14,6 @@ export function score(query, text) {
   return total - t.length * 0.01;
 }
 
-// Commands: { id, title, group, hint, keywords, enabled(): bool, run() }.
 export function rank(commands, query, limit = 50) {
   const q = query.trim();
   return commands
@@ -31,12 +27,8 @@ export function rank(commands, query, limit = 50) {
 
 export function commandPalette({ dialog, input, list, commands, dynamic = () => [] }) {
   let shown = [], selected = 0;
-  // Whether the list is scrolled from its top, noted as it scrolls: reading scrollTop while
-  // rendering would measure the page.
   let scrolled = false;
   list.addEventListener('scroll', () => { scrolled = list.scrollTop > 0; }, { passive: true });
-  // `follow`: keep the chosen line in sight (the arrows). Otherwise the list starts at its
-  // top, which needs no layout: scrolling to a line on opening measured the whole window.
   function render(follow = false) {
     const query = input.value;
     shown = [...dynamic(query), ...rank(commands(), query)];

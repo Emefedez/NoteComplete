@@ -13,14 +13,13 @@ export function parseAudioTimestamp(href) {
   return { id: match[1], time: Number(match[2]) / 1000 };
 }
 
-// Index the rendered links once per preview rebuild. Playback only looks up the
-// current recording and walks its timestamps when the transport updates.
 export function markdownAudioFollow() {
   let groups = new Map(), current = null;
-  function update(id, time, follow = false) {
+  function update(id, time, follow = false, duration = 0) {
     let active = null;
+    const tolerance = duration > 0 && time >= duration - 0.001 ? 0.1 : 0.001;
     for (const marker of groups.get(id) || []) {
-      if (marker.time > time + 0.001) break;
+      if (marker.time > time + tolerance) break;
       active = marker.link;
     }
     if (active === current) return;

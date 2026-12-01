@@ -1,11 +1,3 @@
-// Browser check of the v13 .nfedit (a tar archive) across the ways a note is made and saved
-// (Chromium, after a web build): File → New (NoteComplete and Noteful) saved and reopened, by
-// name and without an extension, with its undo; an older JSON project opened and saved again;
-// the .nfedit export with its options dialog; an automatic save (still the JSON form)
-// restored; the handwritten-note and PDF-with-tape notes that batch notes, Expand and exams
-// make (the engine's composeNoteFile and createPdfNoteWithTapes); and a prefab with its notes
-// through Save and reopen.
-//   node tools/v13_create_e2e.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -15,7 +7,6 @@ const FIXTURE = fileURLToPath(new URL('../tests/fixtures/editing-demo.nfedit', i
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (bytes, from, to) => Buffer.from(bytes.subarray(from, to)).toString('latin1');
 
-// The members of a tar, in order: name and bytes.
 function tarMembers(bytes) {
   const out = [];
   for (let at = 0; at + 512 <= bytes.length;) {
@@ -28,8 +19,6 @@ function tarMembers(bytes) {
   }
   return out;
 }
-// A v13 project archive: ustar, manifest.json first, format notecomplete-project, version 13,
-// and its note as a member. Returns the manifest and the member names.
 function assertV13(bytes, label) {
   assert.ok(bytes.length > 1024, `${label}: ${bytes.length} bytes`);
   assert.equal(text(bytes, 257, 262), 'ustar', `${label}: not a tar (starts ${JSON.stringify(text(bytes, 0, 40))})`);
@@ -46,7 +35,6 @@ function assertV13(bytes, label) {
   assert.deepEqual([...note.subarray(0, 4)], [0xaa, 0xbb, 0xcc, 0xde], `${label}: note.noteful is a Noteful archive`);
   return { manifest, names };
 }
-// A one-page PDF (595 × 842 pt) with a line of text, written by hand.
 function tinyPdf() {
   const content = 'BT /F1 24 Tf 72 760 Td (Exam page) Tj ET';
   const objects = [
@@ -67,12 +55,10 @@ function tinyPdf() {
 const server = await startReader({ port: 0 });
 const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const errors = [];
-// Checks that fail without stopping the rest: reported together at the end.
 const failures = [];
 try {
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, acceptDownloads: true });
   ctx.setDefaultTimeout(20000);
-  // The page the helpers below act on (check 6 starts a fresh one).
   let p;
   const freshPage = async () => {
     p = await ctx.newPage();
@@ -89,11 +75,9 @@ try {
   const statusText = (re) => p.waitForFunction((source) => new RegExp(source).test(document.getElementById('status').textContent), re.source)
     .catch(async (e) => { throw Error(`${e.message}\nwanted ${re}; status: ${await p.textContent('#status')}`); });
   const keepFile = async () => {
-    // A newer automatic save of the same note asks first: keep the file.
     await sleep(300);
     if (await p.locator('#recoverDialog[open]').count()) await p.click('#recoverManual');
   };
-  // Open bytes as a file of this name; waits until the app says it opened.
   const openBytes = async (name, bytes) => {
     await p.evaluate(() => { document.getElementById('status').textContent = ''; });
     await p.setInputFiles('#file', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
@@ -111,8 +95,6 @@ try {
     await p.mouse.up();
   };
   const undo = () => p.evaluate(() => document.getElementById('undo').click());
-  // What a save kept in NoteComplete (the web's save target: no file of its own, no picker),
-  // read back from the library as stored.
   const savedCopy = (name, edited = true) => p.evaluate(async ([name, edited]) => {
     const { Library } = await import('./library.js');
     const lib = new Library();
@@ -143,8 +125,6 @@ try {
     await sleep(300);
   };
 
-  // 1. File → New, both formats: a stroke, Save, the bytes; reopened by name and without an
-  // extension, the stroke is there and Undo works.
   await newDocument('V13 Project', 'project');
   const empty = await items();
   await stroke(400);
@@ -174,7 +154,6 @@ try {
   }
   console.log('· File → New (Noteful) + stroke + Save: a .noteful that reopens by name and without an extension, with Undo');
 
-  // 2. An older JSON project opens; saved, it is v13; reopened, the page is the same.
   const legacy = readFileSync(FIXTURE);
   assert.ok(legacy.toString('utf8', 0, 40).startsWith('{"format":"noteful-re-project"'), 'the fixture is the JSON form');
   await openBytes('editing-demo.nfedit', legacy);
@@ -182,7 +161,6 @@ try {
   const legacyItems = await items();
   assert.ok(legacyItems > 0, 'the old project shows its ink');
   const legacyCanUndo = await p.evaluate(() => !document.getElementById('undo').disabled);
-  // Saved unchanged: mark it changed with a stroke and its undo, so Save writes it.
   await stroke(450);
   await waitItems(legacyItems + 1);
   await undo();
@@ -195,7 +173,6 @@ try {
   assert.equal(await p.evaluate(() => !document.getElementById('undo').disabled), legacyCanUndo, 'undo as before');
   console.log(`· an old JSON .nfedit opens; saved, it is v13 (${legacyManifest.history.length} edits); reopened, the same ${legacyItems} items`);
 
-  // 3. File → Export → NoteComplete project: the options dialog, without Markdown notes.
   await p.evaluate(() => document.getElementById('notesToggle').click());
   await p.waitForSelector('#notesEditor .TinyMDE');
   await p.click('#notesEditor .TinyMDE');
@@ -220,7 +197,6 @@ try {
   await p.evaluate(() => document.getElementById('notesToggle').click());
   console.log('· Export → .nfedit without Markdown notes: a v13 archive, without them, that opens');
 
-  // 4. An automatic save (the JSON form) is restored.
   const sample = readFileSync(samplePath('nota_1linea.noteful'));
   await openBytes('nota_1linea.noteful', sample);
   await sleep(400);
@@ -247,7 +223,6 @@ try {
   assert.equal(await p.evaluate(() => document.getElementById('saveState').classList.contains('dirty')), true, 'recovered, unsaved');
   console.log(`· an automatic save (JSON form) brings the edit back: ${before + 1} items`);
 
-  // 5. The notes batch notes, Expand and exams make: the engine's ops, in a worker of their own.
   const made = await p.evaluate(async (pdf) => {
     const worker = new Worker('./worker.js', { type: 'module' });
     const waiting = new Map();
@@ -304,8 +279,6 @@ try {
   assert.equal(made.summary.ok, true, `extractNoteSummary of a v13 archive (exam sources): ${made.summary.error}`);
   console.log(`· composeNoteFile (${made.pages} pages, with and without exam) and createPdfNoteWithTapes return v13 archives that open`);
 
-  // 7 (here, on the page that has had notes open). A new note's first save is a copy of its
-  // own: it must not go over the note opened before it (the last one here, Exam.nfedit).
   const examCopy = await savedCopy('Exam.nfedit', false).catch(() => null);
   assert.ok(examCopy, 'Exam.nfedit is kept in NoteComplete');
   await newDocument('V13 After', 'project');
@@ -321,8 +294,6 @@ try {
   if (overwrote) failures.push(`File → New after opening Exam.nfedit: Ctrl S said “${newSave}”; the earlier note's kept copy ${examAfter ? 'was overwritten by the new note' : 'is gone'}`);
   else console.log('· a new note saved after another was open gets its own copy in NoteComplete');
 
-  // 6. A prefab with its notes survives Save → reopen of the v13 file (a fresh page, so the
-  // first save of the new note is its own whatever check 7 found).
   await p.close();
   await freshPage();
   await newDocument('V13 Prefab', 'project');

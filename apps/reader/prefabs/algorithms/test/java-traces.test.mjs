@@ -1,4 +1,3 @@
-// The Java layer's traces go through the same contract and renderers as the catalog's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -22,8 +21,6 @@ for (const dir of ['activity1', 'activity4', 'activity6', 'activity7', 'activity
   });
 }
 
-// "Run the Java version": each built-in's shown source runs through the Java layer, on its
-// presets, with the JS implementation's result, and its steps point at the shown code.
 
 const plain = (v) => JSON.parse(JSON.stringify(v ?? null));
 test('the built-ins’ Java versions give the JS results, at the shown lines', () => {

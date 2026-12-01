@@ -169,16 +169,13 @@ test('iOS export shares via Web Share sheet, reports cancel, and offers fresh-ta
       URL_revoke: () => {},
     },
     async () => {
-      // 1. Direct Web Share works
       assert.deepEqual(await download(new Uint8Array([1, 2]), 'Exam.noteful', 'application/octet-stream'), { shared: true });
       assert.equal(sharedPayloads[0].files[0].name, 'Exam.noteful');
 
-      // 2. AbortError returns { shared: false, cancelled: true } without broken fallback download
       shareBehavior = 'abort';
       assert.deepEqual(await download(new Uint8Array([1, 2]), 'Exam.noteful', 'application/octet-stream'), { shared: false, cancelled: true });
       assert.equal(created.filter((e) => e.tagName === 'A').length, 0);
 
-      // 3. NotAllowedError after async prep shows top-layer modal; clicking Save / Share runs fresh share
       shareBehavior = 'not-allowed';
       const pendingExport = download(new Uint8Array([1, 2]), 'Exam.noteful', 'application/octet-stream');
       await new Promise((resolve) => setImmediate(resolve));

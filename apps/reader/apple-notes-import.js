@@ -1,7 +1,3 @@
-// Apple Notes importer for NoteComplete (pure JS — runs in browser, Electron, and Node):
-//  1. Decodes Apple Notes protobuf (ZICNOTEDATA.ZDATA, gzip-decompressed) into clean Markdown.
-//  2. Converts Apple Notes HTML exports (iCloud Data & Privacy Takeout, Exporter.app, macOS HTML).
-//  3. Parses Apple Notes .zip exports and multi-file/folder exports while preserving folder names.
 
 const textDecoder = new TextDecoder('utf-8', { fatal: false });
 
@@ -16,7 +12,6 @@ export function sanitizeNoteFilename(title, fallback = 'Apple Note') {
   return /\.md$/i.test(base) ? base : `${base}.md`;
 }
 
-// ---- Minimal Protobuf wire-format reader (no external dependencies) ----
 
 function readVarint(buf, offset) {
   let result = 0;
@@ -98,13 +93,13 @@ function decodeAttributeRun(bytes) {
   const run = {
     length: 0,
     paragraphStyle: null,
-    fontWeight: 0, // 1 = bold, 2 = italic, 3 = bold+italic
+    fontWeight: 0,
     underlined: false,
     strikethrough: false,
-    superscript: 0, // 1 = super, -1 (or 0xffffffff / signed) = sub
+    superscript: 0,
     link: '',
     attachment: null,
-    emphasisStyle: 0, // macOS Sequoia / iOS 18 highlight colors
+    emphasisStyle: 0,
   };
   for (const f of parseProtoFields(bytes)) {
     if (f.fieldNum === 1 && f.wireType === 0) run.length = f.value;
@@ -122,7 +117,6 @@ function decodeAttributeRun(bytes) {
 
 function formatInlineRun(text, run, attachments) {
   if (!text) return '';
-  // Object replacement character (\uFFFC) marks an inline attachment in Apple Notes
   if (text.includes('\uFFFC') && run.attachment) {
     const info = attachments?.[run.attachment.id];
     const uti = run.attachment.uti || info?.uti || '';
@@ -146,7 +140,6 @@ function formatInlineRun(text, run, attachments) {
   }
   if (!text) return '';
 
-  // Keep leading/trailing whitespace outside emphasis markers so Markdown stays valid
   const lead = text.match(/^\s*/)?.[0] || '';
   const trail = text.match(/\s*$/)?.[0] || '';
   const core = text.slice(lead.length, text.length - trail.length);
@@ -164,18 +157,10 @@ function formatInlineRun(text, run, attachments) {
   return `${lead}${formatted}${trail}`;
 }
 
-/**
- * Decodes an uncompressed Apple Notes CRDT table protobuf (`MergableDataProto`,
- * UTI `com.apple.notes.table`) into a GitHub-Flavored Markdown table.
- * Based on the schema reverse-engineered by apple_cloud_notes_parser & obsidian-importer.
- * @param {Uint8Array} bytes
- * @returns {string}
- */
 export function decodeAppleNoteTableProto(bytes) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
   if (!buf.length) return '';
 
-  // MergableDataProto (field 2) -> MergableDataObject (field 3) -> MergeableDataObjectData
   let mdo = null;
   for (const f of parseProtoFields(buf)) if (f.fieldNum === 2 && f.wireType === 2) { mdo = f.value; break; }
   let data = null;
@@ -195,7 +180,7 @@ export function decodeAppleNoteTableProto(bytes) {
 
   const readObjId = (idBytes) => {
     for (const f of parseProtoFields(idBytes)) {
-      if (f.fieldNum === 6 && f.wireType === 0) return f.value; // object_index
+      if (f.fieldNum === 6 && f.wireType === 0) return f.value;
       if (f.fieldNum === 2 && f.wireType === 0) return f.value;
     }
     return -1;
@@ -221,9 +206,9 @@ export function decodeAppleNoteTableProto(bytes) {
   const parseOrderedUuids = (entryBytes) => {
     const out = [];
     for (const f of parseProtoFields(entryBytes)) {
-      if (f.fieldNum === 16 && f.wireType === 2) { // OrderedSet
+      if (f.fieldNum === 16 && f.wireType === 2) {
         for (const of1 of parseProtoFields(f.value)) {
-          if (of1.fieldNum === 2 && of1.wireType === 2) { // Dictionary
+          if (of1.fieldNum === 2 && of1.wireType === 2) {
             for (const de of parseProtoFields(of1.value)) {
               if (de.fieldNum === 1 && de.wireType === 2) {
                 let keyIdx = -1;
@@ -231,7 +216,6 @@ export function decodeAppleNoteTableProto(bytes) {
                   if (kf.fieldNum === 1 && kf.wireType === 2) keyIdx = readObjId(kf.value);
                 }
                 if (keyIdx >= 0 && entries[keyIdx]) {
-                  // UUID index inside entry
                   for (const uf of parseProtoFields(entries[keyIdx])) {
                     if (uf.fieldNum === 5 && uf.wireType === 2) {
                       for (const mf of parseProtoFields(uf.value)) {
@@ -257,14 +241,12 @@ export function decodeAppleNoteTableProto(bytes) {
     return '';
   };
 
-  // Find root table object (has crRows, crColumns, cellColumns)
   let rootMap = null;
   for (const e of entries) {
     const m = parseCustomMap(e);
     if ('crRows' in m && 'crColumns' in m && 'cellColumns' in m) { rootMap = m; break; }
   }
   if (!rootMap) {
-    // Fallback: collect all note cells sequentially if CRDT layout differs
     const cells = entries.map(parseEntryNote).filter(Boolean);
     return cells.length ? cells.join(' | ') : '';
   }
@@ -278,7 +260,6 @@ export function decodeAppleNoteTableProto(bytes) {
     return cells.length ? cells.join(' | ') : '';
   }
 
-  // Fallback simple row-major extraction of non-empty cell notes if sparse map cannot be resolved
   const grid = Array.from({ length: numRows }, () => Array(numCols).fill(''));
   const noteTexts = entries.map(parseEntryNote).filter(Boolean);
   for (let i = 0; i < Math.min(noteTexts.length, numRows * numCols); i++) {
@@ -308,17 +289,10 @@ function paragraphPrefix(style, listCounter) {
   }
 }
 
-/**
- * Decodes an uncompressed Apple Notes protobuf (`NoteStoreProto`) into Markdown.
- * @param {Uint8Array} bytes - Uncompressed protobuf bytes (gunzipped ZDATA)
- * @param {{ attachments?: Record<string, { title?: string, filename?: string, dataUrl?: string }> }} [options]
- * @returns {{ title: string, markdown: string, plainText: string }}
- */
 export function decodeAppleNoteProto(bytes, { attachments = {} } = {}) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
   if (!buf.length) return { title: '', markdown: '', plainText: '' };
 
-  // NoteStoreProto: field 2 = Document; Document: field 3 = Note
   let docBytes = null;
   for (const f of parseProtoFields(buf)) {
     if (f.fieldNum === 2 && f.wireType === 2) { docBytes = f.value; break; }
@@ -329,7 +303,6 @@ export function decodeAppleNoteProto(bytes, { attachments = {} } = {}) {
       if (f.fieldNum === 3 && f.wireType === 2) { noteBytes = f.value; break; }
     }
   }
-  // Fallback: caller may have passed Note message directly
   if (!noteBytes) noteBytes = buf;
 
   let noteText = '';
@@ -346,7 +319,6 @@ export function decodeAppleNoteProto(bytes, { attachments = {} } = {}) {
     return { title: firstLine.trim(), markdown: plainText, plainText };
   }
 
-  // Split runs across line breaks so each paragraph gets its ParagraphStyle prefix
   const lines = [{ style: null, parts: [] }];
   let offset = 0;
   for (const run of runs) {
@@ -399,7 +371,6 @@ export function decodeAppleNoteProto(bytes, { attachments = {} } = {}) {
   return { title, markdown, plainText };
 }
 
-// ---- Apple Notes HTML export → Markdown converter ----
 
 function decodeEntities(str) {
   return String(str || '')
@@ -413,12 +384,6 @@ function decodeEntities(str) {
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
 }
 
-/**
- * Converts an Apple Notes HTML export into clean NoteComplete Markdown.
- * @param {string} html
- * @param {string} [fallbackTitle]
- * @returns {{ title: string, markdown: string }}
- */
 export function appleNotesHtmlToMarkdown(html, fallbackTitle = '') {
   let src = String(html || '');
   const titleMatch = src.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -426,28 +391,23 @@ export function appleNotesHtmlToMarkdown(html, fallbackTitle = '') {
   const bodyMatch = src.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
   src = bodyMatch ? bodyMatch[1] : src;
 
-  // Strip styles and scripts
   src = src.replace(/<(?:style|script|head|meta|link)\b[^>]*>[\s\S]*?<\/(?:style|script|head)>/gi, '');
   src = src.replace(/<(?:meta|link)\b[^>]*\/?>/gi, '');
 
-  // Code blocks
   src = src.replace(/<pre[^>]*>\s*(?:<code[^>]*>)?([\s\S]*?)(?:<\/code>)?\s*<\/pre>/gi, (_m, code) =>
     `\n\`\`\`\n${decodeEntities(code.replace(/<[^>]+>/g, '')).trimEnd()}\n\`\`\`\n`
   );
 
-  // Headings
   for (let level = 1; level <= 6; level++) {
     const hashes = '#'.repeat(level);
     src = src.replace(new RegExp(`<h${level}[^>]*>([\\s\\S]*?)<\\/h${level}>`, 'gi'), (_m, inner) => `\n${hashes} ${inner.trim()}\n`);
   }
 
-  // Blockquotes
   src = src.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (_m, inner) => {
     const clean = inner.replace(/<[^>]+>/g, '').trim();
     return `\n${clean.split('\n').map((l) => `> ${l.trim()}`).join('\n')}\n`;
   });
 
-  // Images
   src = src.replace(/<img\b[^>]*>/gi, (tag) => {
     const srcM = tag.match(/\bsrc=["']([^"']+)["']/i);
     const altM = tag.match(/\balt=["']([^"']*)["']/i);
@@ -455,13 +415,11 @@ export function appleNotesHtmlToMarkdown(html, fallbackTitle = '') {
     return `![${decodeEntities(altM ? altM[1] : 'image')}](${srcM[1]})`;
   });
 
-  // Links
   src = src.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => {
     const text = decodeEntities(label.replace(/<[^>]+>/g, '')).trim() || href;
     return `[${text}](${href})`;
   });
 
-  // Checklists & list items
   src = src.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner) => {
     if (/<input\b[^>]*type=["']checkbox["'][^>]*checked/i.test(inner)) {
       return `\n- [x] ${inner.replace(/<input\b[^>]*>/gi, '').trim()}`;
@@ -472,19 +430,16 @@ export function appleNotesHtmlToMarkdown(html, fallbackTitle = '') {
     return `\n- ${inner.trim()}`;
   });
 
-  // Inline styles
   src = src.replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, '**$1**');
   src = src.replace(/<(?:i|em)\b[^>]*>([\s\S]*?)<\/(?:i|em)>/gi, '*$1*');
   src = src.replace(/<(?:s|del|strike)\b[^>]*>([\s\S]*?)<\/(?:s|del|strike)>/gi, '~~$1~~');
   src = src.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`');
 
-  // Breaks & block elements
   src = src.replace(/<br\s*\/?>/gi, '\n');
   src = src.replace(/<hr\s*\/?>/gi, '\n---\n');
   src = src.replace(/<\/(?:p|div|tr|ul|ol|section|article)>/gi, '\n');
   src = src.replace(/<\/t[dh]>/gi, ' | ');
 
-  // Remove remaining tags
   src = src.replace(/<[^>]+>/g, '');
   const markdown = decodeEntities(src)
     .replace(/\r\n/g, '\n')
@@ -498,7 +453,6 @@ export function appleNotesHtmlToMarkdown(html, fallbackTitle = '') {
   return { title, markdown };
 }
 
-// ---- ZIP & multi-file Apple Notes export parser ----
 
 const SKIP_ENTRY_RE = /(?:^|\/)(?:\._|__MACOSX\/|\.DS_Store$)/i;
 const NOTE_EXT_RE = /\.(md|markdown|html?|txt)$/i;
@@ -506,7 +460,6 @@ const NOTE_EXT_RE = /\.(md|markdown|html?|txt)$/i;
 function folderFromPath(relPath) {
   const parts = String(relPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
   if (parts.length <= 1) return 'Apple Notes';
-  // Drop top-level generic export wrapper ("iCloud Notes", "Notes", "Exporter", etc.) if nested deeper
   const dirs = parts.slice(0, -1);
   if (dirs.length > 1 && /^(icloud\s*notes|apple\s*notes|notes|exporter)$/i.test(dirs[0])) {
     return dirs.slice(1).join(' / ');
@@ -519,11 +472,6 @@ function baseNameNoExt(relPath) {
   return base.replace(/\.[^.]+$/, '').trim() || 'Apple Note';
 }
 
-/**
- * Parses a ZIP archive exported from Apple Notes (iCloud Data & Privacy, Exporter.app, macOS Markdown).
- * @param {File | Blob} zipFile
- * @returns {Promise<{ notes: Array<{ title: string, folder: string, markdown: string }>, folders: string[] }>}
- */
 export async function parseAppleNotesZip(zipFile) {
   const { readArchive, extractEntry } = await import('./archive.js');
   const bytes = new Uint8Array(await zipFile.arrayBuffer());
@@ -554,10 +502,6 @@ export async function parseAppleNotesZip(zipFile) {
   return { notes, folders: [...folders] };
 }
 
-/**
- * Parses an array/FileList of exported Apple Notes files (.md, .html, .txt, or .zip).
- * @param {FileList | File[]} fileList
- */
 export async function parseAppleNotesFiles(fileList) {
   const files = [...(fileList || [])];
   const notes = [];

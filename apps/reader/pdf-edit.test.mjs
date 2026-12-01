@@ -3,14 +3,12 @@ import assert from "node:assert/strict";
 import { toPage, rectOnPage, assignText, nearestFamily, textBoxFor } from "./pdf-edit.js";
 import { fontName, pdfFontName, pdfFontHash, genericFor, fontStack, familyInFont, CJK_SANS, CJK_SERIF } from "./fonts.js";
 
-// An A4 page at scale 1 (pdf.js: y flipped), drawn on a page twice its size at 100, 50.
 const viewport = { width: 595, height: 842, transform: [1, 0, 0, -1, 0, 842] };
 const place = { x: 100, y: 50, width: 1190, height: 1684 };
 
 test("PDF user space maps onto the page through the viewport and the PDF's rect", () => {
   assert.deepEqual(toPage([0, 842], viewport.transform, viewport, place), [100, 50]);
   assert.deepEqual(toPage([595, 0], viewport.transform, viewport, place), [1290, 1734]);
-  // A box with y up becomes a page rect with y down.
   assert.deepEqual(rectOnPage([72, 686, 172, 700], viewport.transform, viewport, place), [244, 334, 200, 28]);
 });
 
@@ -20,7 +18,6 @@ test("pdf.js text replaces the engine's per line, with spaces only where there w
     { str: "dos", transform: [11, 0, 0, 11, 120, 700.2], width: 18 },
     { str: "Línea", transform: [11, 0, 0, 11, 72, 700], width: 28 },
     { str: "uno,", transform: [11, 0, 0, 11, 103.5, 700], width: 13 },
-    // Glued to the word before it (a kerned run split in two): no space.
     { str: "s", transform: [11, 0, 0, 11, 138.2, 700], width: 5 },
     { str: "otra página", transform: [11, 0, 0, 11, 72, 400], width: 50 },
   ];
@@ -34,9 +31,7 @@ test("a block becomes a text box with its size, spacing, colour and first baseli
   const box = textBoxFor(block, { origin: [244, 400], scale: 2, font: "Helvetica" });
   assert.equal(box.text, "Uno\ndos");
   assert.deepEqual(box.style, { font: "Helvetica", size: 24, bold: true, italic: false, rgba: [0.2, 0.4, 0.6, 1], lineHeight: 27 });
-  // The core draws the first baseline 8 + size below the top and 5 units in.
   assert.deepEqual(box.at, [239, 368]);
-  // One line: no line height of its own.
   assert.equal(textBoxFor({ ...block, lines: [{ text: "Uno" }] }, { origin: [0, 100], scale: 1, font: "Helvetica" }).style.lineHeight, undefined);
   assert.equal(nearestFamily({ serif: true }), "Times New Roman");
   assert.equal(nearestFamily({ mono: true, serif: true }), "Courier New");
@@ -58,7 +53,6 @@ test("font names fit the core's rules and PDF fonts carry their program's hash",
 });
 
 test("a font file's family comes from its name table", () => {
-  // A minimal sfnt: one table, 'name', with a Windows (3,1) family name record (id 1).
   const family = "Mi Fuente";
   const utf16 = [...family].flatMap((c) => [0, c.charCodeAt(0)]);
   const nameTable = [0, 0, 0, 1, 0, 18, 0, 3, 0, 1, 0x04, 0x09, 0, 1, 0, utf16.length, 0, 0, ...utf16];
@@ -94,7 +88,6 @@ test("letter-spaced text keeps the engine's real spaces, not pdf.js's one per le
   const block = { size: 8, lines: [{ x0: 425, x1: 512, base: 765, text: "", parts: [{ ...part, x0: 425, x1: 509, text: "VOLUMEN 1 ALUMNADO" }] }] };
   assignText([block], [{ str: "V O L U M E N 1 A L U M N A D O", transform: [8, 0, 0, 8, 425.2, 765], width: 83.6 }]);
   assert.equal(block.lines[0].text, "VOLUMEN 1 ALUMNADO");
-  // An engine that could not decode the font: pdf.js's text.
   const garbled = { size: 8, lines: [{ x0: 425, x1: 512, base: 765, text: "", parts: [{ ...part, x0: 425, x1: 509, text: "\u0001\u0002" }] }] };
   assignText([garbled], [{ str: "Hola", transform: [8, 0, 0, 8, 425.2, 765], width: 20 }]);
   assert.equal(garbled.lines[0].text, "Hola");

@@ -1,6 +1,3 @@
-// New R Script / R Markdown / R Workspace dialog (File → New note… → R Script or Workspace).
-// Creates single .R / .Rmd files or full workspace folders and opens them in R Commander Studio
-// (in its own window or zero-bloat embedded view), with 1-click platform auto-installer if needed.
 import { icon } from '../icons.js';
 import { mathSettings } from './settings.js';
 

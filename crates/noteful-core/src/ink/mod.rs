@@ -1,11 +1,3 @@
-//! Writing real, editable Noteful ink: Markdown into handwritten pages, SVG
-//! drawings into pen strokes, and marks on existing pages. Everything becomes
-//! ordinary pen, highlighter and tape strokes (or native text boxes), so it
-//! stays editable on the iPad. Pure computation: fonts are embedded and paper
-//! is a generated PDF.
-//!
-//! Ported from openninoor/noteful-mcp (MIT, commit 175e8d7); fonts are SIL
-//! OFL 1.1 (assets/fonts). See docs/INK-WRITING.md.
 mod annotate;
 mod compose;
 pub mod design;
@@ -30,21 +22,15 @@ use crate::{Editor, Error, Line, NewPage, NewPdf, PdfPlacement, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use compose::{Composer, Setup};
 
-/// One composed page: ink, highlighter under it, typed math/text boxes, and its paper.
 #[derive(Clone, Debug)]
 pub struct InkPage {
     pub lines: Vec<Line>,
-    /// Drawn below the ink (written first); every line has `under` set.
     pub under: Vec<Line>,
-    /// Typed text/math boxes emitted alongside handwriting (e.g. LaTeX equations).
     pub text_boxes: Vec<crate::Image>,
     pub paper: Paper,
-    /// The words written on the page, with their boxes: the page's text without
-    /// recognizing the ink (kept with the note, see `Editor::ink_words`).
     pub words: Vec<crate::InkWord>,
 }
 
-/// Whether `text` contains unescaped LaTeX delimiters (`$$…$$` or inline `$…$`).
 pub(crate) fn text_has_latex(text: &str) -> bool {
     let bytes = text.as_bytes();
     let len = bytes.len();
@@ -97,7 +83,6 @@ pub(crate) fn text_has_latex(text: &str) -> bool {
     false
 }
 impl InkPage {
-    /// Under-ink first, then ink: the order to add them to a page.
     pub fn strokes(&self) -> impl Iterator<Item = &Line> {
         self.under.iter().chain(&self.lines)
     }
@@ -105,27 +90,18 @@ impl InkPage {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
-    /// Composed study notes (cards, columns, zones, drawings).
     Study,
-    /// A plain notebook (headings, bullets, boxes).
     Classic,
 }
 
 #[derive(Clone, Debug)]
 pub struct ComposeOptions {
     pub paper: Paper,
-    /// Body ink; the theme's ink when None.
     pub ink: Option<[f64; 4]>,
-    /// Study: the first section colour (coral, amber, sky, purple, teal,
-    /// pink). Classic: headings and marks (any pen colour).
     pub accent: String,
     pub font: FontName,
-    /// Body x-height in page units.
     pub size: f64,
-    /// Neat for study, natural for classic when None.
     pub hand: Option<Hand>,
-    /// Fineliner (even line) or ballpoint (pressure). Study uses a
-    /// fineliner and classic a ballpoint when None.
     pub fineliner: Option<bool>,
     pub look: Look,
     pub dark: bool,
@@ -149,10 +125,6 @@ impl Default for ComposeOptions {
 }
 
 impl ComposeOptions {
-    /// Options from JSON as the app and tools send them: `paper`, `theme`
-    /// (light | dark), `look` (study | classic), `accent`, `ink`, `font`,
-    /// `hand`, `pen` (fineliner | ballpoint), `size`, `seed`. Unknown values
-    /// are errors that name the allowed ones.
     pub fn from_json(v: &serde_json::Value, default_seed: u64) -> Result<Self> {
         let s = |k: &str| {
             v.get(k)
@@ -228,8 +200,6 @@ impl ComposeOptions {
 pub const MAX_MARKDOWN: usize = 1 << 20;
 pub const MAX_PAGES: usize = 200;
 
-/// Compose Markdown into pages (see `DIALECT`). Returns the pages and
-/// warnings worth showing (unknown colours, skipped SVG features).
 pub fn compose(markdown: &str, o: &ComposeOptions) -> Result<(Vec<InkPage>, Vec<String>)> {
     if markdown.len() > MAX_MARKDOWN {
         return Err(Error::new(0, "Markdown is larger than 1 MiB"));
@@ -256,7 +226,6 @@ pub fn compose(markdown: &str, o: &ComposeOptions) -> Result<(Vec<InkPage>, Vec<
     let mut warnings = std::mem::take(&mut c.warnings);
     warnings.dedup();
     let mut pages = c.pages;
-    // A trailing page that only a page break opened.
     if pages.len() > 1
         && pages
             .last()
@@ -286,7 +255,6 @@ fn split_all(lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
-/// The paper PDF for `pages` and each page's index in it.
 fn paper_for(pages: &[InkPage]) -> (Vec<u8>, Vec<u64>, Vec<Paper>) {
     let mut styles: Vec<Paper> = pages.iter().map(|p| p.paper).collect();
     styles.sort();
@@ -298,7 +266,6 @@ fn paper_for(pages: &[InkPage]) -> (Vec<u8>, Vec<u64>, Vec<Paper>) {
     (paper::paper_pdf(&styles), index, styles)
 }
 
-/// A new A4 notebook whose pages are `pages`, on generated paper.
 pub fn new_notebook(title: &str, pages: &[InkPage]) -> Result<Editor> {
     if pages.is_empty() {
         return Err(Error::new(0, "Nothing to write"));
@@ -317,8 +284,6 @@ pub fn new_notebook(title: &str, pages: &[InkPage]) -> Result<Editor> {
     Ok(editor)
 }
 
-/// Insert `pages` before display position `at` (the page count appends), on
-/// their own paper. Returns the display positions of the new pages.
 pub fn insert_pages(editor: &mut Editor, at: usize, pages: &[InkPage]) -> Result<Vec<usize>> {
     if pages.is_empty() {
         return Err(Error::new(0, "Nothing to write"));
@@ -379,8 +344,6 @@ pub fn insert_pages(editor: &mut Editor, at: usize, pages: &[InkPage]) -> Result
     Ok(shown)
 }
 
-/// The inside of a filled shape as highlighter bands, for Noteful files (which have
-/// no filled shape for drawn ink): the same colouring the engine gives its cards.
 pub(crate) fn shape_fill(line: &Line, fill: [f64; 4]) -> Vec<Line> {
     let seed = line
         .points
@@ -398,7 +361,6 @@ pub(crate) fn shape_fill(line: &Line, fill: [f64; 4]) -> Vec<Line> {
         .collect()
 }
 
-/// The layer new ink goes on: the first visible, unlocked one.
 pub fn writable_layer(editor: &Editor) -> Result<u32> {
     editor
         .layers()
@@ -408,8 +370,6 @@ pub fn writable_layer(editor: &Editor) -> Result<u32> {
         .ok_or_else(|| Error::new(0, "Every layer of this note is hidden or locked"))
 }
 
-/// The paper styles of a PDF made by `paper_pdf` (from its title), so
-/// previews can draw it without a PDF renderer.
 pub fn paper_styles(pdf: &[u8]) -> Option<Vec<Paper>> {
     let prefix = paper::TITLE_PREFIX.as_bytes();
     let head = &pdf[..pdf.len().min(64 * 1024)];
@@ -419,8 +379,6 @@ pub fn paper_styles(pdf: &[u8]) -> Option<Vec<Paper>> {
     names.split(',').map(Paper::parse).collect()
 }
 
-/// A page as standalone SVG, with generated paper drawn in. Pages whose
-/// background is another PDF come back without it (None for the paper).
 pub fn page_svg(editor: &Editor, display: usize) -> Result<(String, bool)> {
     let v = editor.view(editor.slot(display)?)?;
     let mut svg = v["svg"].as_str().unwrap_or_default().to_owned();
@@ -462,13 +420,10 @@ pub fn page_svg(editor: &Editor, display: usize) -> Result<(String, bool)> {
     Ok((svg, true))
 }
 
-/// The handwriting Markdown dialect, for agents and help text.
 pub const DIALECT: &str = include_str!("dialect.md");
 
-/// Bundled example pages and drawings to imitate.
 pub struct Example {
     pub name: &'static str,
-    /// "page" (study Markdown) or "drawing" (SVG).
     pub kind: &'static str,
     pub dark: bool,
     pub use_for: &'static str,
@@ -487,7 +442,6 @@ pub const EXAMPLES: [Example; 10] = [
     Example { name: "probability-tree", kind: "drawing", dark: false, use_for: "Probability tree: branches as lines, outcome nodes as filled circles, values in colour along the branches.", source: include_str!("../../assets/examples/drawings/probability-tree.svg") },
 ];
 
-/// An example rendered as pages (a drawing is placed on one page).
 pub fn example_pages(name: &str) -> Result<Vec<InkPage>> {
     let e = EXAMPLES
         .iter()
@@ -605,7 +559,6 @@ mod tests {
         );
         let strokes = pages[0].under.len() + pages[0].lines.len();
         assert_eq!(v["visible_imported"].as_u64().unwrap() as usize, strokes);
-        // The highlighter was written first, under the handwriting.
         let package = crate::Package::parse(&bytes).unwrap();
         let ink: Vec<_> = package
             .blocks

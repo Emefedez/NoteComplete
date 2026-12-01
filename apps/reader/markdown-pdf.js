@@ -1,7 +1,3 @@
-// Markdown and its notes as one styled PDF. The Rust core renders Markdown to HTML but has
-// no CSS engine, so the existing Chromium print path (apps/desktop/html-pdf.js, with the
-// JPEG fallback in exam-pdf.js) is used: the same DOM the app shows is rendered with the
-// app's mark colours, KaTeX math and pinyin, then printed with the background on.
 import { renderMarkdown } from './rich-text.js';
 import { rubyElement } from './chinese/ruby.js';
 import { renderExamPdfAndTapes } from './exam-pdf.js';
@@ -37,7 +33,6 @@ export const MARKDOWN_PRINT_CSS = `
   .math-display { display: block; text-align: center; margin: .7em 0; }
   .md-page { border-bottom: 1px solid #ddd; color: #666; font-size: 9pt; }
 `;
-// The page box and pagination rules are the exam printer's; the Markdown rules add the marks.
 export const PRINT_CSS = `${EXAM_PRINT_CSS}\n${MARKDOWN_PRINT_CSS}`;
 const KATEX_CSS_URL = new URL('./vendor/katex/katex.min.css', import.meta.url);
 export const base64 = (buffer) => {
@@ -46,9 +41,6 @@ export const base64 = (buffer) => {
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(binary);
 };
-// The desktop printer loads the exported HTML from a data: URL, so relative font URLs in
-// KaTeX's stylesheet cannot resolve. Without those fonts Chrome flattens MathML constructs
-// such as \overset (the label lands beside the arrow instead of above it). Embed them.
 let katexCssPromise = null;
 export function katexCssWithFonts() {
   return katexCssPromise ||= (async () => {
@@ -59,7 +51,7 @@ export function katexCssWithFonts() {
       try {
         const data = await (await fetch(new URL(url, KATEX_CSS_URL))).arrayBuffer();
         out = out.replaceAll(url, `data:font/woff2;base64,${base64(data)}`);
-      } catch { /* Keep the original URL if a font cannot be read. */ }
+      } catch {   }
     }
     return out;
   })().catch((error) => { katexCssPromise = null; throw error; });
@@ -79,11 +71,10 @@ async function inlineBlobs(root) {
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(blob);
       }));
-    } catch { /* A picture that is gone stays as it was shown. */ }
+    } catch {   }
   }
 }
 
-// Build a self-contained HTML document from the Markdown text and/or the notes.
 export async function markdownPdfHtml({ title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, doc = typeof document !== 'undefined' ? document : null }) {
   if (!toHtml) throw Error('Markdown rendering is not available.');
   const holder = doc.createElement('div');
@@ -93,19 +84,11 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
   holder.append(documentEl, notesEl);
   for (const [host, text, own] of [[documentEl, documentText, true], [notesEl, notesText, false]]) {
     if (!text) continue;
-    // KaTeX's HTML layout keeps constructs like \overset stacked in print; its MathML output
-    // is flattened by Chromium's print path (the label lands beside the arrow).
     await renderMarkdown(host, text, toHtml, { document: own, imageUrl, katexOutput: 'html' });
     if (/\p{Script=Han}/u.test(text)) await rubyElement(host).catch(() => {});
   }
   await inlineBlobs(holder);
   const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
-  // exam-pdf.js paginates .exam-flow into .exam-pages (both on desktop and in the
-  // rasterising fallback), so the document must carry that structure.
-  // The desktop printer uses native CSS pagination (data-paginate="off"); the web/Android
-  // raster fallback still needs .exam-flow/.exam-pages for its page-by-page JPEG binding.
-  // The source travels inside the PDF as an embedded file (added after printing), so the
-  // styled export can be turned back into Markdown. The meta is only a carrier for the bytes.
   let sourceMeta = '';
   if (keepSource) {
     const markdown = `<!-- notecomplete-source v1 -->\n${documentText || ''}${notesText ? `\n\n<!-- NOTES -->\n\n${notesText}` : ''}`;
@@ -118,8 +101,6 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
 }
 
 export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = null, keepSource = true } = {}) {
-  // On the desktop this goes through webContents.printToPDF with all the styles; elsewhere
-  // exam-pdf.js rasterises the same HTML and binds the rasters with jpegPagesPdf.
   const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: css || await fullPrintCss() });
   const meta = keepSource && html?.match?.(/<meta name="notecomplete:markdown" content="([^"]*)"/);
   if (!meta?.[1] || !call) return pdf;

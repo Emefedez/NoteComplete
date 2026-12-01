@@ -1,8 +1,3 @@
-//! Inserted pages. Every page has a stable slot: original pages keep 0..n and
-//! inserted pages take n.. in history order, so edits addressed to a slot stay
-//! on their page when pages are inserted before it. The display order is the
-//! applied history replayed over the original order. Hosts convert display
-//! positions to slots with `Editor::slot`.
 use crate::{
     editor::Edit,
     scene::{color, Page},
@@ -14,27 +9,20 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewPage {
-    /// Page size in Noteful page units.
     pub size: [f64; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf: Option<PdfPlacement>,
-    /// The text of handwriting written on the page from Markdown (see `InkWord`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<InkWord>,
 }
-/// A word of handwriting the core wrote itself (from Markdown), with its box in
-/// page units. Hosts search it like recognized text, without recognizing anything.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InkWord {
     pub text: String,
-    /// x, y, width, height.
     pub bounds: [f64; 4],
-    /// A link written as `[label](url)`: hosts open it when the word is clicked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
 }
-/// Links in written text: web addresses and the host's own actions (`notecomplete:…`).
 pub(crate) fn link_valid(link: &str) -> bool {
     link.len() <= 500
         && (link.starts_with("https://")
@@ -43,7 +31,6 @@ pub(crate) fn link_valid(link: &str) -> bool {
             || link.starts_with("notecomplete:"))
         && !link.chars().any(|c| c.is_whitespace() || c.is_control())
 }
-/// At most this many words per page are kept (a dense page has a few hundred).
 pub(crate) const PAGE_WORDS: usize = 5000;
 pub(crate) fn words_valid(words: &[InkWord]) -> bool {
     words.len() <= PAGE_WORDS
@@ -57,10 +44,8 @@ pub(crate) fn words_valid(words: &[InkWord]) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PdfPlacement {
-    /// An existing PDF resource of the note, or the `id` of the inserted PDF.
     pub resource: String,
     pub page_index: u64,
-    /// Where the PDF page sits on the page (background tag 9); the whole page when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rect: Option<[f64; 4]>,
 }
@@ -73,11 +58,8 @@ pub struct NewPdf {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PageBackground {
-    /// Internal slot of the page to change.
     pub page: usize,
-    /// Page size in Noteful page units.
     pub size: [f64; 2],
-    /// New PDF placement (`None` clears the PDF background to plain paper).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf: Option<PdfPlacement>,
 }
@@ -86,8 +68,6 @@ fn finite(values: &[f64]) -> bool {
     values.iter().all(|v| v.is_finite() && v.abs() <= 1e6)
 }
 
-/// A sort key strictly between `a` and `b` (bytewise), using printable ASCII.
-/// `None` when no such key exists in that alphabet.
 pub(crate) fn order_between(a: &str, b: Option<&str>) -> Option<String> {
     const LO: u8 = b'!';
     const HI: u8 = b'~';
@@ -97,7 +77,6 @@ pub(crate) fn order_between(a: &str, b: Option<&str>) -> Option<String> {
     }
     let mut out = Vec::new();
     let mut i = 0;
-    // Shared prefix with the upper bound.
     while let Some(&y) = b.and_then(|b| b.get(i)) {
         let x = a.get(i).copied();
         if x == Some(y) {
@@ -110,12 +89,10 @@ pub(crate) fn order_between(a: &str, b: Option<&str>) -> Option<String> {
             out.push(((low + y as u16) / 2).max(low) as u8);
             return String::from_utf8(out).ok();
         }
-        // Adjacent characters: keep a's character and only stay above a from here on.
         out.push(x?);
         i += 1;
         break;
     }
-    // No upper bound left: extend past a.
     loop {
         match a.get(i).copied() {
             Some(x) if x < HI => {
@@ -134,14 +111,12 @@ pub(crate) fn order_between(a: &str, b: Option<&str>) -> Option<String> {
     }
 }
 
-/// A page (slot) to resize: its new size, and where its PDF goes (`None`: it stays put).
 pub type PageResize = (usize, [f64; 2], Option<[f64; 4]>);
 
 impl Editor {
     fn original_pages(&self) -> usize {
         self.scene.pages.len()
     }
-    /// Display order of slots under the applied history.
     pub fn page_order(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.original_pages()).collect();
         let mut next = self.original_pages();
@@ -164,7 +139,6 @@ impl Editor {
         }
         order
     }
-    /// Move the page at display position `from` to display position `to`, as one undoable edit.
     pub fn move_page(&mut self, from: usize, to: usize) -> Result<()> {
         let count = self.page_order().len();
         if from >= count || to >= count {
@@ -175,7 +149,6 @@ impl Editor {
         }
         self.commit(Edit::MovePage { from, to })
     }
-    /// The slot shown at a display position.
     pub fn slot(&self, display: usize) -> Result<usize> {
         self.page_order()
             .get(display)
@@ -185,8 +158,6 @@ impl Editor {
     pub fn display_index(&self, slot: usize) -> Option<usize> {
         self.page_order().iter().position(|s| *s == slot)
     }
-    /// Rebuild inserted pages and PDFs from the whole history (undone entries
-    /// included, so redo finds them), after any change to the history.
     pub(crate) fn sync_inserted(&mut self) -> Result<()> {
         let mut pages = Vec::new();
         let mut words = Vec::new();
@@ -227,7 +198,6 @@ impl Editor {
         self.scene.pdf_assets.iter().any(|a| a.id == id)
             || self.added_pdfs.iter().any(|(key, _)| key == id)
     }
-    /// Insert pages before display position `at` (the page count appends).
     pub fn insert_pages(
         &mut self,
         at: usize,
@@ -272,7 +242,6 @@ impl Editor {
         }
         self.commit(Edit::InsertPages { at, pages, pdf })
     }
-    /// Existing PDF resource whose bytes match `bytes` verbatim (for deduplication).
     fn find_matching_pdf(&self, bytes: &[u8]) -> Option<String> {
         for a in &self.scene.pdf_assets {
             if self.source.get(a.offset..a.offset + a.bytes) == Some(bytes) {
@@ -286,7 +255,6 @@ impl Editor {
         }
         None
     }
-    /// Every PDF resource available in this note (`id`, byte size), excluding duplicates.
     pub fn pdf_resources(&self) -> Vec<(String, usize)> {
         let mut seen = std::collections::HashSet::new();
         let mut out = Vec::new();
@@ -309,7 +277,6 @@ impl Editor {
         }
         out
     }
-    /// Replace or clear the PDF background on one or more pages (slots) as one undoable edit.
     pub fn set_page_backgrounds(
         &mut self,
         mut pages: Vec<PageBackground>,
@@ -367,7 +334,6 @@ impl Editor {
         }
         self.commit(Edit::SetPageBackground { pages, pdf })
     }
-    /// A slot's size and PDF placement after the applied resizes and background changes.
     pub(crate) fn page_geometry(&self, slot: usize) -> Result<([f64; 2], Option<PdfBackground>)> {
         let p = self.page(slot)?;
         let (mut size, mut background) = (p.size, p.pdf_background.clone());
@@ -399,7 +365,6 @@ impl Editor {
         }
         Ok((size, background))
     }
-    /// Resize one page (a slot), as one undoable edit.
     pub fn resize_page(
         &mut self,
         slot: usize,
@@ -424,8 +389,6 @@ impl Editor {
             joined: false,
         })
     }
-    /// Resize several pages (slots) as one undoable edit: every size is checked first, so
-    /// either all change or none. Pages already that size are left alone. Returns how many changed.
     pub fn resize_pages(&mut self, pages: &[PageResize]) -> Result<usize> {
         for (slot, size, pdf_rect) in pages {
             let (_, background) = self.page_geometry(*slot)?;
@@ -459,7 +422,6 @@ impl Editor {
             .find(|(key, _)| key == id)
             .map(|(_, bytes)| bytes.as_slice())
     }
-    /// Native background record for an inserted page (see the spec's background table).
     pub(crate) fn inserted_background(page: &NewPage) -> Vec<crate::Field> {
         match &page.pdf {
             Some(p) => {
@@ -468,7 +430,6 @@ impl Editor {
             None => crate::native::blank_background_fields(page.size),
         }
     }
-    /// The NewPage behind an inserted slot.
     pub(crate) fn inserted_spec(&self, slot: usize) -> Option<&NewPage> {
         let mut next = self.original_pages();
         for edit in &self.history {
@@ -483,7 +444,6 @@ impl Editor {
     }
 }
 
-/// Page IDs are derived from the slot and source so projects reopen with the same IDs.
 pub(crate) fn inserted_page_id(slot: usize, source_len: usize) -> String {
     format!("{:016X}{:016X}", source_len as u64, slot as u64 | 1 << 62)
 }

@@ -1,13 +1,4 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
-// Euro-Office's editors (Word, Slides, Visio in sdkjs) repaint from a paint loop that runs at
-// most every 40 ms on desktop, 25 frames a second, whatever the screen's refresh rate:
-// scrolling and the caret move in visible steps while the toolbar (plain DOM) feels quick.
-// Their mobile version already paints on every animation frame. Before the editor's scripts
-// run, this lifts the 40 ms gate in the frames of the local DocumentServer while the user
-// scrolls, types, clicks or drags (and for a second after), so the editor follows the screen's
-// refresh rate then; idle, it keeps its 25 frames a second, so an open document costs no more
-// CPU than before. requestAnimationFrame still pauses in hidden tabs.
-// Runs in the page's own world; it must stay self-contained (it is passed as a function).
 function officePaintHook(activeMs = 1000) {
   try {
     if (window.__ncOfficePaint) return;
@@ -21,8 +12,6 @@ function officePaintHook(activeMs = 1000) {
     const patch = (loop) => {
       if (typeof loop !== 'function' || !loop.prototype || loop.__ncPatched) return;
       loop.__ncPatched = true;
-      // The constructor assigns this.isUseInterval (true on desktop); an accessor on the
-      // prototype takes it, and _animation reads it on every frame.
       Object.defineProperty(loop.prototype, 'isUseInterval', {
         configurable: true,
         get() { return this.__ncInterval !== false && now() - lastInput > activeMs; },
@@ -38,12 +27,8 @@ function officePaintHook(activeMs = 1000) {
     let common = window.AscCommon;
     if (common) hook(common);
     else Object.defineProperty(window, 'AscCommon', { configurable: true, enumerable: true, get() { return common; }, set(value) { common = value; hook(value); } });
-  } catch { /* The editor keeps its own timing. */ }
+  } catch {   }
 }
-// NoteComplete's own Ctrl shortcuts inside Euro-Office: its editor frame takes every key, so
-// Ctrl S (save), Ctrl O (open), Ctrl N / Ctrl Shift N (new) and Ctrl 1–9 (tabs) never reached
-// the app. They go up to the reader instead (office-view.js passes them on as key presses).
-// The editor's own shortcuts (Ctrl Z, C, V, B, I, K, F, P…) stay with it.
 const OFFICE_APP_KEYS = /^(KeyS|KeyO|KeyN|Digit[1-9])$/;
 function officeKeyTarget(e) {
   if (!e || e.type !== 'keydown' || !(e.ctrlKey || e.metaKey) || e.altKey || !OFFICE_APP_KEYS.test(e.code || '')) return null;
@@ -56,11 +41,9 @@ function officeKeyHook(win = globalThis) {
     if (!data) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    try { win.top.postMessage(data, '*'); } catch { /* No reader above. */ }
+    try { win.top.postMessage(data, '*'); } catch {   }
   }, true);
 }
-// Parses a NoteComplete prefab spec embedded in an Office image's alt/description text
-// ("notecomplete-prefab:<json>") or in an SVG data URI.
 function parseOfficePrefabMeta(descr = '', title = '') {
   for (const candidate of [descr, title]) {
     const raw = String(candidate || '').trim();
@@ -73,15 +56,11 @@ function parseOfficePrefabMeta(descr = '', title = '') {
         if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
           return { spec, descr: raw, title: String(title || spec.title || spec.type || 'Prefab') };
         }
-      } catch { /* Try next candidate. */ }
+      } catch {   }
     }
   }
   return null;
 }
-// Patches Euro-Office's right-click context menu on NoteComplete prefab images to add
-// "Edit prefab…", which opens NoteComplete's native prefab editor and applies the updated
-// PNG + spec back onto the selected image in place via Asc.asc_CImgProperty / api.ImgApply.
-// Self-contained: injected into the DocumentServer frame's main world.
 function officePrefabHook() {
   try {
     if (window.__ncOfficePrefab) return;
@@ -191,16 +170,13 @@ function officePrefabHook() {
         console.warn('NoteComplete prefab apply in Euro-Office:', err);
       }
     });
-  } catch { /* Euro-Office keeps its own context menu. */ }
+  } catch {   }
 }
-// The DocumentServer runs on 127.0.0.1 at a random port (office-bridge.js).
 const isOfficeFrame = (origin) => /^http:\/\/127\.0\.0\.1:\d+$/.test(String(origin || ''));
 const isMainFrame = typeof process?.isMainFrame === 'boolean' ? process.isMainFrame : globalThis.top === globalThis;
 if (!isMainFrame) {
-  // Sub-frames get this script only for the hook above (nodeIntegrationInSubFrames in
-  // main.js): no bridge is exposed to them, whatever their origin.
   if (isOfficeFrame(globalThis.location?.origin)) {
-    try { officeKeyHook(); } catch { /* Keys stay with the editor. */ }
+    try { officeKeyHook(); } catch {   }
     try {
       if (typeof contextBridge.executeInMainWorld === 'function') {
         contextBridge.executeInMainWorld({ func: officePaintHook });
@@ -209,7 +185,7 @@ if (!isMainFrame) {
         webFrame.executeJavaScript(`(${officePaintHook})()`);
         webFrame.executeJavaScript(`(${officePrefabHook})()`);
       }
-    } catch { /* The editor keeps its own timing. */ }
+    } catch {   }
   }
 } else exposeReaderBridges();
 if (typeof module === 'object' && module) module.exports = { officePaintHook, officePrefabHook, parseOfficePrefabMeta, isOfficeFrame, officeKeyTarget };
@@ -222,7 +198,6 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   remove: name => ipcRenderer.invoke('files:remove', name),
   openFile: () => ipcRenderer.invoke('files:open'),
   pickAiFiles: () => ipcRenderer.invoke('files:pick-ai'),
-  // The file the system asked this tab to open (Open with…), or null.
   launched: () => ipcRenderer.invoke('files:launched'),
   readRecent: file => ipcRenderer.invoke('files:read-recent', file),
   openExternalPath: file => ipcRenderer.invoke('files:open-external-path', file),
@@ -242,8 +217,6 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   renderHtmlPdf: html => ipcRenderer.invoke('files:render-html-pdf', html),
   renameOpened: (file, name) => ipcRenderer.invoke('files:rename-opened', file, name),
   trashOpened: (file) => ipcRenderer.invoke('files:trash-opened', file),
-  // onCancel(cancel) hands the caller a function that stops the download. A function, not an
-  // AbortSignal: only functions and plain values cross from the page to this script.
   downloadUrl: (url, onProgress, onCancel) => {
     const streamId = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const listener = (_event, data) => onProgress?.(data.received, data.total);
@@ -255,16 +228,12 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
     return result;
   },
 });
-// PlantUML diagrams (.puml…) drawn by the PlantUML installed on this computer (diagrams.js).
 contextBridge.exposeInMainWorld('notecompleteDiagrams', {
   plantuml: (text, file) => ipcRenderer.invoke('diagrams:plantuml', text, file),
 });
-// Copied items as a picture that keeps them (reader png-clip.js): the PNG as it is, chunk and
-// all, with the reader's marker text (desktop png-clipboard.js).
 contextBridge.exposeInMainWorld('notecompleteClipboard', {
   writePng: (bytes, text) => ipcRenderer.invoke('clipboard:write-png', bytes, text),
 });
-// Connecting the user's AI tools to the bundled note server (agent-setup.js).
 contextBridge.exposeInMainWorld('notecompleteAgents', {
   status: () => ipcRenderer.invoke('agents:status'),
   connect: id => ipcRenderer.invoke('agents:connect', id),
@@ -298,12 +267,9 @@ contextBridge.exposeInMainWorld('notecompleteWindows', {
   open: () => ipcRenderer.invoke('windows:new'),
   list: () => ipcRenderer.invoke('windows:list'),
   focus: id => ipcRenderer.invoke('windows:focus', id),
-  // Help ▸ Setup wizard… in the native menu (app-menu.js): the tab in front opens it.
   onSetupWizard: callback => ipcRenderer.on('app:setup-wizard', () => callback()),
   onEuroOfficeLaunch: callback => ipcRenderer.on('app:euro-office-launch', () => callback()),
 });
-// NoteComplete Send (send-main.js): files sent from the browser extension. The reader reports
-// what it shows and its Recent notebooks, takes the files sent to it, and says what it did.
 contextBridge.exposeInMainWorld('notecompleteSend', {
   state: state => ipcRenderer.invoke('send:state', state),
   recent: list => ipcRenderer.invoke('send:recent', list),
@@ -323,11 +289,8 @@ contextBridge.exposeInMainWorld('notecompleteBrowserSend', {
   uninstall: () => ipcRenderer.invoke('browserSend:uninstall'),
   openFolder: () => ipcRenderer.invoke('browserSend:openFolder'),
 });
-// Tabs in this window: the reader draws the strip and reports its title and
-// unsaved state; closing asks the reader first (onCloseRequest).
 contextBridge.exposeInMainWorld('notecompleteTabs', {
   list: () => ipcRenderer.invoke('tabs:list'),
-  // { background: true }: the tab opens behind this one (Ctrl+click, middle click).
   open: (filePath, options) => ipcRenderer.invoke('tabs:new', typeof filePath === 'string' ? filePath : '', { background: options?.background === true }),
   activate: id => ipcRenderer.invoke('tabs:activate', id),
   close: id => ipcRenderer.invoke('tabs:close', id),
@@ -337,7 +300,6 @@ contextBridge.exposeInMainWorld('notecompleteTabs', {
   update: state => ipcRenderer.invoke('tabs:update', { title: String(state?.title ?? ''), dirty: state?.dirty === true }),
   onList: callback => ipcRenderer.on('tabs:list', (_event, list) => callback(list)),
   onCloseRequest: callback => ipcRenderer.on('tabs:close-request', () => callback()),
-  // Downloads running in this tab: it keeps full speed while another tab is shown.
   busy: busy => ipcRenderer.invoke('tabs:busy', busy === true),
 });
 contextBridge.exposeInMainWorld('notecompleteTranscribe', {
@@ -352,8 +314,6 @@ contextBridge.exposeInMainWorld('notecompleteTranscribe', {
 contextBridge.exposeInMainWorld('notecompleteAI', {
   providers: () => ipcRenderer.invoke('ai:providers'),
   models: (provider, options) => ipcRenderer.invoke('ai:models', provider, { fresh: options?.fresh === true }),
-  // onDelta(text) receives the answer while it is written, when the tool streams.
-  // onActivity(note) gets what the tool is doing before its answer starts ("Thinking…").
   run: (request, onDelta, onActivity) => {
     if (typeof onDelta !== 'function') return ipcRenderer.invoke('ai:run', request);
     const stream = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -374,14 +334,11 @@ contextBridge.exposeInMainWorld('notecompleteAI', {
     return ipcRenderer.invoke('t3:install', opts).finally(() => ipcRenderer.removeListener('t3:install-progress', listener));
   },
 });
-// Help → Keep a diagnostic log, Open the log.
 contextBridge.exposeInMainWorld('notecompleteLog', {
   get: () => ipcRenderer.invoke('log:get'),
   set: on => ipcRenderer.invoke('log:set', on === true),
   open: () => ipcRenderer.invoke('log:open'),
 });
-// After a restart for an update: what this tab showed before it (desktop session.js).
-// Settings → Prefab modules: the folder of modules in use (desktop prefab-folder.js).
 contextBridge.exposeInMainWorld('notecompletePrefabs', {
   list: () => ipcRenderer.invoke('prefabs:list'),
   copyTo: () => ipcRenderer.invoke('prefabs:copy-to'),
@@ -404,9 +361,7 @@ contextBridge.exposeInMainWorld('notecompleteUpdates', {
   setCheckOnOpen: on => ipcRenderer.invoke('update:check-on-open', on === true),
   openPage: url => ipcRenderer.invoke('update:page', url),
   restart: () => ipcRenderer.invoke('update:restart'),
-  // Back to the newest release from a beta branch build (then install() as usual).
   stable: () => ipcRenderer.invoke('update:stable'),
-  // Help → Update from a branch… (desktop branch-build.js).
   branch: {
     info: () => ipcRenderer.invoke('branch:info'),
     list: () => ipcRenderer.invoke('branch:list'),
@@ -423,7 +378,6 @@ contextBridge.exposeInMainWorld('notecompleteDrive', {
   signIn: (options = {}) => ipcRenderer.invoke('drive:sign-in', { write: options.write === true, silent: options.silent === true }),
   refresh: (options = {}) => ipcRenderer.invoke('drive:refresh', { write: options.write === true, force: options.force === true }),
   cancel: () => ipcRenderer.send('drive:cancel'),
-  // The session shared by every tab: what is signed in now, and changes made in other tabs.
   session: () => ipcRenderer.invoke('drive:session'),
   onSession: callback => { ipcRenderer.on('drive:session', (_event, session) => callback(session)); },
   disconnect: () => ipcRenderer.send('drive:forget'),
@@ -432,13 +386,10 @@ contextBridge.exposeInMainWorld('notecompleteDropbox', {
   signIn: (options = {}) => ipcRenderer.invoke('dropbox:sign-in', { appKey: typeof options.appKey === 'string' ? options.appKey : '' }),
   refresh: (options = {}) => ipcRenderer.invoke('dropbox:refresh', { force: options.force === true }),
   cancel: () => ipcRenderer.send('dropbox:cancel'),
-  // The session shared by every tab: what is signed in now, and changes made in other tabs.
   session: () => ipcRenderer.invoke('dropbox:session'),
   onSession: callback => { ipcRenderer.on('dropbox:session', (_event, session) => callback(session)); },
   disconnect: () => ipcRenderer.send('dropbox:forget'),
 });
-// Sharing notes and pairing drawing tablets (docs/COLLABORATION.md): the server runs in the
-// main process; the reader connects to it as the host.
 contextBridge.exposeInMainWorld('notecompleteCollab', {
   start: (options = {}) => ipcRenderer.invoke('collab:start', { notes: ['edit', 'view'].includes(options.notes) ? options.notes : null }),
   stop: () => ipcRenderer.invoke('collab:stop'),
@@ -453,7 +404,6 @@ contextBridge.exposeInMainWorld('notecompleteCollab', {
   minimize: () => ipcRenderer.invoke('collab:minimize'),
   onEnded: callback => ipcRenderer.on('collab:ended', (_event, detail) => callback(detail)),
 });
-// R Math & Statistics Bridge (r-bridge.js): connects to R Commander Studio or local Rscript fallback.
 contextBridge.exposeInMainWorld('notecompleteRBridge', {
   status: () => ipcRenderer.invoke('rbridge:status'),
   evalFigure: request => ipcRenderer.invoke('rbridge:eval-figure', request || {}),
@@ -467,7 +417,6 @@ contextBridge.exposeInMainWorld('notecompleteRBridge', {
   pickFolder: defaultPath => ipcRenderer.invoke('rbridge:pick-folder', typeof defaultPath === 'string' ? defaultPath : ''),
   createItem: request => ipcRenderer.invoke('rbridge:create-item', request || {}),
 });
-// Euro-Office module (office-bridge.js): local DocumentServer for Word, Excel and PowerPoint files.
 contextBridge.exposeInMainWorld('notecompleteOffice', {
   status: () => ipcRenderer.invoke('office:status'),
   setupPrereqs: onProgress => {

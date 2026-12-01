@@ -1,30 +1,8 @@
-// Textual Analysis (as Visual Paradigm's): a problem statement in Markdown and the candidates
-// picked out of it. A candidate is a piece of extracted text ("las reservas de los clientes")
-// with a model name ("ReservaPlaza"), a type (class, actor, use case, attribute, operation,
-// other), a description and a highlight colour of its own; every place the extracted text
-// appears in the statement is one of its occurrences, highlighted in its colour and counted,
-// whatever its case. The statement itself stays plain Markdown (with any ==highlights== or
-// =={.red}remarks== of md-highlight.js): occurrences are found, not marked. Pure (no DOM):
-// the renderer, the editor, MCP add_prefab and the tests all use it.
-//
-// Spec: { type: 'textual-analysis', title, text, show: 'both'|'text'|'table',
-//         match: { plural: false, accents: false },
-//         id, candidates: [{ id, name, text, kind, description, colour, order,
-//                        aliases?: [more extracted texts], folder?: 'Clases', owner?: name,
-//                        uml?: [{ diagram, element }] }] }
-// `owner`: the class an attribute or operation belongs to, or the actor of a use case (its
-// compartment or association in "Create UML diagrams"). `folder`: a group in the candidates'
-// tree (VP's Model Explorer "Candidate Items" folders). `id`s are stable (kept once given; a
-// spec without them gets ones made from its text, the same each time), and `uml` links a
-// candidate to the elements made from it (a UML diagram's `id` and the element's `id`), so a
-// model explorer can go from a candidate to where it is used and back (the diagram keeps
-// `origin: { module, id, candidates: { elementId: candidateId } }`).
 import { findMarkdownHighlights } from '../../md-highlight.js';
 
 export const TYPE = 'textual-analysis';
 export const SHOWS = ['both', 'text', 'table'];
 export const MAX_CANDIDATES = 300;
-// Visual Paradigm's candidate types.
 export const KINDS = [
   { id: 'class', label: 'Class' },
   { id: 'actor', label: 'Actor' },
@@ -34,26 +12,17 @@ export const KINDS = [
   { id: 'other', label: 'Other' },
 ];
 const KIND_IDS = KINDS.map((k) => k.id);
-// Highlight colours given to new candidates in turn (distinct pastels, readable under black).
 export const PALETTE = ['#fff169', '#ffc799', '#cdb8fb', '#8ee6dc', '#a8e6a1', '#9ed6ff', '#fab0c8', '#e6d3a3', '#ffd6a5', '#c8f0a0', '#f3c4fb', '#b8c7ff'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-// A short hash (FNV-1a, base 36): ids made from a text are the same every time.
 const hash = (s) => { let h = 0x811c9dc5; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
 
-// Letters with their accents taken off, one character for one (so offsets stay): "é" → "e".
 const foldChar = (c) => c.normalize('NFD')[0] || c;
 const fold = (s, accents) => (accents ? [...s].map(foldChar).join('') : s).toLowerCase();
 const cleanText = (s) => String(s ?? '').replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-// The key a text is known by: case, spaces and Markdown marks do not count (accents too
-// when matching leaves them out).
 export const textKey = (s, accents = false) => fold(cleanText(s), accents);
 
-// Words that a suggested model name leaves out (articles and prepositions, Spanish and English).
 const STOP = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'y', 'o', 'en', 'por', 'para', 'con', 'su', 'sus', 'lo', 'the', 'a', 'an', 'of', 'and', 'or', 'to', 'for', 'in', 'on', 'its', 'their', 'his', 'her']);
-// A model name from extracted text: CamelCase for classes ("dirección postal" →
-// "DireccionPostal"), camelCase for attributes and operations ("Nombre de cliente" →
-// "nombreCliente"), the words as they are (first letter capital) for actors and use cases.
 export function suggestName(text, kind = 'class') {
   const words = cleanText(text).split(' ').filter(Boolean);
   if (!words.length) return '';
@@ -64,7 +33,6 @@ export function suggestName(text, kind = 'class') {
   return camel || words.join(' ');
 }
 
-// The next colour of the palette that no candidate has yet (then round again).
 export function nextColour(candidates) {
   const used = new Set(candidates.map((c) => String(c.colour).toLowerCase()));
   return PALETTE.find((c) => !used.has(c)) || PALETTE[candidates.length % PALETTE.length];
@@ -92,7 +60,6 @@ export function normalize(raw = {}) {
     const aliases = (Array.isArray(c.aliases) ? c.aliases : []).map(cleanText).filter(Boolean);
     const at = candidateOfText(model, text);
     if (at >= 0) {
-      // The same extracted text twice: one candidate, the second's texts and words join it.
       const into = model.candidates[at];
       for (const a of aliases) if (candidateOfText(model, a) < 0) (into.aliases ||= []).push(a);
       if (c.description && !into.description.includes(String(c.description))) into.description = [into.description, String(c.description)].filter(Boolean).join(' ');
@@ -124,14 +91,11 @@ export function normalize(raw = {}) {
 
 const textsOf = (c) => [c.text, ...(c.aliases || [])];
 
-// The candidate whose extracted texts include `text`, as an index, or -1.
 export function candidateOfText(model, text) {
   const key = textKey(text, model.match?.accents);
   return key ? model.candidates.findIndex((c) => textsOf(c).some((t) => textKey(t, model.match?.accents) === key)) : -1;
 }
 
-// The statement as it is searched: code, highlight delimiters and emphasis marks hidden (same
-// length, so offsets are the text's), accents taken off when asked, lower case.
 function searchable(model) {
   const masked = String(model.text)
     .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]+`/g, (code) => code.replace(/[^\n]/g, '\u0001'))
@@ -141,9 +105,6 @@ function searchable(model) {
 }
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Every occurrence of every candidate in the statement: [{ start, end, index }] in text order.
-// Whole words only, any case; a plural (-s, -es) too when `match.plural`. Where two overlap, the
-// longer extracted text wins ("nombre de cliente" over "cliente").
 export function findOccurrences(model) {
   const hay = searchable(model);
   const accents = model.match?.accents;
@@ -152,7 +113,6 @@ export function findOccurrences(model) {
     for (const t of textsOf(c)) {
       const words = fold(cleanText(t), accents).split(' ').filter(Boolean).map(escapeRe);
       if (!words.length) continue;
-      // Words apart by spaces or marks (a line break, **bold** marks) as in the text.
       const re = new RegExp(`(?<![\\p{L}\\p{N}])${words.join('[\\s\\u0001]+')}${model.match?.plural ? '(?:e?s)?' : ''}(?![\\p{L}\\p{N}])`, 'gu');
       for (const m of hay.matchAll(re)) found.push({ start: m.index, end: m.index + m[0].length, index });
     }
@@ -165,7 +125,6 @@ export function findOccurrences(model) {
   return kept.sort((a, b) => a.start - b.start);
 }
 
-// How many times each candidate appears, in the candidates' order.
 export function occurrences(model) {
   const counts = model.candidates.map(() => 0);
   for (const o of findOccurrences(model)) counts[o.index]++;
@@ -173,7 +132,6 @@ export function occurrences(model) {
 }
 
 const copy = (model) => ({ ...model, match: { ...model.match }, candidates: model.candidates.map((c) => ({ ...c, ...(c.aliases ? { aliases: [...c.aliases] } : {}), ...(c.uml ? { uml: c.uml.map((u) => ({ ...u })) } : {}) })) });
-// A new id for a candidate: from its text, unique in the model.
 function newCandidateId(model, text) {
   let id = `c-${hash(textKey(text))}`;
   while (model.candidates.some((x) => x.id === id)) id = `${id}-${model.candidates.length}`;
@@ -181,9 +139,6 @@ function newCandidateId(model, text) {
 }
 const renumber = (model) => { model.candidates.forEach((c, i) => { c.order = i; }); return model; };
 
-// The text from `from` to `to` classified as `kind`: a new candidate (its suggested name, the
-// next colour) at the end, or, when that text is a candidate already, that one given the kind.
-// Returns { model, index, added }, or null when there is nothing to classify.
 export function classify(model, from, to, kind) {
   if (!KIND_IDS.includes(kind)) return null;
   const picked = String(model.text).slice(Math.max(0, Math.min(from, to)), Math.max(from, to));
@@ -195,17 +150,14 @@ export function classify(model, from, to, kind) {
     out.candidates[at].kind = kind;
     return { model: out, index: at, added: false };
   }
-  // The text of the statement as written there (its own case), not lower-cased.
   out.candidates.push({ id: newCandidateId(out, text), name: suggestName(text, kind), text, kind, description: '', colour: nextColour(out.candidates), order: out.candidates.length });
   return { model: out, index: out.candidates.length - 1, added: true };
 }
 
-// The candidate whose occurrence is at `at` (an offset in the text), or -1.
 export function candidateAt(model, at) {
   return findOccurrences(model).find((o) => at >= o.start && at <= o.end)?.index ?? -1;
 }
 
-// A candidate removed (its highlights go with it: they are its occurrences).
 export function removeCandidate(model, i) {
   if (!model.candidates[i]) return model;
   const out = copy(model);
@@ -214,7 +166,6 @@ export function removeCandidate(model, i) {
   return renumber(out);
 }
 
-// One field of a candidate changed (name, kind, description, colour, folder, owner).
 export function update(model, i, fields) {
   if (!model.candidates[i]) return model;
   const out = copy(model);
@@ -230,7 +181,6 @@ export function update(model, i, fields) {
   return out;
 }
 
-// Its extracted text changed: when another candidate has that text, the two are merged.
 export function setText(model, i, text) {
   const t = cleanText(text);
   if (!model.candidates[i] || !t) return model;
@@ -245,8 +195,6 @@ export function setText(model, i, text) {
   return out;
 }
 
-// Candidate `from` merged into `into`: its extracted texts count for `into` from then on, its
-// description is added to `into`'s.
 export function merge(model, from, into) {
   const a = model.candidates[from], b = model.candidates[into];
   if (!a || !b || from === into) return model;
@@ -262,7 +210,6 @@ export function merge(model, from, into) {
   return renumber(out);
 }
 
-// A candidate moved from `i` to `j`.
 export function move(model, i, j) {
   if (!model.candidates[i] || j < 0 || j >= model.candidates.length || i === j) return model;
   const out = copy(model);
@@ -271,9 +218,6 @@ export function move(model, i, j) {
   return renumber(out);
 }
 
-// The statement as blocks of styled runs for drawing: { heading, bullet, level, runs:
-// [{ text, bold, italic, tag (a ==highlight=='s), cand (a candidate's index) }] }. Markdown
-// marks are left out; candidates are found as in the editor.
 export function textBlocks(model) {
   const text = String(model.text).replace(/\r/g, '');
   const occ = findOccurrences({ ...model, text });
@@ -290,7 +234,6 @@ export function textBlocks(model) {
     const level = Math.floor((m[1] || '').replace(/\t/g, '    ').length / 2);
     const heading = !!m[2], bullet = m[3] ? (/^\d/.test(m[3]) ? m[3] : ['•', '◦', '▪'][Math.min(level, 2)]) : '';
     const body = line.slice(m[0].length), bodyStart = lineStart + m[0].length;
-    // Characters with their style; marks dropped.
     const chars = [];
     const hls = findMarkdownHighlights(body);
     let bold = false, italic = false;
@@ -309,7 +252,6 @@ export function textBlocks(model) {
       if (last && last.bold === ch.bold && last.italic === ch.italic && last.tag === ch.tag && last.cand === ch.cand) last.text += ch.c;
       else runs.push({ text: ch.c, bold: ch.bold, italic: ch.italic, tag: ch.tag, cand: ch.cand });
     }
-    // A line that goes on a paragraph joins it (Markdown's soft line break).
     const prev = blocks.at(-1);
     if (prev && !heading && !bullet && !prev.heading && !m[1]) prev.runs.push({ text: ' ', bold: false, italic: false, tag: undefined, cand: -1 }, ...runs);
     else blocks.push({ heading, bullet, level, runs });

@@ -1,6 +1,3 @@
-/* The UML diagram editor (uml-editor.js): on its own page (uml.html) and over a note. It uses
-   the reader's colours where they are defined, and its own otherwise. The diagram itself is
-   drawn on white paper in both themes, as it will look on the page. */
 .uml-editor {
   --u-ink: var(--ink, #242830);
   --u-muted: var(--muted, #626b76);
@@ -76,7 +73,6 @@
 .uml-ta-member span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uml-ta-member button { min-height: 20px; padding: 0 5px; font-size: 10.5px; }
 .uml-ta-empty { margin: 6px 2px; font-size: 12px; color: var(--u-muted); }
-/* The drawing and its PlantUML text (uml-editor.js views): one, the other, or side by side. */
 .uml-work { display: flex; min-width: 0; min-height: 0; }
 .uml-work > .uml-canvas { flex: 1 1 0; }
 .uml-code-pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--u-line); background: var(--u-bg, inherit); }
@@ -98,8 +94,6 @@
 .uml-editor .uml-icon[aria-pressed="true"] { background: var(--u-soft); color: var(--u-accent); border-color: var(--u-accent); }
 .uml-gap { width: 1px; height: 22px; margin: 0 3px; background: var(--u-line); }
 .uml-rename { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 2px 4px; border: 1.5px solid #0a84ff; border-radius: 4px; background: #fff; color: #1f2328; font-family: Helvetica, Arial, sans-serif; line-height: 1.25; text-align: center; resize: none; outline: none; box-shadow: 0 2px 8px #0002; }
-/* The menu at the pointer (context-menu.js), for the editor's own page; over a note the
-   reader's style.css has the same. */
 .uml-page .context-menu { position: fixed; z-index: 90; min-width: 190px; max-width: min(300px, calc(100vw - 16px)); padding: 4px; border: 1px solid var(--line, #dce0e5); border-radius: 10px; background: var(--surface, #fff); color: var(--ink, #242830); box-shadow: 0 10px 28px #0003, 0 2px 6px #0002; -webkit-user-select: none; user-select: none; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 .uml-page .context-menu-title { padding: 5px 9px 3px; font-size: 11.5px; font-weight: 600; color: var(--muted, #626b76); }
 .uml-page .context-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line, #dce0e5); }
@@ -144,16 +138,13 @@ circle.uml-handle.uml-end { fill: #0a84ff; stroke: #fff; cursor: crosshair; }
 .uml-hint { margin: 2px 0; font-size: 12px; color: var(--u-muted); }
 .uml-status { min-height: 20px; padding: 3px 10px; font-size: 12px; color: var(--u-muted); border-top: 1px solid var(--u-line); }
 .uml-status.error { color: #b83228; }
-/* Over a note: the whole window. */
 .uml-dialog { position: fixed; inset: var(--modal-top, 0px) 0 0 0; width: 100vw; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--chrome, #f7f8fa); }
 .uml-dialog::backdrop { background: #0006; }
 .uml-host { height: 100%; }
-/* Its own page. */
 html.uml-page, .uml-page body { height: 100%; margin: 0; }
 .uml-page body { background: #f7f8fa; }
 @media (prefers-color-scheme: dark) { .uml-page body { background: #202328; } }
 .uml-page #umlRoot { height: 100%; }
-/* Narrow windows: the palette as a row above, the properties below the canvas. */
 @media (max-width: 760px) {
   .uml-main, .uml-main.with-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(240px, 1fr); }
   .uml-main.with-notes, .uml-main.with-notes.with-panel { grid-template-columns: minmax(0, 1fr); }
@@ -167,7 +158,6 @@ html.uml-page, .uml-page body { height: 100%; margin: 0; }
   .uml-editor .uml-tool span { display: none; }
   .uml-panel { border-left: 0; border-top: 1px solid var(--u-line); }
 }
-/* The tools in their own order (drag to reorder), each with its number key. */
 .uml-tools { display: flex; flex-direction: column; gap: 3px; }
 .uml-editor .uml-tool kbd { margin-left: auto; padding: 0 4px; border: 1px solid var(--u-line); border-radius: 4px; color: var(--u-muted); font: 600 10px/1.5 ui-monospace, Menlo, monospace; }
 .uml-tools .uml-tool.dragging { position: relative; z-index: 2; background: var(--u-surface); box-shadow: 0 4px 14px #0003; }
@@ -176,7 +166,6 @@ html.uml-page, .uml-page body { height: 100%; margin: 0; }
   .uml-tools { flex-direction: row; }
   .uml-palette .uml-hint, .uml-editor .uml-tool kbd { display: none; }
 }
-/* Compact chrome (2026-11-18): a lower bar, smaller buttons, headers that fit on one line. */
 .uml-editor { font-size: 13px; }
 .uml-editor button, .uml-editor select { min-height: 26px; padding: 2px 8px; }
 .uml-bar { gap: 4px; padding: 4px 8px; }
@@ -195,11 +184,9 @@ html.uml-page, .uml-page body { height: 100%; margin: 0; }
 .uml-field input, .uml-field select, .uml-field textarea { padding: 3px 7px; }
 .uml-palette .uml-hint { margin: 8px 4px 0; }
 
-/* The full editor's notice (uml-editor.js buildPalette). */
 .uml-palette.uml-palette-warn { background: color-mix(in srgb, #eab308 9%, transparent); }
 
 
-/* Text styles (uml-editor.js styleToggles): B / I / U beside a name, a label or each line. */
 .uml-field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; }
 .uml-field-head > span { font-size: 11.5px; color: var(--u-muted); }
 .uml-styles { display: inline-flex; gap: 1px; padding: 1px; border: 1px solid var(--u-line); border-radius: 6px; background: var(--u-surface); }
@@ -212,7 +199,6 @@ html.uml-page, .uml-page body { height: 100%; margin: 0; }
 .uml-row-style { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .uml-row-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 11.5px/1.4 ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--u-muted); }
 .uml-reading-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* Workspace tabs (uml-workspace.js): several diagrams open at once, one editor each. */
 .uml-ws { --u-ink: var(--ink, #242830); --u-muted: var(--muted, #626b76); --u-accent: var(--accent, #245dc4); --u-soft: var(--accent-soft, #eaf0fc); --u-line: var(--line, #dce0e5); --u-surface: var(--surface, #fff); --u-chrome: var(--chrome, #f7f8fa);
   display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; color: var(--u-ink); background: var(--u-chrome); font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 @media (prefers-color-scheme: dark) {

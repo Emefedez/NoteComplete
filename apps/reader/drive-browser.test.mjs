@@ -109,7 +109,6 @@ test('search filters inside a folder and a cleared box lists the top level', asy
   ui.node('driveFind').onclick();await tick();
   assert.equal(filters.at(-1),'Examen');
   assert.deepEqual(ui.calls,['search','children','children']);
-  // Back first undoes the filter, then leaves the folder for the search it came from.
   ui.node('driveBack').onclick();await tick();
   assert.deepEqual([ui.calls.at(-1), filters.at(-1), ui.node('driveSearch').value],['children','','']);
   ui.node('driveBack').onclick();await tick();
@@ -193,10 +192,8 @@ test('saved read session restores across reloads and native sessions refresh sil
   await restored.drive.show(); await tick();
   assert.equal(restored.client.connected, true);
   assert.deepEqual(restored.calls, ['search']);
-  // Disconnecting clears the saved session and hint.
   restored.node('driveDisconnect').onclick();
   assert.equal(saved.get('notecomplete-drive-session-v1'), 'null');
-  // Native bridge (Desktop/Mobile) reconnects silently when previously connected.
   const calls = [];
   const savedNative = new Map([['notecomplete-drive-config-v1', JSON.stringify({ connected: true })]]);
   const origLS = globalThis.localStorage;

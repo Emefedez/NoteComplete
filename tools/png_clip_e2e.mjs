@@ -1,9 +1,3 @@
-// Browser check of copied items as a picture that keeps them (Chromium, after a web build): a
-// prefab is inserted, selected and copied with Ctrl C; the desktop's clipboard bridge (stubbed
-// here, as the desktop app hands it the PNG) gets a PNG carrying the prefab (png-clip.js). In a
-// fresh reader, with no copy of its own, that PNG pasted, dropped and imported with Insert
-// image comes back as an editable prefab each time (its menu has "Edit number line…").
-//   node tools/png_clip_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 import { readClipChunk } from '../apps/reader/png-clip.js';
@@ -31,7 +25,6 @@ async function editEntry(p, n) {
   return entries;
 }
 try {
-  // The copy, with the desktop's bridge stubbed.
   const a = await b.newPage({ viewport: { width: 1280, height: 860 }, colorScheme: 'dark' });
   await a.addInitScript(() => { window.notecompleteClipboard = { writePng: async (bytes, text) => { window.__clipPng = { bytes: Array.from(bytes), text }; } }; });
   await openNote(a);
@@ -59,13 +52,11 @@ try {
   assert.match(carried.lines.find((l) => l.part?.spec)?.part.spec || '', /Copiada/, 'the spec, on its frame');
   console.log(`· Ctrl C: a ${png.length}-byte PNG carrying the prefab, with the marker text, to the desktop clipboard`);
 
-  // A fresh reader: no copy of its own.
   const p = await b.newPage({ viewport: { width: 1280, height: 860 }, colorScheme: 'dark' });
   await openNote(p);
   const s = await p.locator('.sheet[data-page="0"]').boundingBox();
   await p.mouse.move(s.x + 300, s.y + 300);
   const b64 = Buffer.from(png).toString('base64');
-  // Pasted (as from another app: the picture only).
   await p.evaluate((b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), data = new DataTransfer();
     data.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
@@ -77,7 +68,6 @@ try {
   assert.ok((await editEntry(p, 0)).includes('Edit number line…'), 'an editable prefab');
   console.log('· pasted in a fresh reader: an editable prefab again');
   if (DIR) await p.screenshot({ path: DIR + '/pasted.png' });
-  // Dropped.
   await p.evaluate((b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), data = new DataTransfer();
     data.items.add(new File([bytes], 'copied.png', { type: 'image/png' }));
@@ -86,11 +76,9 @@ try {
   await p.waitForFunction(() => document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="image:"]').length === 2);
   assert.ok((await editEntry(p, 1)).includes('Edit number line…'));
   console.log('· dropped: an editable prefab');
-  // Insert image.
   await p.setInputFiles('#imageFile', { name: 'copied.png', mimeType: 'image/png', buffer: Buffer.from(png) });
   await p.waitForFunction(() => document.querySelectorAll('.sheet[data-page="0"] .render [data-item^="image:"]').length === 3);
   assert.ok((await editEntry(p, 2)).includes('Edit number line…'));
-  // Its spec came back: the editor shows the title.
   const last = await images(p).nth(2).boundingBox();
   await p.mouse.click(last.x + last.width / 2, last.y + last.height / 2, { button: 'right' });
   await p.click('.context-menu button:has-text("Edit number line")');
@@ -98,7 +86,6 @@ try {
   assert.equal(await p.inputValue('.pk-panel .pk-field:has-text("Title") input'), 'Copiada');
   await p.keyboard.press('Escape');
   console.log('· imported with Insert image: an editable prefab, its spec intact');
-  // A plain PNG still imports as a picture.
   const plain = await p.evaluate(async () => {
     const c = Object.assign(document.createElement('canvas'), { width: 40, height: 20 });
     c.getContext('2d').fillRect(0, 0, 40, 20);

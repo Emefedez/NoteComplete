@@ -1,8 +1,3 @@
-// One step of a trace as SVG: every structure of the run in its box (its name over it), laid
-// out once per trace from the largest each one gets in the run, so nothing jumps from step to
-// step (and the player can tween what moved). Over them, optionally, the algorithm's name and
-// the step's caption; beside them, optionally, the code with the step's line; under them the
-// marks' legend. Pure: no DOM.
 import { theme, esc, r1, FONT, MONO, TITLE_H, title, textWidth, LEGEND, markStyle } from './theme.js';
 import * as graph from './graph.js';
 import * as array from './array.js';
@@ -34,7 +29,6 @@ KINDS.list = KINDS.array;
 const GAP_X = 28, GAP_Y = 16, PAD = 14;
 const layouts = new WeakMap();
 
-// Where each structure goes for this trace: { boxes: { id: { x, y, w, h, hint } }, w, h }.
 export function layoutOf(trace) {
   if (layouts.has(trace)) return layouts.get(trace);
   const ids = Object.keys(trace.structures || {});
@@ -48,7 +42,7 @@ export function layoutOf(trace) {
     try { hint = k.hint ? k.hint(snaps) : null; } catch { hint = null; }
     let w = textWidth(label || '', 12.5) + 8, h = 0;
     for (const snap of snaps) {
-      try { const s = k.size(snap, hint); w = Math.max(w, s.w); h = Math.max(h, s.h); } catch { /* Drawn as nothing. */ }
+      try { const s = k.size(snap, hint); w = Math.max(w, s.w); h = Math.max(h, s.h); } catch {   }
     }
     return { id, w: Math.ceil(w), h: Math.ceil(h) + TITLE_H, hint };
   }).filter((b) => b.h > TITLE_H);
@@ -78,10 +72,6 @@ function wrapLine(text, size, width) {
   return lines.slice(0, 3);
 }
 
-// Just the structures of step `index` (the player's stage): { svg, width, height }.
-// `options`: theme ("light" | "dark"), heading (a title line over them), caption (the step's
-// caption over them), code (the source text: drawn beside them with the step's line),
-// legend (the marks used in the step, under them), background (false: transparent).
 export function drawStep(trace, index, { theme: themeName = 'light', heading = '', caption = false, code = '', legend = false, background = true } = {}) {
   const c = theme(themeName);
   const steps = trace?.steps || [];

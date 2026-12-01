@@ -1,7 +1,3 @@
-// The data behind the chart editor (chart-editor.js), with no DOM: process-state diagrams and
-// CPU timelines as a grid of time cells per row, bar charts and histograms as their bars, and
-// exercises: a figure whose own data is the solution, with the student's answer beside it
-// (`answer`), drawn on the page in place of the solution until the solution is shown.
 
 export const STATES = ['run', 'ready', 'blocked'];
 const STATE_TYPES = ['states', 'process_states', 'occupancy', 'ocupacion', 'ocupación', 'estados'];
@@ -24,7 +20,6 @@ const num = (v, d = null) => (v != null && v !== '' && Number.isFinite(Number(v)
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const EPS = 1e-6;
 
-// Which editor a spec opens in: 'states', 'timeline', 'bars', 'plot', 'nodes', 'svg', or null (its JSON).
 export function editorKind(spec) {
   const t = String(spec?.type || spec?.kind || '').trim().toLowerCase();
   if (STATE_TYPES.includes(t)) return 'states';
@@ -35,19 +30,14 @@ export function editorKind(spec) {
   if (SVG_TYPES.includes(t) || typeof spec?.svg === 'string') return 'svg';
   return null;
 }
-// Kinds that can be an exercise filled in in the editor.
 export const canBeExercise = (spec) => ['states', 'timeline', 'bars'].includes(editorKind(spec));
 
-// --- Rows of a states diagram or timeline --------------------------------------------------
-// The raw rows with their stretches: [{ label, arrival, done, spans: [{ value, start, end }] }].
-// `value`: a state (run, ready, blocked) for a states diagram, the interval's label otherwise.
 function rowsOf(kind, data) {
   if (kind === 'states') {
     const raw = Array.isArray(data.processes) ? data.processes : Array.isArray(data.rows) ? data.rows : [];
     return raw.filter((r) => r && typeof r === 'object').map((r, i) => ({
       label: String(r.label ?? r.name ?? `P${i + 1}`),
       arrival: num(r.arrival),
-      // Where it ends (a second marker on its line): nothing is painted from there on.
       end: num(r.end),
       done: r.done !== false,
       spans: (Array.isArray(r.segments) ? r.segments : Array.isArray(r.intervals) ? r.intervals : [])
@@ -63,7 +53,6 @@ function rowsOf(kind, data) {
       .map((s) => ({ value: String(s?.label ?? s?.proc ?? s?.name ?? '').trim() || '?', start: num(s?.start ?? s?.from), end: num(s?.end ?? s?.to) }))
       .filter((s) => s.start != null && s.end != null && s.end > s.start),
   }));
-  // Intervals given at the top level go to their row (or the first one).
   for (const s of Array.isArray(data.intervals) ? data.intervals : []) {
     const start = num(s?.start), end = num(s?.end);
     if (start == null || end == null || end <= start) continue;
@@ -75,8 +64,6 @@ function rowsOf(kind, data) {
   return rows;
 }
 
-// The time cell that fits every boundary: 1 when they are whole numbers, finer otherwise,
-// and coarser when there would be too many cells.
 export function cellFor(times, tStart, tEnd, tStep = null) {
   const fits = (c) => times.every((t) => Math.abs((t - tStart) / c - Math.round((t - tStart) / c)) < EPS);
   const span = tEnd - tStart;
@@ -85,9 +72,6 @@ export function cellFor(times, tStart, tEnd, tStep = null) {
   return Math.max(span / 120, 0.01);
 }
 
-// A states diagram or timeline as a grid: { kind, tStart, tEnd, cell, rows: [{ label,
-// arrival, done, cells }] }, a cell holding a state or label, or '' when nothing happens.
-// `data`: where the rows come from (the spec, or its answer).
 export function gridOf(spec, data = spec) {
   const kind = editorKind(spec);
   const rows = rowsOf(kind, data || {});
@@ -115,7 +99,6 @@ export function gridOf(spec, data = spec) {
   };
 }
 
-// Cells back to stretches: runs of one value, at the cell's times.
 export function spansOf(cells, tStart, cell) {
   const out = [];
   const at = (k) => Math.round((tStart + k * cell) * 1e6) / 1e6;
@@ -128,7 +111,6 @@ export function spansOf(cells, tStart, cell) {
   return out.map(({ value, start, end }) => ({ value, start, end }));
 }
 
-// The rows of a grid as the spec writes them: { processes } or { rows }.
 export function rowsData(grid) {
   if (grid.kind === 'states') {
     return {
@@ -144,7 +126,6 @@ export function rowsData(grid) {
   return { rows: grid.rows.map((r) => ({ label: r.label, intervals: spansOf(r.cells, grid.tStart, grid.cell).map((s) => ({ label: s.value, start: s.start, end: s.end })) })) };
 }
 
-// The spec with the grid's rows and times, keeping everything else it says.
 export function withGrid(spec, grid) {
   const out = { ...spec, tStart: grid.tStart, tEnd: grid.tEnd, ...rowsData(grid) };
   delete out.intervals; delete out.lanes;
@@ -152,21 +133,17 @@ export function withGrid(spec, grid) {
   return out;
 }
 
-// Service time of a process row: its CPU burst time plus its time blocked, in time units (a whole
-// number when the cells allow).
 export function serviceOf(row, grid) {
   const n = row.cells.filter((v) => v === 'run' || v === 'blocked').length * grid.cell;
   return Math.round(n * 1e6) / 1e6;
 }
 
-// The labels used in a timeline, in order of appearance (the palette's brushes).
 export function labelsOf(grid) {
   const seen = [];
   for (const r of grid.rows) for (const v of r.cells) if (v && !seen.includes(v)) seen.push(v);
   return seen;
 }
 
-// Same length of cells in every row after the time range or cell size changes.
 export function resample(grid, { tStart = grid.tStart, tEnd = grid.tEnd, cell = grid.cell } = {}) {
   const n = Math.max(1, Math.round((tEnd - tStart) / cell));
   return {
@@ -182,7 +159,6 @@ export function resample(grid, { tStart = grid.tStart, tEnd = grid.tEnd, cell = 
   };
 }
 
-// --- Bars ----------------------------------------------------------------------------------
 export function barsOf(data) {
   const raw = Array.isArray(data?.bins) ? data.bins : Array.isArray(data?.bars) ? data.bars : Array.isArray(data?.data) ? data.data : [];
   return raw.map((b, i) => {
@@ -192,8 +168,6 @@ export function barsOf(data) {
   });
 }
 
-// --- Exercises -----------------------------------------------------------------------------
-// An empty answer with the solution's rows (or bars): what the student starts from.
 export function emptyAnswer(spec) {
   const kind = editorKind(spec);
   if (kind === 'bars') return { bins: barsOf(spec).map((b) => ({ label: b.label, value: null })) };
@@ -202,18 +176,14 @@ export function emptyAnswer(spec) {
   return rowsData(grid);
 }
 
-// The student's answer as a grid laid out as the solution (its rows and times).
 export function answerGrid(spec) {
   return gridOf(spec, spec.answer || emptyAnswer(spec));
 }
 
-// The answer kept in the spec, with the solution's own structure (labels, arrivals).
 export function withAnswer(spec, answer) {
   return { ...spec, answer: clone(answer) };
 }
 
-// What the page draws: the solution, or for an exercise the student's answer with the
-// solution's structure (an empty figure when nothing is answered), unless it is revealed.
 export function displaySpec(spec) {
   if (!spec?.exercise || spec.reveal || !canBeExercise(spec)) return spec;
   const kind = editorKind(spec);
@@ -224,14 +194,11 @@ export function displaySpec(spec) {
     return { ...rest, bins, ...(spec.yMax == null ? { yMax: niceMax(barsOf(spec)) } : {}), blank: bins.every((b) => b.value == null) };
   }
   const grid = answerGrid(spec);
-  // The axis stays the solution's, even with nothing drawn yet.
   const out = withGrid({ ...rest, tEnd: grid.tEnd }, grid);
   const any = grid.rows.some((r) => r.cells.some(Boolean));
   if (!any) out.blank = true;
   return out;
 }
-// The axis top of a bar chart from its solution, so the empty exercise does not give it away
-// by changing when it is filled in.
 function niceMax(bars) {
   const m = Math.max(0, ...bars.map((b) => b.value ?? 0));
   if (m <= 0) return 10;
@@ -239,9 +206,6 @@ function niceMax(bars) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
-// The answer marked against the solution: { right, total, wrong: Set of "row:cell" (or bar
-// index), done }. For grids every cell counts (an empty one where the solution has nothing
-// is right); bars count each value within `tolerance`.
 export function checkAnswer(spec, { tolerance = 1e-6 } = {}) {
   const kind = editorKind(spec);
   const wrong = new Set();

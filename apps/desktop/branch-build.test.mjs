@@ -19,7 +19,6 @@ test('a branch build carries a version no release has, and reads back', () => {
   assert.deepEqual(branchOf(v), { base: '1.2.92', sha: '0abcdef' });
   assert.equal(branchOf('1.2.92'), null);
   assert.equal(branchOf('1.2.92-beta.1'), null);
-  // Semver: dot-separated alphanumerics, no numeric part with a leading zero.
   assert.match(v, /^\d+\.\d+\.\d+-[0-9A-Za-z]+(\.(0|[1-9]\d*|\d*[A-Za-z][0-9A-Za-z]*))*$/);
 });
 
@@ -57,7 +56,6 @@ test('an AppImage is told apart from other files', async () => {
   assert.equal(await looksLikeAppImage(bad), false);
 });
 
-// A fake spawn: each command runs a handler that may write files, then exits with its code.
 function fakeSpawn(handlers, calls) {
   return (cmd, args, options) => {
     const child = new EventEmitter();
@@ -112,16 +110,13 @@ async function setup({ buildCode = 0, fetchCode = 0, produce = true, minSize } =
     app: { getVersion: () => version }, stateFile: path.join(dir, 'branch.json'), workDir, appImage, platform: 'linux', arch: 'arm64',
     env: { SHELL: '/bin/sh', PATH: '/usr/bin', HOME: '/h' }, spawn: fakeSpawn(handlers, calls), checkAppImage: async () => true, toolExists: async () => true, ...(minSize ? { minSize } : {}),
   });
-  // Every tool is "installed".
   return { dir, appImage, repo, sha, calls, builder, setVersion: v => { version = v; } };
 }
 
 test('a branch builds in its own clone and replaces the AppImage, keeping the old one', async () => {
   const { appImage, repo, sha, calls, builder, setVersion } = await setup();
   const lines = [], steps = [];
-  // The fake build is tiny: the size check refuses it.
   await assert.rejects(builder.build('claude/perf', { onLine: l => lines.push(l), onStep: s => steps.push(s) }), /not a working AppImage/);
-  // The install is untouched after a rejected build.
   assert.equal(await readFile(appImage, 'utf8'), 'old copy');
   const names = calls.map(c => c.name);
   assert.ok(names.includes('git fetch'));
@@ -134,7 +129,6 @@ test('a branch builds in its own clone and replaces the AppImage, keeping the ol
   assert.ok(names.includes('npm ci'));
   assert.ok(names.includes('python3 tools/update_appimage.py'));
   assert.ok(!names.includes('cargo install'), 'wasm-bindgen already matches');
-  // The version was stamped into the branch's package.json.
   const pkg = JSON.parse(await readFile(path.join(repo, 'apps/desktop/package.json'), 'utf8'));
   assert.equal(pkg.version, `1.2.93-branch.claude.perf.g${sha.slice(0, 7)}`);
   assert.ok(steps.includes('Fetching the branch'));
@@ -190,7 +184,6 @@ test('release checks on a branch build compare against its base version', async 
   assert.equal(newer('1.2.93', version), true, 'though it would sort above it as a plain pre-release');
   version = '1.2.92-branch.claude.perf.g1234567';
   assert.equal((await u.check({ manual: true })).version, '1.2.93');
-  // Back to the release explicitly, whatever the numbers.
   version = '1.2.93-branch.claude.perf.g1234567';
   const back = await u.stable();
   assert.equal(back.version, '1.2.93');

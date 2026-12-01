@@ -1,5 +1,3 @@
-// The snapshot frame is the wire format between the hub (collab-hub.js) and every reader
-// (reader sync.js), written once in each package. These tests keep the two the same.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -20,7 +18,6 @@ test('the hub and the reader write the same snapshot frame, byte for byte', () =
   for (const [name, header, payload] of CASES) {
     const fromHub = hub.packSnapshot(header, payload), fromReader = reader.packSnapshot(header, payload);
     assert.deepEqual(plain(fromHub), plain(fromReader), name);
-    // The frame: its kind, the header's length in bytes (big-endian), the header, the payload.
     const head = bytes(JSON.stringify(header));
     assert.equal(fromHub[0], reader.FRAME.snapshot, name);
     assert.equal(new DataView(fromReader.buffer, fromReader.byteOffset).getUint32(1), head.length, name);
@@ -54,7 +51,6 @@ test('a frame inside a larger buffer (as a socket delivers it) is read from its 
 });
 
 test('the host’s reader packs its project text as the same bytes the hub would be given', () => {
-  // Only the reader takes text (the host's snapshot); the hub always has bytes.
   const header = { req: 4, gen: 2, seq: 10 }, text = '{"title":"Química orgánica ⚗"}';
   assert.deepEqual(plain(reader.packSnapshot(header, text)), plain(hub.packSnapshot(header, bytes(text))));
   assert.equal(hub.unpackSnapshot(reader.packSnapshot(header, text)).payload.toString(), text);

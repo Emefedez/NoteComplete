@@ -1,7 +1,3 @@
-// Batch audio transcription for Recent notes: discovers native Noteful recordings and added
-// recordings inside .noteful, .nfedit, .notecomp and .notepart files, greys out notes without
-// audio during selection mode, selects notes (and individual recordings when a note has multiple
-// audios, all selected by default) with the standard circle tick, and runs batch transcription.
 import { fields, noteIndex, blobReader } from './note-cover.js';
 import { ANIMATION_MIME } from './recorder.js';
 import { prepareSpeech, speechSettings } from './audio-processing.js';
@@ -31,12 +27,11 @@ function formatRecordingLabel(rawName, startUs, index) {
       if (Number.isFinite(date.getTime())) {
         return `Recording ${index + 1} · ${date.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}`;
       }
-    } catch { /* Fallback below */ }
+    } catch {   }
   }
   return `Audio ${index + 1}`;
 }
 
-// Parse native Noteful recordings from a ranged reader (read(start, end), size).
 export async function readNotefulRecordings(read, size) {
   const { keys, extent, slice } = await noteIndex(read, size);
   const drawing = keys.find((k) => typeof k === 'string' && k.startsWith('d:'));
@@ -54,7 +49,7 @@ export async function readNotefulRecordings(read, size) {
     const duration = Number(r.get(6));
     if (!Number.isFinite(duration) || duration < 0) continue;
     const blockExtent = assetId ? extent(assetId) : null;
-    if (!blockExtent) continue; // Animation-only recording with no audio media
+    if (!blockExtent) continue;
     out.push({
       id: assetId || id,
       assetId: assetId || id,
@@ -70,7 +65,6 @@ export async function readNotefulRecordings(read, size) {
   return out;
 }
 
-// Walk a tar archive (.nfedit, .notecomp, .notepart) to find note.noteful and any bundled audio/N members.
 export async function readTarNoteRecordings(read, size) {
   const text = (bytes) => new TextDecoder().decode(bytes).replace(/\0.*$/s, '');
   let notefulRange = null;
@@ -130,12 +124,11 @@ export async function readTarNoteRecordings(read, size) {
           },
         });
       });
-    } catch { /* Ignore malformed manifest */ }
+    } catch {   }
   }
   return results;
 }
 
-// Discover all audio recordings for a Recent library entry.
 export async function discoverNoteRecordings(entry, library) {
   if (!entry || entry.source === 'web' || !NOTE_AUDIO_EXT.test(entry.name || '')) return [];
   const file = await library.open(entry).catch(() => null);
@@ -149,7 +142,6 @@ export async function discoverNoteRecordings(entry, library) {
   return readNotefulRecordings(reader, file.size).catch(() => []);
 }
 
-// The note's fingerprint, the key of its Markdown notes (find.js noteFingerprint), once per note.
 async function noteKeyOf(info, library) {
   if (info.fingerprint === undefined) {
     const file = await library.open(info.entry).catch(() => null);
@@ -192,8 +184,6 @@ export async function transcriptCacheKey(bytes, { backend = 'whisper', model = '
   return { buffer, key, settings, effectiveModel };
 }
 
-// A transcript of these audio bytes made earlier with any engine, model or language (the
-// cache key names them), for reading a note's transcripts without knowing how they were made.
 const CACHED_MODELS = ['base', 'tiny', 'small', 'voxtype', 'antigravity', 'gemini'];
 const CACHED_LANGUAGES = ['', 'es', 'en', 'zh', 'fr', 'de', 'it', 'pt', 'ja'];
 export async function cachedTranscriptFor(bytes, settings = speechSettings()) {
@@ -245,9 +235,7 @@ export function setupBatchTranscribe({ library, status = () => {}, jobs = null, 
         : { text: `1 audio (${formatDuration(info.items[0]?.duration)})`, title: info.items[0]?.name || '1 audio recording' };
     },
     noItems: 'This note has no audio recordings to transcribe.',
-    // Recent already knows this note has no recordings: it is not read again.
     skip: (card) => Boolean(card.note?.facts?.audio && !card.note.facts.audio.count),
-    // Recordings found here also feed the Recent audio filter.
     annotate: (card, info) => {
       if (card.note && info.items.length > 0 && !card.note.facts?.audio?.count) {
         card.note.facts = {
@@ -263,7 +251,6 @@ export function setupBatchTranscribe({ library, status = () => {}, jobs = null, 
     const dlg = $('batchTranscribeDialog');
     if (!dlg) return;
 
-    // Populate backends from #transcriptBackend (and desktop backends if available)
     const backendSel = $('btBackend');
     if (backendSel && !backendSel.dataset.loaded) {
       backendSel.dataset.loaded = '1';
@@ -362,13 +349,10 @@ export function setupBatchTranscribe({ library, status = () => {}, jobs = null, 
         if (words?.length) {
           completed++;
           const plain = transcriptExport(words, 'txt').trim();
-          // Searchable from Recent (content search) without opening the note.
           await keepNoteContent(library, info.entry, (data) => {
             data.audio = { ...(data.audio || {}), [rec.assetId]: { label: rec.name, text: plain } };
           }).catch(() => {});
           if (appendNotes && plain) {
-            // Kept for the note's Markdown notes (notes.js), which take it in the next time
-            // the note opens, whether its notes live in the file or beside it.
             const fingerprint = await noteKeyOf(info, library);
             if (fingerprint) {
               const pendingKey = `notes-pending:${fingerprint}`;

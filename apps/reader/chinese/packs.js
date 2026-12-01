@@ -1,9 +1,3 @@
-// Dictionaries (docs/CHINESE-INPUT.md §15, answer 2): the bundled common pack "core"
-// (vendor/chinese/ime-core.bin: frequent words, every character, HSK 1–3) and downloadable,
-// deletable expansions by HSK level. An expansion is cut on the device from the pinned
-// complete-hsk-vocabulary list (MIT), checked against its SHA-256, and kept in IndexedDB
-// "notecomplete-chinese" store "packs" as {key: id, id, levels, words: [{simp, trad, n, gloss,
-// level}], bytes, installed}. The worker merges installed expansions into search and look-up.
 import { withStore } from './db.js';
 import { marksToNumbers } from './pinyin.js';
 
@@ -17,10 +11,6 @@ export const PACKS = [
   { id: 'hsk7-9', name: 'HSK 7–9', levels: [7] },
 ];
 
-// Parse a locally imported Chinese dictionary file:
-// - CC-CEDICT (.u8/.txt/.cedict): "傳統 传统 [chuan2 tong3] /tradition/traditional/"
-// - JSON (.json): array of {simp, trad?, n|pinyin, gloss|m, level?} or complete-hsk-vocabulary [{s, f:[...]}]
-// - TSV/CSV (.tsv/.csv): "simp\tpinyin\tgloss[\ttrad]"
 export function parseCustomDictionary(text) {
   const raw = String(text ?? '').trim();
   if (!raw) throw new Error('The dictionary file is empty.');
@@ -52,7 +42,6 @@ export function parseCustomDictionary(text) {
   for (const line of raw.split(/\r?\n/)) {
     const s = line.trim();
     if (!s || s.startsWith('#') || s.startsWith('//')) continue;
-    // CC-CEDICT: 傳統 传统 [chuan2 tong3] /tradition/traditional/
     const cedict = /^(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+\/(.+)\/\s*$/.exec(s);
     if (cedict) {
       const trad = cedict[1], simp = cedict[2], n = normPy(cedict[3]);
@@ -60,7 +49,6 @@ export function parseCustomDictionary(text) {
       if (simp && n) out.push({ simp, trad, n, gloss, level: 0 });
       continue;
     }
-    // TSV / CSV: simp, pinyin, gloss[, trad]
     const parts = s.includes('\t') ? s.split('\t') : s.split(',');
     if (parts.length >= 2) {
       const simp = parts[0].trim().replace(/^"|"$/g, '');
@@ -74,7 +62,6 @@ export function parseCustomDictionary(text) {
   return out;
 }
 
-// The words of the given HSK 3.0 levels (a word's level is its lowest "n" level; 7 = 7–9).
 export function extractLevels(list, levels) {
   const out = [];
   for (const w of list) {
@@ -96,7 +83,6 @@ async function sha256Hex(bytes) {
   const d = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-// The HSK list, downloaded once per session (and from the HTTP cache after), checked before use.
 let listPromise = null;
 async function download(fetchFn, onProgress, expected) {
   const r = await fetchFn(HSK_URL, { cache: 'force-cache' });
@@ -123,7 +109,6 @@ async function download(fetchFn, onProgress, expected) {
 
 export function packManager({ store = idbPackStore(), fetch: fetchFn = (...a) => fetch(...a), core = async () => ({}), sha256 = HSK_SHA256 } = {}) {
   return {
-    // → [{id, name, levels, bundled, installed, custom, words, bytes}]
     async packs() {
       const rows = await store.all().catch(() => []);
       const have = new Map(rows.map(r => [r.id, r]));
@@ -162,9 +147,7 @@ export function packManager({ store = idbPackStore(), fetch: fetchFn = (...a) =>
       if (PACKS.find(p => p.id === id)?.bundled) throw new Error('The built-in dictionary cannot be removed.');
       await store.delete(id);
     },
-    // Every installed expansion's words, for the worker.
     async installedWords() { return (await store.all().catch(() => [])).flatMap(r => r.words); },
   };
 }
-// Tests reset the per-session download.
 export const forgetDownload = () => { listPromise = null; };

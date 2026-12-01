@@ -123,14 +123,12 @@ test('chooseNfeditExport populates checkboxes, couples history to PDFs/native au
   assert.equal(inputFor('include_markdown').checked, false);
   assert.equal(inputFor('include_pdfs').checked, true);
 
-  // Uncheck PDFs -> locks & unchecks history
   inputFor('include_pdfs').checked = false;
   inputFor('include_pdfs').onchange();
   assert.equal(inputFor('include_history').checked, false);
   assert.equal(inputFor('include_history').disabled, true);
   assert.equal(els.get('nfeditExportHistoryHint').hidden, false);
 
-  // Uncheck study too, then confirm
   inputFor('include_study').checked = false;
   inputFor('include_study').onchange();
   els.get('nfeditExportConfirm').onclick();

@@ -1,6 +1,3 @@
-// Divide and conquer (activity 10: quickselect, the position i with array[i] = i, the
-// valley of a curve), dynamic programming (activity 11: change making with a table) and the
-// extras: bubble, insertion and selection sort, Floyd–Warshall and Bellman–Ford.
 import { lineFinder, ints, clampInt, rng, normalizeGraph, placed, edgeKey, randomGraph, startOf } from './common.js';
 
 const randomValues = (seed) => { const r = rng(seed); return { values: Array.from({ length: r.int(6, 10) }, () => r.int(1, 99)) }; };
@@ -190,7 +187,6 @@ export const changeMaking = {
       for (let i = n; i > 0; i--) {
         const [c, have] = list[i - 1], cu = c / unit;
         t.mark('table', `${i},${j}`, 'path');
-        // How many of coin i the best for j uses: the first k that gives table[i][j].
         let k = 0;
         if (T[i - 1][j] !== T[i][j]) for (k = 1; k <= have && k * cu <= j; k++) if (T[i - 1][j - k * cu] + k === T[i][j]) break;
         if (k) { result[c] = k; j -= k * cu; }
@@ -201,7 +197,6 @@ export const changeMaking = {
   },
 };
 
-// ── Sorting ──
 const sortField = [{ key: 'values', type: 'array', label: 'Array' }];
 const sortNormalize = (raw = {}) => ({ values: ints(raw.values ?? [29, 10, 14, 37, 13, 5, 22], { most: 14 }) });
 const sortPresets = [{ label: 'Seven values', input: { values: [29, 10, 14, 37, 13, 5, 22] } }, { label: 'Almost sorted', input: { values: [1, 2, 4, 3, 5, 6] } }];
@@ -321,7 +316,6 @@ export const selection = {
   },
 };
 
-// ── Shortest paths: Floyd–Warshall (all pairs, a table) and Bellman–Ford (negative weights) ──
 const FW = {
   nodes: [{ id: 'A', x: 40, y: 120 }, { id: 'B', x: 170, y: 40 }, { id: 'C', x: 170, y: 200 }, { id: 'D', x: 300, y: 120 }],
   edges: [{ from: 'A', to: 'B', w: 4 }, { from: 'A', to: 'C', w: 1 }, { from: 'C', to: 'B', w: 2 }, { from: 'B', to: 'D', w: 1 }, { from: 'C', to: 'D', w: 5 }, { from: 'D', to: 'A', w: 3 }],

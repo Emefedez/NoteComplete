@@ -1,7 +1,3 @@
-// Find in note: one box over typed text, the PDF text layer, OCR results and
-// transcripts. The index is built on first use and kept per note fingerprint;
-// OCR runs only when the user starts it from the Recognize text dialog, then
-// continues in the background as a job chip in the bar.
 import { SearchIndex } from './search-index.js';
 import { parse } from './parse-spinner.js';
 import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePasses, pageHasInk, hasPdfText, OCR_LANGUAGES } from './ocr.js';
@@ -14,7 +10,6 @@ const ns = 'http://www.w3.org/2000/svg';
 const BADGE = { text: 'Text', pdf: 'PDF', ocr: 'OCR', audio: 'Audio' };
 const clock = seconds => { const s = Math.max(0, Math.floor(seconds)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 
-// Cheap content fingerprint: size plus the first and last 64 KiB (the index).
 export async function noteFingerprint(file) {
   if (!globalThis.crypto?.subtle) return `${file.name}|${file.size}`;
   const head = await file.slice(0, 65536).arrayBuffer(), tail = await file.slice(Math.max(0, file.size - 65536)).arrayBuffer();
@@ -22,30 +17,19 @@ export async function noteFingerprint(file) {
   return 'note-v1:' + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// How the PDF words kept with a note were measured. 2 (2026-11-18): word boxes from the
-// font's widths, not by character count; older kept words are read again. 3: each word
-// knows whether the PDF put a space before it. 4: spaced-out titles' letters joined into
-// words from where the PDF draws each glyph.
 export const PDF_WORDS = 4;
-// What a page's PDF words were read from: the PDF page and where it sits. A page whose PDF
-// background was replaced (Edit PDF, a new background) reads its words again.
 export const pdfSource = (view) => {
   const bg = view.pdf_background;
   return [bg.resource_id, bg.page_index, (bg.rect || []).join(','), view.size.join(',')].join('|');
 };
-// Kept per note fingerprint in the library's `search` store: PDF and OCR words with their
-// boxes (per page slot), and, for searching inside notes from Recent (content-search.js)
-// without opening them, the plain text of typed boxes and handwriting (`text`, per slot),
-// transcripts (`audio`, per recording) and which page each slot is (`pages`).
 export const emptyStore = () => ({ pdf: {}, ocr: {}, pdfFrom: {}, pdfWords: PDF_WORDS, text: {}, audio: {}, pages: {} });
 export const plainText = words => (words || []).map(w => w.text).join(' ');
 
 export function findController({ call, library, backgrounds, panels, jump, audio, status, pageCanvas, documentInfo, jobs }) {
   let index = new SearchIndex(), fingerprint = '', stored = emptyStore();
   let building = null, generation = 0, hits = [], current = -1, debounce = 0, ocrRun = null, loading = null;
-  // Sources to search, any combination; remembered on this device.
   let sources = new Set(['text', 'pdf', 'ocr', 'audio']);
-  try { const saved = JSON.parse(localStorage.getItem('notecomplete-find-sources')); if (Array.isArray(saved) && saved.length) sources = new Set(saved); } catch { /* Optional. */ }
+  try { const saved = JSON.parse(localStorage.getItem('notecomplete-find-sources')); if (Array.isArray(saved) && saved.length) sources = new Set(saved); } catch {   }
 
   function reset(nextFingerprint) {
     generation++; building = null; loading = null; ocrRun?.cancel();
@@ -54,15 +38,12 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     close();
   }
   const persist = () => fingerprint && library.saveSearchData(fingerprint, stored);
-  // Words read while scrolling are written once scrolling settles: writing the whole store
-  // for every page shown made a long PDF quadratic (each write clones every page so far).
   let persistTimer = 0;
   const persistSoon = () => {
     clearTimeout(persistTimer);
     const note = fingerprint, data = stored;
     persistTimer = setTimeout(() => { if (note) library.saveSearchData(note, data); }, 2000);
   };
-  // PDF and OCR words kept for this note, read once.
   function load() {
     const token = generation;
     return loading ||= (async () => {
@@ -73,8 +54,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       }
     })();
   }
-  // Reads a page's PDF words unless the kept ones are from the PDF page it shows now.
-  // True when they were read.
   async function readPdfWords(slot, view) {
     const source = pdfSource(view);
     if (stored.pdf[slot] && stored.pdfFrom[slot] === source) return false;
@@ -83,7 +62,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     return true;
   }
 
-  // Index every page once: typed text, PDF text (kept), OCR (kept) and transcripts.
   function build() {
     if (building) return building;
     const token = generation;
@@ -128,7 +106,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     })());
     return building;
   }
-  // Audio hits open on the page whose ink was being written at that moment.
   let pageTimes = new Map();
   function pageAt(recordingId, time) {
     const list = (pageTimes.get(recordingId) || []).filter(t => t.start <= time).sort((a, b) => b.start - a.start);
@@ -137,10 +114,8 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   function addTranscript(entry, words) {
     const recordingId = entry.recording?.id, label = audio.label?.(entry) || 'Recording';
     index.remove(u => u.source === 'audio' && u.assetId === entry.asset.id);
-    // Kept for searching from Recent: a changed transcript (edited, revised) is written again.
     const text = plainText(words);
     if (stored.audio[entry.asset.id]?.text !== text) { stored.audio[entry.asset.id] = { label, text }; persistSoon(); }
-    // Units per ~40 words so audio hits land on the right page as the lecture moves on.
     for (let i = 0; i < words.length; i += 40) {
       const chunk = words.slice(i, i + 48);
       index.add({ page: pageAt(recordingId, chunk[0].start), source: 'audio', assetId: entry.asset.id, recordingId, label, words: chunk.map(w => ({ text: w.text, time: w.start, ...(w.noise ? { noise: true } : {}) })) });
@@ -167,22 +142,20 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       b.textContent = counts[source] ? `${label} ${counts[source]}` : label;
       b.onclick = () => {
         if (sources.has(source) && sources.size > 1) sources.delete(source); else sources.add(source);
-        try { localStorage.setItem('notecomplete-find-sources', JSON.stringify([...sources])); } catch { /* Optional. */ }
+        try { localStorage.setItem('notecomplete-find-sources', JSON.stringify([...sources])); } catch {   }
         run();
       };
       return b;
     }));
   }
-  // Aa, ab and .* (as in VS Code): Match case, Match whole word, Use regular expression.
-  // Remembered on this device.
   const OPTIONS_KEY = 'notecomplete-find-options';
   let options = { matchCase: false, wholeWord: false, regex: false };
-  try { Object.assign(options, JSON.parse(localStorage.getItem(OPTIONS_KEY)) || {}); } catch { /* Optional. */ }
+  try { Object.assign(options, JSON.parse(localStorage.getItem(OPTIONS_KEY)) || {}); } catch {   }
   const toggles = { matchCase: 'findCase', wholeWord: 'findWord', regex: 'findRegex' };
   const showOptions = () => { for (const [key, id] of Object.entries(toggles)) $(id)?.setAttribute('aria-pressed', String(!!options[key])); };
   const flip = (key) => {
     options[key] = !options[key];
-    try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(options)); } catch { /* Optional. */ }
+    try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(options)); } catch {   }
     showOptions(); current = 0; run();
     $('findResults').hidden = !hits.length;
   };
@@ -190,7 +163,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   showOptions();
   let readings = null;
   function run() {
-    // Letters in a note with Chinese also find it by pinyin: readings come on first need.
     if (/[a-z]/i.test($('findInput').value) && !readings && index.needsPinyin()) {
       const of = index;
       readings = import('./chinese/ruby.js').then(m => of.addPinyin(m.annotate)).then(() => { readings = null; if (of === index) run(); }, () => { readings = null; });
@@ -234,9 +206,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     });
     list.replaceChildren(fragment);
   }
-  // Highlight boxes for the hits on one rendered page.
   function paint(p) {
-    // Only on a page that is shown (an unloaded page is only a placeholder).
     if (!p?.el || !p.render) return;
     let layer = p.findLayer;
     if (!layer || !layer.isConnected) {
@@ -261,11 +231,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     });
     layer.replaceChildren(...rects);
   }
-  // Handwriting NoteComplete wrote from Markdown comes with its text (the core keeps
-  // the words and their boxes), so it is found without recognizing anything.
-  // Text the note already knows: written from Markdown, or recognized earlier and saved with it.
   const written = (view) => [...(view.ink_text || []), ...(view.recognized_text || [])].map((w) => ({ text: w.text, box: w.bounds, link: w.link }));
-  // Selectable PDF and recognized text over a rendered page (Pan tool).
   async function selectable(p) {
     const view = p?.view, token = generation;
     if (!view) return;
@@ -274,8 +240,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     if (view.pdf_background && await readPdfWords(slot, view) && token === generation) persistSoon();
     if (token !== generation || p.view !== view || !p.el) return;
     const recognized = stored.ocr[slot] || written(view);
-    // The same words as the layer already made (a stroke redrew the page): it goes back as it
-    // is, instead of hundreds of text elements made again for every stroke.
     const pdf = stored.pdf[slot], key = [view.size.join(), stored.ocr[slot] ? '' : JSON.stringify(recognized)].join('|');
     const layer = p.textLayer;
     if (layer && layer.pdf === pdf && layer.ocr === stored.ocr[slot] && layer.key === key) {
@@ -312,7 +276,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   }
   $('findInput').oninput = () => { clearTimeout(debounce); debounce = setTimeout(() => { current = 0; run(); $('findResults').hidden = !hits.length; }, 120); };
   $('findInput').onkeydown = event => {
-    // Alt C / Alt W / Alt R flip the options, as in VS Code.
     const altKey = event.altKey && !event.ctrlKey && !event.metaKey && { c: 'matchCase', w: 'wholeWord', r: 'regex' }[event.key.toLowerCase()];
     if (altKey) { event.preventDefault(); flip(altKey); return; }
     if (event.key === 'Enter') { event.preventDefault(); go(current + (event.shiftKey ? -1 : 1)); }
@@ -323,8 +286,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   $('findListToggle').onclick = () => { $('findResults').hidden = !$('findResults').hidden || !hits.length; };
   $('findClose').onclick = close;
 
-  // Recognize text: chosen pages only. The dialog only starts it; the work
-  // runs as a background job with a chip and Stop. Results are kept per page.
   const languages = $('ocrLanguage');
   for (const [code, name] of Object.entries(OCR_LANGUAGES)) {
     const option = document.createElement('option');
@@ -333,11 +294,9 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   }
   try { for (const option of languages.options) option.selected = (localStorage.getItem('notecomplete-ocr-languages') || 'spa,eng').split(',').includes(option.value); }
   catch { languages.options[0].selected = languages.options[1].selected = true; }
-  // Quality: remembered like the languages.
   const qualityPicked = () => document.querySelector('input[name="ocrQuality"]:checked')?.value || 'normal';
-  try { const q = document.querySelector(`input[name="ocrQuality"][value="${localStorage.getItem('notecomplete-ocr-quality') || 'normal'}"]`); if (q) q.checked = true; } catch { /* Optional. */ }
-  // Quick result first: only for high quality.
-  try { $('ocrProgressive').checked = localStorage.getItem('notecomplete-ocr-progressive') !== '0'; } catch { /* Optional. */ }
+  try { const q = document.querySelector(`input[name="ocrQuality"][value="${localStorage.getItem('notecomplete-ocr-quality') || 'normal'}"]`); if (q) q.checked = true; } catch {   }
+  try { $('ocrProgressive').checked = localStorage.getItem('notecomplete-ocr-progressive') !== '0'; } catch {   }
   const progressiveShown = () => { $('ocrProgressiveRow').hidden = qualityPicked() !== 'high'; };
   for (const radio of document.querySelectorAll('input[name="ocrQuality"]')) radio.addEventListener('change', progressiveShown);
   progressiveShown();
@@ -363,7 +322,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     const chosen = [...languages.selectedOptions].map(o => o.value);
     if (!chosen.length) { $('ocrStatus').textContent = 'Choose at least one language.'; return; }
     const quality = qualityPicked(), progressive = $('ocrProgressive').checked;
-    try { localStorage.setItem('notecomplete-ocr-languages', chosen.join(',')); localStorage.setItem('notecomplete-ocr-quality', quality); localStorage.setItem('notecomplete-ocr-progressive', progressive ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-ocr-languages', chosen.join(',')); localStorage.setItem('notecomplete-ocr-quality', quality); localStorage.setItem('notecomplete-ocr-progressive', progressive ? '1' : '0'); } catch {   }
     $('ocrStart').disabled = true;
     $('ocrStatus').textContent = 'Checking the pages…';
     await build();
@@ -374,8 +333,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       slots.set(p, view.slot ?? p);
       if (pageHasInk(view)) inked.add(p);
     }
-    // Pages with PDF text skip the whole-page pass, but their handwriting is still read.
-    // Pages recognized before are kept, so a stopped run carries on from there.
     const whole = p => !(skipPdf && hasPdfText(stored.pdf[slots.get(p)]));
     const wanted = selected.filter(p => whole(p) || inked.has(p));
     const pages = $('ocrRedo').checked ? wanted : wanted.filter(p => !stored.ocr[slots.get(p)]);
@@ -386,26 +343,19 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     $('ocrDialog').close();
     const token = generation;
     let cancelled = false, worker = null, done = 0, improved = 0, quick = false, stop;
-    // Stop ends the run at once: every wait (engine, page raster, recognition)
-    // races against it, so a page in progress cannot keep the job alive.
     const stopped = new Promise(resolve => { stop = resolve; });
     const STOPPED = Symbol('stopped');
     const race = promise => Promise.race([promise, stopped.then(() => { throw STOPPED; })]);
-    // The engine is shut down once, after the page it is reading settles:
-    // Tesseract errors if it is terminated mid-job. Stop does not wait for it.
     let busy = Promise.resolve();
     const shut = () => {
       const w = worker;
       worker = null;
-      return w ? busy.catch(() => { /* Optional. */ }).then(() => w.terminate()).catch(() => { /* Optional. */ }) : Promise.resolve();
+      return w ? busy.catch(() => {   }).then(() => w.terminate()).catch(() => {   }) : Promise.resolve();
     };
     const read = (canvas, scale, options) => (busy = recognizePage(worker, canvas, scale, options));
     ocrRun = { cancel() { cancelled = true; stop(); shut(); } };
     const job = jobs().start('Recognize text', { kind: 'ocr', cancel: () => ocrRun?.cancel() });
-    // With a quick result first, pages not improved yet keep it: Recognize again improves them.
     const kept = () => `${done} ${done === 1 ? 'page' : 'pages'} recognized${skipped ? ` (${skipped} done before)` : ''}${quick && improved < done ? `; ${done - improved} with the quick result only (Recognize again, ticked, improves them)` : ''}`;
-    // Tesseract's memory only grows: a fresh engine every few pages keeps a
-    // whole-note run from piling it up.
     const RECYCLE = 12;
     const engine = async () => {
       await shut();
@@ -416,19 +366,16 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     try {
       job.set(0, `${quality === 'high' ? 'high quality: ' : ''}${skipped ? `loading the engine; ${skipped} pages already done` : 'loading the engine'}`);
       await engine();
-      // Spelling help from the word lists of every chosen language that has them.
       let dictionary = null;
       if (chosen.some(l => DICTIONARY_LANGUAGES.includes(l))) {
         job.set(0, 'loading the word lists');
         dictionary = await race(loadDictionary(chosen)).catch(error => { if (error === STOPPED) throw error; return null; });
       }
       const deep = quality === 'high', isWord = dictionary ? text => isLexiconWord(text, dictionary) : null;
-      // One page read with some passes, added to readings it already has.
       const readPage = (page, set, readings = []) => readPagePasses(page, set, {
         pageCanvas, read, readLines: (canvas, scale, lines) => (busy = lineWords(worker, canvas, scale, lines)),
         whole: whole(page), inked: inked.has(page), alive: () => !cancelled && token === generation, wait: race,
       }, readings);
-      // The readings of a page voted into words, corrected, kept and searchable at once.
       const keep = async (page, readings, { deep: thorough }) => {
         const merged = voteWords(readings, { isWord: thorough ? isWord : null });
         const words = dictionary ? correctWords(merged, dictionary, { deep: thorough }) : merged;
@@ -439,8 +386,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
         const panel = panels().find(p => p.index === page);
         if (panel) selectable(panel);
       };
-      // Phases: one with every pass of the quality; or, quick result first, the normal
-      // passes over every page (kept and searchable), then the rest, voting with them.
       const phases = deep && progressive
         ? [{ set: ocrPasses('normal'), deep: false, label: 'quick pass' }, { set: ocrPasses('high', { extra: true }), deep: true, label: 'improving' }]
         : [{ set: ocrPasses(quality), deep, label: '' }];
@@ -478,16 +423,11 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   };
   $('ocrClose').onclick = () => $('ocrDialog').close();
 
-  // Pages were inserted or removed: rebuild positions, keep the stored text.
   function restructure() {
     generation++; building = null; ocrRun?.cancel();
     index = new SearchIndex(); hits = []; current = -1;
     if (!$('findBar').hidden) { build(); run(); }
   }
-  // One page recognized for the AI (small-model mode, docs/LOCAL-AI.md): the
-  // normal passes in the languages chosen for Recognize handwriting, kept and
-  // searchable as from the dialog. Only pages with handwriting and no OCR yet;
-  // one engine serves the following pages and is dropped after a minute idle.
   let aiOcr = null, aiOcrIdle = 0;
   async function recognizeForAI(page) {
     const view = await call('view', { page }), slot = view.slot ?? page;
@@ -495,7 +435,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     const token = generation;
     clearTimeout(aiOcrIdle);
     let chosen = 'spa,eng';
-    try { chosen = localStorage.getItem('notecomplete-ocr-languages') || chosen; } catch { /* Optional. */ }
+    try { chosen = localStorage.getItem('notecomplete-ocr-languages') || chosen; } catch {   }
     aiOcr ||= ocrWorker(chosen.split(',').join('+')).catch(error => { aiOcr = null; throw error; });
     const worker = await aiOcr;
     let readings = [];
@@ -516,8 +456,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     if (panel) selectable(panel);
     return true;
   }
-  // A page's text by source (text, pdf, ocr, audio) for AI context. `recognize`
-  // first reads its handwriting when it has none yet.
   async function pageText(page, { recognize = false } = {}) {
     await build();
     if (recognize) await recognizeForAI(page).catch(() => false);
@@ -526,7 +464,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       if (unit.page === page) (parts[unit.source] ||= []).push(unit.source === 'audio' ? transcriptText(unit.words) : unit.words.map(w => w.text).join(' '));
     return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.join('\n')]));
   }
-  // The page's words with their boxes (page units) and its size: where a quote is.
   async function pageWords(page) {
     await build();
     const view = await call('view', { page });
@@ -534,7 +471,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       .flatMap(u => u.words.filter(w => Array.isArray(w.box)).map(w => ({ text: w.text, box: w.box })));
     return { size: view.size, words };
   }
-  // Text inside a page region (page units), in reading order: PDF, OCR and typed words.
   async function wordsIn(page, [rx, ry, rw, rh]) {
     await build();
     const picked = [];
@@ -546,7 +482,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
         if (w.box && cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) picked.push({ text: w.text, x, y: cy, h: bh, source: unit.source });
       }
     }
-    // Prefer one source where both cover the region (PDF text over OCR of the same words).
     const sources = new Set(picked.map(w => w.source));
     const use = sources.has('pdf') ? picked.filter(w => w.source !== 'ocr' || !picked.some(p => p.source === 'pdf' && Math.abs(p.y - w.y) < w.h)) : picked;
     use.sort((a, b) => (Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.6 ? a.x - b.x : a.y - b.y));
@@ -559,7 +494,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   }
   return {
     reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn,
-    // OCR results of this note by page slot, as the core keeps them ({text, bounds}).
     recognizedText() {
       const out = {};
       for (const [slot, words] of Object.entries(stored.ocr || {}))
@@ -568,14 +502,11 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       return out;
     },
     find(query) { open(); $('findInput').value = query; current = 0; build().then(run); run(); $('findResults').hidden = false; },
-    // Batch OCR from Recent recognized pages of this very note: take them in, so a later
-    // save of this note's search data keeps them.
     adopt(note, data) {
       if (!note || note !== fingerprint || !data?.ocr) return;
       stored.ocr = { ...stored.ocr, ...data.ocr };
       restructure();
     },
-    // A transcript finished while the note is open: make it searchable right away.
     transcribed(entry, words) { if (building && words.length) { addTranscript(entry, words); refresh(); } },
     get visible() { return !$('findBar').hidden; },
     get fingerprint() { return fingerprint; },

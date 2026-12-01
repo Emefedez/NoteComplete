@@ -1,10 +1,3 @@
-// Browser check of Chinese in a picture (chinese/zh-picture.js): an image-only PDF of a printed
-// Chinese line is opened; a right-click on one of its characters opens the page menu at once,
-// and the look-up of that character (and its word) is added to the menu once read; it opens the
-// look-up panel. Needs a web build and the network for Tesseract's Chinese data (fetched here
-// with curl and kept; or put it in NOTECOMPLETE_OCR_DATA, named as the URL with every run of
-// other characters than letters, digits, "." and "-" turned into "_").
-//   node tools/chinese_picture_e2e.mjs [screenshots folder]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +16,6 @@ const fromNetwork = async (route) => {
 };
 await ctx.route('https://cdn.jsdelivr.net/**', fromNetwork);
 
-// The PDF: a picture of one printed line, no text in it.
 const LINE = '我们学习中文。', FONT = 56, PAD = 80, W = 900;
 const art = await ctx.newPage();
 await art.setViewportSize({ width: W, height: 400 });
@@ -37,13 +29,11 @@ await art.close();
 const p = await ctx.newPage();
 const errors = []; p.on('pageerror', (e) => errors.push(e.message));
 await openReader(p, server.origin);
-// Chinese is in use on this device (its mode was turned on once).
 await p.evaluate(() => localStorage.setItem('notecomplete-zh-used', '1'));
 await p.setInputFiles('#file', pdf);
 await p.waitForSelector('.sheet[data-page="0"] .render canvas.pdf-raster, .sheet[data-page="0"] .render image');
 await p.waitForTimeout(1200);
 const box = await p.locator('.sheet[data-page="0"] .render').boundingBox();
-// 学: the third character, in the middle of the line.
 const at = { x: box.x + ((PAD + FONT * 2.5) / W) * box.width, y: box.y + ((PAD + FONT / 2) / 400) * box.height };
 await p.mouse.click(at.x, at.y, { button: 'right' });
 await p.waitForSelector('.context-menu');

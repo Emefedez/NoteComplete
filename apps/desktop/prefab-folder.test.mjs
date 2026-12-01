@@ -24,7 +24,6 @@ test('the app\'s modules copy to a folder that becomes the default; kit and inde
   assert.equal(await f.copyTo(target), target, 'an empty folder takes the modules');
   assert.deepEqual((await readdir(target)).sort(), ['_template', 'charts']);
   assert.equal(await f.folder(), target);
-  // Copying again keeps what was changed there.
   await writeFile(path.join(target, 'charts/render.js'), '// mine');
   const again = await f.copyTo(target);
   assert.equal(again, path.join(target, 'prefabs'), 'a folder with files gets its own prefabs folder');

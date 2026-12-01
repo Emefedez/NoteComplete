@@ -1,9 +1,3 @@
-// Performance and memory benchmark of the web reader (Chromium, after a web build).
-// Opens a note, scrolls through every page, draws strokes, and reports time, main-thread
-// work (CDP TaskDuration), the JS heap, DOM nodes and the memory of the whole browser
-// (PSS of every Chromium process, so the engine's worker and WebAssembly are counted), also
-// after a simulated memory-pressure signal (what stays once the browser drops its caches).
-//   node tools/perf_bench.mjs [file ...] [--runs N] [--dpr 1|2] [--json out.json]
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -16,12 +10,11 @@ const { chromium } = require('playwright');
 const args = process.argv.slice(2);
 const flag = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const v = args[i + 1]; args.splice(i, 2); return v; };
 const runs = Number(flag('--runs', 3));
-const dpr = Number(flag('--dpr', 1)); // the screen's pixel density (2 for tablets, phones, most laptops)
+const dpr = Number(flag('--dpr', 1));
 const jsonOut = flag('--json', '');
 const root = new URL('../', import.meta.url);
 const files = args.length ? args : ['samples/Practice book (vol. 1).noteful', 'samples/Examen wuolah.noteful', 'tests/fixtures/multi-audio-synthetic.noteful'];
 
-// Proportional set size of a process tree, in MB (shared pages split between sharers).
 function pss(rootPid) {
   const all = new Set([rootPid]);
   for (let grew = true; grew;) {
@@ -31,17 +24,16 @@ function pss(rootPid) {
       try {
         const ppid = Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[1]);
         if (all.has(ppid)) { all.add(pid); grew = true; }
-      } catch { /* gone */ }
+      } catch {   }
     }
   }
   let kb = 0;
   for (const pid of all) {
-    try { kb += Number(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8').match(/^Pss:\s+(\d+)/m)[1]); } catch { /* gone */ }
+    try { kb += Number(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8').match(/^Pss:\s+(\d+)/m)[1]); } catch {   }
   }
   return kb / 1024;
 }
 const browserPid = (b) => {
-  // Playwright does not expose it: the newest chromium whose command line has our user data dir.
   const out = execSync('ps -eo pid,ppid,args').toString().split('\n');
   const mine = out.filter((l) => l.includes('--remote-debugging-pipe') && !l.includes('--type=')).map((l) => Number(l.trim().split(/\s+/)[0]));
   return Math.max(...mine);
@@ -63,7 +55,6 @@ async function once(file) {
   const idle = pss(pid);
   const bytes = readFileSync(new URL(file, root));
   const r = {};
-  // Open.
   await p.route('**/__bench_file', (route) => route.fulfill({ body: bytes, contentType: 'application/octet-stream' }));
   await p.evaluate(async () => { window.__bench = await (await fetch('/__bench_file')).arrayBuffer(); });
   let m0 = await metric();
@@ -83,12 +74,8 @@ async function once(file) {
   await gc();
   r.openPssMB = pss(pid) - idle;
   r.openHeapMB = (await metric()).JSHeapUsedSize / 1048576;
-  // Scroll through every page, waiting for the pages in view to show.
   m0 = await metric(); t0 = Date.now();
   let peakPss = 0, peakNodes = 0;
-  // Sheet positions are read once (they do not move while scrolling), so the wait below
-  // costs the page next to nothing. A page counts as shown with its PDF drawn, if it has one
-  // (an <image> in the SVG or a canvas under it, whichever this build uses).
   const steps = await p.evaluate(() => {
     const v = document.getElementById('viewport');
     window.__sheets = [...document.querySelectorAll('.sheet')].map((el) => ({ el, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight }));
@@ -110,22 +97,16 @@ async function once(file) {
   r.scrollCpuMs = (m1.TaskDuration - m0.TaskDuration) * 1000;
   r.scrollPeakPssMB = Math.max(peakPss, pss(pid) - idle);
   r.scrollPeakNodes = Math.max(peakNodes, m1.Nodes);
-  // Thumbnails: open the pages panel and scroll it to the end.
   await p.waitForTimeout(500);
   await gc();
   r.afterScrollPssMB = pss(pid) - idle;
   r.afterScrollHeapMB = (await metric()).JSHeapUsedSize / 1048576;
-  // What the system cannot take back: the browser drops its caches of decoded pictures when
-  // memory runs short (as a phone or tablet does), so this is the note's lasting footprint.
   await cdp.send('Memory.simulatePressureNotification', { level: 'critical' });
   await p.waitForTimeout(1500);
   await gc();
   r.afterPressurePssMB = pss(pid) - idle;
-  // Draw: 20 strokes on the page in view, then wait for the page to settle.
   await p.evaluate(() => { const v = document.getElementById('viewport'); v.scrollTop = 0; });
   await p.waitForFunction(() => document.querySelector('.sheet[data-page="0"] .render svg'));
-  // Work left over from scrolling (thumbnails, search words, rasters of the pages in view)
-  // is counted on its own, so the drawing below measures drawing.
   m0 = await metric();
   await p.waitForTimeout(3000);
   r.settleCpuMs = ((await metric()).TaskDuration - m0.TaskDuration) * 1000;

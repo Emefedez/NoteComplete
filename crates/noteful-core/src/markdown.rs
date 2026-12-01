@@ -1,14 +1,9 @@
-//! Markdown notes kept alongside a note: preview rendering (pulldown-cmark),
-//! page markers that tie a section to a page, the plain Markdown export, and
-//! the `.notecomp` archive (a tar holding the note and its notes).
 use crate::{Editor, Error, Result};
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::io::Read;
 
-/// Upper bound for the notes text (bytes).
 pub const MARKDOWN_LIMIT: usize = 8 << 20;
 
-/// `<!-- page N -->` on a line of its own ties what follows to page N (1-based).
 pub fn page_marker(line: &str) -> Option<usize> {
     let inner = line
         .trim()
@@ -23,7 +18,6 @@ pub fn page_marker(line: &str) -> Option<usize> {
         .filter(|n| *n > 0)
 }
 
-/// Page markers with their 0-based line numbers, in document order.
 pub fn markdown_pages(src: &str) -> Vec<(usize, usize)> {
     src.lines()
         .enumerate()
@@ -31,12 +25,9 @@ pub fn markdown_pages(src: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
-// Links may only go to the web, mail or within the notes; images may only be
-// embedded data, web images or files beside the document. Anything else (javascript:, file:) is dropped.
 fn safe_url(url: &str, image: bool) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     if image {
-        // A picture beside the document ("Tema_files/image1.png") is for the reader to resolve.
         lower.starts_with("https://") || lower.starts_with("data:image/") || relative(&lower)
     } else {
         lower.starts_with("https://")
@@ -46,8 +37,6 @@ fn safe_url(url: &str, image: bool) -> bool {
             || relative(&lower)
     }
 }
-/// A link to a file beside the document ("otro.md", "../Tema 2.md#parte"): no
-/// scheme before the path, and not protocol-relative ("//host").
 fn relative(url: &str) -> bool {
     !url.is_empty()
         && !url.starts_with("//")
@@ -56,8 +45,6 @@ fn relative(url: &str) -> bool {
             .is_none_or(|colon| url[..colon].contains(['/', '?', '#']))
 }
 
-/// Preview HTML. Raw HTML in the notes is shown as text, never interpreted;
-/// page markers become `<div class="md-page" data-page="N">` chips.
 pub fn markdown_html(src: &str) -> String {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
@@ -99,7 +86,6 @@ pub fn markdown_html(src: &str) -> String {
     let mut texts: Vec<(CowStr, std::ops::Range<usize>)> = Vec::new();
     let mut events = Vec::new();
     for (event, range) in Parser::new_ext(src, options).into_offset_iter() {
-        // Raw HTML is shown as text, and not read for ruby either.
         match event {
             Event::Html(_) | Event::InlineHtml(_) => {}
             Event::Text(text) if code == 0 => {
@@ -119,10 +105,6 @@ pub fn markdown_html(src: &str) -> String {
     out
 }
 
-/// Pinyin over characters typed in the notes (docs/CHINESE-INPUT.md §6.3): `{漢字|hàn zì}`
-/// becomes `<ruby>漢<rt>hàn</rt>字<rt>zì</rt></ruby>`, one `<rt>` per character when there are
-/// as many syllables as characters, else one for the group; tone numbers (`ni3`) become marks.
-/// Only groups with Chinese or Japanese characters, so `{x | x > 0}` stays text; `\{` too.
 fn ruby_events<'a>(
     src: &str,
     texts: &mut Vec<(CowStr<'a>, std::ops::Range<usize>)>,
@@ -131,7 +113,6 @@ fn ruby_events<'a>(
     if texts.is_empty() {
         return;
     }
-    // One run of text (pulldown-cmark splits it at escapes), with the `{` that were escaped.
     let (mut text, mut escaped) = (String::new(), Vec::new());
     for (part, range) in texts.iter() {
         let source = src.get(range.clone()).unwrap_or("");
@@ -188,7 +169,6 @@ fn ruby_html(base: &str, reading: &str) -> String {
             .replace('<', "&lt;")
             .replace('>', "&gt;")
     };
-    // Syllables: by spaces, and after each tone number (`ni3hao3`).
     let mut syllables = Vec::new();
     for word in reading.split_whitespace() {
         let mut from = 0;
@@ -218,10 +198,6 @@ fn ruby_html(base: &str, reading: &str) -> String {
     html + "</ruby>"
 }
 
-/// A pinyin syllable with a tone number (`hao3`, `lv4`, `Ni3`) with its tone mark instead
-/// (`hǎo`, `lǜ`, `Nǐ`); the same rules as the reader's `chinese/pinyin.js` `markTone`: on `a`
-/// or `e`, on the `o` of `ou`, else on the last vowel; `ng`, `n`, `m` alone take it themselves.
-/// Anything else is returned as it is.
 pub fn mark_tone(syllable: &str) -> String {
     let Some(tone) = syllable
         .chars()
@@ -290,8 +266,6 @@ pub fn mark_tone(syllable: &str) -> String {
     out
 }
 
-/// The notes as a plain Markdown file to go with an exported note: page
-/// markers become a visible break ("Page N") so readers see where pages change.
 pub fn markdown_export(src: &str, title: &str) -> String {
     let mut out = String::new();
     if !title.trim().is_empty() {
@@ -326,8 +300,6 @@ pub(crate) fn add(builder: &mut tar::Builder<Vec<u8>>, name: &str, data: &[u8]) 
         .map_err(|e| Error::new(0, e.to_string()))
 }
 
-/// Audio added in NoteComplete (recorded or imported), kept beside the note: `id`, `name`, `mime`
-/// and `created` (ms since 1970) are listed in the manifest, the bytes go in `audio/`.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AddedAudio {
     pub id: String,
@@ -339,7 +311,6 @@ pub struct AddedAudio {
     pub created: f64,
 }
 
-/// Where one added recording's bytes are inside a `.notecomp` file.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct AddedAudioEntry {
     #[serde(flatten)]
@@ -350,7 +321,6 @@ pub struct AddedAudioEntry {
 
 const AUDIO_LIMIT: usize = 64;
 
-// The file extension: sniffed from the bytes, else from a known MIME type.
 fn audio_extension(data: &[u8], mime: &str) -> &'static str {
     crate::audio_kind(data).unwrap_or(match mime.split(';').next().unwrap_or("").trim() {
         "audio/mp4" | "audio/x-m4a" | "audio/aac" => "m4a",
@@ -369,9 +339,6 @@ fn clean(text: &str, limit: usize) -> String {
         .collect()
 }
 
-/// A `.notecomp` file (also read as `.notecomplete`): a tar with `manifest.json`, `note.noteful` (the
-/// native note, as exported), `notes.md` (the notes, page markers kept) and `audio/` (recordings
-/// added in NoteComplete, listed in the manifest).
 pub fn pack_notecomplete(note: &[u8], markdown: &str, title: &str) -> Result<Vec<u8>> {
     pack_notecomplete_with(note, markdown, title, &[])
 }
@@ -394,8 +361,6 @@ pub fn pack_notecomplete_with(
     )
 }
 
-/// With the words of handwriting written from Markdown, by page in the note's
-/// order (`ink-text.json`), so the text stays searchable without recognition.
 #[allow(clippy::too_many_arguments)]
 pub fn pack_notecomplete_text(
     note: &[u8],
@@ -433,7 +398,6 @@ pub fn pack_notecomplete_text(
     if text.is_some() {
         manifest["ink_text"] = INK_TEXT.into();
     }
-    // Text recognized in the handwriting (OCR), by page in the same order.
     let ocr = recognized
         .iter()
         .any(|w| !w.is_empty())
@@ -441,11 +405,9 @@ pub fn pack_notecomplete_text(
     if ocr.is_some() {
         manifest["ocr_text"] = OCR_TEXT.into();
     }
-    // Infinite canvases (canvas.rs): pages that grow; NoteComplete reopens them as such.
     if canvas {
         manifest["canvas"] = true.into();
     }
-    // Chinese mode settings of the note (docs/CHINESE-INPUT.md §9), as in the project JSON.
     if !chinese.is_empty() {
         manifest["chinese"] =
             serde_json::to_value(chinese).map_err(|e| Error::new(0, e.to_string()))?;
@@ -468,10 +430,7 @@ pub fn pack_notecomplete_text(
         .map_err(|e| Error::new(0, e.to_string()))
 }
 
-/// The recordings added in NoteComplete inside a `.notecomp` file, as byte ranges of `data`
-/// (tar keeps each file's bytes in one piece). Files without them give an empty list.
 pub fn notecomplete_audio(data: &[u8]) -> Result<Vec<AddedAudioEntry>> {
-    // A v13 project keeps its recordings in the project itself (project_archive.rs).
     if crate::is_project_archive(data) {
         return Ok(Vec::new());
     }
@@ -526,18 +485,13 @@ pub fn notecomplete_audio(data: &[u8]) -> Result<Vec<AddedAudioEntry>> {
         .collect())
 }
 
-/// Whether bytes look like a tar archive (ustar magic).
 pub fn is_notecomplete(data: &[u8]) -> bool {
     data.get(257..262) == Some(b"ustar")
 }
 
-/// The note and notes inside a `.notecomp` file.
-/// The words of handwriting written from Markdown in a `.notecomp` file, by page
-/// (empty when the file has none, as older files).
 pub fn notecomplete_ink_text(data: &[u8]) -> Result<Vec<Vec<crate::InkWord>>> {
     page_words(data, INK_TEXT)
 }
-/// The text recognized in the handwriting (OCR) of a `.notecomp` file, by page.
 pub fn notecomplete_recognized_text(data: &[u8]) -> Result<Vec<Vec<crate::InkWord>>> {
     page_words(data, OCR_TEXT)
 }
@@ -566,7 +520,6 @@ fn page_words(data: &[u8], name: &str) -> Result<Vec<Vec<crate::InkWord>>> {
     Ok(Vec::new())
 }
 
-/// The Chinese mode settings in a `.notecomp` manifest, when it has valid ones.
 fn notecomplete_chinese(data: &[u8]) -> Option<crate::ProjectChinese> {
     let mut archive = tar::Archive::new(data);
     for mut entry in archive.entries().ok()?.flatten() {
@@ -580,7 +533,6 @@ fn notecomplete_chinese(data: &[u8]) -> Option<crate::ProjectChinese> {
     None
 }
 
-/// Whether a `.notecomp` file is an infinite canvas (its manifest says so).
 pub fn notecomplete_is_canvas(data: &[u8]) -> bool {
     let mut archive = tar::Archive::new(data);
     let Ok(entries) = archive.entries() else {
@@ -641,7 +593,6 @@ impl Editor {
     pub fn markdown(&self) -> &str {
         &self.markdown
     }
-    /// The notes are not an undoable edit: they are saved as they are typed.
     pub fn set_markdown(&mut self, markdown: &str) -> Result<()> {
         if markdown.len() > MARKDOWN_LIMIT {
             return Err(Error::new(0, "Notes too large"));
@@ -650,21 +601,18 @@ impl Editor {
         Ok(())
     }
     pub fn open_notecomplete(data: &[u8]) -> Result<Self> {
-        // A v13 .nfedit is a tar too: hosts that tell files apart by the ustar magic send it here.
         if crate::is_project_archive(data) {
             return Self::open_project_archive(data);
         }
         let (note, notes) = unpack_notecomplete(data)?;
         let mut editor = Self::open(&note)?;
         editor.markdown = notes;
-        // Settings this version cannot keep are dropped, not a reason to refuse the note.
         if let Some(chinese) = notecomplete_chinese(data) {
             editor.set_chinese(chinese).ok();
         }
         if notecomplete_is_canvas(data) && !editor.scene.pages.is_empty() {
             editor.canvas = true;
         }
-        // The note inside is flattened: its pages are in display order.
         for (slot, words) in notecomplete_ink_text(data)?.into_iter().enumerate() {
             if slot < editor.scene.pages.len() && crate::pages::words_valid(&words) {
                 editor.set_ink_words(slot, words)?;
@@ -680,7 +628,6 @@ impl Editor {
     pub fn export_notecomplete(&self) -> Result<Vec<u8>> {
         self.export_notecomplete_with(&[])
     }
-    /// With recordings added in NoteComplete, which the reader keeps per note.
     pub fn export_notecomplete_with(&self, audio: &[(AddedAudio, &[u8])]) -> Result<Vec<u8>> {
         let order = self.page_order();
         let text: Vec<&[crate::InkWord]> = order.iter().map(|s| self.ink_words(*s)).collect();
@@ -712,14 +659,12 @@ mod tests {
         assert!(html.contains("&lt;script&gt;") && !html.contains("<script>"));
         assert!(!html.contains("javascript:") && !html.contains("file:"));
         assert!(html.contains("checkbox"));
-        // Pictures beside the document stay for the reader to resolve; other schemes do not.
         let pics = markdown_html("![a](Tema%203_files/image1.png) ![b](//evil.example/x.png) ![c](file:///etc/passwd) ![d](ftp://x/y.png)");
         assert!(pics.contains("src=\"Tema%203_files/image1.png\""), "{pics}");
         assert!(
             !pics.contains("evil") && !pics.contains("file:") && !pics.contains("ftp:"),
             "{pics}"
         );
-        // Links to files beside the document stay (the text view opens them).
         let links = markdown_html("[a](otro.md) [b](../Tema%202.md#parte) [c](//evil.example) [d](data:text/html,x) [e](a/b:c)");
         assert!(
             links.contains("href=\"otro.md\"")
@@ -736,7 +681,6 @@ mod tests {
         assert!(md.contains("\n---\n\n**Page 10**\n") && !md.contains("<!--"));
         assert_eq!(page_marker("  <!--page 3-->  "), Some(3));
         assert_eq!(page_marker("<!-- page 0 -->"), None);
-        // AI answers use LaTeX; the host typesets these spans.
         let math = markdown_html("02 $\\rightarrow$ 03 and $$x^2$$");
         assert!(
             math.contains("<span class=\"math math-inline\">\\rightarrow</span>"),
@@ -753,7 +697,6 @@ mod tests {
         );
         assert!(html.contains("<ruby>你好<rt>nǐhǎo</rt></ruby>"), "{html}");
         assert!(html.contains("{x | x &gt; 0}"), "{html}");
-        // In a heading, a link and a table cell too; markup in the reading is shown as text.
         let html = markdown_html("# {中|zhōng<b}\n\n[{好|hǎo}](a.md)");
         assert!(
             html.contains("<ruby>中<rt>zhōng&lt;b</rt></ruby>"),

@@ -21,11 +21,9 @@ test('Ctrl/Cmd + Shift + resize shortcuts recognize US, Spanish, and numpad keys
   assert.equal(uiZoomStep({ control: true, shift: true, key: '_' }), -1);
   assert.equal(uiZoomStep({ control: true, shift: true, key: '-' }), -1);
   assert.equal(uiZoomStep({ control: true, shift: true, code: 'Minus', key: '-' }), -1);
-  // Spanish Ctrl+Shift+0 emits key='=' with code='Digit0' — must reset (0), not zoom in (+1)!
   assert.equal(uiZoomStep({ control: true, shift: true, code: 'Digit0', key: '=' }), 0);
   assert.equal(uiZoomStep({ control: true, shift: true, key: '0' }), 0);
   assert.equal(uiZoomStep({ control: true, shift: true, key: ')' }), 0);
-  // Unshifted or Alt-modified chords are ignored by UI zoom.
   assert.equal(uiZoomStep({ control: true, shift: false, key: '+' }), null);
   assert.equal(uiZoomStep({ control: true, shift: true, alt: true, key: '+' }), null);
 });

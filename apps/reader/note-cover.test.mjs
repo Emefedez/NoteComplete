@@ -21,7 +21,6 @@ test('covers come from the head and tail ranges, never the whole archive', async
     found++;
     assert.equal(cover.mime, 'image/jpeg', name);
     assert.deepEqual(cover.bytes.slice(0, 3), new Uint8Array([0xff, 0xd8, 0xff]), name);
-    // Two reads in parallel for every sample; the large ones are never read in full.
     assert.equal(calls.length, 2, name);
     assert.ok(calls.reduce((n, [a, b]) => n + b - a, 0) <= 320 * 1024, name);
   }
@@ -31,7 +30,6 @@ test('covers come from the head and tail ranges, never the whole archive', async
 test('a cover outside the head is fetched by its own range', async () => {
   const bytes = new Uint8Array(readFileSync(new URL('Practice%20book%20(vol.%201).noteful', folder)));
   const { calls, read } = ranged(bytes);
-  // Force a tiny head by wrapping the reader: the first request is truncated to 8 bytes.
   let first = true;
   const cover = await noteCover(async (a, b) => { if (first && a === 0) { first = false; return read(0, 8); } return read(a, b); }, bytes.length);
   assert.equal(cover.mime, 'image/jpeg');
@@ -52,7 +50,6 @@ test('field walker reads strings, arrays, nested records and clocks', () => {
   assert.equal(parsed.get(3), 9);
 });
 
-// A minimal ustar member, as the core writes .notecomp/.notepart packages.
 function tarMember(name, data) {
   const header = new Uint8Array(512), put = (s, at) => header.set(new TextEncoder().encode(s), at);
   put(name, 0); put('0000644\0', 100); put(data.length.toString(8).padStart(11, '0') + '\0', 124);
@@ -90,7 +87,6 @@ test('a notebook\'s own picture is read from its zip with a few ranged reads', a
     const cover = await notebookCover(read, bytes.length);
     assert.equal(cover?.mime, mime, name);
     assert.ok(cover.bytes.length > 50, name);
-    // The end record, the directory, the member's header and its bytes: never the whole file.
     assert.ok(calls.length <= 4, `${name}: ${calls.length} reads`);
   }
 });

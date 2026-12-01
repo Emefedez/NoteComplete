@@ -1,5 +1,3 @@
-// Home screen: recent notes kept on this device, the Drive section and the
-// downloads-folder footer. The open document stays loaded while home is shown.
 import { noteCover, archiveCover, blobReader, notebookCover, markNotebookCover } from './note-cover.js';
 import { shrink } from './drive-thumbs.js';
 import { openPdf } from './pdf-background.js';
@@ -22,10 +20,6 @@ import { setupBatchShare } from './batch-share.js';
 import { setupBatchRecent } from './batch-recent.js';
 import { contentSearcher } from './content-search.js';
 const CATEGORY_ICONS = { types: 'note', period: 'clock', sources: 'cloud', sizes: 'storage', tags: 'hash' };
-/** Return true when a document is text/Markdown and should skip raster page-0 cover screengrabs. */
-// The cover of a text or Markdown file: its first lines drawn like a page, each wrapped to
-// the card's width (long words broken) and stopped where the page ends. `TEXT_COVER` marks
-// covers made this way; older ones (lines cut off past the edge) are drawn again.
 export const TEXT_COVER = 'data-cover="text2"';
 const OFFICE_PREVIEW_RE = /\.(docx|doc|docm|dotx|odt|fodt|rtf)$/i;
 export function textCoverSvg(text, badge = '') {
@@ -68,16 +62,13 @@ export function shouldSkipCoverFile({ name = '', kind = '' } = {}) {
   if (kind && ['project', 'noteful', 'pdf', 'image', 'blank', 'handwritten', 'notecomplete'].includes(kind)) return false;
   return Boolean(name && (isTextName(name) || isOfficeName(name) || isMediaName(name)));
 }
-/** Return true when a cover image is missing or a tiny placeholder (<= 24px, e.g. 16x16 BLANK_COVER_JPEG). */
 export function isTinyCoverSize(width, height) {
   return !(Number(width) > 24 && Number(height) > 24);
 }
-// The group member a Recent entry stands for (groups.js).
 export const memberOf = (entry) => entry.source === 'local' ? localMember(entry.path, entry.name)
   : entry.source === 'web' ? webMember(entry.url, entry.name) : { key: entry.key, name: entry.name, source: entry.source || 'drive' };
 export function homeScreen({ library, drive, dropbox = null, moodle = null, github = null, webdav = null, open, openLink = null, status, versions = null, current = () => ({}), exportStudy = null, cutHistory = null, exportNote = null, groups = null, archive = null, openArchive = null, jobs = null, pageCanvas = null, findIn = null, onContentKept = () => {}, shareZip = null }) {
   const $ = id => document.getElementById(id);
-  // Batch actions over Recent: one selection mode at a time.
   const contents = contentSearcher(library);
   const kept = (fingerprint, data) => { contents.forget(fingerprint); onContentKept(fingerprint, data); };
   const others = (self) => () => { for (const batch of batches) if (batch !== self()) batch.exit(); };
@@ -86,9 +77,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   const batchShare = setupBatchShare({ library, status, shareZip, onEnter: others(() => batchShare) });
   const batchPick = setupBatchRecent({ library, status, exportNote, transcribe: batchTranscriber, ocr: batchOcr, onEnter: others(() => batchPick) });
   const batches = [batchTranscriber, batchOcr, batchShare, batchPick];
-  // Search inside notes (set further down): declared first, Recent may draw before.
   let contentMode = false, contentMatches = null, contentRun = 0, contentTimer = 0;
-  // Recent lists every note, a page at a time (pages and arrows under the cards).
   const RECENT_PAGE_SIZE = 24;
   let recentPage = 0, recentPages = 1, lastRecentQuery = '';
   const ago = time => {
@@ -98,18 +87,13 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
     return new Date(time).toLocaleDateString();
   };
-  // Favourites: a star on a Recent card; kept on this device, by entry key.
   let favourites = new Set();
-  try { favourites = new Set(JSON.parse(localStorage.getItem('notecomplete-favourites')) || []); } catch { /* Optional. */ }
-  const saveFavourites = () => { try { localStorage.setItem('notecomplete-favourites', JSON.stringify([...favourites])); } catch { /* Optional. */ } };
-  let quick = false; // Quick list view: see setView.
+  try { favourites = new Set(JSON.parse(localStorage.getItem('notecomplete-favourites')) || []); } catch {   }
+  const saveFavourites = () => { try { localStorage.setItem('notecomplete-favourites', JSON.stringify([...favourites])); } catch {   } };
+  let quick = false;
   const coverKey = entry => entry.source === 'drive' ? library.coverKey({ id: entry.driveId, modifiedTime: entry.modifiedTime })
     : (entry.source === 'dropbox' || entry.source === 'github' || entry.source === 'webdav') ? library.coverKey(entry) : entry.key;
-  // Identical copies kept before checksums existed are merged once per session.
   let merging = null;
-  // Folders (groups.js): the folder open on Home shows its documents in place of Recent.
-  // A folder on disk is shown one level at a time: `subPath` ('' or 'ACI2/Examen1') is the
-  // level open, its subfolders are cards above its files.
   let shownFolder = null, lastFolder = null, subPath = '', subDirs = [];
   async function folderEntries(group) {
     const members = await groups.members(group, { all: true });
@@ -127,7 +111,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     $('foldersEmpty').hidden = inside || list.length > 0;
     $('folderList').replaceChildren(...(inside ? subDirs.map(subFolderCard) : list.map(folderCard)));
   }
-  // A subfolder of the folder on disk shown on Home.
   function subFolderCard(dir) {
     const li = document.createElement('li'), button = document.createElement('button'), meta = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('span');
     button.type = 'button';
@@ -149,7 +132,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     name.textContent = group.name;
     name.title = group.folder || group.name;
     detail.textContent = group.folder ? 'Folder on disk' : 'In NoteComplete';
-    groups.members(group).then(m => { detail.textContent = `${m.length} document${m.length === 1 ? '' : 's'} · ${group.folder ? 'on disk' : 'in NoteComplete'}`; }).catch(() => { /* Optional. */ });
+    groups.members(group).then(m => { detail.textContent = `${m.length} document${m.length === 1 ? '' : 's'} · ${group.folder ? 'on disk' : 'in NoteComplete'}`; }).catch(() => {   });
     meta.className = 'folder-meta';
     meta.append(name, detail);
     button.append(icon('folder'), meta);
@@ -178,12 +161,11 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     shownFolder = group;
     lastFolder = null;
     subPath = ''; subDirs = [];
-    groups.touch(group).catch(() => { /* Optional. */ });
+    groups.touch(group).catch(() => {   });
     renderRecent();
   }
   function leaveFolder() {
     if (!shownFolder) return false;
-    // Inside a subfolder, Back goes up one level.
     if (subPath) { subPath = subPath.includes('/') ? subPath.replace(/\/[^/]*$/, '') : ''; renderRecent(); return true; }
     lastFolder = shownFolder;
     subDirs = [];
@@ -256,7 +238,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     placeMenu(menu, anchor);
     setTimeout(() => document.addEventListener('pointerdown', outside, true));
   }
-  // ⋯ → Move to folder…: the folders made here, or a new one.
   async function moveRow(entry, close) {
     const row = $('moveRow');
     const folders = (await groups.folders()).filter(g => g.kind === 'folder');
@@ -280,11 +261,9 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       row.append(out);
     }
   }
-  // Opens a Recent entry as a click on its card does. Resolves once it is shown.
   async function openEntry(entry) {
     try {
       const now = current();
-      // A file NoteComplete does not open (Rnote, Xournal++, Krita…): the system's Open with chooser.
       if (entry.other) {
         const bridge = window.notecompleteFiles, base = entry.name.split('/').pop();
         if (!bridge?.openWithSystem) throw Error(`NoteComplete cannot open ${base}.`);
@@ -296,14 +275,12 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         if (((now.entryKey && now.entryKey === entry.key) || (now.webUrl && now.webUrl === entry.url)) && now.show) return now.show();
         return openLink?.(entry);
       }
-      // A notebook inside an archive (a Goodnotes pack): unpacked from the archive.
       if (entry.source === 'archive') return openArchive?.(entry);
       if (now.entryKey && now.entryKey === entry.key && now.show && entry.source !== 'drive' && entry.source !== 'dropbox') {
         await library.touch(entry.key);
         return now.show();
       }
       const file = await library.open(entry);
-      // A file listed in a folder but never opened joins Recent now.
       if (file && entry.listed && entry.source === 'local') {
         await library.rememberLocal(entry.path, entry.name, file.size || entry.size || 0);
         delete entry.listed;
@@ -313,7 +290,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         await library.forget(entry.key);
         return renderRecent();
       }
-      // A Drive note may have a newer version there: the user picks first.
       if (await versions?.openRecent(entry, file)) return renderRecent();
       if (now.entryKey && now.entryKey === entry.key && now.show) {
         await library.touch(entry.key);
@@ -332,7 +308,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       entries = await Promise.race([read, new Promise((_, reject) => setTimeout(() => reject(Error('the note storage did not answer')), 6000))]);
     }
     catch (error) {
-      // Say why instead of silently hiding Recent (seen with several windows open).
       console.warn('Recent could not be read', error);
       status(`Recent notes could not be read: ${error?.message || error}. Reopen the window to retry.`, true);
     }
@@ -381,7 +356,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     for (const batch of batches) batch.onRecentRendered();
     if (contentMode && contentQuery()) runContentSearch();
   }
-  // One Recent card; an entry that cannot be shown is skipped instead of emptying the list.
   function recentCard(entry) {
     try {
       const item = document.createElement('li'), button = document.createElement('button');
@@ -394,7 +368,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       cover.alt = '';
       const meta = document.createElement('div'), name = document.createElement('strong'), detail = document.createElement('span');
       meta.className = 'note-meta';
-      // In a folder level the path is the heading already: the card shows the file's own name.
       name.textContent = shownFolder && !entry.title ? entryTitle(entry).split('/').pop() : entryTitle(entry);
       name.title = entry.title ? `${entry.title}\nFile: ${entry.name}` : entry.name;
       detail.textContent = entry.other ? 'Can’t open here · choose an app' : `${entrySourceLabel(entry)} · ${entry.openedAt ? `opened ${ago(entry.openedAt)}` : 'not opened yet'}`;
@@ -411,7 +384,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       remove.type = 'button'; remove.className = 'note-more'; remove.textContent = '⋯';
       remove.title = 'More'; remove.setAttribute('aria-label', `More actions for ${entryTitle(entry)}`); remove.setAttribute('aria-haspopup', 'menu');
       remove.onclick = event => { event.stopPropagation(); confirmRemove(entry, remove); };
-      // Right-click menu on every Recent card: Open / (Open with ▸) / Show in folder / Remove from Recent / Remove file / More…
       const extra = [
         ...(canShowInFolder(entry) ? [{ label: 'Show in folder', icon: 'folder', run: () => revealEntry(entry).catch(error => status(error.message, true)) }] : []),
         { label: 'Remove from Recent', icon: 'close', run: () => removeFromRecent(entry).catch(error => status(error.message, true)) },
@@ -438,7 +410,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
           cover.classList.add('missing');
         } else {
           library.cover(coverKey(entry)).then(async url => {
-            // An old text cover (lines running off the card) is drawn again, wrapped.
             if (url && isTextName(entry.name || '') && !String(url).includes(encodeURIComponent(TEXT_COVER))) url = null;
             if (url) {
               cover.classList.remove('missing');
@@ -478,7 +449,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         if (diskPath) await window.notecompleteTabs.open(diskPath, { background: true });
       };
       item.append(button, remove);
-      // In a folder: a star keeps the document at the top of it.
       const folder = shownFolder;
       if (folder) item.append(starButton(!!entry.starred, entryTitle(entry), async on => { await groups.star(folder, entry.key, on); renderRecent(); }));
       else {
@@ -489,8 +459,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       return [item];
     } catch (error) { console.warn('Recent entry skipped', entry?.key, error); return []; }
   }
-  // Remove a note from this device; for Drive notes, optionally upload the open
-  // document's changes first, or (typed confirmation) move the Drive file to trash.
   const migration = migrator({ library, drive, status, refresh: () => renderRecent() });
   const canShowInFolder = (entry) => Boolean(
     globalThis.notecompleteFiles?.showInFolder
@@ -617,13 +585,11 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     };
     $('forgetCut').hidden = !cutHistory || !/\.nfedit$/i.test(entry.name || '');
     $('forgetCut').onclick = () => { close(); cutHistory?.(entry).catch(error => status(error.message, true)); };
-    // Notes (not web pages or loose files) can be opened and exported from here.
     $('forgetFiles').hidden = !exportNote || entry.source === 'web' || !/\.(noteful|nfedit|notecomp|notecomplete|notepart|pdf)$/i.test(entry.name || '');
     for (const b of $('forgetFiles').querySelectorAll('button[data-export]')) b.onclick = () => { close(); exportNote?.(entry, b.dataset.export).catch(error => status(error.message, true)); };
     $('forgetExport').hidden = !exportStudy;
     $('forgetExport').onclick = () => { close(); exportStudy?.(entry).catch(error => status(error.message, true)); };
     $('forgetMigrate').onclick = () => { close(); migration.open(entry).catch(error => status(error.message, true)); };
-    // Drop down under the ⋯ button, or up when there is no room below.
     const menu = $('forgetDialog');
     placeMenu(menu, anchor, { align: 'right' });
     setTimeout(() => document.addEventListener('pointerdown', outside, true));
@@ -632,7 +598,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       if (menu.getBoundingClientRect().bottom / z > innerHeight / z - 8) menu.style.top = `${Math.round(Math.max(8, innerHeight / z - menu.offsetHeight - 8))}px`;
     };
   }
-  // ⋯ → Rename…: only the title Recent shows changes; the file keeps its name.
   function rename(entry) {
     const row = $('renameRow'), input = $('renameInput');
     row.hidden = true;
@@ -674,9 +639,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       renderFolder();
     } catch (error) { if (error.name !== 'AbortError') status(error.message, true); }
   };
-  // Stackable filters over Recent and Drive cards; remembered on this device.
   let filters = { since: 0, period: '', tags: [], audio: false, favourites: false, sources: [], sizes: [], types: [], sort: 'name' };
-  try { Object.assign(filters, JSON.parse(localStorage.getItem('notecomplete-home-filters')) || {}); } catch { /* Optional. */ }
+  try { Object.assign(filters, JSON.parse(localStorage.getItem('notecomplete-home-filters')) || {}); } catch {   }
   if (!Array.isArray(filters.types)) filters.types = [];
   else filters.types = filters.types.filter(t => Object.hasOwn(TYPES, t));
   if (!Array.isArray(filters.sources)) filters.sources = [];
@@ -690,12 +654,10 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   };
   function changed() {
     filters.since = filters.period ? Date.now() - PERIODS[filters.period][1] : 0;
-    try { localStorage.setItem('notecomplete-home-filters', JSON.stringify({ ...filters, since: 0 })); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-home-filters', JSON.stringify({ ...filters, since: 0 })); } catch {   }
     renderFilters();
     applyFilters();
   }
-  // The filters: one dropdown per category (checkboxes, so several values at once without
-  // taking a row each) and two toggles. A dropdown's button says what it has picked.
   let openCategory = null;
   const toggleIn = (key, value) => { filters[key] = filters[key].includes(value) ? filters[key].filter(x => x !== value) : [...filters[key], value]; changed(); };
   function categories() {
@@ -703,7 +665,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     for (const card of document.querySelectorAll('#recentList .note-card, #driveList .note-card, #dropboxList .note-card, #githubList .note-card, #webdavList .note-card, #archiveList .note-card')) for (const t of card.note?.facts?.tags || []) known.add(t);
     return [
       { id: 'types', label: 'Type', options: Object.entries(TYPES).map(([k, [name]]) => ({ value: k, label: name })), on: v => filters.types.includes(v), flip: v => toggleIn('types', v) },
-      // Modified takes one value: the periods overlap (today is inside this week).
       { id: 'period', label: 'Modified', single: true, options: Object.entries(PERIODS).map(([k, [name]]) => ({ value: k, label: name })), on: v => filters.period === v, flip: v => { filters.period = filters.period === v ? '' : v; changed(); } },
       { id: 'sources', label: 'Source', options: Object.entries(SOURCES).map(([k, name]) => ({ value: k, label: name })), on: v => filters.sources.includes(v), flip: v => toggleIn('sources', v) },
       { id: 'sizes', label: 'Size', options: Object.entries(SIZES).map(([k, [name]]) => ({ value: k, label: name })), on: v => filters.sizes.includes(v), flip: v => toggleIn('sizes', v) },
@@ -753,7 +714,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     });
     for (const t of TOGGLES) { const b = chip(t.label, !!filters[t.id], () => { filters[t.id] = !filters[t.id]; changed(); }); b.prepend(icon(t.icon)); nodes.push(b); }
     $('filterBar').replaceChildren(...nodes);
-    // One setting for every web provider (duplicate-copies.js): same-named Drive/Dropbox items share a card.
     const oneOfEach = chip('One of each', hideDuplicates(), () => { setHideDuplicates(!hideDuplicates()); renderFilters(); });
     oneOfEach.prepend(icon('copy'));
     oneOfEach.title = 'Drive and Dropbox: show items with the same name once (×N); choosing one lists every copy';
@@ -763,7 +723,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     syncSortButton();
     if (openCategory) showFilterMenu(openCategory);
   }
-  // The open dropdown: a checkbox or radio option per value, under its button.
   function showFilterMenu(id) {
     const category = id === 'sort' ? sortCategory() : categories().find(c => c.id === id);
     const anchor = id === 'sort' ? $('homeSortBtn') : $('filterBar').querySelector(`[data-category="${id}"]`);
@@ -821,15 +780,12 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       rows[next]?.focus();
     }
   };
-  // Reorder note cards in place; Drive folders keep their place at the top.
   function sortCards() {
     const compare = compareNotes(filters.sort);
     for (const list of [$('recentList'), $('driveList'), $('dropboxList'), $('githubList'), $('webdavList'), $('archiveList')]) {
       if (!list) continue;
       const items = [...list.children], notes = items.filter(li => li.querySelector('.note-card')?.note);
       if (notes.length < 2) continue;
-      // Starred and favourite documents stay at the top, sorted among each other by the active sort;
-      // then non-favourites follow, also sorted among each other by the active sort.
       const sorted = [...notes].sort((a, b) => {
         const x = a.querySelector('.note-card').note, y = b.querySelector('.note-card').note;
         const favX = (x.starred || x.favourite) ? 1 : 0;
@@ -841,7 +797,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       list.append(...others, ...sorted);
     }
   }
-  // Collapsible sections: Folders, Recent, Cloud
   let collapsed = {};
   try { collapsed = JSON.parse(localStorage.getItem('notecomplete-home-collapsed') || '{}'); } catch {}
   function setupCollapsible(toggleId, contentId, key) {
@@ -866,7 +821,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   setupCollapsible('webdavPanelToggle', 'webdavPanelBody', 'cloud_webdav');
   setupCollapsible('archivePanelToggle', 'archivePanelBody', 'cloud_archive');
 
-  // Cloud providers multi-select checkbox dropdown & simultaneous cross-cloud search
   const ALL_CLOUD_IDS = CLOUD_PROVIDERS.map(p => p.id);
   const cloudPanels = {
     drive: ['driveSection', drive],
@@ -881,7 +835,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     try {
       const stored = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
       for (const [id, keys] of Object.entries(CLOUD_CONFIG_KEYS)) {
-        // Connected: a saved session or config that says so (or, for archives, a saved source).
         if (keys.some((k) => { const v = stored(k); return Array.isArray(v) ? v.length > 0 : v && (v.connected !== false); })) active.add(id);
       }
     } catch {}
@@ -940,7 +893,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   function toggleCloudProvider(provider) {
     if (!ALL_CLOUD_IDS.includes(provider)) return;
     if (selectedClouds.includes(provider)) {
-      if (selectedClouds.length === 1) return; // keep at least one selected
+      if (selectedClouds.length === 1) return;
       selectedClouds = selectedClouds.filter(id => id !== provider);
     } else {
       selectedClouds = ALL_CLOUD_IDS.filter(id => selectedClouds.includes(id) || id === provider);
@@ -1020,7 +973,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     applySelectedCloudPanels();
   }
 
-  // Multi-cloud search bar: searches across all currently checked cloud services simultaneously
   let multiSearchTimer = 0;
   function runMultiCloudSearch(rawQuery, triggerRemote = false) {
     const q = String(rawQuery || '').trim();
@@ -1067,9 +1019,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     };
   }
 
-  // Global search bar: searches across Recent, all currently enabled cloud sources,
-  // and the currently chosen Moodle (Moovi) course in one place, separate from the
-  // individual section search bars.
   let globalSearchTimer = 0;
   function updateGlobalSearchScope() {
     const scopeEl = $('homeGlobalSearchScope');
@@ -1094,7 +1043,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     const hits = [];
     const seen = new Set();
 
-    // 1. Recent notes
     for (const card of document.querySelectorAll('#recentList .note-card')) {
       const name = card.note?.title || card.note?.name || card.querySelector('strong')?.textContent || '';
       const hay = `${name} ${card.textContent || ''}`.toLowerCase();
@@ -1106,12 +1054,10 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         source: 'Recent',
         sub: card.note?.source ? (SOURCES[card.note.source] || 'Local') : 'On this device',
         name: name || 'Untitled note',
-        // A Recent card is itself the button that opens the entry; it has no child button.
         open: () => card.click(),
       });
     }
 
-    // 2. Currently chosen Moodle (Moovi) course & courses
     if (moodle?.searchDocs && (selectedClouds.includes('moodle') || moodle.connected)) {
       for (const mHit of moodle.searchDocs(q)) {
         const key = `moodle:${mHit.url || mHit.name}`;
@@ -1121,7 +1067,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       }
     }
 
-    // 3. All other currently enabled cloud panels' loaded cards
     const listByCloud = {
       drive: ['#driveList', 'Google Drive'],
       dropbox: ['#dropboxList', 'Dropbox'],
@@ -1144,7 +1089,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
           source: label,
           sub: label,
           name: name || 'Document',
-          // A Recent card is itself the button that opens the entry; it has no child button.
         open: () => card.click(),
         });
       }
@@ -1228,8 +1172,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
 
   applySelectedCloudPanels();
 
-  // A Source filter shows those clouds' panels while it is on (opened once when it changes);
-  // the clouds chosen in the Cloud menu stay as they were and come back without it.
   let shownSources = '';
   function applyFilters() {
     sortCards();
@@ -1248,7 +1190,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       } else applySelectedCloudPanels();
     }
     const query = ($('recentSearch')?.value || '').trim().toLowerCase();
-    // A new search starts at the first page so its matches can be seen.
     if (query !== lastRecentQuery) { lastRecentQuery = query; recentPage = 0; }
     const terms = query ? query.split(/\s+/).filter(Boolean) : [];
     const cloudQuery = ($('cloudMultiSearch')?.value || '').trim().toLowerCase();
@@ -1290,9 +1231,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     $('filterSummary').textContent = active ? `${hidden} hidden by filters${needsFacts ? ' · the quick list does not read recordings or tags; switch to cards for those filters' : unknown ? ` · ${unknown} not yet read for tags (open them once)` : ''}` : '';
     renderFiltersSoon();
   }
-  // Search inside notes (the second magnifier): the same box searches the text of Recent's
-  // documents instead of their names (content-search.js). Cards without a match are hidden and
-  // the matches are listed under the heading; a match opens the note with Find on the words.
   const contentQuery = () => ($('recentSearch')?.value || '').trim();
   const recentEntries = () => [...document.querySelectorAll('#recentList .note-card')].map((card) => card.noteEntry).filter(Boolean);
   const SOURCE_LABELS = { text: 'Text', pdf: 'PDF', ocr: 'Handwriting', audio: 'Audio' };
@@ -1392,7 +1330,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       contentTimer = setTimeout(runContentSearch, 280);
     };
     $('recentSearch').onkeydown = (event) => {
-      // Shift Enter: search inside the notes; Enter, in that mode, searches at once.
       if (event.key === 'Enter' && (event.shiftKey || contentMode)) {
         event.preventDefault();
         if (!contentMode) setContentMode(true);
@@ -1414,7 +1351,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       applyFilters();
     };
   }
-  // Cloud listings drawn by their own browsers: filter them when they change.
   if (typeof MutationObserver === 'function') {
     let frame = 0;
     const obs = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(applyFilters); });
@@ -1423,7 +1359,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     }
   }
   let filterFrame = 0;
-  // New tags can appear as facts arrive; refresh the chips at most once per frame.
   const renderFiltersSoon = () => { cancelAnimationFrame(filterFrame); filterFrame = requestAnimationFrame(renderFilters); };
   $('filtersClear').onclick = () => { filters = { ...filters, since: 0, period: '', tags: [], audio: false, favourites: false, sources: [], sizes: [], types: [] }; changed(); };
   for (const [value, label] of Object.entries(SORTS)) $('homeSort').add(new Option(label, value));
@@ -1442,18 +1377,15 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   syncSortButton();
   filters.since = filters.period ? Date.now() - (PERIODS[filters.period]?.[1] || 0) : 0;
   renderFilters();
-  // Facts of a note that was just opened, for Recent filtering (local files and kept copies).
   async function rememberFacts(key, file) {
     if (!/\.noteful$/i.test(file.name) || await library.facts(key)) return;
-    try { await library.saveFacts(key, await noteFacts(blobReader(file), file.size)); } catch { /* Filters treat it as unknown. */ }
+    try { await library.saveFacts(key, await noteFacts(blobReader(file), file.size)); } catch {   }
   }
-  // Keep a cover for files opened from disk so Recent can show them.
   async function rememberCover(key, file) {
     try {
       if (!key || !file) return;
       const name = file.name || '';
       const kept = await library.cover(key);
-      // A text cover from before wrapping (or an old static Word icon) is drawn again; any other kept cover stays.
       if (kept && !((isTextName(name) || OFFICE_PREVIEW_RE.test(name)) && !String(kept).includes(encodeURIComponent(TEXT_COVER)))) return;
       if (/\.nfedit$/i.test(name)) return;
       if (isImageName(name) || file.type?.startsWith('image/')) {
@@ -1482,8 +1414,6 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         }
         return;
       }
-      // Word / ODF / RTF documents: extract the opening text for a real page preview, falling
-      // back to the static format icon if the file is huge or empty.
       if (OFFICE_PREVIEW_RE.test(name) && (file.size || 0) <= 15 * 1024 * 1024) {
         try {
           const { officeDocument } = await import('./office.js');
@@ -1496,54 +1426,45 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
             await library.saveCover(key, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
             return;
           }
-        } catch { /* Fall through to the static icon cover. */ }
+        } catch {   }
       }
-      // HTML, audio, video, Office documents, e-books and notebooks get crisp icon covers.
       if (hasStaticFileCover(name) || file.type === 'text/html') {
         const url = fileCoverSvg(name) || fileCoverSvg('page.html');
         if (url) await library.saveCover(key, url);
         return;
       }
-      // Rnote notes have no picture of their own: their ink drawn small (rnote-cover.js), or a
-      // generic cover; the first page replaces either once the note is open.
       if (/\.rnote$/i.test(name)) {
         const { rnoteCover } = await import('./rnote-cover.js');
         const url = await rnoteCover(file).catch(() => null) || inkNoteCoverSvg();
         return void await library.saveCover(key, markNotebookCover(url));
       }
-      // Goodnotes and Notability notebooks (also zipped): their own picture, right away; the
-      // first page replaces it once the notebook is open (app.js, ensureDocumentCover).
       if (/\.(goodnotes|ntb|zip)$/i.test(name)) {
         const own = await notebookCover(blobReader(file), file.size).catch(() => null);
         const url = own && await shrink(new Blob([own.bytes], { type: own.mime }));
         if (url) return void await library.saveCover(key, markNotebookCover(url));
         if (!/\.zip$/i.test(name)) return;
       }
-      // Archives: a box with the format (what they hold shows when they are opened).
       if (/\.(zip|tar|tgz|gz|7z|rar)$/i.test(name) && !/\.(goodnotes|ntb)\.zip$/i.test(name)
         && !(/\.tar$/i.test(name) && isNotePackageTar(new Uint8Array(await file.slice(0, 1024).arrayBuffer())))) {
         const url = fileCoverSvg(name);
         if (url) await library.saveCover(key, url);
         return;
       }
-      // Text and Markdown: the first lines, drawn like a page.
       if (isTextName(name)) {
         const svg = textCoverSvg(await file.slice(0, 4000).text());
         await library.saveCover(key, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
         return;
       }
-      // Noteful notes, and NoteComplete's tar packages (.notecomp, .notepart, .tar) holding one.
       const cover = /\.noteful$/i.test(name) ? await noteCover(blobReader(file), file.size)
         : /\.(notecomp|notecomplete|notepart|tar)$/i.test(name) ? await archiveCover(blobReader(file), file.size) : null;
       if (cover) await library.saveCover(key, await shrink(new Blob([cover.bytes], { type: cover.mime })));
-    } catch { /* A missing cover only affects the Recent card. */ }
+    } catch {   }
   }
-  // Cards with covers, or a quick list that reads nothing from the files (remembered).
   function setView(view) {
     quick = view === 'list';
     document.body.classList.toggle('home-list', quick);
     for (const b of document.querySelectorAll('[data-home-view]')) b.setAttribute('aria-checked', String(b.dataset.homeView === view));
-    try { localStorage.setItem('notecomplete-home-view', view); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-home-view', view); } catch {   }
     drive.setQuick?.(quick);
     dropbox?.setQuick?.(quick);
     github?.setQuick?.(quick);

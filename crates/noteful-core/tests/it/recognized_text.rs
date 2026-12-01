@@ -1,5 +1,3 @@
-//! Text recognized in the handwriting (OCR in the reader) travels with the note, so
-//! tools that read the note (the MCP server) see it.
 use noteful_core::{Editor, InkWord};
 
 fn word(text: &str, x: f64) -> InkWord {
@@ -44,7 +42,6 @@ fn recognized_text_is_kept_in_projects_and_notecomp_files() {
     let archive = Editor::open_notecomplete(&e.export_notecomplete().unwrap()).unwrap();
     assert_eq!(archive.recognized_words(1)[1].text, "fase");
     assert!(archive.recognized_words(0).is_empty());
-    // Clearing it.
     e.set_recognized_words(1, vec![]).unwrap();
     assert!(!e.save_project().unwrap().contains("recognized_text"));
 }

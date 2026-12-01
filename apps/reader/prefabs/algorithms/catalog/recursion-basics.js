@@ -1,10 +1,5 @@
-// Recursion (activity 1): factorial, sum of digits, gcd by subtractions, invert a string,
-// invert an array, the minimum, binary search. The calls pile up in a "calls" stack (the
-// innermost on top) and come back with their results.
 import { lineFinder, ints, clampInt, rng } from './common.js';
 
-// The calls as a stack structure beside the call stack pane: each frame "f(args)", and its
-// result written in when it returns.
 export function frames(t) {
   const stack = t.stack('calls', [], { label: 'calls (innermost on top)' });
   return {

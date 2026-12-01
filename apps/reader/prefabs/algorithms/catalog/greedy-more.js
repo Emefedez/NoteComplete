@@ -1,14 +1,8 @@
-// Greedy algorithms (activity 8) on the activity's data: travelling salesman by the nearest
-// neighbour, map colouring, exam schedule, give change, burn a CD, fill the rucksack, plan
-// activities; and Kruskal with union-find (an extra). The course's graphs keep their vertices
-// in a HashSet: the presets list them in the order that set gives, so the colours come out as
-// in the activity's tests.
 import { lineFinder, normalizeGraph, placed, adjacency, edgeKey, randomGraph, startOf, rng, clampInt } from './common.js';
 
 const pos = { ONE: [40, 130], TWO: [170, 40], THREE: [300, 130], FOUR: [300, 250], FIVE: [430, 190], SIX: [170, 250] };
 const node = (id) => ({ id, x: pos[id][0], y: pos[id][1] });
 const w = (from, to, v) => ({ from, to, w: v });
-// GRAPH_TRAVELLER_PRIM / GRAPH_COLOUR of the activity's tests (vertices in HashSet order).
 export const ACTIVITY_GRAPH = {
   nodes: ['FIVE', 'SIX', 'ONE', 'FOUR', 'TWO', 'THREE'].map(node),
   edges: [w('ONE', 'TWO', 3), w('TWO', 'THREE', 7), w('THREE', 'FOUR', 5), w('TWO', 'SIX', 10), w('ONE', 'SIX', 5), w('THREE', 'FIVE', 1), w('SIX', 'FOUR', 2), w('SIX', 'THREE', 8), w('FOUR', 'FIVE', 6)],
@@ -20,7 +14,6 @@ const SCHEDULE = {
   directed: false,
 };
 const showGraph = (graph, t, label = 'graph') => t.graph('graph', { nodes: placed(graph), edges: graph.edges, directed: graph.directed }, { label });
-// "name a b …" lines → [{ name, nums: [a, b…] }].
 function rows(text, count, what) {
   const out = [];
   for (const raw of String(text || '').split(/[\n;]+/)) {
@@ -105,7 +98,6 @@ const colourSource = `public static <T> Map<Vertex<T>, String> colourMap(Graph<T
   return result;
 }`;
 const kAt = lineFinder(colourSource);
-// Shared by colouring and the exam schedule: the first label no neighbour has.
 function colouring(t, graph, labels, at, what) {
   const adj = adjacency(graph);
   const g = showGraph(graph, t);

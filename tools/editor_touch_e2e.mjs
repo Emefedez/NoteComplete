@@ -1,9 +1,3 @@
-// Browser check of the diagram editor with fingers, a pen and a mouse (Chromium, after a web
-// build; touch and pen input through the DevTools protocol): two- and three-finger taps undo
-// and redo, a pinch zooms smoothly, two fingers held still open the quick menu, a hovering pen
-// shows a ring, every corner resizes (the opposite one stays), and Shift + drag from anywhere
-// on an element connects it without a menu.
-//   node tools/editor_touch_e2e.mjs [screenshots folder]
 import assert from 'node:assert/strict';
 import { chromium, startReader } from './e2e_common.mjs';
 const DIR = process.argv[2] || '';
@@ -23,7 +17,6 @@ const viewW = () => p.evaluate(() => Number(document.querySelector('.uml-canvas 
 const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })) });
 const out = {};
 out.start = await counts();
-// Two-finger tap → undo; three → redo (after deleting an element with the keyboard).
 const el = await p.locator('.uml-canvas [data-uml-kind="element"]').first().boundingBox();
 await p.mouse.click(el.x + el.width / 2, el.y + el.height / 2);
 await p.keyboard.press('Delete'); await sleep(300);
@@ -33,7 +26,6 @@ await touch('touchStart', [c, [c[0] + 60, c[1]]]); await sleep(60); await touch(
 out.afterTwoTap = await counts();
 await touch('touchStart', [c, [c[0] + 60, c[1]], [c[0] + 120, c[1]]]); await sleep(60); await touch('touchEnd', []); await sleep(400);
 out.afterThreeTap = await counts();
-// Pinch: fingers apart → zoom in, in steps; the view must change smoothly and stay finite.
 const w0 = await viewW();
 const widths = [];
 for (let i = 0; i <= 10; i++) {
@@ -45,8 +37,6 @@ for (let i = 0; i <= 10; i++) {
 await touch('touchEnd', []); await sleep(300);
 out.pinch = { from: Math.round(w0), steps: widths };
 await p.click('.uml-bar button[title="Show the whole diagram"]'); await sleep(300);
-// A pinch as fingers really land: one first (on the selected element's corner, or on the
-// element itself), moving a little, then the second. The view zooms; the element stays as it was.
 const fitBtn = '.uml-bar button[title="Show the whole diagram"]';
 const elBox = () => p.evaluate(() => { const b = document.querySelector('.uml-canvas [data-uml-kind="element"]').getBBox(); return [b.x, b.y, b.width, b.height].map(Math.round); });
 const hit = await p.locator('.uml-canvas [data-uml-kind="element"]').first().boundingBox();
@@ -54,7 +44,6 @@ const pinchFrom = async (first) => {
   const w = await viewW();
   await touch('touchStart', [first]); await sleep(40);
   for (let i = 1; i <= 3; i++) { await touch('touchMove', [[first[0] + i * 6, first[1] + i * 5]]); await sleep(20); }
-  // The second finger lands towards the middle of the canvas; then they spread apart.
   const f = [first[0] + 18, first[1] + 15], ux = Math.sign(box.x + box.width / 2 - f[0]) || 1, uy = Math.sign(box.y + box.height / 2 - f[1]) || 1;
   const s = [f[0] + ux * 90, f[1] + uy * 40];
   await touch('touchStart', [f, s]); await sleep(40);
@@ -78,17 +67,14 @@ out.selectedBefore = await p.locator('.uml-canvas [data-handle^="resize:"]').cou
 out.pinchUnselected = await pinchFrom([box.x + box.width * 0.4, box.y + box.height * 0.4]);
 out.box0 = box0;
 await p.click(fitBtn); await sleep(300);
-// Two fingers held still → the quick menu.
 await touch('touchStart', [c, [c[0] + 80, c[1]]]); await sleep(700);
 out.holdMenu = await p.locator('.quick-menu, .qm-ring, [class*="quick"]').count();
 await touch('touchEnd', []); await sleep(200);
 await p.keyboard.press('Escape'); await sleep(200);
-// Pen hover: the ring follows.
 await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c[0], y: c[1], pointerType: 'pen' });
 await sleep(100);
 out.penRing = await p.evaluate(() => { const r = document.querySelector('.pen-hover-ring'); return r && !r.hidden ? r.style.transform : null; });
 await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c[0] + 300, y: c[1] - 300, pointerType: 'mouse' });
-// Resize from the top-left corner with the mouse.
 const e2 = await p.locator('.uml-canvas [data-uml-kind="element"]').first().boundingBox();
 await p.mouse.click(e2.x + e2.width / 2, e2.y + e2.height / 2); await sleep(200);
 const nw = await p.locator('.uml-canvas [data-handle="resize:nw"]').boundingBox();
@@ -102,7 +88,6 @@ const nw1 = await p.locator('.uml-canvas [data-handle="resize:nw"]').boundingBox
 out.seCorner = [Math.round(se1.x - se0.x), Math.round(se1.y - se0.y)];
 out.nwCorner = [Math.round(nw1.x - nw.x), Math.round(nw1.y - nw.y)];
 out.resizedNW = { dx: Math.round(e3.x - e2.x), dw: Math.round(e3.width - e2.width), right: Math.round(e3.x + e3.width - (e2.x + e2.width)) };
-// Shift + drag from the middle of one element to another: a connection, no menu.
 const els = await p.$$eval('.uml-canvas [data-uml-kind="element"]', (n) => n.map((x) => { const r = x.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
 const before = await counts();
 await p.keyboard.down('Shift');

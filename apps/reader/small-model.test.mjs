@@ -12,7 +12,6 @@ import { cleanFindings } from './fact-check.js';
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 const jpeg = (n = 1) => ({ bytes: new Uint8Array([n, 2, 3]), type: 'image/jpeg', label: `page-${n}` });
-// A fake `ai` that answers by what the prompt asks and records every request.
 function fakeAI(answer) {
   const calls = [];
   return { calls, run: async (request, onDelta) => { calls.push({ ...request, streamed: typeof onDelta === 'function' }); const text = await answer(request, calls.length); onDelta?.(text); return { text }; } };
@@ -41,7 +40,6 @@ test('a reading keeps the content and the points whose regions are usable', () =
   const r = cleanReading(text);
   assert.equal(r.content, '# Deadlock\nFour conditions');
   assert.deepEqual(r.points.map(p => [p.text, p.box]), [['Coffman conditions', [0.1, 0.2, 0.9, 0.35]], ['outside the page', null], ['a sliver', null]]);
-  // An answer that is not JSON is kept as the content.
   assert.deepEqual(cleanReading('Just text about mutexes'), { content: 'Just text about mutexes', points: [] });
   assert.ok(validBox([0, 0, 1, 1]) && !validBox([0, 0, 1]) && !validBox([0.5, 0, 0.4, 1]));
   assert.match(readPrompt({ extracted: 'x'.repeat(5000) }), /Reply with ONLY JSON/);
@@ -50,7 +48,6 @@ test('a reading keeps the content and the points whose regions are usable', () =
 });
 
 test('repeated points and placeholder boxes from a small model are not trusted', () => {
-  // As Phi 3.5 Vision answered on a handwritten page: every point with the same box, points repeated.
   const same = [0.1, 0.2, 0.9, 0.3];
   const r = cleanReading(reading('maths', [
     { text: 'A = 1/2(bh)', box: same }, { text: 'L = (1/2)p(x)', box: same }, { text: 'A = 1/2(bh)', box: same }, { text: 'Group A', box: same },
@@ -58,7 +55,6 @@ test('repeated points and placeholder boxes from a small model are not trusted',
   ]));
   assert.deepEqual(r.points.map(p => p.text), ['A = 1/2(bh)', 'L = (1/2)p(x)', 'Group A', 'Real one']);
   assert.deepEqual(r.points.map(p => p.box), [null, null, null, [0.2, 0.5, 0.6, 0.6]]);
-  // The prompt gives no example numbers to copy.
   assert.doesNotMatch(readPrompt({}), /\[0\.\d/);
   assert.equal(READ_SCHEMA.properties.points.maxItems, 8);
 });
@@ -74,7 +70,6 @@ test('a page is read once per image, with the image, by a vision model only', as
   assert.equal(ai.calls[0].maxTokens, 1600);
   assert.deepEqual(ai.calls[0].schema, READ_SCHEMA);
   assert.equal(first.points[0].text, 'key');
-  // Text only: the extracted text is the content, without asking.
   assert.deepEqual(await readPage(ai, base, { image: jpeg(2), extracted: ' typed ', vision: false }), { content: 'typed', points: [] });
   assert.equal(ai.calls.length, 1);
   assert.notEqual(imageKey(jpeg(1)), imageKey(jpeg(2)));
@@ -96,7 +91,6 @@ test('questions: unchanged when off; read first, then asked with text only when 
   assert.deepEqual(ask.images, []);
   assert.match(ask.prompt, /^Why is it singular\?\n\nWhat the image "page-5" shows \(read from it\):\na matrix A with a=0/);
   assert.deepEqual(deltas, ['answer']);
-  // Text only: no reading step, the images are left out and the prompt says so.
   await runAI(ai, request, null, { small: true, vision: false });
   assert.equal(ai.calls.length, 4);
   assert.match(ai.calls[3].prompt, /\(1 attached image was not sent; use the text\.\)/);
@@ -136,7 +130,6 @@ test('a question that cites a point gets that point’s region as its hint', () 
     { question: 'Q4', options: ['a', 'b', 'c', 'd'], answer: 3, page: 2, point: 0 },
   ] }, pack);
   assert.deepEqual(value.questions.map(q => q.source), [{ page: 1, box: [0.1, 0.1, 0.5, 0.2] }, { page: 2, box: [0.2, 0.5, 0.8, 0.7] }, { page: 2, box: null }, { page: 2, box: null }]);
-  // The quiz's own preparation keeps the region.
   assert.deepEqual(prepareQuestions(value, [0, 1], () => 0.5)[0].source.box, [0.1, 0.1, 0.5, 0.2]);
 });
 
@@ -173,14 +166,12 @@ test('flashcards page by page: read, then made from each page alone, then merged
   });
   const reads = ai.calls.filter(c => c.images.length), makes = ai.calls.filter(c => !c.images.length);
   assert.equal(reads.length, 3);
-  // Readings are short pages here, so they are packed (up to three).
   assert.equal(makes.length, 1);
   assert.match(makes[0].prompt, /^Make 7 flashcards/);
   assert.deepEqual(out.failures, []);
   assert.deepEqual(out.done, [0, 1, 2]);
   assert.ok(phases.includes('page 1 of 3 · reading'));
   assert.ok(phases.some(p => / · making cards$/.test(p)));
-  // Duplicates dropped, then two per page.
   assert.deepEqual(out.items.map(c => c.front), ['Q1a', 'Q1b']);
 });
 
@@ -223,7 +214,6 @@ test('the compact dialect keeps the core syntax and drops drawings and options',
   assert.doesNotMatch(compact, /!draw|Options:|Classic look/);
 });
 
-// A page of 1000 × 1400 units with two lines of OCR words, as find.js gives them.
 const layout = { size: [1000, 1400], words: [
   { text: 'Se', box: [100, 200, 40, 30] }, { text: 'puede', box: [150, 200, 90, 30] }, { text: 'factorizar', box: [250, 200, 160, 30] },
   { text: 'si', box: [100, 300, 30, 30] }, { text: 'a', box: [140, 300, 20, 30] }, { text: '≠', box: [170, 300, 20, 30] }, { text: '0', box: [200, 300, 20, 30] },
@@ -232,13 +222,10 @@ const layout = { size: [1000, 1400], words: [
 
 test('a quote is found among the page’s words, also when OCR misread a letter', () => {
   assert.deepEqual(locateQuote('Se puede factorizar', layout), [0.09, 0.133, 0.42, 0.174]);
-  // "factorisar" for "factorizar", accents and case ignored.
   assert.deepEqual(locateQuote('se PUEDE factorisar', layout), [0.09, 0.133, 0.42, 0.174]);
-  // A quote over two lines takes both.
   assert.deepEqual(locateQuote('factorizar si a', layout), [0.09, 0.133, 0.42, 0.246]);
   assert.equal(locateQuote('matriz inversa simétrica', layout), null);
   assert.equal(locateQuote('nulo', layout), null, 'one word is too little to place');
-  // As Qwen quoted on a page of maths: short numbers match anywhere.
   assert.equal(locateQuote('0 - a', layout), null);
   assert.equal(locateQuote('determinante nulo', layout).length, 4);
   assert.equal(locateQuote('Se puede', { size: [0, 0], words: layout.words }), null);

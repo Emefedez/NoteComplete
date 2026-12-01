@@ -1,11 +1,4 @@
-// Bridges native stylus hover events (injected by the Android host when RNCWebView/WebView
-// drops hardware ACTION_HOVER_* events) into standard DOM PointerEvents so pen detection,
-// finger-pan while hovering, tooltips, hover ring, and the pen test dialog work uniformly.
 
-/**
- * Installs `window.__notecompleteNativeHover(phase, x, y, pointerType, distance)` and
- * returns a teardown function. Dedupes against trusted browser pen hover events.
- */
 export function installNativeHoverBridge({
   globalObj = globalThis,
   win = globalThis.window,
@@ -68,12 +61,7 @@ export function installNativeHoverBridge({
     const cx = Number(x);
     const cy = Number(y);
     if (!Number.isFinite(cx) || !Number.isFinite(cy)) return false;
-    // Never replay delayed native hover events while the stylus is touching the glass:
-    // synthetic buttons=0 pointermove during contact would look like a hover release and
-    // make the next contact move look like a pen-button press.
     if (inContact) return false;
-    // Leaving range is reported even when no hover target was set here (the browser's own
-    // hover events were used instead), so whatever the pen showed is taken away.
     if (phase === 'exit') {
       fire(hoverTarget || doc.body || doc.documentElement, 'pointerout', { x: cx, y: cy, pointerType, relatedTarget: null });
       hoverTarget = null;

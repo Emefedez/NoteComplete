@@ -14,7 +14,6 @@ test('the built-in list: the module manifest minus images and zip', () => {
   assert.equal(OFFICE_FORMATS.length, 75);
   assert.ok(table.get('docx').mime.includes('application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
   assert.equal(table.has('png'), false);
-  // A manifest's own entries read the same way.
   const manifest = [{ name: 'xyz', type: 'cell', actions: ['view', 'edit'], mime: [] }, { name: 'zip', type: '', actions: [] }];
   assert.equal(W.euroOfficeMode('a.xyz', manifest), 'edit');
   assert.equal(W.fileKindOf('a.xyz', manifest), 'spreadsheets');
@@ -54,7 +53,6 @@ test('Euro-Office modes: edit, lossy edit, convert on open, view', () => {
   assert.equal(W.euroOfficeMode('a.gdoc'), 'view');
   assert.equal(W.euroOfficeMode('a.djvu'), 'view');
   assert.equal(W.euroOfficeMode('a.vsdx'), 'view');
-  // NoteComplete's own: never sent to Euro-Office.
   for (const ext of ['pdf', 'txt', 'md', 'xml', 'html', 'htm']) assert.equal(W.euroOfficeMode(`a.${ext}`), null, ext);
   assert.equal(W.euroOfficeMode('a.ipynb'), null);
   assert.equal(W.euroOfficeMode('noext'), null);
@@ -77,17 +75,12 @@ test('openers: text always, Euro-Office listed but unavailable until installed',
 });
 
 test('the default: the kind\'s choice, falling back to the text view', () => {
-  // Nothing chosen: the text view.
   assert.deepEqual(W.decideOpener('a.docx', { storage: memory() }), { kind: 'documents', openers: W.openersFor('a.docx'), opener: 'text', ask: false });
-  // Euro-Office chosen but not installed: text, no error.
   const eo = prefs({ documents: 'euro-office', spreadsheets: 'text', presentations: 'ask' });
   assert.equal(W.decideOpener('a.docx', { storage: eo }).opener, 'text');
   assert.equal(W.decideOpener('a.docx', { storage: eo, installed: true }).opener, 'euro-office');
-  // Euro-Office cannot open .ipynb: text even with the module.
   assert.equal(W.decideOpener('a.ipynb', { pref: 'euro-office', installed: true }).opener, 'text');
-  // Spreadsheets stay text when documents go to Euro-Office.
   assert.equal(W.decideOpener('a.xlsx', { storage: eo, installed: true }).opener, 'text');
-  // Text chosen, but only Euro-Office opens .ppsx: Euro-Office when installed, else nothing.
   assert.equal(W.decideOpener('a.ppsx', { pref: 'text', installed: true }).opener, 'euro-office');
   assert.equal(W.decideOpener('a.ppsx', { pref: 'text' }).opener, null);
   assert.equal(W.decideOpener('a.vsdx', { storage: memory(), installed: true }).opener, 'euro-office');
@@ -96,10 +89,8 @@ test('the default: the kind\'s choice, falling back to the text view', () => {
 
 test('ask each time', () => {
   const ask = prefs({ documents: 'ask', spreadsheets: 'ask', presentations: 'ask' });
-  // Two ways known: ask (Euro-Office shown disabled while not installed), suggesting the text view.
   assert.deepEqual(W.decideOpener('a.pptx', { storage: ask }), { kind: 'presentations', openers: W.openersFor('a.pptx'), opener: 'text', ask: true });
   assert.equal(W.decideOpener('a.pptx', { storage: ask, installed: true }).ask, true);
-  // One way only: no question.
   assert.equal(W.decideOpener('a.ppsx', { storage: ask, installed: true }).ask, false);
   assert.equal(W.decideOpener('a.ipynb', { pref: 'ask' }).ask, false);
   assert.equal(W.decideOpener('a.ppsx', { storage: ask }).opener, null);
@@ -133,17 +124,14 @@ test('the open path: defaults, menu choices, the chooser and Remember', async ()
   assert.deepEqual(await chooseOpener('a.ppsx', { storage: store, ask: never }), { opener: 'native' });
   assert.deepEqual(await chooseOpener('a.xlsx', { storage: store, ask: never }), { opener: 'text', mode: undefined });
   assert.deepEqual(await chooseOpener('a.xlsx', { storage: store, ask: never, module: installed }), { opener: 'euro-office', mode: 'edit' });
-  // A menu choice for this file wins; one Euro-Office cannot take falls back to the default.
   W.openOnceWith('Folder/A.XLSX', 'text');
   assert.equal((await chooseOpener('a.xlsx', { storage: store, ask: never, module: installed })).opener, 'text');
   W.openOnceWith('a.xlsx', 'euro-office');
   assert.equal((await chooseOpener('a.xlsx', { storage: store, ask: never })).opener, 'text');
-  // Ask: cancelled, then chosen and remembered.
   assert.deepEqual(await chooseOpener('a.docx', { storage: store, ask: async () => null }), { cancelled: true });
   assert.deepEqual(await chooseOpener('a.docx', { storage: store, ask: async () => ({ opener: 'euro-office' }) }), { cancelled: true });
   assert.deepEqual(await chooseOpener('a.doc', { storage: store, module: installed, ask: async () => ({ opener: 'euro-office', remember: true }) }), { opener: 'euro-office', mode: 'convert' });
   assert.equal(JSON.parse(store.getItem('notecomplete-open-with')).documents, 'euro-office');
-  // Menu entries: Euro-Office disabled with the install hint while not installed.
   const [entry] = openWithEntries('a.docx', { storage: memory(), open: () => {} });
   assert.equal(entry.label, 'Open with');
   assert.deepEqual(entry.submenu.map((e) => (e === '-' ? '-' : [e.label, !!e.disabled, !!e.checked])), [['Text view (Markdown)', false, true], ['Euro-Office (not installed)', true, false], '-', ['Install from Setup ▸ Modules…', false, false]]);

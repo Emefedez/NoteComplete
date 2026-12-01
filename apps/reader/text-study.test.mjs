@@ -21,7 +21,6 @@ test('sections pack paragraphs up to the size and start at headings once half fu
   assert.equal(parts.length, 2);
   assert.ok(parts[0].startsWith('# Uno') && parts[0].includes('b'.repeat(40)));
   assert.ok(parts[1].startsWith('# Dos') && parts[1].includes('c'.repeat(40)));
-  // Nothing is lost or repeated between sections.
   assert.equal(parts.join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
 });
 
@@ -38,7 +37,6 @@ test('quotes are found in rendered text despite Markdown marks, case and spacing
   const hit = findPassage(chunks, 'la **memoria virtual** usa páginas');
   assert.deepEqual(hit.from, [1, 0]);
   assert.deepEqual(hit.to, [3, 7]);
-  // A quote whose end differs (a rendered link or formula) is found by its first words.
   assert.deepEqual(findPassage(chunks, 'La memoria virtual usa [páginas](x) of 4096 bytes').from, [1, 0]);
   assert.equal(findPassage(chunks, 'nada de esto'), null);
 });
@@ -88,4 +86,7 @@ test('find in a text document ignores case and accents and spans text nodes', as
   assert.deepEqual(hits, [{ from: [0, 3], to: [1, 8] }, { from: [1, 13], to: [2, 7] }]);
   assert.deepEqual(findAll(['abc'], '   '), []);
   assert.equal(findAll(['aaaa'], 'aa').length, 2, 'matches do not overlap');
+  assert.deepEqual(findAll(['', 'café', '', '𐐀', 'Café'], 'E𐐨c'), [
+    { from: [1, 3], to: [4, 1] },
+  ]);
 });

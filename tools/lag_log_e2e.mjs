@@ -1,6 +1,3 @@
-// Browser check of View → Lag log…: turned on, a freeze while writing is written down with
-// what was going on, the engine's slow answers too, and it is kept across a reload.
-//   node tools/lag_log_e2e.mjs
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
@@ -17,7 +14,6 @@ try {
   await p.waitForSelector('#lagLogDialog[open]');
   await p.check('#lagLogOn');
   await p.click('#lagLogClose');
-  // A stroke, and the page held for 300 ms while the pen is down.
   await p.evaluate(() => document.querySelector('[data-tool=draw]').click());
   const s = await p.locator('.sheet[data-page="0"]').boundingBox();
   await p.mouse.move(s.x + 100, s.y + 100);
@@ -32,7 +28,6 @@ try {
   assert.match(text, /freeze .*"writing":true/, text);
   assert.match(await p.textContent('#lagLogSummary'), /freezes over 100 ms/);
   await p.click('#lagLogClose');
-  // Kept across a reload, and recording goes on.
   await p.reload();
   await p.waitForFunction(() => !document.getElementById('open').disabled);
   await p.evaluate(() => document.getElementById('lagLogOpen').click());

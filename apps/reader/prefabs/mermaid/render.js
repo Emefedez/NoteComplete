@@ -1,6 +1,3 @@
-// Mermaid prefab: pure, offline-safe renderer. The Mermaid code is rendered once in the
-// editor (browser-render.js) and the resulting sanitized SVG is cached in the spec, so notes,
-// pages, export and MCP never need Mermaid at runtime.
 import { sanitizeSvg } from '../kit/svg.js';
 
 export const hash = (s) => {
@@ -24,7 +21,6 @@ export function normalize(raw = {}) {
   };
 }
 
-// spec → { svg, width, height }, or null when the code needs rendering first.
 export function render(raw) {
   const s = normalize(raw);
   if (!s.cache || s.cache.sourceHash !== hash(s.source)) return null;

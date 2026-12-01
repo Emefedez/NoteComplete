@@ -1,4 +1,3 @@
-//! Embedded media and recording-relative whole-stroke timing.
 pub fn audio_kind(data: &[u8]) -> Option<&'static str> {
     if data.starts_with(b"caff") {
         Some("caf")
@@ -47,8 +46,6 @@ pub struct AudioAsset {
 pub struct PdfBackground {
     pub resource_id: String,
     pub page_index: u64,
-    /// `[x, y, width, height]` in page units; background tag 9 when present,
-    /// otherwise the whole page. Widened pages keep the PDF at native scale.
     pub rect: [f64; 4],
 }
 pub(crate) struct PdfAsset {
@@ -61,7 +58,6 @@ pub struct Recording {
     pub id: String,
     pub name: String,
     pub asset_id: String,
-    // Decimal string keeps the original integer exact in every JSON consumer.
     pub start_us: String,
     pub duration: f64,
     pub pages: Vec<usize>,
@@ -74,7 +70,6 @@ pub struct InkTiming {
     pub end: f64,
 }
 impl InkTiming {
-    /// Whole-stroke reveal at pen-down. No per-point timestamps are inferred.
     pub fn opacity(&self, time: f64) -> f64 {
         if time < self.start {
             0.2

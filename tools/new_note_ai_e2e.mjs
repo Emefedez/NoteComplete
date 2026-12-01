@@ -1,8 +1,3 @@
-// Browser check of File → New note with AI (Chromium, after a web build): a document from disk
-// goes into the request with the chosen length, focus, language and instructions; a write
-// stopped half-way is kept and Continue writing finishes it; Save to Recent creates the note,
-// opens it and keeps it in Recent.
-//   node tools/new_note_ai_e2e.mjs [screenshots folder]
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +17,6 @@ const errors = [];
 try {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 950 }, colorScheme: 'dark' });
   await ctx.addInitScript(() => {
-    // A stand-in AI tool that streams its answer, slowly when asked to.
     window.notecompleteAI = {
       providers: async () => [{ id: 'claude', label: 'Claude Code', available: true }],
       models: async () => [],
@@ -41,12 +35,10 @@ try {
   await p.evaluate(() => document.getElementById('newWithAi').click());
   await p.waitForSelector('.handwriting-dialog[open] #hwRequest:focus');
   assert.match(await p.textContent('#hwTitleLabel'), /New note with AI/);
-  // Nothing written yet: Write the note is the one main action.
   assert.equal(await p.evaluate(() => document.getElementById('hwCreate').classList.contains('primary')), false);
   assert.equal(await p.isDisabled('#hwStrict'), true, 'only-documents needs documents');
   await shot(p, 'open');
 
-  // 1. A document from disk, and the note's options.
   await p.click('#hwDocs > summary');
   await p.click('#hwSourceMount [data-tab="files"]');
   await p.setInputFiles('#hwSourceMount .sp-file-input', notes);
@@ -58,7 +50,6 @@ try {
   await p.fill('#hwInstructions', 'una tarjeta resumen al final');
   await shot(p, 'documents');
 
-  // 2. With no request the note is about the documents; stopped half-way, it is kept.
   await p.evaluate(() => { window.__slow = true; });
   await p.click('#hwWrite');
   await p.waitForFunction(() => document.getElementById('hwMarkdown').value.length > 30);
@@ -75,7 +66,6 @@ try {
   assert.match(await p.textContent('#hwDraftLabel'), /stopped after \d+ characters/);
   await shot(p, 'stopped');
 
-  // 3. Continue writing: the tool gets what was written and only adds to it.
   await p.evaluate(() => { window.__slow = false; window.__answer = '## Diastole\n- they relax and fill'; });
   await p.click('#hwContinue');
   await p.waitForFunction(() => document.getElementById('hwAiStatus').textContent.startsWith('Written'));
@@ -87,7 +77,6 @@ try {
   await p.waitForFunction(() => document.querySelectorAll('#hwPages svg').length >= 1);
   await shot(p, 'written');
 
-  // 4. Save to Recent: the note opens and stays in Recent.
   await p.selectOption('#hwSaveTo', 'recent');
   await p.click('#hwCreate');
   await p.waitForFunction(() => document.querySelectorAll('.sheet').length >= 1 && /CARDIAC/.test(document.getElementById('title').textContent), null, { timeout: 20000 });
@@ -97,7 +86,6 @@ try {
   }));
   assert.ok(kept.some((n) => /CARDIAC CYCLE\.nfedit$/.test(n)), `saved to Recent: ${kept}`);
   await shot(p, 'created');
-  // The options are remembered for the next note.
   await p.evaluate(() => document.getElementById('newWithAi').click());
   await p.waitForSelector('.handwriting-dialog[open]');
   assert.equal(await p.inputValue('#hwLength'), 'short');

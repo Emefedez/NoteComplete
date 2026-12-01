@@ -37,7 +37,6 @@ test('same-named notes from different Drive folders get distinct files', async (
   await library.keep(drive({ id: 'first1' }), new Blob(['a']));
   await library.keep(drive({ id: 'second' }), new Blob(['b']));
   assert.deepEqual([...dir.files.keys()].sort(), ['Memoria 1 (2).noteful', 'Memoria 1.noteful']);
-  // Updating a note keeps its filename instead of creating another copy.
   await library.keep(drive({ id: 'second', modifiedTime: 'later' }), new Blob(['c']));
   assert.equal(dir.files.size, 2);
   assert.deepEqual((await library.recent()).map(e => e.driveId), ['second', 'first1']);
@@ -80,21 +79,18 @@ test('forgetting a Drive note can delete its kept copy and cover; local original
   assert.deepEqual(await library.recent(), []);
 });
 
-// A stand-in for the core's md5_hex: the tests only need equal bytes to give equal sums.
 const fakeMd5 = async bytes => 'md5:' + [...bytes].join(',');
 
 test('a re-uploaded Drive note with the same content is not downloaded again', async () => {
   const dir = fakeDirectory();
   const library = new Library({ store: memoryStore(), storage: { getDirectory: async () => dir }, md5: fakeMd5 });
   await library.keep(drive({ id: 'old', md5Checksum: 'md5:1,2,3,4', parents: ['folder'] }), new Blob([new Uint8Array([1, 2, 3, 4])]));
-  // Noteful re-uploaded it: new id and date, same bytes.
   const again = drive({ id: 'new', modifiedTime: '2026-10-28T09:00:00Z', md5Checksum: 'md5:1,2,3,4', parents: ['folder'] });
   const hit = await library.cached(again);
   assert.deepEqual([...new Uint8Array(await hit.arrayBuffer())], [1, 2, 3, 4]);
   const recent = await library.recent();
   assert.deepEqual(recent.map(e => [e.key, e.modifiedTime]), [['drive:new', '2026-10-28T09:00:00Z']]);
   assert.equal(dir.files.size, 1);
-  // Different content is never reused.
   assert.equal(await library.cached(drive({ id: 'other', md5Checksum: 'md5:9' })), null);
 });
 
@@ -179,18 +175,15 @@ test('imported files (WhatsApp, file picker, QR share) appear in Recent, reopen 
   assert.equal(reopened.name, 'Apuntes.pdf');
   assert.deepEqual([...new Uint8Array(await reopened.arrayBuffer())], [37, 80, 68, 70, 45, 49]);
 
-  // Deleting with deleteFile removes kept imported copy too.
   await library.forget(entry.key, { deleteFile: true });
   assert.equal(dir.files.size, 0);
 
-  // Source / folder formatting across Drive, Dropbox, Archive, Local folder, Web link.
   assert.equal(entrySourceLabel({ source: 'drive', folder: 'Biochemistry' }), 'Google Drive / Biochemistry');
   assert.equal(entrySourceLabel({ source: 'dropbox', folder: 'Biochemistry' }), 'Dropbox / Biochemistry');
   assert.equal(entrySourceLabel({ source: 'archive', folder: 'MIT' }), 'Internet Archive / MIT');
   assert.equal(entrySourceLabel({ source: 'local', path: '/home/u/Documents/Linear Algebra/hw1.noteful' }), 'This device / Linear Algebra');
   assert.equal(entrySourceLabel({ source: 'web', url: 'https://www.notion.so/page' }), 'Web link · notion.so');
 
-  // Dropbox files keep rev/contentHash/path and re-download when rev changes.
   const dbxFile = { source: 'dropbox', id: 'id:dbx1', path: '/noteful/tema.noteful', name: 'Tema.noteful', modifiedTime: '2026-11-01T00:00:00Z', rev: 'r1', contentHash: 'ch1', parents: ['/noteful'], folderName: 'Noteful' };
   const dbxEntry = await library.keep(dbxFile, new File([new Uint8Array([1, 2, 3])], 'Tema.noteful'));
   assert.equal(dbxEntry.key, 'dropbox:id:dbx1');

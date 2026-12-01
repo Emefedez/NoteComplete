@@ -1,25 +1,4 @@
-// On-demand "Math Adaptation" shorthand-to-LaTeX converter.
-// Turns fast keyboard shorthand (inspired by EST statistics/probability notes
-// and Omarchy Unicode quirks) into clean KaTeX/LaTeX.
-
-const SUPERSCRIPT_MAP = {
-  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
-  '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
-  '⁺': '+', '⁻': '-', '⁼': '=', '⁽': '(', '⁾': ')',
-  'ⁿ': 'n', 'ⁱ': 'i', 'ˣ': 'x',
-};
-
-const SUBSCRIPT_MAP = {
-  '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4',
-  '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
-  '₊': '+', '₋': '-', '₌': '=', '₍': '(', '₎': ')',
-  'ₐ': 'a', 'ₑ': 'e', 'ₓ': 'x', 'ᵢ': 'i', 'ⱼ': 'j', 'ₙ': 'n',
-};
-
-const SUPER_CHARS = Object.keys(SUPERSCRIPT_MAP).join('');
-const SUB_CHARS = Object.keys(SUBSCRIPT_MAP).join('');
-const SUPER_RUN_RE = new RegExp(`[${SUPER_CHARS}]+`, 'g');
-const SUB_RUN_RE = new RegExp(`[${SUB_CHARS}]+`, 'g');
+import { normalizeScriptNotation } from "./unicode-math.js";
 
 const GREEK_NAMES = [
   'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'theta', 'lambda', 'mu',
@@ -69,10 +48,6 @@ const EST_OPERATORS = {
   mode: 'mode',
 };
 
-function decodeMap(str, map) {
-  return [...str].map((ch) => map[ch] ?? ch).join('');
-}
-
 function findMatchingDelim(str, openIdx, openCh = '(', closeCh = ')') {
   let depth = 0;
   for (let i = openIdx; i < str.length; i++) {
@@ -118,20 +93,8 @@ function splitTopLevel(str, sep = ',') {
   return parts;
 }
 
-function hasTopLevelAddSub(str) {
-  let depth = 0;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
-    if (ch === '(' || ch === '[' || ch === '{') depth++;
-    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
-    else if (depth === 0 && i > 0 && (ch === '+' || ch === '-')) return true;
-  }
-  return false;
-}
-
 function stripOuterParens(raw) {
   let s = raw.trim();
-  // Strip balanced outer (...)
   while (s.startsWith('(') && s.endsWith(')')) {
     const match = findMatchingDelim(s, 0, '(', ')');
     if (match === s.length - 1) {
@@ -140,7 +103,6 @@ function stripOuterParens(raw) {
       break;
     }
   }
-  // Repair stray unmatched trailing ')' (e.g. `<=y = sqrt(n))=>`)
   while (s.endsWith(')')) {
     let depth = 0;
     let unbalancedAtEnd = false;
@@ -170,7 +132,6 @@ function formatAnnotationNote(rawNote) {
   const note = stripOuterParens(rawNote);
   if (!note) return '';
 
-  // Quick check: if there are no math operators/symbols/digits/backslashes and no standalone math keywords, it's pure prose.
   const hasMathSyntax = /[=<>+\-*/^_()[\]{}~\\0-9≤≥≠≈]/.test(note);
   if (!hasMathSyntax) {
     const words = note.split(/\s+/);
@@ -180,10 +141,7 @@ function formatAnnotationNote(rawNote) {
     }
   }
 
-  // Mixed prose + math: scan space-separated tokens, grouping prose spans into \text{...}
-  // and adapting math spans with adaptMathToLatex.
   const tokens = note.split(/(\s+)/);
-  // Classify each non-space token as 'prose', 'connector' (1-letter Spanish/English word), or 'math'
   const kinds = tokens.map((tok) => {
     if (/^\s+$/.test(tok)) return 'space';
     if (isProseWord(tok)) return 'prose';
@@ -191,7 +149,6 @@ function formatAnnotationNote(rawNote) {
     return 'math';
   });
 
-  // Resolve connectors: if adjacent to prose (and not adjacent to math operator), treat as prose
   for (let i = 0; i < kinds.length; i++) {
     if (kinds[i] !== 'connector') continue;
     let prevKind = null;
@@ -209,7 +166,6 @@ function formatAnnotationNote(rawNote) {
     }
   }
 
-  // Merge consecutive segments of the same kind (preserving spaces inside prose, and trailing space before math)
   const out = [];
   let i = 0;
   while (i < tokens.length) {
@@ -220,7 +176,6 @@ function formatAnnotationNote(rawNote) {
     if (kinds[i] === 'prose') {
       let buf = '';
       while (i < tokens.length && (kinds[i] === 'prose' || kinds[i] === 'space')) {
-        // Peek ahead: if this is a space followed by math, include the trailing space inside \text{... }
         if (kinds[i] === 'space') {
           let nextNonSpace = i + 1;
           while (nextNonSpace < tokens.length && kinds[nextNonSpace] === 'space') nextNonSpace++;
@@ -263,7 +218,6 @@ function formatAnnotationNote(rawNote) {
         out.push(' ');
       }
       out.push(adapted);
-      // If followed by prose, add a space inside the next \text{ ...}
       if (i < tokens.length && kinds[i] === 'prose') {
         out.push(' ');
       }
@@ -276,43 +230,33 @@ function formatAnnotationNote(rawNote) {
 function replaceAnnotatedOperators(str, protect) {
   let s = str;
 
-  // 1. Annotated biconditional: `<=(note)=>`, `<=note=>`, `≤(note)=>`, `≤note=>`
   s = s.replace(/(?:<=|≤)(\S[^\n]*?\S|\S)=>/g, (full, body) => {
-    // Avoid matching `x <= 5 => y` where body has spaces at edges (already prevented by \S...\S),
-    // and avoid matching if body contains another `=>` or `<=`.
     if (body.includes('=>') || body.includes('<=')) return full;
     const note = formatAnnotationNote(body);
     return protect(`\\overset{${note}}{\\iff}`);
   });
 
-  // 2. Annotated implication: `=(note)=>`, `=note=>`
   s = s.replace(/(?<![<>=!])=(\S[^\n]*?\S|\S)=>/g, (full, body) => {
     if (body.includes('=>') || body.includes('<=')) return full;
     const note = formatAnnotationNote(body);
     return protect(`\\overset{${note}}{\\Rightarrow}`);
   });
 
-  // 3. Annotated arrow: `->(note)->`, `-(note)->`, `-note->`
   s = s.replace(/(?:->|(?<=^|\s)-)\(([^\n)]+)\)->/g, (full, body) => {
     const note = formatAnnotationNote(body);
     return protect(`\\overset{${note}}{\\longrightarrow}`);
   });
   s = s.replace(/(?<=^|\s)-(\S[^\n]*?\S)->/g, (full, body) => {
     if (body.includes('->')) return full;
-    // Require at least one letter so numeric expressions aren't matched
     if (!/[a-zA-Z\u00C0-\u024F]/.test(body)) return full;
     const note = formatAnnotationNote(body);
     return protect(`\\overset{${note}}{\\longrightarrow}`);
   });
 
-  // 4. Annotated equals: `=(note)=` and `=note=`
-  // Parenthesized form `=(note)=` can appear anywhere
   s = s.replace(/(?<![<>=!])=\(([^\n)]+)\)=(?![=>])/g, (full, body) => {
     const note = formatAnnotationNote(body);
     return protect(`\\overset{${note}}{=}`);
   });
-  // Unparenthesized form `=note=`: must be bounded by start/whitespace (or preceded by space)
-  // and contain a word of 2+ letters so `x=y=z` or `a=5=b` is never matched.
   s = s.replace(/(?<=^|\s)=(\S[^\n]*?\S)=(?=\s|$)/g, (full, body) => {
     if (!/[a-zA-Z\u00C0-\u024F]{2,}/.test(body)) return full;
     const note = formatAnnotationNote(body);
@@ -323,97 +267,11 @@ function replaceAnnotatedOperators(str, protect) {
 }
 
 function repairOmarchyAndUnicode(str) {
-  let s = str;
+  let s = normalizeScriptNotation(str
+    .replace(/−/g, '-')
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/'), { parentheses: true });
 
-  // Normalize Unicode minus/multiplication/division
-  s = s.replace(/[−]/g, '-');
-  s = s.replace(/[×]/g, '*');
-  s = s.replace(/[÷]/g, '/');
-
-  // 1. Broken superscript open paren: `⁽...⁾` or `⁽...)`
-  // Handle iteratively to support nested ASCII parens inside `⁽...)`
-  let out = '';
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '⁽') {
-      let depth = 1;
-      let j = i + 1;
-      while (j < s.length && depth > 0) {
-        if (s[j] === '(' || s[j] === '⁽') depth++;
-        else if (s[j] === ')' || s[j] === '⁾') depth--;
-        j++;
-      }
-      if (depth === 0) {
-        const inner = decodeMap(s.slice(i + 1, j - 1), SUPERSCRIPT_MAP);
-        out += `^(${inner})`;
-        i = j - 1;
-        continue;
-      }
-    }
-    if (s[i] === '₍') {
-      let depth = 1;
-      let j = i + 1;
-      while (j < s.length && depth > 0) {
-        if (s[j] === '(' || s[j] === '₍') depth++;
-        else if (s[j] === ')' || s[j] === '₎') depth--;
-        j++;
-      }
-      if (depth === 0) {
-        const inner = decodeMap(s.slice(i + 1, j - 1), SUBSCRIPT_MAP);
-        out += `_(${inner})`;
-        i = j - 1;
-        continue;
-      }
-    }
-    out += s[i];
-  }
-  s = out;
-
-  // 2. Broken half-substituted `⁻^(...)` or `⁺^(...)` or `⁻(...)` or `⁺(...)`
-  // e.g. `e⁻^(lambda*15)` -> `e^(-lambda*15)`, `e⁻(0.1535*15)` -> `e^(-0.1535*15)`
-  out = '';
-  for (let i = 0; i < s.length; i++) {
-    if ((s[i] === '⁻' || s[i] === '⁺') && (s[i + 1] === '(' || (s[i + 1] === '^' && s[i + 2] === '('))) {
-      const sign = s[i] === '⁻' ? '-' : '+';
-      const parenIdx = s[i + 1] === '(' ? i + 1 : i + 2;
-      const closeIdx = findMatchingDelim(s, parenIdx, '(', ')');
-      if (closeIdx !== -1) {
-        const inner = decodeMap(s.slice(parenIdx + 1, closeIdx), SUPERSCRIPT_MAP);
-        const body = hasTopLevelAddSub(inner) ? `${sign}(${inner})` : `${sign}${inner}`;
-        out += `^(${body})`;
-        i = closeIdx;
-        continue;
-      }
-    }
-    // `e⁻^x` -> `e^(-x)`
-    if ((s[i] === '⁻' || s[i] === '⁺') && s[i + 1] === '^') {
-      const sign = s[i] === '⁻' ? '-' : '+';
-      out += `^${sign}`;
-      i++;
-      continue;
-    }
-    out += s[i];
-  }
-  s = out;
-
-  // 3. Remaining Unicode superscript runs (e.g. `0.82⁵`, `10⁻²`, `x²`)
-  s = s.replace(SUPER_RUN_RE, (run) => {
-    let decoded = decodeMap(run, SUPERSCRIPT_MAP);
-    if (decoded.startsWith('(') && decoded.endsWith(')') && findMatchingDelim(decoded, 0) === decoded.length - 1) {
-      decoded = decoded.slice(1, -1);
-    }
-    return `^{${decoded}}`;
-  });
-
-  // 4. Remaining Unicode subscript runs (e.g. `x₁`, `a₀`)
-  s = s.replace(SUB_RUN_RE, (run) => {
-    let decoded = decodeMap(run, SUBSCRIPT_MAP);
-    if (decoded.startsWith('(') && decoded.endsWith(')') && findMatchingDelim(decoded, 0) === decoded.length - 1) {
-      decoded = decoded.slice(1, -1);
-    }
-    return `_{${decoded}}`;
-  });
-
-  // 5. Unicode symbols & Greek
   s = s.replace(/≤/g, '<=');
   s = s.replace(/≥/g, '>=');
   s = s.replace(/≠/g, '!=');
@@ -457,7 +315,6 @@ function replaceNamedCall(str, nameRegex, handler) {
     const inner = s.slice(openIdx + 1, closeIdx);
     const replacement = handler(m, inner, openCh, closeCh);
     if (replacement === null) {
-      // Skip past this match by temporarily advancing—not needed if handler always transforms
       break;
     }
     s = s.slice(0, matchStart) + replacement + s.slice(closeIdx + 1);
@@ -468,10 +325,8 @@ function replaceNamedCall(str, nameRegex, handler) {
 function replacePrefixDiacritics(str) {
   let s = str;
 
-  // `~^=` and `~=` -> `\approx` (before `~^<target>`)
   s = s.replace(/~\^=|~=/g, '\\approx');
 
-  // Helper for `<prefix>^<target>` where target is `(...)` or an identifier/number
   const replacePrefixOp = (input, prefixRe, singleCmd, wideCmd) => {
     let cur = input;
     let safety = 0;
@@ -499,16 +354,11 @@ function replacePrefixDiacritics(str) {
     return cur;
   };
 
-  // `->^v` / `->^(AB)` (must run before `-^`!)
   s = replacePrefixOp(s, /->\^/g, 'vec', 'overrightarrow');
-  // `-^5`, `-^x`, `-^X`, `-^(x+y)`
   s = replacePrefixOp(s, /-\^/g, 'bar', 'overline');
-  // `~^X`, `~^u`, `~^(X+Y)`
   s = replacePrefixOp(s, /~\^/g, 'tilde', 'widetilde');
-  // `^^theta`, `^^p`, `^^(x+y)`
   s = replacePrefixOp(s, /\^\^/g, 'hat', 'widehat');
 
-  // Named diacritic functions: `contraryOf(...)`, `hat(...)`, `vec(...)`
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9_])contrary[Oo]f\(/g, (_m, inner) =>
     applyDiacritic('bar', 'overline', inner),
   );
@@ -524,7 +374,6 @@ function replacePrefixDiacritics(str) {
 
 function replaceCombinations(str) {
   let s = str;
-  // Scan for `C(...)` or `(...)` containing top-level `sobre` or `over`
   let safety = 0;
   while (safety++ < 64) {
     let changed = false;
@@ -533,14 +382,12 @@ function replaceCombinations(str) {
       const closeIdx = findMatchingDelim(s, i, '(', ')');
       if (closeIdx === -1) continue;
       const inner = s.slice(i + 1, closeIdx);
-      // Look for top-level ` sobre ` or ` over `
       const splitMatch = findTopLevelKeyword(inner, /\b(?:sobre|over)\b/i);
       if (!splitMatch) continue;
       const top = inner.slice(0, splitMatch.start).trim();
       const bot = inner.slice(splitMatch.end).trim();
       if (!top || !bot) continue;
 
-      // Check if immediately preceded by standalone `C` (like `C(5 sobre 8)`)
       let replaceStart = i;
       if (i > 0 && s[i - 1] === 'C' && (i === 1 || !/[a-zA-Z0-9_\\]/.test(s[i - 2]))) {
         replaceStart = i - 1;
@@ -560,7 +407,6 @@ function findTopLevelKeyword(str, kwRe) {
   let depthBracket = 0;
   let depthBrace = 0;
   const globalRe = new RegExp(kwRe.source, kwRe.flags.includes('g') ? kwRe.flags : kwRe.flags + 'g');
-  // Precompute depth at each index
   const depths = new Int32Array(str.length);
   for (let i = 0; i < str.length; i++) {
     const ch = str[i];
@@ -584,17 +430,14 @@ function findTopLevelKeyword(str, kwRe) {
 function replaceCalculusAndFunctions(str) {
   let s = str;
 
-  // 1. `sqrt[n](x)` -> `\sqrt[n]{x}`
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9_])sqrt\[([^\]]+)\]\(/g, (m, inner) => {
     return `\\sqrt[${m[1].trim()}]{${inner.trim()}}`;
   });
 
-  // 2. `sqrt(x)` -> `\sqrt{x}`
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9_])sqrt\(/g, (_m, inner) => {
     return `\\sqrt{${inner.trim()}}`;
   });
 
-  // 3. `intr(...)` and `int(...)`
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9_])intr?\(/g, (_m, inner) => {
     const trimmed = inner.trim();
     if (!trimmed) return '\\int';
@@ -615,11 +458,9 @@ function replaceCalculusAndFunctions(str) {
     if (args.length === 3) {
       return `\\int_{${args[0]}}^{${args[1]}} ${appendDiff(args[2], 'x')}`;
     }
-    // 4+ args: a, b, f(x), var
     return `\\int_{${args[0]}}^{${args[1]}} ${appendDiff(args[2], args[3])}`;
   });
 
-  // 4. `lim(...)`
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9_])lim\(/g, (_m, inner) => {
     const t = inner.trim();
     if (!t) return '\\lim';
@@ -627,17 +468,14 @@ function replaceCalculusAndFunctions(str) {
     if (arrowMatch) {
       return `\\lim_{${arrowMatch[1].trim()} \\to ${arrowMatch[2].trim()}}`;
     }
-    // Default target to infinity when omitted: `lim(x)` -> `\lim_{x \to \infty}`
     return `\\lim_{${t} \\to \\infty}`;
   });
 
-  // 5. `sum(...)` and `prod(...)`
   for (const fn of ['sum', 'prod']) {
     const re = new RegExp(`(?<![\\\\a-zA-Z0-9_])${fn}\\(`, 'g');
     s = replaceNamedCall(s, re, (_m, inner) => {
       const t = inner.trim();
       if (!t) return `\\${fn}`;
-      // Support `i=1..n`
       const rangeParts = splitTopLevel(t, '..');
       if (rangeParts.length === 2) {
         return `\\${fn}_{${rangeParts[0].trim()}}^{${rangeParts[1].trim()}}`;
@@ -713,15 +551,12 @@ function findTopLevelChar(str, target) {
 function replaceEstOperators(str) {
   let s = str;
 
-  // `esp(X)` / `Esp(X)` / `esp[X]` -> `E[X]`
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9_])[Ee]sp\s*[(\[]/g, (_m, inner) => {
     return `E[${inner.trim()}]`;
   });
 
-  // `IC_(...)` -> `\text{IC}_(...)`
   s = s.replace(/(?<![\\a-zA-Z0-9_])IC(?=_)/g, '\\text{IC}');
 
-  // Named operators followed by `(` or `[`: `desv`, `sd`, `std`, `var`/`Var`, `cov`/`Cov`, `corr`, `ECM`, `MSE`, `mediana`/`median`, `moda`/`mode`
   const opNames = Object.keys(EST_OPERATORS).join('|');
   const opRe = new RegExp(`(?<![\\\\a-zA-Z0-9_])(${opNames})([(\\[])`, 'g');
   s = s.replace(opRe, (_full, name, delim) => {
@@ -734,7 +569,6 @@ function replaceEstOperators(str) {
 function replaceExponentsAndSubscripts(str) {
   let s = str;
 
-  // 1. Parenthesized exponents `^(...)` -> `^{...}`
   let safety = 0;
   while (safety++ < 64) {
     const idx = s.indexOf('^(');
@@ -745,7 +579,6 @@ function replaceExponentsAndSubscripts(str) {
     s = s.slice(0, idx) + `^{${inner}}` + s.slice(closeIdx + 1);
   }
 
-  // 2. Parenthesized subscripts `_(...)` -> `_{...}` (format `;` inside as `;\,`)
   safety = 0;
   while (safety++ < 64) {
     const idx = s.indexOf('_(');
@@ -756,10 +589,8 @@ function replaceExponentsAndSubscripts(str) {
     s = s.slice(0, idx) + `_{${inner}}` + s.slice(closeIdx + 1);
   }
 
-  // 3. Simple exponents: `x^2` -> `x^{2}`, `10^-2` -> `10^{-2}`, `e^-lambda` -> `e^{-lambda}`
   s = s.replace(/\^(?!\{)([+-]?(?:\d+(?:\.\d+)?|\\[a-zA-Z]+|[a-zA-Z]+))/g, '^{$1}');
 
-  // 4. Simple subscripts: `N_i` -> `N_{i}`, `x_0.75` -> `x_{0.75}`, `Z_0.99` -> `Z_{0.99}`, `H_0` -> `H_{0}`
   s = s.replace(/_(?!\{)(\d+(?:\.\d+)?|\\[a-zA-Z]+|[a-zA-Z]+)/g, '_{$1}');
 
   return s;
@@ -773,12 +604,10 @@ function replaceParenthesizedFractions(str) {
     for (let i = 0; i < s.length; i++) {
       if (s[i] !== '/') continue;
 
-      // Look left for `)` (skipping optional spaces)
       let leftEnd = i - 1;
       while (leftEnd >= 0 && s[leftEnd] === ' ') leftEnd--;
       if (leftEnd < 0 || s[leftEnd] !== ')') continue;
 
-      // Find matching `(` for leftEnd
       let depth = 0;
       let leftStart = -1;
       for (let j = leftEnd; j >= 0; j--) {
@@ -789,10 +618,8 @@ function replaceParenthesizedFractions(str) {
         }
       }
       if (leftStart === -1) continue;
-      // Do not consume a function call like `P(A) / (B)` or `f(x) / (y)`
       if (leftStart > 0 && /[a-zA-Z0-9_}]/.test(s[leftStart - 1])) continue;
 
-      // Look right for `(` (skipping optional spaces)
       let rightStart = i + 1;
       while (rightStart < s.length && s[rightStart] === ' ') rightStart++;
       if (rightStart >= s.length || s[rightStart] !== '(') continue;
@@ -815,10 +642,8 @@ function replaceParenthesizedFractions(str) {
 function replaceRelationsAndSymbols(str) {
   let s = str;
 
-  // Distribution tilde `~` (not `\~`, not `~=`, not `~^`) -> `\sim`
   s = s.replace(/(?<!\\)~(?![=^])/g, '\\sim');
 
-  // Arrows & relations (longest first)
   s = s.replace(/<=>/g, '\\iff');
   s = s.replace(/=>/g, '\\Rightarrow');
   s = s.replace(/->/g, '\\to');
@@ -834,18 +659,14 @@ function replaceRelationsAndSymbols(str) {
   s = s.replace(/-\+/g, '\\mp');
   s = s.replace(/\.\.\./g, '\\dots');
 
-  // Multiplication `*` between math terms -> `\cdot`
   s = s.replace(/\s*\*\s*/g, ' \\cdot ');
 
-  // abs(x), floor(x), ceil(x)
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9\u00C0-\u024F])abs\(/g, (_m, inner) => `|${inner.trim()}|`);
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9\u00C0-\u024F])floor\(/g, (_m, inner) => `\\lfloor ${inner.trim()} \\rfloor`);
   s = replaceNamedCall(s, /(?<![\\a-zA-Z0-9\u00C0-\u024F])ceil\(/g, (_m, inner) => `\\lceil ${inner.trim()} \\rceil`);
 
-  // Standard upright math functions when followed by `(`
   s = s.replace(/(?<![\\a-zA-Z0-9\u00C0-\u024F])(ln|log|sin|cos|tan|exp)(?=\()/g, '\\$1');
 
-  // Sets, logic, calculus & blackboard bold (strict word boundaries)
   const W_PRE = '(?<![\\\\a-zA-Z0-9\\u00C0-\\u024F])';
   const W_POST = '(?![a-zA-Z0-9\\u00C0-\\u024F])';
   const wordSyms = [
@@ -868,39 +689,27 @@ function replaceRelationsAndSymbols(str) {
     ['QQ', '\\mathbb{Q}'],
     ['CC', '\\mathbb{C}'],
   ];
-  // `x in RR` / `x en RR` -> `x \in \mathbb{R}`
   s = s.replace(new RegExp(`${W_PRE}(?:in|en)\\s+(?=(?:RR|NN|ZZ|QQ|CC|\\\\mathbb)${W_POST})`, 'g'), '\\in ');
   for (const [pat, rep] of wordSyms) {
     s = s.replace(new RegExp(`${W_PRE}(?:${pat})${W_POST}`, 'g'), rep);
   }
-  // 'num' / 'núm' (Spanish "número") -> 'nº' on strict word boundaries. '_' and '\\' are
-  // included so identifiers (numPages, num_i) and commands (\num{x}) stay as they were.
   s = s.replace(
     /(?<![\\a-zA-Z0-9_\u00C0-\u024F])(?:num|Num|NUM|núm|Núm|NÚM)(?![a-zA-Z0-9_\u00C0-\u024F])/g,
     'nº',
   );
 
-  // Greek letters on strict word boundaries
   s = s.replace(GREEK_RE, (_m, name) => `\\${name}`);
 
   return s;
 }
 
-/**
- * Checks whether the selection [startOffset, endOffset] in `fullText` lies strictly inside
- * an already-open `$...$` or `$$...$$` math span (so adapting it should not add extra `$`).
- * @param {string} fullText
- * @param {number} startOffset
- * @param {number} endOffset
- * @returns {boolean}
- */
 export function isInsideMathDelimiters(fullText, startOffset, endOffset) {
   if (typeof fullText !== 'string' || startOffset == null || endOffset == null) return false;
   if (startOffset < 0 || endOffset < startOffset || endOffset > fullText.length) return false;
   const selected = fullText.slice(startOffset, endOffset);
   if (/(?<!\\)\$/.test(selected)) return false;
 
-  let mode = null; // null | 'inline' | 'block'
+  let mode = null;
   let inCode = false;
   for (let i = 0; i < startOffset; i++) {
     const ch = fullText[i];
@@ -929,17 +738,11 @@ export function isInsideMathDelimiters(fullText, startOffset, endOffset) {
   return /(?<!\\)\$/.test(restOfLine);
 }
 
-/**
- * Pure function converting shorthand math notation to clean LaTeX (without `$` delimiters).
- * @param {string} input
- * @returns {string}
- */
 export function adaptMathToLatex(input) {
   if (input == null) return '';
   let s = String(input).replace(/\r\n/g, '\n').trim();
   if (!s) return '';
 
-  // Placeholder table for protected segments (\overset{...}{...}, \text{...})
   const placeholders = [];
   const protect = (latex) => {
     const token = `\x00MA${placeholders.length}\x00`;
@@ -947,62 +750,41 @@ export function adaptMathToLatex(input) {
     return token;
   };
 
-  // Protect existing \text{...} blocks so their prose is never rewritten
   s = replaceNamedCall(s, /\\text\{/g, (_m, inner) => protect(`\\text{${inner}}`));
 
-  // Strip any inner/nested unescaped math delimiters ($...$, $$...$$, \(...\), \[...\])
-  // so adapting an expression that already contains adapted math merges cleanly into one box.
   s = s.replace(/(?<!\\)\\\(([\s\S]*?)(?<!\\)\\\)/g, '$1');
   s = s.replace(/(?<!\\)\\\[([\s\S]*?)(?<!\\)\\\]/g, '$1');
   s = s.replace(/(?<!\\)\$/g, '');
   s = s.trim();
   if (!s) return '';
 
-  // Stage 1: Annotated equals & arrows (before <=, =>, ->, = and Greek)
   s = replaceAnnotatedOperators(s, protect);
 
-  // Stage 2: Omarchy Unicode quirk repair & Unicode super/subscripts
   s = repairOmarchyAndUnicode(s);
 
-  // Stage 3: Prefix-over diacritics & named diacritics
   s = replacePrefixDiacritics(s);
 
-  // Stage 4: Combinations (sobre / over)
   s = replaceCombinations(s);
 
-  // Stage 5: Calculus & Functions (sqrt, intr/int, lim, sum, prod)
   s = replaceCalculusAndFunctions(s);
 
-  // Stage 6: Conditional probability P(A / B) -> P(A \mid B)
   s = replaceConditionalProbability(s);
 
-  // Stage 7: EST / Statistics operators
   s = replaceEstOperators(s);
 
-  // Stage 8: Exponents & Subscripts
   s = replaceExponentsAndSubscripts(s);
 
-  // Stage 9: Parenthesized fractions (a + b) / (c + d) -> \frac{a + b}{c + d}
   s = replaceParenthesizedFractions(s);
 
-  // Stage 10: Relations, arrows, ~, *, inf, Greek letters
   s = replaceRelationsAndSymbols(s);
 
-  // Restore protected placeholders
   s = s.replace(/\x00MA(\d+)\x00/g, (_m, idx) => placeholders[Number(idx)]);
 
-  // Clean up redundant whitespace
   s = s.replace(/[ \t]{2,}/g, ' ').trim();
 
   return s;
 }
 
-/**
- * Adapts shorthand math to LaTeX and wraps it with `$...$` or `$$...$$`.
- * @param {string} input
- * @param {{ wrap?: 'auto' | 'inline' | 'block' | 'none' }} [options]
- * @returns {string}
- */
 export function adaptMath(input, { wrap = 'auto' } = {}) {
   if (input == null) return '';
   let raw = String(input).replace(/\r\n/g, '\n').trim();
@@ -1010,7 +792,6 @@ export function adaptMath(input, { wrap = 'auto' } = {}) {
 
   let wasBlock = false;
 
-  // Unwrap existing outer `$$...$$` or `$...$`
   if (raw.startsWith('$$') && raw.endsWith('$$') && raw.length >= 4) {
     const inner = raw.slice(2, -2);
     if (!inner.includes('$$')) {
@@ -1046,7 +827,6 @@ export function adaptMath(input, { wrap = 'auto' } = {}) {
     return `$${adaptedLines.join(' \\\\ ')}$`;
   }
 
-  // 'block'
   if (isMultiline) {
     const alreadyAligned =
       adaptedLines[0].startsWith('\\begin{aligned}') &&
@@ -1060,9 +840,6 @@ export function adaptMath(input, { wrap = 'auto' } = {}) {
   return `$$${adaptedLines[0]}$$`;
 }
 
-/**
- * Bilingual (English + Spanish) cheatsheet for Math Adaptation UI & search.
- */
 export const MATH_ADAPT_CHEATSHEET = [
   {
     titleEn: 'Diacritics & Prefix-Over Marks',

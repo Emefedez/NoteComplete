@@ -1,6 +1,3 @@
-/* The chart editor (chart-editor.js): on its own page (charts.html) and over a note. It uses
-   the reader's colours where they are defined, and its own otherwise. The grid and the
-   figure are drawn on white paper in both themes, as they will look on the page. */
 .chart-editor {
   --c-ink: var(--ink, #242830);
   --c-muted: var(--muted, #626b76);
@@ -9,7 +6,6 @@
   --c-line: var(--line, #dce0e5);
   --c-surface: var(--surface, #fff);
   --c-chrome: var(--chrome, #f7f8fa);
-  /* The canvas follows the app's theme; the figure on the page keeps its white paper. */
   --c-lane: var(--c-surface);
   --c-lane-odd: color-mix(in srgb, var(--c-ink) 4%, var(--c-surface));
   --c-grid: color-mix(in srgb, var(--c-ink) 22%, var(--c-surface));
@@ -33,7 +29,6 @@
 .chart-editor button:disabled { opacity: 0.45; cursor: default; }
 .chart-editor button.primary { background: var(--c-accent); border-color: var(--c-accent); color: #fff; font-weight: 600; }
 .chart-editor button.primary:hover:not(:disabled) { background: var(--c-accent); filter: brightness(1.08); }
-/* Buttons with an icon, and words beside it unless the icon says it all. */
 .chart-editor .ch-labeled, .chart-editor .ch-icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .chart-editor .ch-icon { padding: 3px 7px; }
 .chart-editor .ch-labeled svg, .chart-editor .ch-icon svg { flex: none; width: 17px; height: 17px; }
@@ -42,8 +37,6 @@
 .chart-editor [hidden] { display: none !important; }
 .ch-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--c-line); }
 .ch-spacer { flex: 1; }
-/* One segmented control: a frame around the modes, the chosen one filled, a hairline between
-   (hidden modes leave no gap or doubled edge). */
 .ch-mode { display: inline-flex; border: 1px solid var(--c-line); border-radius: 7px; overflow: hidden; }
 .chart-editor .ch-mode button { border: 0; border-radius: 0; margin: 0; }
 .chart-editor .ch-mode button:not([hidden]) ~ button:not([hidden]) { border-left: 1px solid var(--c-line); }
@@ -82,15 +75,12 @@
 .ch-grip { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 1.4; pointer-events: none; }
 .ch-empty-bar { fill: var(--c-lane-odd); stroke: var(--c-grid); stroke-dasharray: 4 3; pointer-events: none; }
 .ch-sol-line { stroke: #16a34a; stroke-width: 3; stroke-dasharray: 5 3; pointer-events: none; }
-/* The figure as on the page: folded to its title bar under the canvas, or as tall as its top
-   edge was dragged. A plot has no canvas, so its figure takes the whole middle. */
 .ch-preview-box { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--c-line); background: var(--c-chrome); }
 .ch-box-head { display: flex; align-items: center; }
 .chart-editor .ch-box-head .ch-fold { width: auto; flex: 1 1 auto; }
 .chart-editor .ch-box-head .ch-notes-fold { flex: none; border-left: 1px solid var(--c-line); }
 .chart-editor .ch-notes-fold[aria-pressed="true"] { color: var(--c-accent); background: var(--c-soft); border-color: var(--c-line); }
 .ch-notes-fold kbd { font: 10px/1 ui-monospace, monospace; padding: 2px 4px; border: 1px solid var(--c-line); border-radius: 4px; color: var(--c-muted); text-transform: none; }
-/* The figure and the notes side by side, as tall as the box; each alone takes the width. */
 .ch-box-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 8px; padding: 0 10px 8px; }
 .ch-preview-box:not(.open):not(.notes-open) .ch-box-body { display: none; }
 .ch-preview-box:not(.open) .ch-preview { display: none; }
@@ -111,10 +101,8 @@
 .chart-editor[data-kind="plot"] .ch-preview-box { flex: 1 1 auto; border-top: 0; background: transparent; }
 .chart-editor[data-kind="plot"] .ch-preview { margin-top: 8px; }
 .chart-editor[data-kind="plot"] .ch-preview svg { max-height: none; }
-/* JSON: the figure's data in place of the canvas. */
 .ch-json { flex: 1 1 auto; min-height: 120px; margin: 0; padding: 10px 12px; border: 0; border-radius: 0; resize: none; background: var(--c-surface); color: var(--c-ink); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; outline: none; tab-size: 2; }
 .ch-json.invalid { box-shadow: inset 3px 0 0 #dc2626; }
-/* The JSON with line numbers and the line of an error marked (json-code.js). */
 .ch-json-box { flex: 1 1 auto; min-height: 120px; display: grid; grid-template-columns: auto minmax(0, 1fr); overflow: hidden; background: var(--c-surface); }
 .ch-json-box[hidden] { display: none; }
 .ch-json-box .json-gutter, .ch-json-box .json-back, .ch-json-box .ch-json { margin: 0; padding: 10px 12px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; box-sizing: border-box; }
@@ -140,22 +128,15 @@
 .ch-check { display: flex; align-items: center; gap: 4px; font-size: 13px; }
 .ch-status { min-height: 20px; padding: 3px 10px; font-size: 12px; color: var(--c-muted); border-top: 1px solid var(--c-line); }
 .ch-status.error { color: #b83228; }
-/* Over a note: the whole window under the tab strip (modal-dialogs.js keeps the tabs usable). */
 .chart-dialog { position: fixed; inset: var(--modal-top, 0px) 0 0 0; width: 100vw; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--chrome, #f7f8fa); }
 .chart-host { height: 100%; }
-/* Its own page. */
 html.chart-page, .chart-page body { height: 100%; margin: 0; }
 .chart-page body { background: #f7f8fa; }
 @media (prefers-color-scheme: dark) { .chart-page body { background: #202328; } }
 .chart-page #chartRoot { height: 100%; }
-/* Narrow windows: brushes as a row above, properties below. */
 @media (max-width: 760px) {
-  /* The figure takes the height it needs (up to about two thirds), the properties the rest:
-     no empty band under a short chart while the fields below are cut off. */
   .ch-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(260px, 1fr) minmax(0, 38%); }
   .ch-main:has(.ch-grid), .chart-editor[data-kind="plot"]:not([data-mode="json"]) .ch-main { grid-template-rows: auto fit-content(64%) minmax(160px, 1fr); }
-  /* Each in its own row, so a hidden brush row (plots, JSON) leaves the figure and the
-     properties where they are instead of moving them up a row. */
   .ch-main > .ch-palette { grid-row: 1; }
   .ch-main > .ch-center { grid-row: 2; }
   .ch-main > .ch-panel { grid-row: 3; }
@@ -165,25 +146,19 @@ html.chart-page, .chart-page body { height: 100%; margin: 0; }
   .ch-new-label { width: 120px; margin: 0; flex: none; }
   .ch-panel { border-left: 0; border-top: 1px solid var(--c-line); }
 }
-/* The brushes in their own order (drag to reorder), each with its number key. */
 .ch-brushes { display: flex; flex-direction: column; gap: 3px; }
 .chart-editor .ch-brush kbd { margin-left: auto; padding: 0 4px; border: 1px solid var(--c-line); border-radius: 4px; color: var(--c-muted); font: 600 10px/1.5 ui-monospace, Menlo, monospace; }
 .ch-brushes .ch-brush.dragging { position: relative; z-index: 2; background: var(--c-surface); box-shadow: 0 4px 14px #0003; }
 @media (max-width: 760px) {
   .ch-brushes { flex-direction: row; }
   .chart-editor .ch-brush kbd { display: none; }
-  /* A phone held upright: the brushes scroll in their own row, and the length painted per
-     tap (there is no wheel to switch it) stays in sight on a row of its own under them. */
   .ch-palette:has(.ch-lengths) { flex-wrap: wrap; overflow-x: visible; align-items: center; row-gap: 6px; }
   .ch-palette .ch-brushes { flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: thin; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .ch-palette h4.ch-length-label { display: block; margin: 0 4px 0 6px; }
   .ch-palette .ch-lengths { flex: none; }
-  /* The name for a new process goes after the lengths, in what is left of their row, so
-     the length's label never ends up on a different row from its buttons. */
   .ch-palette:has(.ch-lengths) .ch-new-label { order: 1; flex: 1 1 96px; width: auto; min-width: 0; }
   .chart-editor .ch-length { flex: none; min-width: 44px; min-height: 36px; font-size: 13px; }
 }
-/* Filling in: what to look at (the exercise's page, snippets, a picture or PDF), wider. */
 .chart-editor[data-mode="answer"] .ch-main { grid-template-columns: var(--ch-left, 140px) minmax(0, 1fr) var(--ch-right, minmax(300px, 38%)); }
 .ch-refs { display: flex; flex-direction: column; gap: 8px; }
 .ch-ref { margin: 0; border: 1px solid var(--c-line); border-radius: 6px; overflow: hidden; background: var(--c-surface); }
@@ -197,41 +172,29 @@ html.chart-page, .chart-page body { height: 100%; margin: 0; }
 .ch-ref-pages .ch-hint { margin: 6px 8px; }
 .ch-ref-recent { width: 100%; margin: 4px 0 6px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-surface); color: inherit; }
 @media (max-width: 760px) { .chart-editor[data-mode="answer"] .ch-main { grid-template-columns: minmax(0, 1fr); } }
-/* How much a click paints (1, 5 or 10 units), and its outline under the pointer. */
 .ch-lengths { display: flex; gap: 4px; }
 .chart-editor .ch-length { flex: 1; padding: 4px 2px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chart-editor .ch-length[aria-pressed="true"] { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-soft); }
 .ch-stamp { fill: color-mix(in srgb, var(--c-accent) 12%, transparent); stroke: var(--c-accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
-/* With no brushes (JSON, or a plot), the middle takes their column: the JSON text gets the
-   width of the canvas instead of the brushes' narrow strip. */
 @media (min-width: 761px) {
   .ch-main:has(> .ch-palette[hidden]) { grid-template-columns: minmax(0, 1fr) var(--ch-right, 280px); }
   .chart-editor[data-mode="answer"] .ch-main:has(> .ch-palette[hidden]) { grid-template-columns: minmax(0, 1fr) var(--ch-right, minmax(300px, 38%)); }
 }
-/* A phone held upright: one row of controls. Buttons other than Insert show their icon only
-   (their names stay as labels for screen readers and in the tooltips); the chosen mode is
-   the filled one. */
 @media (max-width: 480px) {
   .ch-bar { gap: 4px; padding: 6px 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .ch-bar .ch-labeled:not(.primary) > span { display: none; }
   .ch-bar .ch-mode { flex: none; }
   .ch-bar > button, .ch-bar .ch-mode button { flex: none; min-width: 36px; min-height: 36px; justify-content: center; }
-  /* Three modes (an exercise) leave no room for Insert's name: its tick, filled, is enough. */
   .ch-bar:has(.ch-mode button:not([hidden]) ~ button:not([hidden]) ~ button:not([hidden])) .primary > span { display: none; }
 }
-/* Only hints in the brush column (bars, plots): no empty strip above the figure on a phone. */
 @media (max-width: 760px) {
   .ch-palette:not(:has(.ch-brushes, .ch-new-label, .ch-lengths, button, input)) { display: none; }
 }
-/* A phone on its side: too short for the brushes and the lengths under them, so the lengths
-   (the only way to change them without a wheel) come first and the brushes scroll below. */
 @media (min-width: 761px) and (max-height: 520px) {
   .ch-palette { overflow-y: auto; }
   .ch-palette h4.ch-length-label { order: -2; margin-top: 0; }
   .ch-palette .ch-lengths { order: -1; margin-bottom: 8px; }
 }
-/* Compact chrome (2026-11-18): the bar, buttons, headers and fields take less room, so the
-   figure gets more. Placed last, so it wins over the rules above. */
 .chart-editor { font-size: 13px; }
 .chart-editor button, .chart-editor select { min-height: 26px; padding: 2px 8px; }
 .chart-editor .ch-icon { padding: 2px 6px; }
@@ -249,7 +212,6 @@ html.chart-page, .chart-page body { height: 100%; margin: 0; }
 .chart-editor .ch-fold { min-height: 26px; padding: 2px 10px; font-size: 11px; }
 .ch-hint { font-size: 11.5px; }
 
-/* The search box over the brushes (tool-search.js). */
 .ch-tool-search { width: 100%; box-sizing: border-box; margin: 2px 0 6px; padding: 4px 8px; border: 1px solid var(--c-line, #ddd); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }
 .chart-editor .ch-brush[hidden] { display: none; }
 @media (max-width: 760px) { .ch-tool-search { width: 120px; flex: none; margin: 0 4px; } }

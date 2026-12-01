@@ -1,9 +1,3 @@
-// Batch OCR over Recent, like Batch transcribe: pick notes, PDFs and pictures, then their
-// handwriting and scanned pages are recognized in the background (one job chip with Stop),
-// each note read in an engine worker of its own so the open note is untouched. Results are
-// kept per note exactly as Recognize text keeps them (find.js), so Find in the note, the
-// AI's page text and the content search of Recent all use them. The same reading without
-// recognition (`indexNotes`) makes notes searchable from Recent without opening them.
 import { batchSelection, plural } from './batch-select.js';
 import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePasses, pageHasInk, hasPdfText, OCR_LANGUAGES } from './ocr.js';
 import { loadDictionary, releaseDictionaries, correctWords, isWord as isLexiconWord, DICTIONARY_LANGUAGES } from './ocr-dictionary.js';
@@ -13,13 +7,9 @@ import { PAGED, entryFingerprint, normalizeContent } from './content-search.js';
 import { discoverNoteRecordings, cachedTranscriptFor } from './batch-transcribe.js';
 
 const STOPPED = Symbol('stopped');
-// Tesseract's memory only grows: a fresh engine every few pages (as Recognize text does).
 const RECYCLE = 12;
 const written = (view) => [...(view.ink_text || []), ...(view.recognized_text || [])];
 
-// Read one Recent note page by page: typed text, handwriting it knows, PDF words and, with
-// `ocr`, recognition of the pages not done yet. Kept after every page. `wait(promise)` lets a
-// Stop interrupt any step; `progress(done, total)` reports pages; `onKept(fingerprint, data)`.
 export async function processNote(entry, { library, pageCanvas, ocr = null, alive = () => true, wait = (p) => p, progress = () => {}, onKept = () => {} }) {
   const file = await library.open(entry).catch(() => null);
   if (!file) throw Error('not on this device');
@@ -53,7 +43,6 @@ export async function processNote(entry, { library, pageCanvas, ocr = null, aliv
         if (!ocr) continue;
         const inked = pageHasInk(view), whole = !(ocr.skipPdf && hasPdfText(data.pdf[slot]));
         if ((data.ocr[slot] && !ocr.redo) || (!whole && !inked)) continue;
-        // A fresh engine (and the shared word lists) on first need and every few pages.
         if (!worker || used >= RECYCLE) { await shut(); worker = await wait(ocrWorker(ocr.languages.join('+'))); used = 0; }
         used++;
         const readings = await readPagePasses(page, ocrPasses(ocr.quality), {
@@ -71,7 +60,6 @@ export async function processNote(entry, { library, pageCanvas, ocr = null, aliv
     } finally {
       await shut();
     }
-    // Transcripts made earlier (in the note or by Batch transcribe), if any were not kept yet.
     if (alive() && !Object.keys(data.audio).length) {
       for (const rec of await discoverNoteRecordings(entry, library).catch(() => [])) {
         const words = await cachedTranscriptFor(await rec.readBytes()).catch(() => null);
@@ -85,7 +73,6 @@ export async function processNote(entry, { library, pageCanvas, ocr = null, aliv
   }
 }
 
-// Notes read for the content search, one after the other, as one job. Resolves when done.
 export async function indexNotes(entries, { library, pageCanvas, jobs, onKept }) {
   let stopped = false, stop;
   const halt = new Promise((resolve) => { stop = resolve; });
@@ -115,10 +102,8 @@ export function setupBatchOcr({ library, status = () => {}, jobs = null, pageCan
   const selection = batchSelection({
     doc, status, onEnter,
     ids: { mode: 'batchOcrMode', selectAll: 'batchOcrSelectAll', start: 'batchOcrStart', cancel: 'batchOcrCancel' },
-    // One item per document: its pages. Pages recognized before are said, and skipped.
     discover: async (entry) => {
       if (!PAGED.test(entry.name || '') || entry.source === 'web' || entry.source === 'archive') return [];
-      // Only a fingerprint known already: discovery must not read every note in Recent.
       const fingerprint = await entryFingerprint(library, entry, null, { cachedOnly: true }).catch(() => '');
       const kept = fingerprint ? await library.searchData(fingerprint) : null;
       const done = Object.keys(kept?.ocr || {}).length;
@@ -131,12 +116,11 @@ export function setupBatchOcr({ library, status = () => {}, jobs = null, pageCan
     open: () => openDialog(),
   });
 
-  // The same languages and quality as Recognize text, remembered on this device.
   const languages = $('boLanguage');
   if (languages) for (const [code, name] of Object.entries(OCR_LANGUAGES)) languages.append(new Option(name, code));
   function loadChoices() {
     let chosen = ['spa', 'eng'], quality = 'normal';
-    try { chosen = (localStorage.getItem('notecomplete-ocr-languages') || 'spa,eng').split(','); quality = localStorage.getItem('notecomplete-ocr-quality') || 'normal'; } catch { /* Optional. */ }
+    try { chosen = (localStorage.getItem('notecomplete-ocr-languages') || 'spa,eng').split(','); quality = localStorage.getItem('notecomplete-ocr-quality') || 'normal'; } catch {   }
     for (const option of languages?.options || []) option.selected = chosen.includes(option.value);
     const radio = doc.querySelector(`input[name="boQuality"][value="${quality}"]`);
     if (radio) radio.checked = true;
@@ -157,7 +141,7 @@ export function setupBatchOcr({ library, status = () => {}, jobs = null, pageCan
     const chosen = [...(languages?.selectedOptions || [])].map((o) => o.value);
     if (!chosen.length) { $('boStatus').textContent = 'Choose at least one language.'; return; }
     const quality = doc.querySelector('input[name="boQuality"]:checked')?.value || 'normal';
-    try { localStorage.setItem('notecomplete-ocr-languages', chosen.join(',')); localStorage.setItem('notecomplete-ocr-quality', quality); } catch { /* Optional. */ }
+    try { localStorage.setItem('notecomplete-ocr-languages', chosen.join(',')); localStorage.setItem('notecomplete-ocr-quality', quality); } catch {   }
     const entries = selection.tasks().map(({ info }) => ({ ...info.entry, title: info.title }));
     if (!entries.length) return;
     const options = { languages: chosen, quality, skipPdf: $('boSkipPdf')?.checked !== false, redo: !!$('boRedo')?.checked, dictionary: null };

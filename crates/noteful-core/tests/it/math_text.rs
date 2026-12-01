@@ -1,5 +1,3 @@
-//! Math text boxes (docs/SHAPES-TABLES-MATH.md, M1): LaTeX kept as the box's text, flagged
-//! for readers to typeset, kept by projects, and exported to Noteful as its source.
 use noteful_core::{Editor, Image, TextBox};
 
 fn math_box(text: &str, math: bool) -> Image {
@@ -38,7 +36,6 @@ fn a_math_box_is_flagged_for_readers_and_marks_where_to_typeset() {
     let texts = view["texts"].as_array().unwrap();
     assert_eq!(texts[0]["math"], true);
     assert!(texts[1].get("math").is_none(), "plain boxes say nothing");
-    // The text's own box, for a reader to lay the formula over (moves and turns included).
     let svg = view["svg"].as_str().unwrap();
     assert!(svg.contains("data-box=\"240 60\""), "{svg}");
     assert!(
@@ -55,7 +52,6 @@ fn projects_keep_the_flag_and_noteful_gets_the_source() {
     assert!(project.contains("\"math\":true"));
     let reopened = Editor::open_project(&project).unwrap();
     assert_eq!(reopened.view(0).unwrap()["texts"][0]["math"], true);
-    // Noteful has no math: its text box gets the LaTeX as written.
     let exported = Editor::open(&e.export_noteful().unwrap()).unwrap();
     let texts = exported.view(0).unwrap()["texts"].clone();
     let text: String = texts[0]["runs"]
@@ -65,7 +61,6 @@ fn projects_keep_the_flag_and_noteful_gets_the_source() {
         .map(|r| r["text"].as_str().unwrap())
         .collect();
     assert!(text.contains(r"Area: $\pi r^2$"), "{text}");
-    // Older projects (no flag) still open: the field is optional.
     assert!(!e.save_project().unwrap().contains("\"math\":false"));
 }
 
@@ -140,7 +135,6 @@ fn graph_parts_are_listed_and_redrawing_one_is_one_undo_step() {
         .iter()
         .map(|p| p["item"].as_str().unwrap().to_owned())
         .collect();
-    // Drawn again: the old parts go and the new ones come in one step.
     e.remove_items(0, &items, false).unwrap();
     e.add_line(0, line(30., Some(r#"{"x":[-2,2]}"#), true))
         .unwrap();
@@ -153,7 +147,6 @@ fn graph_parts_are_listed_and_redrawing_one_is_one_undo_step() {
         3,
         "one undo brings the old graph back"
     );
-    // A part with an unknown kind is refused.
     let bad = Line {
         part: Some(Part {
             id: "x".into(),
@@ -201,7 +194,6 @@ fn a_prefab_is_a_picture_with_a_frame_keeping_its_spec() {
     assert_eq!(parts.len(), 2);
     assert!(parts.iter().all(|p| p["kind"] == "prefab"));
     assert_eq!(parts[0]["spec"], r#"{"type":"histogram"}"#);
-    // Saved and opened again, it is still a prefab that can be edited.
     let reopened = Editor::open_project(&e.save_project().unwrap()).unwrap();
     let parts = reopened.view(0).unwrap()["parts"].clone();
     assert_eq!(parts.as_array().unwrap().len(), 2);

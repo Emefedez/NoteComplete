@@ -1,5 +1,3 @@
-// Sticky note prefab (module.json): a coloured note card with an optional title, wrapped
-// body text, author footer, subtle ruled lines and a folded bottom-right corner. Pure: no DOM.
 import { escapeHtml } from '../kit/svg.js';
 
 export const PALETTE = [
@@ -65,8 +63,6 @@ function wrapText(text, maxChars) {
   return out;
 }
 
-// Rough width of `text` in em for a sans-serif face: narrow, wide and capital letters differ
-// enough that one average either wraps a title early or lets W and M run off the card.
 function emWidth(text, bold = false) {
   let w = 0;
   for (const ch of text) {
@@ -80,7 +76,6 @@ function emWidth(text, bold = false) {
   return w * (bold ? 1.07 : 1);
 }
 
-// Words of `text` in lines at most `maxEm` wide; a word wider than a line is split.
 function wrapToWidth(text, maxEm, bold) {
   const out = [];
   let line = '';
@@ -101,7 +96,6 @@ function wrapToWidth(text, maxEm, bold) {
   return out;
 }
 
-// The first `count` lines of a wrapped title; when there is more, the last one ends in "…".
 function titleLines(title, maxEm, count) {
   const lines = wrapToWidth(title, maxEm, true);
   if (lines.length <= count) return lines;
@@ -149,19 +143,14 @@ export function render(raw) {
     : `M${bx + 2} ${by + 3} H${bx + bw + 2} V${by + bh + 3} H${bx + 2} Z`;
 
   const parts = [];
-  // Soft shadow layers (filter-free so canvas & resvg match identically)
   parts.push(`<path d="${shadowPath}" fill="rgba(15,23,42,0.12)"/>`);
-  // Main sticky card body
   parts.push(`<path d="${bodyPath}" fill="${cssRgb(rgb)}" stroke="${cssRgb(borderRgb)}" stroke-width="1"/>`);
-  // Subtle darker top adhesive strip
   const stripH = Math.max(14, Math.min(26, Math.round(bh * 0.095)));
   parts.push(`<rect x="${bx + 0.5}" y="${by + 0.5}" width="${bw - 1}" height="${stripH}" fill="${cssRgb(headerRgb)}"/>`);
 
-  // Optional subtle ruled lines
   const textPadX = Math.max(14, Math.round(bw * 0.07));
   const lineStep = Math.round(s.fontSize * 1.42);
   const titleSize = Math.round(s.fontSize * 1.12);
-  // The first line clears the adhesive strip by its own size: a title is larger than the text.
   const topStart = s.title
     ? by + stripH + 4 + Math.round(titleSize * 0.92)
     : by + stripH + Math.max(12, Math.round(s.fontSize * 0.8));
@@ -172,7 +161,6 @@ export function render(raw) {
     }
   }
 
-  // Title & wrapped body text
   let cy = topStart;
   const availW = Math.max(40, bw - textPadX * 2);
   if (s.title) {
@@ -194,13 +182,11 @@ export function render(raw) {
     }
   }
 
-  // Optional author / footer label (bottom-left, matching Goodnotes sticky notes)
   if (s.author) {
     const authorSize = Math.max(10, Math.min(13, Math.round(s.fontSize * 0.8)));
     parts.push(`<text x="${bx + Math.max(10, textPadX - 4)}" y="${by + bh - 10}" font-size="${authorSize}" fill="${mutedInk}">${escapeHtml(s.author)}</text>`);
   }
 
-  // Folded bottom-right corner
   if (fold) {
     const fx = bx + bw - fold, fy = by + bh - fold;
     parts.push(`<polygon points="${fx - 3},${by + bh} ${fx},${fy} ${bx + bw},${fy}" fill="rgba(15,23,42,0.08)"/>`);

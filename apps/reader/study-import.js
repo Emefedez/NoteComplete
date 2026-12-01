@@ -1,11 +1,7 @@
-// Importing study material (.ncstudy packs, flashcard deck JSON, Quiz Toolkit Markdown):
-// choose which note it belongs to (the open one, a recent one, or kept on its own), merge
-// it with what that note already has, and open it. app.js wires it in with studyImport().
 import { entrySourceLabel } from "./library.js";
 import { noteFingerprint } from "./find.js";
 
 export function studyImport({ $, library, quizIndex, quizIndexFp, quizzes, sideView, status, study, app }) {
-  // Study material (.ncstudy, flashcard deck JSON, or Quiz Toolkit Markdown) kept on this device.
   async function pickImportTarget(pack, { preferOpen = false } = {}) {
     const { describePack } = await import("./study-pack.js");
     const openFp = quizIndexFp();
@@ -180,7 +176,6 @@ export function studyImport({ $, library, quizIndex, quizIndexFp, quizzes, sideV
         let skipped = 0, skippedNoAnswer = 0, missingImages = 0;
         ({ pack, skipped, skippedNoAnswer, missingImages } = packFromMarkdown(text, file.name.replace(/\.[^.]+$/, "")));
         pack = readPack(pack);
-        // One file is one battery: all its tests together as a single quiz, named after the file.
         if (pack.quizzes.length > 1) pack.quizzes = [{ ...pack.quizzes[0], title: pack.title, questions: pack.quizzes.flatMap((z) => z.questions) }];
         preferOpen = true;
         extraNote = `${skipped ? ` ${skipped} skipped${skippedNoAnswer ? `: ${skippedNoAnswer} have no recorded answer, ${skipped - skippedNoAnswer} are matching, blanks, numeric or short answer` : ": not multiple choice"}.` : ""}${missingImages ? ` ${missingImages} picture${missingImages === 1 ? "" : "s"} left out: they were separate files; use “For NoteComplete .md” in Quiz Toolkit.` : ""}`;

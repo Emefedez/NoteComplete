@@ -1,5 +1,3 @@
-// Expo Go hands generated files to the system share sheet; iOS Safari/PWA uses Web Share
-// with a fresh-gesture prompt fallback; desktop browsers use attached <a download> links.
 let sequence = 0;
 const pending = new Map();
 const REVOKE_DELAY_MS = 60_000;
@@ -48,7 +46,6 @@ export function shareableFile(blob, name, nav = globalThis.navigator) {
       const file = new File([blob], name, { type: mime });
       if (nav.canShare({ files: [file] })) return file;
     } catch {
-      // Some WebKit versions throw on unrecognised MIME types; try octet-stream next.
     }
   }
   return null;
@@ -59,7 +56,6 @@ function scheduleRevoke(url, delay = REVOKE_DELAY_MS) {
     try {
       URL.revokeObjectURL(url);
     } catch {
-      // Ignore revoke errors in test environments.
     }
   }, delay);
   timer?.unref?.();
@@ -84,8 +80,6 @@ function formatSize(bytes) {
   return `${bytes} B`;
 }
 
-// When async export prep expires transient iOS user activation, present a top-layer
-// prompt so tapping Share or Download executes with a synchronous user gesture.
 function promptAppleExport({ doc, url, name, blob, file, nav }) {
   if (!doc?.createElement || !(doc.body || doc.documentElement)) {
     triggerAnchorDownload(url, name, doc);
@@ -129,7 +123,6 @@ function promptAppleExport({ doc, url, name, blob, file, nav }) {
         try {
           box.close();
         } catch {
-          // Ignore close errors.
         }
       }
       box.remove?.();

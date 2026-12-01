@@ -1,6 +1,3 @@
-# Unpacks OCI layers (in manifest order) into a rootfs, applying whiteouts (office-bridge.js).
-# Run as fake root inside `unshare --map-auto --map-root-user` so file owners are kept.
-# usage: python3 -I unpack.py <imagedir> <rootfs>   (imagedir: manifest.json + blobs/<hex>)
 import json, os, shutil, sys, tarfile
 img, root = sys.argv[1], os.path.abspath(sys.argv[2])
 os.makedirs(root, exist_ok=True)
@@ -23,11 +20,11 @@ for layer in json.load(open(os.path.join(img, 'manifest.json')))['layers']:
                 continue
             if b.startswith('.wh.'):
                 rm(os.path.join(root, d, b[4:])); continue
-            if m.ischr() or m.isblk(): continue   # no device nodes in a userns
+            if m.ischr() or m.isblk(): continue
             target = os.path.join(root, name)
             if os.path.lexists(target) and not (m.isdir() and os.path.isdir(target)) :
                 rm(target)
             members.append(m)
         try: t.extractall(root, members=members, numeric_owner=True, filter='fully_trusted')
-        except TypeError: t.extractall(root, members=members, numeric_owner=True)  # Python < 3.12
+        except TypeError: t.extractall(root, members=members, numeric_owner=True)
 print('ok')

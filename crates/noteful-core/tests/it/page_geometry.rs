@@ -1,5 +1,3 @@
-//! Synthetic archives shaped like the Memoria 1 and Temas1+2 backgrounds: a
-//! widened page whose PDF keeps its native scale in background tag 9 (type 0x23).
 use noteful_core::{encode_fields, Editor, Field, Package, WireValue as V, MAGIC};
 
 fn f(tag: u16, wire_type: u16, value: V) -> Field {
@@ -114,9 +112,7 @@ fn rect_fields_decode_and_round_trip_byte_exact() {
 #[test]
 fn widened_pages_place_the_pdf_in_its_rect_and_others_fill_the_page() {
     let source = archive(vec![
-        // Temas1+2: 720x540 pt slides at 11/6 on a page widened to 2242.6.
         pdf_background([2242.6, 990.], Some([0., 0., 1320., 990.])),
-        // Without tag 9 the PDF fills the page, as in the original corpus.
         pdf_background([1543.5, 1091.4], None),
     ]);
     let package = Package::parse(&source).unwrap();
@@ -135,15 +131,14 @@ fn widened_pages_place_the_pdf_in_its_rect_and_others_fill_the_page() {
     assert_eq!(editor.export_noteful().unwrap(), source);
 }
 
-/// Flag 0x10 inserts `[u32][u32 len][ID]` before the width, as in Memoria 1 and Temas1+2.
 #[test]
 fn linked_strokes_decode_with_their_object_id() {
     let id = "1BA1CB05D47E40A12F46ACA3DC5FC0BD";
     let mut blob = vec![0xf1, 1];
     blob.extend(0x2226_f1e0_25ba_bca0u64.to_be_bytes());
     blob.extend(0x10u16.to_be_bytes());
-    blob.extend([0; 24]); // three clocks
-    blob.extend(0u32.to_be_bytes()); // layer
+    blob.extend([0; 24]);
+    blob.extend(0u32.to_be_bytes());
     blob.extend(0u32.to_be_bytes());
     blob.extend((id.len() as u32).to_be_bytes());
     blob.extend(id.as_bytes());
@@ -161,13 +156,11 @@ fn linked_strokes_decode_with_their_object_id() {
     assert!((strokes[0].radius - 3.7).abs() < 1e-12);
 }
 
-/// Flag 2: per-segment eraser mask splits a stroke into the parts still visible.
 #[test]
 fn pixel_eraser_masks_leave_only_the_visible_runs() {
     let points: Vec<[f64; 2]> = (0..6).map(|i| [i as f64 * 10., 0.]).collect();
     let mut aux = vec![0, 0, 0, 0];
     aux.extend(5u32.to_be_bytes());
-    // Segments: untouched, tail erased from 0.5, fully erased, head erased to 0.25, untouched.
     for [a, b] in [[0f32, 0.], [0.5, 0.], [1., 1.], [0., 0.25], [0., 0.]] {
         aux.extend(a.to_be_bytes());
         aux.extend(b.to_be_bytes());
@@ -196,7 +189,6 @@ fn pixel_eraser_masks_leave_only_the_visible_runs() {
         .map(|(p, _)| p.iter().map(|q| q[0]).collect())
         .collect();
     assert_eq!(xs, vec![vec![0., 10., 15.], vec![32.5, 40., 50.]]);
-    // A mask of the wrong shape is ignored: the stroke renders whole.
     let mut odd = stroke.clone();
     odd.auxiliary.truncate(16);
     assert_eq!(odd.visible_runs(), vec![(points, vec![])]);

@@ -16,7 +16,6 @@ test('each provider gets minimal permissions and its own output format', () => {
   assert.ok(!agy.args.includes('--dangerously-skip-permissions'));
   const codex = invocation('codex', { prompt: 'Q', images: ['/t/01.png'], dir: '/t', model: '' });
   assert.ok(codex.args.includes('read-only') && codex.args.includes('-i'));
-  // A PDF is listed for the tool to read; Codex gets only images as -i.
   const withPdf = invocation('codex', { prompt: 'Q', images: ['/t/01.png', '/t/02-source.pdf'], dir: '/t', model: '' });
   assert.equal(withPdf.args.filter(a => a === '-i').length, 1);
   assert.match(withPdf.stdin, /Attached files[\s\S]*02-source\.pdf/);
@@ -25,7 +24,6 @@ test('each provider gets minimal permissions and its own output format', () => {
 });
 
 test('runs a provider in a temporary folder, passes images and cleans up', async () => {
-  // A fake "claude" that echoes the image list it was given as its JSON result.
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-fake-'));
   const fake = path.join(bin, 'claude');
   await writeFile(fake, '#!/bin/sh\nprompt=$(cat)\nprintf \'{"result":"%s"}\' "$(printf %s "$prompt" | grep -c png) images in $(pwd | grep -c notecomplete-ai)"\n');
@@ -77,7 +75,6 @@ echo '{"payload_type":"run.terminal.completed","payload":{"text":"Hello"}}'
 });
 
 test('requests run side by side and Stop cancels only its own tag', async () => {
-  // A slow fake "claude": each request takes 0.4 s.
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-fake-'));
   const fake = path.join(bin, 'claude');
   await writeFile(fake, '#!/bin/sh\ncat >/dev/null\nsleep 0.4\nprintf \'{"result":"done"}\'\n');
@@ -96,7 +93,6 @@ test('requests run side by side and Stop cancels only its own tag', async () => 
 });
 
 test('closing a window stops all its requests at once and leaves nothing behind', async () => {
-  // A "claude" that would run for a minute: closing the tab must not wait for it.
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-fake-'));
   const fake = path.join(bin, 'claude');
   await writeFile(fake, '#!/bin/sh\ncat >/dev/null\nexec sleep 60\n');
@@ -138,8 +134,6 @@ test('a provider that writes a complete answer before hanging or dying on exit i
   await writeFile(fake, '#!/bin/sh\nprintf \'{"result":"recovered answer"}\\n\'\nexit 1\n');
   await chmod(fake, 0o755);
   const runner = aiRunner({ tools: async () => ({ claude: fake, antigravity: null, codex: null }) });
-  // A prompt larger than the pipe's buffer: the tool has exited without reading it, so
-  // writing it always fails with EPIPE, which must not lose the answer.
   const res = await runner.run('w1', { provider: 'claude', prompt: 'x'.repeat(256 * 1024) });
   assert.equal(res.text, 'recovered answer');
 });
@@ -160,7 +154,6 @@ test('streamed answers arrive in pieces and end with the full answer', async () 
   assert.deepEqual(streamLine('antigravity', '{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"uno\\n"}}'), { delta: 'uno\n' });
   assert.deepEqual(streamLine('antigravity', '{"event":"result","result":{"response":"uno dos"}}'), { final: 'uno dos' });
   assert.deepEqual(streamLine('claude', 'not json'), {});
-  // A fake streaming "claude" writing three pieces with pauses.
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-fake-'));
   const fake = path.join(bin, 'claude');
   const piece = t => `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"${t}"}}}`;
@@ -183,7 +176,6 @@ test('Antigravity gets the note server as a plugin in its own workspace', () => 
 });
 
 test('models are kept, asked again when fresh, and opening several pickers asks once', async () => {
-  // A fake "agy" that counts how often it was asked and lists a model with that count.
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-agy-'));
   const fake = path.join(bin, 'agy'), count = path.join(bin, 'count');
   await writeFile(count, '0');
@@ -206,12 +198,10 @@ test('OpenCode gets the prompt on stdin, images as files and the note server in 
   assert.deepEqual(config.mcp.notecomplete, { type: 'local', command: ['/app/noteful', 'mcp'], enabled: true });
   assert.deepEqual(config.permission, { edit: 'deny', bash: 'deny', webfetch: 'deny' });
   assert.equal(JSON.parse(invocation('opencode', { prompt: 'Q', images: [], dir: '/t' }).env.OPENCODE_CONFIG_CONTENT).mcp, undefined);
-  // The answer is what it wrote after its last tool call.
   const text = t => JSON.stringify({ type: 'text', part: { type: 'text', text: t } });
   const out = [text('Let me read page 2.'), '{"type":"tool_use","part":{"tool":"notecomplete_page_text"}}', text('Mitosis has'), text('four phases.'), '{"type":"step_finish"}'].join('\n');
   assert.equal(openCodeAnswer(out), 'Mitosis has\n\nfour phases.');
   assert.equal(openCodeAnswer(text('Hi')), 'Hi');
-  // Ending on a tool call: the last words are the answer.
   assert.equal(openCodeAnswer(`${text('Fixing the gap')}\n{"type":"tool_use","part":{"tool":"edit","state":{"input":{}}}}`), 'Fixing the gap');
   assert.throws(() => openCodeAnswer('{"type":"error","error":{"name":"ProviderAuthError","data":{"message":"no key"}}}'), /no key/);
   assert.equal(call.failure('{"type":"error","error":{"message":"Model not found"}}\n'), 'Model not found');
@@ -222,7 +212,6 @@ test('OpenCode gets the prompt on stdin, images as files and the note server in 
 test('a fake OpenCode streams its text parts and its error message reaches the reader', async () => {
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-oc-'));
   const fake = path.join(bin, 'opencode');
-  // Echoes back whether the config arrived and the prompt it read on stdin.
   await writeFile(fake, `#!/bin/sh
 prompt=$(cat | head -n 1)
 case "$prompt" in fail*) echo '{"type":"error","error":{"name":"UnknownError","data":{"message":"Model not found: x/y"}}}'; exit 1;; esac

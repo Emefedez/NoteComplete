@@ -1,18 +1,9 @@
-// Files sent from the browser (the NoteComplete Send extension; desktop send-main.js). This tab
-// tells the app what it shows (so the extension can list open notebooks, the focused one first)
-// and its Recent notebooks, takes the files sent to it, and adds them by kind:
-//   pictures (GIF, PNG, JPEG, WebP, HEIC…) → onto the current page (importImages);
-//   PDFs → their pages after the last page (appendPdf);
-//   Markdown, text, HTML and Office files → the notebook's Markdown notes, under a heading;
-// anything else is reported back as not added. "Choose in NoteComplete…" sends them here with
-// `pick`: a dialog lists the open notebooks and Recent ones, this one chosen first.
 import { decodeText, isImageName, isOfficeName, TEXT_EXTENSIONS } from './text-types.js';
 import { pictureFormat } from './media-import.js';
 
 const NOTEBOOK = /\.(noteful|nfedit|notecomp|notecomplete|notepart|goodnotes|ntb|rnote|pdf)$/i;
 const TEXT = new RegExp(`\\.(${TEXT_EXTENSIONS.join('|')})$`, 'i');
 
-// What one sent file becomes here: 'picture', 'pdf', 'text', 'html', 'office' or null.
 export function sentKind(file, head = new Uint8Array()) {
   const name = file.name || '', type = file.type || '';
   if (isImageName(name) || /^image\//.test(type) || pictureFormat(head)) return /svg/i.test(type) || /\.svg$/i.test(name) ? null : 'picture';
@@ -23,7 +14,6 @@ export function sentKind(file, head = new Uint8Array()) {
   return null;
 }
 
-// Recent entries the app can open again by path: notebooks and PDFs on this computer.
 export function recentTargets(entries) {
   return (entries || []).filter((e) => e?.source === 'local' && e.path && NOTEBOOK.test(e.name || e.path))
     .map((e) => ({ path: e.path, title: e.title || (e.name || '').replace(/\.[^.]+$/, '') }));
@@ -44,7 +34,7 @@ export function sendIn({ bridge = globalThis.notecompleteSend, getDoc, getTitle,
   function publishRecent() {
     clearTimeout(recentTimer);
     recentTimer = setTimeout(async () => {
-      try { bridge.recent(recentTargets(await library.recent(40))); } catch { /* the list stays as it was */ }
+      try { bridge.recent(recentTargets(await library.recent(40))); } catch {   }
     }, 300);
   }
 
@@ -59,7 +49,6 @@ export function sendIn({ bridge = globalThis.notecompleteSend, getDoc, getTitle,
     return /\.(md|markdown|rmd|qmd)$/i.test(file.name) || !/\.[a-z0-9]+$/i.test(file.name) ? text.trim() : '```\n' + text.replace(/```/g, '``​`').trimEnd() + '\n```';
   }
 
-  // Adds the files to the open notebook; resolves to { ok, text }.
   async function add(files) {
     if (!getDoc()) throw Error('No notebook is open in this tab.');
     const groups = { picture: [], pdf: [], notes: [], skipped: [] };
@@ -93,8 +82,6 @@ export function sendIn({ bridge = globalThis.notecompleteSend, getDoc, getTitle,
     return { ok: true, text };
   }
 
-  // The picker: open notebooks first (this one checked), then Recent. Resolves to a target id, or
-  // null (cancelled).
   async function pick(files, hereId) {
     const list = await bridge.targets().catch(() => ({ open: [], recent: [] }));
     const dialog = document.createElement('dialog');
@@ -141,7 +128,7 @@ export function sendIn({ bridge = globalThis.notecompleteSend, getDoc, getTitle,
         if (target !== here) {
           const routed = await bridge.route(token, target);
           if (!routed?.ok) throw Error(routed?.error || 'Could not send them there.');
-          return; // the chosen tab answers
+          return;
         }
       }
       if (ready) await ready();
@@ -156,7 +143,6 @@ export function sendIn({ bridge = globalThis.notecompleteSend, getDoc, getTitle,
   return {
     publish,
     publishRecent,
-    // Files queued for this tab (sent to the notebook it opened for): called once it is open.
     async take() {
       for (const delivery of await bridge.take().catch(() => [])) await receive(delivery);
     },

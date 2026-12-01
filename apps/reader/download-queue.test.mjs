@@ -26,7 +26,6 @@ test('enqueue processes items in order and reports progress', async () => {
 
   assert.equal(count, 2);
 
-  // Wait until queue is not busy
   await new Promise(resolve => {
     const check = () => {
       if (!queue.stats().isBusy) resolve();
@@ -44,7 +43,7 @@ test('enqueue processes items in order and reports progress', async () => {
 
 test('duplicate items are not re-enqueued unless errored', async () => {
   const queue = createDownloadQueue();
-  const fakeClient = { download: () => new Promise(() => {}) }; // stays pending
+  const fakeClient = { download: () => new Promise(() => {}) };
   const item = { source: 'drive', id: 'd1', name: 'Note1.noteful', client: fakeClient };
 
   assert.equal(queue.enqueue(item), 1);

@@ -1,22 +1,13 @@
-// Filter and sort for the tables of a document in the text view (docs/TABLES-AND-OFFICE.md,
-// phase 2). A bar above each table with a few rows: a text filter, a count and Clear; a click
-// on a column's header sorts by it (up, down, as written) and its ▾ filters by its values. Only
-// the view changes, never the file. Rows that share a merged cell (rowspan) move and hide
-// together, and such tables are not sorted. "Put on page" gives the rows shown, in their order,
-// as a page table spec (table.js) to the app.
 import { MAX_ROWS, MAX_COLUMNS } from './table.js';
 import { openContextMenu } from './context-menu.js';
 import { cleanMerges, mergedTableHtml } from './html-table.js';
 
-// ---- Values ---------------------------------------------------------------------------------
 
-// A number written in a cell ("7,5", "1.234,5", "1,234.5", "80 %", "-3", "€12"), or null.
 export function numberOf(text) {
   let s = String(text ?? '').trim().replace(/[\s  ]/g, '').replace(/^[€$£¥]|[€$£¥%]$/g, '').replace(/^−/, '-');
   if (!/^[-+]?(\d|[.,]\d)[\d.,]*(e[-+]?\d+)?$/i.test(s)) return null;
   const comma = s.lastIndexOf(','), dot = s.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
-  // One comma is a decimal comma ("7,5"); several group thousands ("1,234,567"), as several dots do.
   else if (comma >= 0) s = s.indexOf(',') === comma ? s.replace(',', '.') : s.replace(/,/g, '');
   else if (dot >= 0 && s.indexOf('.') !== dot) s = s.replace(/\./g, '');
   const n = Number(s);
@@ -25,9 +16,6 @@ export function numberOf(text) {
 
 export const collator = () => new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-// Ascending order of two cell texts: numbers by value and before words, words by the reader's
-// language (numbers inside them by value: "Tema 2" before "Tema 10"). Empty cells are not
-// compared here: they always go last (sortedGroups).
 export function compareCells(a, b, order = collator()) {
   const x = numberOf(a), y = numberOf(b);
   if (x !== null && y !== null) return x - y;
@@ -36,15 +24,9 @@ export function compareCells(a, b, order = collator()) {
   return order.compare(String(a), String(b));
 }
 
-// Without case or accents, for the text filter.
 export const folded = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-// ---- The grid ---------------------------------------------------------------------------------
 
-// Rows of cells { text, rs, cs } (as in HTML: spots covered by a span left out) placed on a
-// grid. `fill`: covered spots hold the text of the cell covering them (to filter by), else ''.
-// Gives { grid, merges [row, col, rows, cols], groups [[first, last]] }: a group is rows joined
-// by a rowspan, which must stay together.
 export function placeCells(rows, { fill = false } = {}) {
   const grid = rows.map(() => []), merges = [], taken = rows.map(() => new Set()), groups = [];
   let reach = -1;
@@ -64,8 +46,6 @@ export function placeCells(rows, { fill = false } = {}) {
   return { grid: grid.map((g) => Array.from({ length: width }, (_, j) => g[j] ?? '')), merges, groups, width };
 }
 
-// Which groups the filters let through: every word of `query` somewhere in the group, and for
-// each column in `values` (a Set of the texts allowed), a row of the group with one of them.
 export function visibleGroups(grid, groups, { query = '', values = new Map() } = {}) {
   const words = folded(query).split(/\s+/).filter(Boolean);
   return groups.map(([first, last]) => {
@@ -77,8 +57,6 @@ export function visibleGroups(grid, groups, { query = '', values = new Map() } =
   });
 }
 
-// The order of the groups sorted by a column (dir 1 up, -1 down, 0 as written); stable, and
-// empty cells last either way.
 export function sortedGroups(grid, groups, column, dir, order = collator()) {
   const index = groups.map((_, i) => i);
   if (!dir) return index;
@@ -90,7 +68,6 @@ export function sortedGroups(grid, groups, column, dir, order = collator()) {
   });
 }
 
-// A column's different values with how many rows have each, in ascending order (empty last).
 export function distinctValues(grid, column, order = collator()) {
   const counts = new Map();
   for (const row of grid) { const v = String(row[column] ?? '').trim(); counts.set(v, (counts.get(v) || 0) + 1); }
@@ -98,8 +75,6 @@ export function distinctValues(grid, column, order = collator()) {
     .sort((a, b) => (!a.value - !b.value) || compareCells(a.value, b.value, order));
 }
 
-// A page table (table.js) from rows of cells { text, rs, cs }: the first `head` rows its
-// header. Cut to what a page table holds; { value: tableSpec input, total, kept }.
 export function pageTable(rows, head = 1, { maxRows = MAX_ROWS, maxColumns = MAX_COLUMNS } = {}) {
   const { grid, merges, width } = placeCells(rows);
   const kept = { rows: Math.min(grid.length, maxRows), columns: Math.min(width, maxColumns) };
@@ -109,15 +84,9 @@ export function pageTable(rows, head = 1, { maxRows = MAX_ROWS, maxColumns = MAX
   return { value: { cells, merges: inside, header: head > 0 }, total: { rows: grid.length, columns: width }, kept };
 }
 
-// ---- Copies -----------------------------------------------------------------------------------
 
-// Tab-separated (what spreadsheets paste), one line per row; tabs and line breaks in a cell
-// become spaces.
 export const gridTsv = (grid) => grid.map((r) => r.map((c) => String(c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
-// CSV (RFC 4180): fields with a comma, a quote or a line break quoted, quotes doubled.
 export const gridCsv = (grid) => grid.map((r) => r.map((c) => (/[",\r\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(',')).join('\r\n') + '\r\n';
-// Markdown as NoteComplete writes tables: a pipe table, or with merges the HTML table the text
-// view reads (html-table.js). Cells are plain text, so Markdown's own characters are escaped.
 export function gridMarkdown(grid, merges = [], head = 1) {
   if (!grid.length || !grid[0].length) return '';
   const md = grid.map((r) => r.map((c) => String(c).replace(/[\\`*_[\]<~]/g, '\\$&')));
@@ -128,9 +97,7 @@ export function gridMarkdown(grid, merges = [], head = 1) {
   return [...md.slice(0, top).map(line), `|${' --- |'.repeat(md[0].length)}`, ...md.slice(top).map(line)].join('\n');
 }
 
-// ---- In the page ------------------------------------------------------------------------------
 
-// A cell's text as a page table writes it: formulas back as $TeX$, pictures as their description.
 export function cellSource(cell) {
   const copy = cell.cloneNode(true);
   for (const k of copy.querySelectorAll('.katex')) {
@@ -143,18 +110,11 @@ export function cellSource(cell) {
 }
 const rowCells = (tr) => [...tr.cells].map((td) => ({ text: cellSource(td), rs: td.rowSpan || 1, cs: td.colSpan || 1 }));
 
-// Bars on the tables of `root` (a rendered document), and a menu on a right-click on any table.
-// minRows: tables with fewer body rows get no bar until asked for. pageMenu(info) resolves to
-// { title, entries }: where the rows shown can go as a page table (info: { value, total, kept,
-// head, filtered, filter }); without it, no Put on page. notify(message, error?): a word after
-// a copy.
 export function attachTableFilters(root, { minRows = 4, pageMenu = null, notify = () => {} } = {}) {
   for (const table of root.querySelectorAll('table')) {
     if (table.closest('.tf-wrap, pre, code')) continue;
     const body = table.tBodies[0];
     const bodyRows = body ? body.rows.length : 0;
-    // A right press can move or drop the selection before the menu opens: what was selected
-    // inside the table as it went down is what Copy selection copies.
     table.addEventListener('pointerdown', (event) => {
       if (event.button !== 2) return;
       const sel = table.ownerDocument.getSelection();
@@ -170,22 +130,18 @@ export function attachTableFilters(root, { minRows = 4, pageMenu = null, notify 
   }
 }
 
-// The rows shown, in their order, as a page table.
 function toPage(table) {
   const head = table.tHead ? table.tHead.rows.length : 0;
   const rows = [...table.rows].filter((tr) => !tr.hidden);
   const filtered = rows.length < table.rows.length;
-  // With a bar, the app can offer to choose the rows with its filter.
   return { ...pageTable(rows.map(rowCells), head), head, filtered, filter: table.tfBar?.focus || null };
 }
 
-// The rows shown as a grid of plain cells, with merges, and the row each <tr> became.
 function shownGrid(table) {
   const trs = [...table.rows].filter((tr) => !tr.hidden);
   const placed = placeCells(trs.map(rowCells));
   return { ...placed, trs, head: table.tHead ? [...table.tHead.rows].filter((tr) => !tr.hidden).length : 0 };
 }
-// The column a cell starts in (the whole table, rows hidden or not, placed as drawn).
 function columnOf(table, cell) {
   const taken = [];
   const rows = [...table.rows];
@@ -200,7 +156,6 @@ function columnOf(table, cell) {
   }
   return -1;
 }
-// The table as it shows (rows hidden by the filter left out, bar marks gone) for an HTML copy.
 function shownHtml(table) {
   const copy = table.cloneNode(true);
   for (const tr of [...copy.rows]) if (tr.hidden) tr.remove();
@@ -218,7 +173,6 @@ async function copyText(text, html = '') {
   } else await navigator.clipboard.writeText(text);
 }
 
-// The menu of a table: copies, sorting and filtering by the cell pressed, Put on page, Select.
 async function tableMenu(table, event, { pageMenu, notify }) {
   const doc = table.ownerDocument;
   const cell = event.target.closest('td, th');
@@ -233,7 +187,6 @@ async function tableMenu(table, event, { pageMenu, notify }) {
   const body = table.tBodies[0];
   const inBody = row && body?.contains(row);
   const value = cell ? cellSource(cell) : '';
-  // Sorting needs the bar (it holds the order); one is added when asked for.
   const control = () => table.tfBar || tableBar(table, { pageMenu });
   const spanned = bar ? bar.spanned : [...(body?.rows || [])].some((tr) => [...tr.cells].some((td) => td.rowSpan > 1));
   const sortable = column >= 0 && (cell.colSpan || 1) === 1 && body?.rows.length > 1;
@@ -265,15 +218,12 @@ async function tableMenu(table, event, { pageMenu, notify }) {
   openContextMenu(event.clientX, event.clientY, entries, { title: 'Table' });
 }
 
-// The bar's words and marks are drawn by CSS (data-label), not text in the document: Find, a
-// selection or a copy of the table never meets them.
 function tableBar(table, { pageMenu }) {
   const doc = table.ownerDocument, body = table.tBodies[0];
-  const original = [...body.rows], scroller = table.closest('.text-doc');
+  const original = [...body.rows];
   const spanned = original.some((tr) => [...tr.cells].some((td) => td.rowSpan > 1));
   const state = { query: '', values: new Map(), column: -1, dir: 0 };
   let model = null;
-  // The grid is read on first use: a big sheet costs nothing until filtered.
   const ensure = () => {
     if (model) return model;
     const placed = placeCells(original.map(rowCells), { fill: true });
@@ -312,8 +262,6 @@ function tableBar(table, { pageMenu }) {
     };
     bar.append(put);
   }
-  // A down arrow hides the table in the preview without changing the file; the bar stays,
-  // with an up arrow to bring it back. Handy in long documents with many wide tables.
   const hidden = doc.createElement('span');
   hidden.className = 'tf-hidden-note muted';
   const hide = doc.createElement('button');
@@ -336,7 +284,6 @@ function tableBar(table, { pageMenu }) {
   table.before(wrap);
   wrap.append(bar, table, hidden);
 
-  // Columns: every header cell one column wide sorts and filters its column.
   const headers = [];
   if (table.tHead) {
     const taken = [];
@@ -359,7 +306,6 @@ function tableBar(table, { pageMenu }) {
     const values = doc.createElement('button');
     values.type = 'button';
     values.className = 'tf-values';
-    // A funnel, not a second arrow: the header's only arrow is the sort one.
     values.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
     values.title = `Show only some values of ${name}`;
     values.setAttribute('aria-label', `Filter by the values of ${name}`);
@@ -395,7 +341,6 @@ function tableBar(table, { pageMenu }) {
     clear.hidden = !active;
     for (const { th, column } of headers) {
       th.setAttribute('aria-sort', state.column === column ? (state.dir === 1 ? 'ascending' : 'descending') : 'none');
-      // ↑ / ↓ on the sorted column; ↕ (shown on hover) on the others.
       const mark = th.querySelector('.tf-sort');
       mark.dataset.label = state.column === column ? (state.dir === 1 ? '↑' : '↓') : spanned ? '' : '↕';
       mark.classList.toggle('active', state.column === column);
@@ -413,7 +358,6 @@ function tableBar(table, { pageMenu }) {
   };
   count.dataset.label = `${original.length} rows`;
   clear.hidden = true;
-  // What the table's menu does through the bar.
   const controller = {
     spanned, state,
     get active() { return Boolean(state.query.trim() || state.values.size || state.dir); },
@@ -424,7 +368,6 @@ function tableBar(table, { pageMenu }) {
   };
   table.tfBar = controller;
 
-  // The values of one column, each with a check box; the filter follows every change.
   function valueMenu(anchor, column, name) {
     closeValueMenu(doc);
     const m = ensure(), list = distinctValues(m.grid, column, m.order);
@@ -494,7 +437,7 @@ function tableBar(table, { pageMenu }) {
     const keys = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeValueMenu(doc); anchor.focus(); } };
     doc.addEventListener('pointerdown', away, true);
     doc.addEventListener('keydown', keys, true);
-    scroller?.addEventListener('scroll', () => closeValueMenu(doc), { once: true });
+    table.closest('.text-doc')?.addEventListener('scroll', () => closeValueMenu(doc), { once: true });
     menu.__off = () => { doc.removeEventListener('pointerdown', away, true); doc.removeEventListener('keydown', keys, true); };
   }
   return controller;

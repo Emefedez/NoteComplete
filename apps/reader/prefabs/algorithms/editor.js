@@ -1,10 +1,3 @@
-// The algorithms module's editor: a player in the kit's movable window. On the left the
-// catalog (search, topic, order) and the input of the chosen algorithm (presets, random,
-// edge list or a drawn graph, arrays, n…); in the middle the structures of the current step,
-// its caption, the timeline and the controls; on the right the code with the step's line,
-// the variables, the call stack and what changed. Moves are tweened between steps (not with
-// prefers-reduced-motion). "Show this step on the page" and Insert/Apply put that step on the
-// page; changing the input runs the algorithm again.
 import { editorShell, make, button, field, textInput, numberInput, checkInput, selectInput, icon } from '../kit/index.js';
 import { normalize, render, traceOf, stepIndex, name, prefabs, codeOf, errorText, rememberTrace, JAVA_TEMPLATE, JAVA_VERSIONS } from './render.js';
 import { javaProgramForEditing } from './catalog/java-versions.js';
@@ -24,9 +17,9 @@ function loadStyles() {
   document.head.append(link);
 }
 const recentIds = () => { try { const v = JSON.parse(localStorage.getItem(RECENT) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const noteRecent = (id) => { try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 12))); } catch { /* Optional. */ } };
+const noteRecent = (id) => { try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 12))); } catch {   } };
 const remembered = (key, fallback) => { try { return localStorage.getItem(`nc-algorithms-${key}`) ?? fallback; } catch { return fallback; } };
-const keep = (key, value) => { try { localStorage.setItem(`nc-algorithms-${key}`, value); } catch { /* Optional. */ } };
+const keep = (key, value) => { try { localStorage.setItem(`nc-algorithms-${key}`, value); } catch {   } };
 
 export function open(root, { spec, editing, host }) {
   loadStyles();
@@ -69,7 +62,6 @@ export function open(root, { spec, editing, host }) {
   shell.canvas.classList.add('alg-canvas');
   shell.canvas.removeAttribute('tabindex');
 
-  // ── The middle: stage, caption, timeline, controls ──
   const stage = make('div', { className: 'alg-stage', role: 'img' });
   const caption = make('p', { className: 'alg-caption', role: 'status' });
   const timeline = make('input', { type: 'range', className: 'alg-timeline', min: 0, step: 1 });
@@ -96,21 +88,17 @@ export function open(root, { spec, editing, host }) {
   playBtn.onclick = () => (timer ? stop() : play());
   timeline.oninput = () => { stop(); go(Number(timeline.value), false); };
 
-  // ── The right: code, variables, call stack, changes, legend ──
   const code = make('div', { className: 'alg-code', role: 'region' });
   code.setAttribute('aria-label', 'Code');
   const vars = make('dl', { className: 'alg-vars' });
   const calls = make('ol', { className: 'alg-calls' });
   const changes = make('ul', { className: 'alg-changes' });
   const legend = make('div', { className: 'alg-legend' });
-  // Long lines scroll sideways (the step's line kept in sight), or wrap (remembered).
   let wrapped = remembered('wrap', '0') === '1';
   code.classList.toggle('wrap', wrapped);
   const wrapBox = checkInput('Wrap lines', wrapped, (v) => { wrapped = v; keep('wrap', v ? '1' : '0'); code.classList.toggle('wrap', v); showLine(false); });
   wrapBox.classList.add('alg-wrap');
   const codeNote = make('p', { className: 'alg-hint alg-code-note', hidden: true, textContent: 'This algorithm has no Java version to run: its code is shown, not edited. "New from Java…" (Algorithms) writes and runs your own.' });
-  // Your own Java (algorithm "java"): edited here (highlighted, no errors while typing), run
-  // with Run; the run's steps then show in the pane, with the line of each step.
   const editHost = make('div', { className: 'alg-code-edit', hidden: true });
   const errorBox = make('p', { className: 'alg-code-error', role: 'alert', hidden: true });
   const editBtn = button('draw', 'Edit the code');
@@ -131,7 +119,6 @@ export function open(root, { spec, editing, host }) {
     editBtn.hidden = codeEditing || !isJava();
     if (codeEditing) requestAnimationFrame(() => editor?.focus());
   }
-  // The error of the last run, at its line in the pane.
   function showError() {
     const err = run.trace.error && typeof run.trace.error === 'object' ? run.trace.error : null;
     errorBox.hidden = !err;
@@ -153,7 +140,6 @@ export function open(root, { spec, editing, host }) {
     }));
   };
 
-  // ── Drawing a step ──
   const themeName = () => (dark.matches ? 'dark' : 'light');
   const positions = () => {
     const out = new Map();
@@ -177,7 +163,6 @@ export function open(root, { spec, editing, host }) {
       const a = Number(old.text), b = Number(p.text);
       if (old.text !== p.text && old.text !== null && Number.isFinite(a) && Number.isFinite(b) && Number.isInteger(a) && Number.isInteger(b)) tweenNumber(p.el.querySelector('[data-v]'), a, b, ms);
     }
-    // What left: its old picture fades where it was.
     for (const [k, old] of before) {
       if (now.has(k)) continue;
       const box = old.el.closest('[data-s]')?.dataset.s;
@@ -227,7 +212,6 @@ export function open(root, { spec, editing, host }) {
     legend.replaceChildren(...used.map((m) => { const st = markStyle(m, c); const sw = make('i', {}); Object.assign(sw.style, { background: st.fill, borderColor: st.stroke, borderStyle: st.dash ? 'dashed' : 'solid' }); return make('span', {}, sw, LEGEND[m]); }));
     if (!timer) playIcon(index === steps.length - 1 ? 'restart' : 'play', index === steps.length - 1 ? 'Play again (Space)' : 'Play (Space)');
   }
-  // The step's line in the middle of the pane, and its text (from its indent) in sight.
   function showLine(animate) {
     const on = code.querySelector('.alg-line.on');
     if (!on) return;
@@ -237,7 +221,6 @@ export function open(root, { spec, editing, host }) {
       const text = on.querySelector('code'), ln = on.querySelector('.alg-ln');
       const indent = (text.textContent.match(/^\s*/)[0].length) * (text.getBoundingClientRect().width / Math.max(1, text.textContent.length));
       const start = ln.offsetWidth + indent, end = ln.offsetWidth + text.getBoundingClientRect().width;
-      // The numbers cover the pane's left edge (they stay put), so the text starts after them.
       if (start < left + ln.offsetWidth + 8 || start > left + code.clientWidth - 60) left = Math.max(0, start - ln.offsetWidth - 24);
       else if (end > left + code.clientWidth && end - start < code.clientWidth - 30) left = Math.max(0, end - code.clientWidth + 12);
     } else left = 0;
@@ -274,7 +257,6 @@ export function open(root, { spec, editing, host }) {
     playIcon(index >= run.trace.steps.length - 1 ? 'restart' : 'play', index >= run.trace.steps.length - 1 ? 'Play again (Space)' : 'Play (Space)');
   }
 
-  // ── Changes of algorithm or input (undoable) ──
   function back(from, to) {
     if (!from.length) return;
     to.push(JSON.stringify(model));
@@ -302,12 +284,10 @@ export function open(root, { spec, editing, host }) {
     paintStep(false);
   }
 
-  // ── Running Java: in a worker, cancellable, step-limited ──
   let worker = null, runBtn = null, cancelBtn = null;
   const ran = new Set();
   const runKey = (m) => JSON.stringify([m.source, m.entry, m.args, m.stdin, m.maxSteps]);
   const hasRun = (m) => ran.has(runKey(m));
-  // A Java spec not run yet in this player (just written, or opened from a page): run it.
   function pendingRun() { runJava({ auto: true }); }
   function runJava({ auto = false } = {}) {
     if (!isJava()) return;
@@ -328,8 +308,6 @@ export function open(root, { spec, editing, host }) {
       index = 0;
       const err = data.trace.error;
       shell.say(err ? errorText(err) : `Ran in ${Math.round(performance.now() - started)} ms: ${data.trace.steps.length} steps${data.trace.truncated ? ' (stopped at the step limit)' : ''}${data.trace.resultText != null ? `; returned ${data.trace.resultText}` : ''}`, !!err);
-      // Run shows the steps (an error: its step, at its line); a run on its own (a new program)
-      // leaves the editor as it was.
       if (err?.kind === 'compile' || err?.kind === 'runtime') { setEditing(false); index = run.trace.steps.length - 1; }
       else if (!auto) setEditing(false);
       root.querySelector('.pk-title').textContent = name(model);
@@ -349,7 +327,6 @@ export function open(root, { spec, editing, host }) {
     if (say) shell.say('Cancelled');
   }
 
-  // ── The left: catalog and input ──
   let graphView = null;
   const tabs = make('div', { className: 'alg-tabs', role: 'tablist' });
   const sideBody = make('div', { className: 'alg-side' });
@@ -401,8 +378,6 @@ export function open(root, { spec, editing, host }) {
     fromJava.onclick = () => newJava(JAVA_TEMPLATE, 'Main.run', '[[5, 3, 8, 1]]');
     return [fromJava, search, make('div', { className: 'alg-row' }, topicSel, sortSel), list];
   }
-  // The list's small pictures (each algorithm's middle step on its first preset), a few at a
-  // time so the list shows at once; kept for the next time the list is drawn.
   let thumbTimer = 0;
   function drawThumbs(list) {
     clearTimeout(thumbTimer);
@@ -423,7 +398,6 @@ export function open(root, { spec, editing, host }) {
   }
   const cards = prefabs();
   const thumbCache = new Map();
-  // A Java program of your own: the code in the editor, the Input tab to run it.
   function newJava(source, entry, args) {
     codeFor = '';
     change({ algorithm: 'java', source, entry, args, stdin: '', input: undefined, java: undefined });
@@ -504,7 +478,6 @@ export function open(root, { spec, editing, host }) {
     return out;
   }
 
-  // A graph: its edge list as text, and a small drawing to move, add and join vertices.
   function graphInput(f, raw) {
     const weighted = !!f.weighted;
     const fixedDirection = typeof f.directed === 'boolean';
@@ -596,7 +569,6 @@ export function open(root, { spec, editing, host }) {
     return [field(f.label, area, weighted ? 'One edge per line: A-B 4 (A->B 4 for an arrow); a lone vertex: E' : 'One edge per line: A-B (A->B for an arrow); a lone vertex: E'), directed, svg, make('small', { className: 'alg-hint', textContent: 'Drag to move · double-click to add or remove · Shift drag to join' })];
   }
 
-  // ── Keys: Space, arrows, Home/End (not while typing in a field) ──
   const typing = (t) => t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(t.type));
   const keys = (e) => {
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -608,9 +580,6 @@ export function open(root, { spec, editing, host }) {
     else if (e.key === 'Home') { e.preventDefault(); stop(); go(0); }
     else if (e.key === 'End') { e.preventDefault(); stop(); go(n - 1); }
   };
-  // Pressed in the player, or with the focus left on the page behind it (a click on the
-  // stage, a list redrawn under the pointer): the window stops keys going further, so this
-  // listens first.
   const anyKeys = (e) => {
     if (!root.isConnected) return;
     if (root.contains(e.target) || e.target === document.body || e.target === document.documentElement) keys(e);
@@ -621,22 +590,17 @@ export function open(root, { spec, editing, host }) {
   const retheme = () => paintStep(false);
   dark.addEventListener?.('change', retheme);
 
-  // A built-in with a Java version, as a program of your own (its input as the arguments).
   function openAsJava(a) {
     const v = JAVA_VERSIONS[a.id];
     let args = [];
-    try { args = v.args(a.normalize(model.input)); } catch { /* Its presets' input. */ args = v.args(a.normalize(a.presets[0].input)); }
+    try { args = v.args(a.normalize(model.input)); } catch {   args = v.args(a.normalize(a.presets[0].input)); }
     newJava(javaProgramForEditing(a), v.entry, JSON.stringify(args));
   }
   if (model.step === null && !isJava()) noteRecent(model.algorithm);
-  // Opened from the figure's menu (module.json "menu"): Play… plays it from the start; Edit
-  // input… shows the input; Edit code… the code, large (read only until the Java layer).
   const mode = host.mode || 'author';
   tab = mode === 'input' ? 'input' : 'catalog';
   if (mode === 'code') {
     code.classList.add('tall');
-    // Edit code…: your Java in the editor; a built-in with a Java version becomes a program of
-    // your own (keeping its figure's input as the arguments); the others are only shown.
     if (!isJava() && JAVA_VERSIONS[model.algorithm]) openAsJava(algo());
     else if (!isJava()) codeNote.hidden = false;
   }
@@ -648,7 +612,6 @@ export function open(root, { spec, editing, host }) {
   requestAnimationFrame(() => playBtn.focus({ preventScroll: true }));
   if (mode === 'play') { index = 0; paintStep(false); play(); }
   if (mode === 'input') requestAnimationFrame(() => sideBody.querySelector('textarea, input, select')?.focus({ preventScroll: true }));
-  // The chosen algorithm in sight in the list.
   requestAnimationFrame(() => sideBody.querySelector('.alg-item.on')?.scrollIntoView({ block: 'nearest' }));
   return {
     destroy() {

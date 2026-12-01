@@ -1,14 +1,6 @@
-// Two small hover aids over the pages and toolbar:
-// - the pen hover preview, a ring at the pen's tip as wide as it would draw, while it hovers
-//   (View → Pen hover preview, and which tools show it in Hover tools…);
-// - tooltips for touch and pen, which have no mouse hover: a long press on a button shows its title.
-// app.js wires them in with penHoverAndTips().
 import { icon } from "./icons.js";
 
 export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
-  // Pen hover preview: a ring at the pen's tip, as wide as it would draw, while it hovers (pointer
-  // events with no button held). Enabled by default on iOS and Android so stylus hover detection
-  // is immediately visible; can be toggled off per device in View → Pen hover preview.
   const appleDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const HOVER_TOOLS = [
     ["pan", "Pan"],
@@ -22,7 +14,7 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
     ["grab", "Grab text"],
   ];
   let penHoverOn = appleDevice || /Android/i.test(navigator.userAgent);
-  try { const saved = localStorage.getItem("notecomplete-pen-hover"); if (saved === "1" || saved === "0") penHoverOn = saved === "1"; } catch { /* Optional. */ }
+  try { const saved = localStorage.getItem("notecomplete-pen-hover"); if (saved === "1" || saved === "0") penHoverOn = saved === "1"; } catch {   }
   const penHoverEnabled = () => penHoverOn;
   let penHoverTools = new Set(HOVER_TOOLS.map(([id]) => id));
   try {
@@ -31,9 +23,9 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
       const valid = new Set(HOVER_TOOLS.map(([id]) => id));
       penHoverTools = new Set(savedTools.filter((id) => valid.has(id)));
     }
-  } catch { /* Optional. */ }
+  } catch {   }
   function savePenHoverTools() {
-    try { localStorage.setItem("notecomplete-pen-hover-tools", JSON.stringify([...penHoverTools])); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-pen-hover-tools", JSON.stringify([...penHoverTools])); } catch {   }
   }
   const penHoverRing = document.createElement("div");
   penHoverRing.id = "penHover"; penHoverRing.hidden = true; penHoverRing.setAttribute("aria-hidden", "true");
@@ -46,18 +38,12 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
     if (penHoverTimer) { clearTimeout(penHoverTimer); penHoverTimer = 0; }
     if (!penHoverRing.hidden) penHoverRing.hidden = true;
   };
-  // Leaving hover range is not always reported (the pen-out event can be lost, or name another
-  // element): a ring with no pen move for a while is taken away. One timer checks the time
-  // of the last move, rather than a timer started again on every move.
   const PEN_HOVER_IDLE_MS = 1200;
   const penHoverIdle = () => {
     const left = PEN_HOVER_IDLE_MS - (performance.now() - penHoverLast);
     penHoverTimer = left > 0 ? setTimeout(penHoverIdle, left) : 0;
     if (left <= 0) hidePenHover();
   };
-  // A pen reports moves far more often than the screen draws (up to 240 a second on an
-  // iPad): the ring is placed once a frame, from the latest move, and only what changed is
-  // written, so hovering costs next to nothing.
   function showPenHover(e) {
     if (!penHoverOn || !app.doc || e.pointerType !== "pen" || e.buttons) return penHoverRing.hidden && !penHoverFrame ? undefined : hidePenHover();
     penHoverEvent = e;
@@ -88,15 +74,11 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
   }
   window.addEventListener("pointermove", showPenHover, { capture: true, passive: true });
   window.addEventListener("pointerdown", hidePenHover, { capture: true, passive: true });
-  // Out of range or off the page: no element under the pen, or one outside the document.
   window.addEventListener("pointerout", (e) => { if (e.pointerType === "pen" && !document.documentElement.contains(e.relatedTarget)) hidePenHover(); }, { capture: true, passive: true });
   document.documentElement.addEventListener("pointerleave", (e) => { if (e.pointerType === "pen") hidePenHover(); }, { passive: true });
   window.addEventListener("pointercancel", hidePenHover, { capture: true, passive: true });
   window.addEventListener("blur", hidePenHover);
   document.addEventListener("visibilitychange", () => { if (document.hidden) hidePenHover(); });
-  // What a button does, as on a computer: a mouse hover shows the title natively, but a finger has
-  // no hover. Pressing an icon for a moment (or a pen hovering over it) shows its name; a long
-  // press that showed it does not also press the button.
   const tip = document.createElement("div");
   tip.id = "touchTip"; tip.setAttribute("role", "tooltip"); tip.hidden = true;
   document.body.append(tip);
@@ -118,7 +100,6 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
   }
   document.addEventListener("pointerdown", (e) => {
     hideTip();
-    // A pen shows the name by hovering; its press, however long, is a click.
     if (e.pointerType !== "touch") return;
     const el = tipTarget(e.target);
     if (!el) return;
@@ -149,7 +130,7 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
   penHoverSwitch();
   $("penHoverToggle").onclick = () => {
     penHoverOn = !penHoverOn;
-    try { localStorage.setItem("notecomplete-pen-hover", penHoverOn ? "1" : "0"); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-pen-hover", penHoverOn ? "1" : "0"); } catch {   }
     if (!penHoverOn) hidePenHover();
     penHoverSwitch();
     status(penHoverOn ? "Pen hover preview on: a cursor shows over the page." : "Pen hover preview off.");
@@ -182,7 +163,7 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
   };
   $("hoverToolsMaster").onchange = () => {
     penHoverOn = $("hoverToolsMaster").checked;
-    try { localStorage.setItem("notecomplete-pen-hover", penHoverOn ? "1" : "0"); } catch { /* Optional. */ }
+    try { localStorage.setItem("notecomplete-pen-hover", penHoverOn ? "1" : "0"); } catch {   }
     if (!penHoverOn) hidePenHover();
     penHoverSwitch();
   };
@@ -191,7 +172,7 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
     savePenHoverTools();
     if (!penHoverOn) {
       penHoverOn = true;
-      try { localStorage.setItem("notecomplete-pen-hover", "1"); } catch { /* Optional. */ }
+      try { localStorage.setItem("notecomplete-pen-hover", "1"); } catch {   }
       penHoverSwitch();
     }
     renderHoverToolsDialog();

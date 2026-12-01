@@ -1,7 +1,3 @@
-// Java subset: the parser. A recursive-descent parser over the lexer's tokens that builds a
-// small AST (plain objects with `k` for the kind, and `line`/`col` of their first token).
-// Generics are parsed and kept on type nodes (the interpreter erases them); annotations are
-// skipped. Errors are CompileError with the line and column of the offending token.
 
 import { tokenize, CompileError } from './lexer.js';
 
@@ -20,7 +16,6 @@ export function parse(src, file) {
   return p.unit();
 }
 
-// Parses a single expression (used for `{ $java: "..." }` arguments).
 export function parseExpression(src, file) {
   const p = new Parser(tokenize(src, file), file);
   const e = p.expr();
@@ -35,7 +30,6 @@ class Parser {
     this.file = file;
   }
 
-  // ── token helpers ────────────────────────────────────────────────
   get tok() { return this.toks[this.i]; }
   peek(k = 1) { return this.toks[Math.min(this.i + k, this.toks.length - 1)]; }
   is(v, t) { const x = this.tok; return x.v === v && (t ? x.t === t : x.t === 'op' || x.t === 'kw'); }
@@ -48,13 +42,11 @@ class Parser {
   expect(v) {
     if (v === 'eof') { if (this.tok.t !== 'eof') this.err("unexpected '" + this.tok.v + "'"); return this.tok; }
     if (this.tok.v === v && (this.tok.t === 'op' || this.tok.t === 'kw')) return this.next();
-    // a ">>" closing two generic lists: split it
     if (v === '>' && this.tok.t === 'op' && (this.tok.v === '>>' || this.tok.v === '>>>' || this.tok.v === '>=' || this.tok.v === '>>=')) {
       const t = this.tok;
       this.toks[this.i] = { ...t, v: t.v.slice(1), col: t.col + 1 };
       return { ...t, v: '>' };
     }
-    // like javac, a missing ; ) ] is reported just after the previous token
     if (this.i > 0 && [';', ')', ']'].includes(v)) {
       const prev = this.toks[this.i - 1];
       throw new CompileError("'" + v + "' expected", prev.line, prev.col + (prev.end - prev.pos), this.file);
@@ -64,14 +56,12 @@ class Parser {
   }
   ident() {
     if (this.tok.t !== 'id') {
-      // contextual keywords used as names
       this.err('<identifier> expected, found ' + (this.tok.t === 'eof' ? 'end of file' : "'" + this.tok.v + "'"));
     }
     return this.next().v;
   }
   node(k, t, props) { return { k, line: t.line, col: t.col, ...props }; }
 
-  // ── compilation unit ────────────────────────────────────────────
   unit() {
     const imports = [];
     let pkg = null;
@@ -126,7 +116,6 @@ class Parser {
       this.annotations();
       const t = this.tok;
       if ((t.t === 'kw' || t.t === 'id') && MODS.has(t.v) && !(t.v === 'default' && (this.peek().v === ':' || this.peek().v === '->'))) {
-        // "sealed"/"non-sealed" are identifiers; only take them before a type declaration word
         if (t.t === 'id' && !['class', 'interface'].includes(this.peek().v) && !MODS.has(this.peek().v)) break;
         mods.add(this.next().v);
         continue;
@@ -220,7 +209,6 @@ class Parser {
     let typeParams = [];
     if (this.isOp('<')) typeParams = this.typeParams();
     const st = this.tok;
-    // constructor: Name '('  (also compact record constructors: Name '{')
     if (this.tok.t === 'id' && this.tok.v === owner.name && (this.peek().v === '(' || (owner.kind === 'record' && this.peek().v === '{'))) {
       this.next();
       let params = [];
@@ -242,11 +230,10 @@ class Parser {
       if (dims) ret = { ...ret, dims: ret.dims + dims };
       if (this.eat('throws')) { this.type(); while (this.eat(',')) this.type(); }
       let body = null;
-      if (this.isKw('default')) { this.next(); this.expr(); } // annotation default value
+      if (this.isKw('default')) { this.next(); this.expr(); }
       if (this.isOp('{')) body = this.block(); else this.expect(';');
       return this.node('method', nameTok, { mods, typeParams, ret, name, params, body, endLine: body ? body.endLine : nameTok.line, startLine: st.line });
     }
-    // field
     const decls = [this.declaratorRest(name, nameTok, ret)];
     while (this.eat(',')) { const nt = this.tok; decls.push(this.declaratorRest(this.ident(), nt, ret)); }
     this.expect(';');
@@ -271,7 +258,7 @@ class Parser {
         let type = this.type();
         let varargs = false;
         if (this.eat('...')) { varargs = true; type = { ...type, dims: type.dims + 1 }; }
-        if (this.isKw('this')) { this.next(); continue; } // receiver parameter
+        if (this.isKw('this')) { this.next(); continue; }
         const nt = this.tok;
         const name = this.ident();
         let dims = 0;
@@ -284,7 +271,6 @@ class Parser {
     return out;
   }
 
-  // ── types ───────────────────────────────────────────────────────
   type() {
     this.annotations();
     const t = this.tok;
@@ -320,20 +306,19 @@ class Parser {
   typeArgs() {
     this.expect('<');
     const out = [];
-    if (this.isOp('>')) { this.next(); return out; } // diamond
+    if (this.isOp('>')) { this.next(); return out; }
     do { out.push(this.type()); } while (this.eat(','));
     this.expect('>');
     return out;
   }
 
-  // speculative: is a type followed by an identifier here? (a local variable declaration)
   looksLikeDecl() {
     const save = this.i;
     const saveToks = this.toks;
     try {
       const t = this.tok;
       if (!(t.t === 'id' || (t.t === 'kw' && PRIMS.has(t.v)))) return false;
-      this.toks = this.toks.slice(); // ">>" splitting must not leak
+      this.toks = this.toks.slice();
       this.type();
       if (this.tok.t !== 'id') return false;
       const after = this.peek();
@@ -347,7 +332,6 @@ class Parser {
     }
   }
 
-  // ── statements ──────────────────────────────────────────────────
   block() {
     const t = this.expect('{');
     const stmts = [];
@@ -467,7 +451,6 @@ class Parser {
   forStmt() {
     const t = this.next();
     this.expect('(');
-    // for-each?
     const save = this.i;
     this.modifiers();
     if ((this.isId('var') && this.peek().t === 'id') || this.looksLikeDecl()) {
@@ -482,7 +465,6 @@ class Parser {
         this.expect(')');
         return this.node('foreach', t, { type, name, iter, body: this.stmt(), varLine: nt.line });
       }
-      // a classic for with declarations
       this.i = save;
       this.modifiers();
       const decl = this.localDeclNoSemi(st);
@@ -510,7 +492,6 @@ class Parser {
     return this.node('for', t, { init, cond, update, body: this.stmt() });
   }
 
-  // switch statement or expression; returns a node of kind 'switch' (statement) or 'switchExpr'
   switchBody(isExpr) {
     const t = this.next();
     this.expect('(');
@@ -590,7 +571,6 @@ class Parser {
     return this.node('try', t, { block, catches, fin, resources });
   }
 
-  // ── expressions ─────────────────────────────────────────────────
   args() {
     this.expect('(');
     const out = [];
@@ -601,7 +581,6 @@ class Parser {
 
   expr() {
     const t = this.tok;
-    // lambda: x -> ...   |   (a, b) -> ...   |   (int a, String b) -> ...
     if (t.t === 'id' && this.peek().v === '->') {
       this.next(); this.next();
       return this.lambdaBody(t, [{ name: t.v, type: null }]);
@@ -631,7 +610,6 @@ class Parser {
   }
 
   isLambdaParams() {
-    // at '(' : find the matching ')' and check for '->'
     let depth = 0;
     let j = this.i;
     for (; j < this.toks.length; j++) {
@@ -700,7 +678,6 @@ class Parser {
       }
       if (t.v === '+' || t.v === '-' || t.v === '!' || t.v === '~') {
         this.next();
-        // -2147483648 and -9223372036854775808L
         if (t.v === '-' && (this.tok.t === 'int' || this.tok.t === 'long') && this.tok.big) {
           const lt = this.next();
           const lit = lt.t === 'int'
@@ -724,8 +701,6 @@ class Parser {
   }
 
   isCast() {
-    // at '(' : "(prim[]...)" is always a cast; "(Name<..>[]...)" is a cast when what follows
-    // can start an operand that is not + or -
     const save = this.i;
     const saveToks = this.toks;
     try {
@@ -789,7 +764,6 @@ class Parser {
           case 'switch': return this.switchBody(true);
           default:
             if (PRIMS.has(t.v) || t.v === 'void') {
-              // int.class, int[]::new
               const type = t.v === 'void' ? (this.next(), { k: 'type', name: 'void', args: [], dims: 0 }) : this.type();
               if (this.isOp('::')) { this.next(); this.expect('new'); return this.node('mref', t, { target: { k: 'typeRef', type }, name: 'new' }); }
               this.expect('.');
@@ -813,7 +787,7 @@ class Parser {
   }
 
   creator() {
-    const t = this.next(); // new
+    const t = this.next();
     this.annotations();
     const tt = this.tok;
     let base;
@@ -874,7 +848,7 @@ class Parser {
       if (t.t !== 'op') break;
       if (t.v === '.') {
         this.next();
-        if (this.isOp('<')) this.typeArgs(); // explicit generic method call: obj.<T>m()
+        if (this.isOp('<')) this.typeArgs();
         if (this.isKw('new')) { const c = this.creator(); c.outerExpr = e; e = c; continue; }
         if (this.isKw('class')) { this.next(); e = { k: 'classLit', type: { k: 'type', name: e.name || '?', args: [], dims: 0 }, line: e.line, col: e.col }; continue; }
         if (this.isKw('this')) { this.next(); e = { k: 'this', qual: e.name, line: e.line, col: e.col }; continue; }
@@ -885,7 +859,6 @@ class Parser {
         continue;
       }
       if (t.v === '[') {
-        // Type[]::new  or  Type[].class
         if (this.peek().v === ']' && e.k === 'name') {
           const type = { k: 'type', name: e.name, args: [], dims: 0 };
           while (this.isOp('[')) { this.next(); this.expect(']'); type.dims++; }
@@ -912,7 +885,6 @@ class Parser {
         continue;
       }
       if (t.v === '<' && e.k === 'name' && /^[A-Z]/.test(e.name) && this.genericTypeBeforeColons()) {
-        // List<String>::new style method reference
         this.typeArgs();
         continue;
       }

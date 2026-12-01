@@ -9,7 +9,6 @@ test('a window is kept fully inside its area, so its head and × stay reachable'
   assert.deepEqual(clampRect({ left: -80, top: 650, width: 400, height: 300 }, area, min), { left: 0, top: 400, width: 400, height: 300 });
   assert.deepEqual(clampRect({ left: 0, top: 0, width: 1400, height: 900 }, area, min), { left: 0, top: 0, width: 1000, height: 700 });
   assert.deepEqual(clampRect({ left: 10, top: 10, width: 100, height: 50 }, area, min), { left: 10, top: 10, width: 300, height: 200 });
-  // An area smaller than the minimum still wins.
   assert.deepEqual(clampRect({ left: 0, top: 0, width: 500, height: 500 }, { width: 250, height: 150 }, min), { left: 0, top: 0, width: 250, height: 150 });
 });
 

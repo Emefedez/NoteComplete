@@ -214,7 +214,6 @@ fn square_highlight_bands_have_square_ends_and_stay_inside_their_box_in_noteful(
     let bytes = e.export_noteful().unwrap();
     let native = Editor::open(&bytes).unwrap();
     assert_eq!(native.view(0).unwrap()["visible_imported"], 1);
-    // Noteful's round ends (radius 60) now reach exactly x = 100 and 300.
     let package = noteful_core::Package::parse(&bytes).unwrap();
     let stroke = package
         .blocks
@@ -468,7 +467,6 @@ fn legacy_notecomplete_package_is_repaired_both_explicitly_and_on_export() {
     legacy.extend_from_slice(&idx_offset.to_be_bytes());
     legacy.extend_from_slice(&(trailer.len() as u32).to_be_bytes());
 
-    // Explicit repair
     let repaired = repair_noteful(&legacy).unwrap();
     assert_noteful_native_structure(&repaired, 1);
     let opened_repaired = Editor::open(&repaired).unwrap();
@@ -484,7 +482,6 @@ fn legacy_notecomplete_package_is_repaired_both_explicitly_and_on_export() {
         .unwrap()
         .starts_with(b"%PDF-"));
 
-    // Automatic upgrade during Editor::open + export_noteful
     let auto_exported = Editor::open(&legacy).unwrap().export_noteful().unwrap();
     assert_noteful_native_structure(&auto_exported, 1);
 }
@@ -519,7 +516,6 @@ fn added_ink_and_text_boxes_stack_in_the_order_they_were_made() {
     e.add_line(0, line(0, 1)).unwrap();
     e.add_image(0, text).unwrap();
     e.add_line(0, line(0, 1)).unwrap();
-    // On the page: the first stroke, the text box over it, the second stroke over both.
     let svg = e.view(0).unwrap()["svg"].as_str().unwrap().to_owned();
     let at = |needle: &str| {
         svg.find(needle)
@@ -527,7 +523,6 @@ fn added_ink_and_text_boxes_stack_in_the_order_they_were_made() {
     };
     assert!(at("data-item=\"new:0\"") < at("data-item=\"image:1\""));
     assert!(at("data-item=\"image:1\"") < at("data-item=\"new:2\""));
-    // In the native file, by z: Noteful (and the reader) draw them in the same order.
     let native = Editor::open(&e.export_noteful().unwrap()).unwrap();
     let svg = native.view(0).unwrap()["svg"].as_str().unwrap().to_owned();
     let strokes: Vec<usize> = svg
@@ -557,7 +552,6 @@ fn a_notes_own_order_of_pictures_and_ink_is_kept_through_edits() {
         under: false,
     }
     };
-    // What each item of a page is, in the order it is drawn: `p` a picture, `s` ink.
     let drawn = |e: &Editor| -> String {
         let svg = e.view(0).unwrap()["svg"].as_str().unwrap().to_owned();
         svg.split("data-item=\"")
@@ -571,16 +565,12 @@ fn a_notes_own_order_of_pictures_and_ink_is_kept_through_edits() {
             })
             .collect()
     };
-    // A note whose file has a picture under a stroke, then a picture over both (as an
-    // imported Goodnotes or Noteful page can).
     let mut e = Editor::create_document("Order", &[[600., 800.]], &[]).unwrap();
     e.add_image(0, picture(20.)).unwrap();
     e.add_line(0, line(0, 1)).unwrap();
     e.add_image(0, picture(200.)).unwrap();
     let note = Editor::open(&e.export_noteful().unwrap()).unwrap();
     assert_eq!(drawn(&note), "psp");
-    // Edited: ink and a picture added after it are over the note's own items, and the
-    // note's items keep their order when it is saved again.
     let mut edited = note;
     edited.add_line(0, line(0, 1)).unwrap();
     edited.add_image(0, picture(100.)).unwrap();
@@ -594,7 +584,6 @@ fn a_notes_own_order_of_pictures_and_ink_is_kept_through_edits() {
 fn an_animated_gif_or_webp_is_kept_as_it_came_through_the_native_file() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use noteful_core::Image;
-    // A 1×1 GIF89a and a minimal WebP header (the core keeps the bytes, it never decodes them).
     let gif = STANDARD
         .decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
         .unwrap();
@@ -613,7 +602,6 @@ fn an_animated_gif_or_webp_is_kept_as_it_came_through_the_native_file() {
     let mut e = Editor::create_document("Moving", &[[600., 800.]], &[]).unwrap();
     e.add_image(0, picture(&gif, "image/gif")).unwrap();
     e.add_image(0, picture(&webp, "image/webp")).unwrap();
-    // A file that only says it is a GIF is still refused.
     assert!(e
         .add_image(0, picture(b"not a picture", "image/gif"))
         .is_err());

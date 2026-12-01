@@ -1,7 +1,3 @@
-//! Text and shapes as natural pen strokes. Each glyph path is resampled,
-//! smoothed and jittered so no two letters match; a ballpoint carries a
-//! pressure profile that ramps in and tapers out like a pencil stroke.
-//! Ported from noteful-mcp's handwriting.py (MIT).
 use super::{
     font::{font, FontName, Glyph, Pt},
     glyphs::{self, SUB, SUP},
@@ -29,7 +25,6 @@ pub fn hex(s: &str) -> Option<Rgba> {
     };
     Some([v(0)?, v(2)?, v(4)?, 1.])
 }
-/// Pen colours by name, or #hex.
 pub fn color(name: &str) -> Option<Rgba> {
     Some(match name.trim().to_ascii_lowercase().as_str() {
         "black" => [0., 0., 0., 1.],
@@ -46,7 +41,6 @@ pub fn color(name: &str) -> Option<Rgba> {
         other => return hex(other),
     })
 }
-/// Highlighter colours (stored opaque; drawn translucent), by name or #hex.
 pub fn highlight_color(name: &str) -> Rgba {
     match name.trim().to_ascii_lowercase().as_str() {
         "yellow" | "amber" => [1., 0.969, 0.412, 1.],
@@ -58,7 +52,6 @@ pub fn highlight_color(name: &str) -> Rgba {
         other => color(other).unwrap_or([1., 0.969, 0.412, 1.]),
     }
 }
-/// Washi tape colours for native tape strips.
 pub fn tape_color(name: &str) -> Rgba {
     let rgb = match name.trim().to_ascii_lowercase().as_str() {
         "pink" => [246., 168., 190.],
@@ -127,10 +120,8 @@ fn pressure_profile(n: usize, rng: &mut Rng, base: f64, vary: f64) -> Vec<f64> {
         .collect()
 }
 
-/// Noteful's line thickness per unit of pressure, in page units.
 const PRESSURE_THICKNESS: f64 = 2.1;
 
-/// A pen; its line looks about 1.3 × `width` thick (1.05 × for a fineliner).
 #[derive(Clone, Debug)]
 pub struct Pen {
     pub color: Rgba,
@@ -180,7 +171,6 @@ impl Pen {
             ..Line::new(points, self.width * 2., self.color)
         }
     }
-    /// A child pen in another colour and width, with its own seed.
     pub fn child(&mut self, color: Rgba, width: f64) -> Pen {
         Pen {
             color,
@@ -194,13 +184,11 @@ impl Pen {
 #[derive(Clone, Copy, Debug)]
 pub struct TextStyle {
     pub font: FontName,
-    /// x-height in page units (an A4 page is ~1091 wide).
     pub size: f64,
     pub slant: f64,
     pub letter_jitter: f64,
     pub baseline_drift: f64,
     pub tracking: f64,
-    /// In x-heights.
     pub line_height: f64,
     pub distortion: f64,
 }
@@ -272,9 +260,6 @@ pub fn text_width(text: &str, style: &TextStyle) -> f64 {
     w
 }
 
-/// One line with its baseline at y; returns the strokes and the end x.
-/// `T^4`, `CO_2` and Unicode scripts come out small and raised/lowered;
-/// arrows are drawn; Greek and math signs the font lacks are drawn by hand.
 pub fn write_line(
     pen: &mut Pen,
     text: &str,
@@ -390,7 +375,6 @@ pub fn write_line(
     (out, cx)
 }
 
-/// Lines that fit `width`, breaking at spaces (and at newlines).
 pub fn wrap(text: &str, width: f64, style: &TextStyle) -> Vec<String> {
     let mut lines = Vec::new();
     for para in text.split('\n') {
@@ -412,8 +396,6 @@ pub fn wrap(text: &str, width: f64, style: &TextStyle) -> Vec<String> {
     lines
 }
 
-/// The words of a line written by `write_line` at x with its baseline at y, each
-/// with a box from the font's advance widths (ascenders to descenders).
 pub fn word_boxes(text: &str, x: f64, y: f64, style: &TextStyle) -> Vec<crate::InkWord> {
     let mut out = Vec::new();
     let mut offset = 0;
@@ -433,7 +415,6 @@ pub fn word_boxes(text: &str, x: f64, y: f64, style: &TextStyle) -> Vec<crate::I
     out
 }
 
-/// A wrapped paragraph; y is the first baseline. Returns strokes and the next baseline.
 pub fn write_block(
     pen: &mut Pen,
     text: &str,
@@ -454,7 +435,6 @@ pub fn write_block(
     (out, y)
 }
 
-// -- shapes ---------------------------------------------------------------
 pub fn wobble(pen: &mut Pen, pts: &[Pt], amount: f64) -> Vec<Pt> {
     let noise = Noise::new(&mut pen.rng);
     let off = pen.rng.uniform(0., 50.);
@@ -488,7 +468,6 @@ pub fn arrow(pen: &mut Pen, a: Pt, b: Pt, head: f64) -> Vec<Line> {
     }
     out
 }
-/// A box drawn in one go with overshooting corners, like a quick sketch.
 pub fn rect(pen: &mut Pen, x: f64, y: f64, w: f64, h: f64, radius: f64) -> Vec<Line> {
     let j = (0.1 * w.min(h)).clamp(0., 3.);
     let o = |pen: &mut Pen| pen.rng.uniform(-j, j);
@@ -589,9 +568,6 @@ pub fn bullet(pen: &mut Pen, x: f64, y: f64, r: f64) -> Line {
     pen.stroke(&pts, 1., 0, 0.1)
 }
 
-// -- highlighter and tape -------------------------------------------------
-/// One highlighter stroke from a to b; `band` is the full band height. It is
-/// drawn translucent, under the ink.
 pub fn highlight_line(a: Pt, b: Pt, band: f64, col: Rgba, rng: &mut Rng) -> Line {
     let n = (((b[0] - a[0]).hypot(b[1] - a[1]) / 6.) as usize + 1).max(2);
     let wob = Noise::new(rng);
@@ -611,7 +587,6 @@ pub fn highlight_line(a: Pt, b: Pt, band: f64, col: Rgba, rng: &mut Rng) -> Line
         ..Line::new(points, band.clamp(0.5, 100.), col)
     }
 }
-/// Cover a box with highlighter: one pass for a text line, overlapping passes if taller.
 pub fn highlight_rect(x: f64, y: f64, w: f64, h: f64, col: Rgba, rng: &mut Rng) -> Vec<Line> {
     let band = h.min(26.);
     let passes = (((h - band) / (band * 0.8)).ceil().max(0.) as usize) + 1;
@@ -634,8 +609,6 @@ pub fn highlight_rect(x: f64, y: f64, w: f64, h: f64, col: Rgba, rng: &mut Rng) 
         })
         .collect()
 }
-/// A native Noteful tape strip: (x, y) is its top-left corner before turning
-/// by `angle` radians about its centre.
 pub fn tape(x: f64, y: f64, w: f64, h: f64, angle: f64, col: Rgba) -> Line {
     let (cx, cy) = (x + w / 2., y + h / 2.);
     let (c, s) = (angle.cos(), angle.sin());

@@ -1,6 +1,3 @@
-// A cheat sheet for an editor: a window that floats over it (dragged by its head, resized from
-// its edges, put away and brought back like Ask AI or the quiz), listing what the mouse and the
-// keys do. Opened by the editor's round ? button.
 import { floatingWindow } from './floating.js';
 import { icon } from './icons.js';
 
@@ -10,7 +7,6 @@ const make = (tag, props = {}, ...children) => {
   return node;
 };
 
-// "Ctrl Shift Z" → <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Z</kbd>; "A / B" keeps the slash between.
 const mac = typeof navigator !== 'undefined' && /Mac|iPad|iPhone/.test(navigator.platform || '');
 function keysOf(text) {
   return String(text).split(' / ').flatMap((alt, i) => [
@@ -19,16 +15,12 @@ function keysOf(text) {
   ]);
 }
 
-// Its stylesheet, once (the editors' own pages do not carry the app's).
 function ensureStyles() {
   if (document.querySelector('link[data-cheat-css]')) return;
   const link = make('link', { rel: 'stylesheet', href: new URL('./cheat-sheet.css', import.meta.url).href });
   link.dataset.cheatCss = '';
   document.head.append(link);
 }
-// sections: [{ title, icon?, rows: [{ keys?: 'Ctrl Z', icon?: 'name' | svg, does: 'Undo' }] }]
-// `button`: the ? that opens it, shown pressed while it is open however it is closed (its ×,
-// Escape, the ? again).
 export function cheatSheet(host, { key, title = 'Cheat sheet', sections, button = null }) {
   ensureStyles();
   const close = make('button', { type: 'button', className: 'icon-button cheat-close', title: 'Close (Esc)' }, icon('close'));

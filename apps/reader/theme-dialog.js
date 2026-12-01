@@ -1,9 +1,3 @@
-// View ▸ More themes…: every theme as a card (Light, Dark, Follows the system and the colour
-// themes of themes.js), the same cards as the Setup wizard's Look step, and under them the
-// theme editor of R Commander Studio: each colour with a picker and its hex code, Reset
-// colours, and the theme as JSON to copy or paste (R Commander Studio's JSON is read too).
-// A pick shows at once; Done closes. The dialog is made the first time it opens, so it costs
-// nothing until then.
 import { choiceGrid, themeOptions } from './setup-wizard.js';
 import { EDITABLE, toHex, parseThemeJson, themeJson } from './themes.js';
 
@@ -14,7 +8,6 @@ export function themeDialog({ theme, status = () => {}, doc = globalThis.documen
   const $ = (sel) => dialog.querySelector(sel);
   const current = (name) => toHex(doc.defaultView.getComputedStyle(doc.documentElement).getPropertyValue(name));
 
-  // Each row shows the colour in use now, edited or the theme's own.
   function refresh() {
     const edited = theme.colors;
     for (const { name, row, picker, hex } of rows) {

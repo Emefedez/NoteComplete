@@ -1,14 +1,8 @@
-// Notes kept with a figure (a chart in chart-editor.js, a diagram in uml-editor.js): Markdown
-// stored in the figure's own spec (`notes`), so they travel with it in the note, the .nfedit and
-// a saved prefab, and are never drawn on the page. Written in the same editor as the note's
-// notes (TinyMDE), or read rendered (headings, lists, tables, maths) as in the notes panel.
 import { renderMarkdown } from './rich-text.js';
 import { icon } from './icons.js';
 
 const READ_KEY = 'notecomplete.figure-notes.read';
 
-// Without the app's engine (charts.html, uml.html): one worker of its own, started when first
-// needed, renders the Markdown the same way.
 let own = null;
 function ownHtml(text) {
   own ||= (() => {
@@ -66,12 +60,10 @@ const make = (tag, props = {}, ...children) => {
   return node;
 };
 
-// `get()` the notes now ('' for none), `set(text)` when they are written; `toHtml(text)` the
-// app's Markdown renderer (the engine's markdownHtml), or a worker of its own without it.
 export function figureNotes({ get, set, toHtml = null, placeholder = 'Notes (Markdown)', className = '' }) {
   ensureStyles();
   let reading = false;
-  try { reading = localStorage.getItem(READ_KEY) === '1'; } catch { /* Optional. */ }
+  try { reading = localStorage.getItem(READ_KEY) === '1'; } catch {   }
   const writeBtn = make('button', { type: 'button', className: 'fig-notes-write', title: 'Write the notes (Markdown)' }, icon('note'), make('span', { textContent: 'Write' }));
   const readBtn = make('button', { type: 'button', className: 'fig-notes-read', title: 'Read the notes rendered: headings, lists, tables, maths (double-click to write)' }, icon('eye'), make('span', { textContent: 'Read' }));
   const body = make('div', { className: 'fig-notes-body' });
@@ -91,13 +83,11 @@ export function figureNotes({ get, set, toHtml = null, placeholder = 'Notes (Mar
         body.replaceChildren(host);
         editor = new TinyMDE.Editor({ ...MARKDOWN_GRAMMAR, element: host, content: get() || '', placeholder });
         const paint = () => decorateTinyMdeLines(host.querySelector('.TinyMDE'));
-        // Pictures pasted or dropped in go in as Markdown pictures (md-pictures.js).
         import('./md-pictures.js').then(({ attachPictureInput }) => attachPictureInput(host, (md) => editor?.paste(md))).catch(() => {});
         editor.addEventListener('change', (e) => { if ((get() || '') !== e.content) set(e.content); requestAnimationFrame(paint); });
         paint();
       } catch {
         if (!shown || reading) return;
-        // Without the Markdown editor: a plain text box.
         const area = make('textarea', { className: 'fig-notes-plain', spellcheck: true, placeholder });
         area.value = get() || '';
         area.oninput = () => set(area.value);
@@ -120,7 +110,7 @@ export function figureNotes({ get, set, toHtml = null, placeholder = 'Notes (Mar
   function setReading(value) {
     if (reading === value) return;
     reading = value;
-    try { localStorage.setItem(READ_KEY, value ? '1' : '0'); } catch { /* Optional. */ }
+    try { localStorage.setItem(READ_KEY, value ? '1' : '0'); } catch {   }
     tabs();
     editor = null; rendered = null;
     body.replaceChildren();
@@ -137,7 +127,6 @@ export function figureNotes({ get, set, toHtml = null, placeholder = 'Notes (Mar
     get reading() { return reading; },
     setReading,
     hide() { shown = false; editor = null; rendered = null; body.replaceChildren(); },
-    // The figure changed under the notes (undo, its JSON, another figure loaded).
     sync() {
       if (!shown) return;
       if (reading) { read(); return; }

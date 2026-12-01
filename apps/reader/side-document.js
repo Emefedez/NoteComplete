@@ -1,6 +1,3 @@
-// A second document opened in an engine worker of its own, so reading it never touches the
-// open note: comparing versions (versions.js), "To look at" pages in the chart editors, and
-// the batch actions over Recent (batch-ocr.js, content search) that read notes nobody opened.
 import { prepareDocument } from './media-import.js';
 import { PdfBackgrounds } from './pdf-background.js';
 
@@ -22,8 +19,6 @@ export function sideDocument() {
   const backgrounds = new PdfBackgrounds(resource => call('pdf', { resource }));
   return {
     call, backgrounds,
-    // The file prepared like an opened one (a PDF or picture becomes a note); null for
-    // documents the page engine does not show (text, HTML, Office).
     async open(file, prepared = null) {
       prepared ||= await prepareDocument(file);
       if (['text', 'html'].includes(prepared.kind)) return null;

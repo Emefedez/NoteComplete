@@ -1,4 +1,3 @@
-//! Infinite canvases: pages that each grow; never a .noteful file.
 use noteful_core::{canvas::GROW_MARGIN, Editor, Line};
 
 fn canvas(size: [f64; 2]) -> Editor {
@@ -20,13 +19,11 @@ fn a_canvas_note_holds_several_canvases_and_the_flag_is_kept() {
     )
     .unwrap();
     two.set_canvas(true).unwrap();
-    // A canvas note takes new canvases like pages, and they can be reordered.
     let mut board = canvas([800., 600.]);
     let page = serde_json::from_value(serde_json::json!({"size": [800., 600.]})).unwrap();
     board.insert_pages(1, vec![page], None).unwrap();
     assert_eq!(board.page_order().len(), 2);
     board.move_page(1, 0).unwrap();
-    // Each canvas grows on its own: ink near the edge of the second leaves the first alone.
     let second = board.slot(1).unwrap();
     assert!(board
         .grow_canvas_for(second, [10., 590., 10., 10.])
@@ -67,7 +64,6 @@ fn the_canvas_grows_when_ink_comes_near_its_edge() {
     assert!(grown[0] >= 1950. + GROW_MARGIN && grown[1] == 1500.);
     e.resize_page(0, grown, None).unwrap();
     assert_eq!(e.canvas_growth(0, [1900., 100., 50., 50.]).unwrap(), None);
-    // Undo shrinks it back, like any page size change.
     e.undo();
     assert_eq!(e.view(0).unwrap()["size"][0].as_f64().unwrap(), 2000.);
 }
@@ -79,12 +75,10 @@ fn a_canvas_is_never_a_noteful_file() {
         .unwrap();
     let refused = e.export_noteful().unwrap_err().to_string();
     assert!(refused.contains(".nfedit"), "{refused}");
-    // Its own formats keep it whole, ink included.
     let archive = Editor::open_notecomplete(&e.export_notecomplete().unwrap()).unwrap();
     assert!(archive.is_canvas());
     assert_eq!(archive.view(0).unwrap()["visible_imported"], 1);
     assert!(archive.export_noteful().is_err());
-    // Back to plain pages, it is an ordinary note again.
     e.set_canvas(false).unwrap();
     assert!(Editor::open(&e.export_noteful().unwrap()).is_ok());
 }
@@ -97,7 +91,6 @@ fn new_ink_near_the_edge_grows_the_canvas_in_one_undo_step() {
     assert!(e.view(0).unwrap()["size"][1].as_f64().unwrap() > 1500.);
     e.undo();
     assert_eq!(e.view(0).unwrap()["size"][1].as_f64().unwrap(), 1500.);
-    // Other notes never grow.
     let mut plain = Editor::open(crate::samples::BLANK).unwrap();
     assert!(!plain.grow_canvas_for(0, [10., 1e5, 10., 10.]).unwrap());
 }

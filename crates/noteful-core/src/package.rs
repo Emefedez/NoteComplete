@@ -15,7 +15,6 @@ pub struct Block {
     pub strokes: Option<Vec<Stroke>>,
     pub stroke_error: Option<Error>,
 }
-/// Borrowed archive bytes; raw resources and unsupported ink remain available.
 #[derive(Debug)]
 pub struct Package<'a> {
     data: &'a [u8],
@@ -127,7 +126,6 @@ impl<'a> Package<'a> {
                 stroke_error: None,
             });
         }
-        // Validate all extents before spending memory decoding overlapping ranges.
         let mut sorted: Vec<_> = blocks.iter().collect();
         sorted.sort_by_key(|b| b.offset);
         let mut end = 4;
@@ -173,7 +171,6 @@ impl<'a> Package<'a> {
             .find(|b| b.id == id)
             .map(|b| &self.data[b.offset..b.offset + b.size])
     }
-    /// Re-encode all decoded fields, preserving resource/ink bytes and physical order.
     pub fn rebuild(&self) -> Result<Vec<u8>> {
         let mut out = MAGIC.to_vec();
         let mut sorted: Vec<_> = self.blocks.iter().collect();
@@ -195,7 +192,6 @@ impl<'a> Package<'a> {
         out.extend(&self.data[self.data.len() - 16..]);
         Ok(out)
     }
-    /// Diagnostics for migration parity. Not a JavaScript-safe public document DTO.
     pub fn to_json(&self) -> Value {
         let blocks: Vec<_> = self
             .blocks
@@ -220,9 +216,6 @@ impl<'a> Package<'a> {
     }
 }
 
-/// Pictures other than JPEG and PNG that an iPad note may hold: HEIC/HEIF photos (an
-/// iPhone's camera), AVIF, WebP and GIF. M4A audio is also an ISO "ftyp" file: only the
-/// picture brands count here.
 pub(crate) fn picture_kind(raw: &[u8]) -> Option<&'static str> {
     if raw.len() >= 12 && &raw[4..8] == b"ftyp" {
         return match &raw[8..12] {
@@ -258,7 +251,6 @@ mod picture_kind_tests {
         assert_eq!(picture_kind(b"\0\0\0\x1cftypavif\0\0\0\0"), Some("avif"));
         assert_eq!(picture_kind(b"GIF89a\x01\0\x01\0"), Some("gif"));
         assert_eq!(picture_kind(b"RIFF\x10\0\0\0WEBPVP8 "), Some("webp"));
-        // M4A audio is an ftyp file too: not a picture.
         assert_eq!(picture_kind(b"\0\0\0\x20ftypM4A \0\0\0\0"), None);
         assert_eq!(picture_kind(b"\xff\xd8\xff"), None);
     }

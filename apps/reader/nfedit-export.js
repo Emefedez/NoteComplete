@@ -1,4 +1,3 @@
-// Resource selection helpers and modal dialog for exporting a filtered .nfedit project.
 
 export function formatBytes(bytes) {
   const n = Math.max(0, Number(bytes) || 0);
@@ -113,10 +112,6 @@ export function estimateExportBytes(breakdown = {}, options = {}) {
   return total;
 }
 
-/**
- * Opens `#nfeditExportDialog` with resource checkboxes + live sizes and resolves with
- * `ProjectExportOptions` (or `null` when cancelled).
- */
 export function chooseNfeditExport({ $, doc = globalThis.document, title = 'Note', breakdown, initialOptions = {}, actionLabel = 'Export .nfedit' }) {
   const dialog = $('nfeditExportDialog');
   if (!dialog) return Promise.resolve(toCoreExportOptions(initialOptions));

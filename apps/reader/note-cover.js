@@ -1,12 +1,7 @@
-// A note's own cover image, read with byte ranges instead of the whole archive.
-// Noteful stores the index at the end and names its first-page JPEG in n:/7/1,
-// usually right after the n: block, so a head and a tail read are normally enough.
 const HEAD = 256 * 1024, TAIL = 64 * 1024;
 const MAGIC = [0xaa, 0xbb, 0xcc, 0xde];
 const FIXED = { 1: 1, 2: 8, 3: 4, 4: 8, 0x11: 2, 0x12: 4, 0x13: 8, 0x14: 4, 0x20: 8, 0x21: 16, 0x23: 32 };
 
-// Just enough of the typed-field grammar (spec/noteful-v0.1.md) to walk the index
-// and note metadata; unknown types stop the walk instead of guessing.
 export function fields(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = new Map();
   let at = 0;
@@ -22,7 +17,7 @@ export function fields(bytes) {
         case 2: case 0x13: return Number(view.getBigUint64(start));
         case 3: return view.getFloat32(start);
         case 4: case 0x20: return view.getFloat64(start);
-        default: return null; // Pairs and rects are skipped; nothing here needs them.
+        default: return null;
       }
     }
     if (kind < 5 || kind > 7) throw Error(`Unknown type 0x${kind.toString(16)}`);
@@ -46,10 +41,6 @@ export function fields(bytes) {
   return out;
 }
 
-// The archive's index, from a head and a tail read: `index` (its fields), `keys` (block
-// names), `extent(id)` ([offset, length] of a block, or null) and `slice(start, length)`
-// (bytes from what was already read when possible, otherwise another ranged read).
-// `read(start, end)` returns bytes [start, end) and may be called concurrently.
 export async function noteIndex(read, size) {
   if (!(size >= 20)) throw Error('Not a Noteful archive');
   const tailStart = Math.max(0, size - TAIL);
@@ -81,8 +72,6 @@ export async function noteCover(read, size) {
   return mime ? { bytes: bytes.slice(), mime } : null;
 }
 
-// A .notecomp/.notepart file is a tar holding note.noteful: walk the 512-byte headers with
-// ranged reads to find that member, then read its cover in place. Null if not a tar or no note.
 export async function archiveCover(read, size) {
   const text = bytes => new TextDecoder().decode(bytes).replace(/\0.*$/s, '');
   for (let at = 0, members = 0; at + 512 <= size && members < 256; members++) {
@@ -101,15 +90,10 @@ export async function archiveCover(read, size) {
   return null;
 }
 
-// Local files read the same way through Blob.slice, without loading the archive.
 export function blobReader(blob) {
   return async (start, end) => new Uint8Array(await blob.slice(start, end).arrayBuffer());
 }
 
-// A Goodnotes or Notability notebook's own picture (thumbnail.jpg / thumbnail.png at its root,
-// or in its one folder when the notebook was zipped as a folder), read from the zip with ranged
-// reads: the end record, the central directory, then that one member. Null when the zip has no
-// notebook (index.notes.pb or noteBundle beside the picture) or no picture.
 const THUMBNAILS = ['thumbnail.jpg', 'thumbnail.jpeg', 'thumbnail.png'];
 const NOTEBOOK_MARKS = ['index.notes.pb', 'noteBundle'];
 export async function notebookCover(read, size) {
@@ -123,7 +107,6 @@ export async function notebookCover(read, size) {
   if (end < 0) return null;
   let count = t.getUint16(end + 10, true), dirSize = t.getUint32(end + 12, true), dirAt = t.getUint32(end + 16, true);
   if ((count === 0xffff || dirSize === 0xffffffff || dirAt === 0xffffffff) && end >= 20 && t.getUint32(end - 20, true) === 0x07064b50) {
-    // Zip64: the locator before the end record points at the zip64 end record.
     const at = Number(t.getBigUint64(end - 12, true));
     const z = view(await read(at, at + 56));
     if (z.getUint32(0, true) !== 0x06064b50) return null;
@@ -138,7 +121,6 @@ export async function notebookCover(read, size) {
     const extraLength = d.getUint16(at + 30, true), commentLength = d.getUint16(at + 32, true);
     let compressed = d.getUint32(at + 20, true), plain = d.getUint32(at + 24, true), local = d.getUint32(at + 42, true);
     const name = decoder.decode(dir.subarray(at + 46, at + 46 + nameLength));
-    // Zip64 sizes and offset, in that order, for the fields that are 0xffffffff.
     for (let e = at + 46 + nameLength, stop = e + extraLength; e + 4 <= stop;) {
       const id = d.getUint16(e, true), length = d.getUint16(e + 2, true);
       if (id === 1) {
@@ -170,8 +152,6 @@ export async function notebookCover(read, size) {
   return mime ? { bytes, mime } : null;
 }
 
-// A notebook's own picture kept as its cover until its first page is drawn (it is often the
-// notebook's coloured cover, not a page): marked in the data URL, which still loads as is.
 const NOTEBOOK_MARK = ';cover=notebook';
 export const markNotebookCover = (url) => String(url || '').replace(/^data:([^;,]+)/, `data:$1${NOTEBOOK_MARK}`);
 export const isNotebookCover = (url) => typeof url === 'string' && url.startsWith('data:') && url.slice(0, 64).includes(NOTEBOOK_MARK);

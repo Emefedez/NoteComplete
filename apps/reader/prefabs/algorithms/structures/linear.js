@@ -1,6 +1,3 @@
-// Queues, stacks, deques and priority queues: boxes in a row (a queue: front on the left; a
-// priority queue: in its order, each "key:prio") or a column (a stack: top first; "sized"
-// stacks are discs, as the towers of Hanoi). Items keep their ids, so they slide in and out.
 import { esc, markStyle, keyed, r1, show, FONT, MONO, textWidth } from './theme.js';
 
 const H = 30, GAP = 6, TOP = 4;
@@ -28,7 +25,6 @@ export function draw(snap, kind, { id, marks = {}, changes = [], c, hint: h = nu
     return [mark, markStyle(mark, c)];
   };
   if (kind === 'stack' && snap.sized) {
-    // Discs on a peg: the bottom of the stack at the foot.
     const peg = s.w / 2, foot = s.h - 6, unit = (s.w - 30) / Math.max(1, h?.max || Math.max(1, ...items.map((v) => +v || 1)));
     parts.push(`<rect x="${r1(peg - 3)}" y="6" width="6" height="${r1(foot - 6)}" rx="3" fill="${c.line}"/><rect x="4" y="${r1(foot)}" width="${r1(s.w - 8)}" height="5" rx="2" fill="${c.line}"/>`);
     items.forEach((v, i) => {
@@ -39,7 +35,6 @@ export function draw(snap, kind, { id, marks = {}, changes = [], c, hint: h = nu
     return { w: s.w, h: s.h, body: parts.join('') };
   }
   if (kind === 'stack') {
-    // Top first: the last item is drawn at the top of the column.
     const n = items.length;
     if (!n) parts.push(`<text x="4" y="22" font-family="${FONT}" font-size="12.5" fill="${c.muted}">empty</text>`);
     items.forEach((v, i) => {
@@ -50,7 +45,6 @@ export function draw(snap, kind, { id, marks = {}, changes = [], c, hint: h = nu
     if (n) parts.push(`<text x="${r1(w + 8)}" y="${TOP + 20}" font-family="${FONT}" font-size="11" fill="${c.muted}">← top</text>`);
     return { w: s.w, h: s.h, body: parts.join('') };
   }
-  // A row: the front (or the smallest priority) on the left.
   const left = kind === 'pq' ? 0 : 40;
   if (kind !== 'pq') parts.push(`<text x="0" y="${TOP + 19}" font-family="${FONT}" font-size="10.5" fill="${c.muted}">front</text>`);
   if (!items.length) parts.push(`<text x="${left + 4}" y="${TOP + 19}" font-family="${FONT}" font-size="12.5" fill="${c.muted}">empty</text>`);

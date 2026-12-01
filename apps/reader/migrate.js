@@ -1,12 +1,7 @@
-// Migrate content to file… (⋯ on a Recent note): for when two files are the same note
-// but the automatic match (Drive versions, content checksums) did not see it. Three steps
-// in one dialog: pick the note to move to, choose what to bring (copied; removing it from
-// the old note is a separate, unticked choice), then decide what happens to the old file.
 import { STUDY, studyCounts, carryStudy } from './versions.js';
 import { noteFingerprint } from './find.js';
 const $ = id => document.getElementById(id);
 
-// Removing from the old note empties those kinds there; everything else is left alone.
 export async function clearStudy(store, fingerprint, kinds) {
   for (const kind of kinds) await store.set('settings', `${kind}:${fingerprint}`, kind === 'notes' ? '' : []);
 }
@@ -87,7 +82,6 @@ export function migrator({ library, drive, status, refresh }) {
     } catch (error) { $('migrateStatus').textContent = error.message; }
   };
 
-  // Moving a file to Drive's trash asks for a second press, like other destructive actions.
   document.addEventListener('change', event => {
     if (event.target.name !== 'migrateOld') return;
     delete $('migrateFinish').dataset.armed;

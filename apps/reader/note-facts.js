@@ -1,8 +1,4 @@
-// Filterable facts about a note, read with byte ranges like its cover:
 import { TEXT_NAME, OFFICE_NAME, IMAGE_NAME, AUDIO_NAME, VIDEO_NAME } from './text-types.js';
-// title and recordings from the n: and d: blocks (d:/7/0: recordings with a
-// duration in tag 6), and Noteful tags from the editable sets (object kind 19,
-// names in payload tag 14) when those sets are small enough to fetch.
 import { fields, noteIndex } from './note-cover.js';
 
 const SET_BUDGET = 3 * 1024 * 1024;
@@ -22,7 +18,6 @@ export async function noteFacts(read, size) {
       if (Number.isFinite(seconds)) { facts.audio.count++; facts.audio.seconds += seconds; }
     }
   }
-  // Tags live on pages; fetch the editable sets only when they are small in total.
   const sets = (index.get(4) || []).map(extent).filter(Boolean);
   const total = sets.reduce((n, [, length]) => n + length, 0);
   if (total > SET_BUDGET) { facts.tags = null; return facts; }
@@ -42,9 +37,6 @@ export async function noteFacts(read, size) {
   return facts;
 }
 
-// Stackable filters: every active kind must match; selected tags must all be present.
-// File types, any combination; legacy .notepart/.notecomp/.notecomplete files still
-// appear normally when no type filter is selected.
 export const TYPES = {
   pdf: ['PDF', /\.pdf$/i],
   html: ['HTML', /\.html?$/i],
@@ -54,7 +46,6 @@ export const TYPES = {
   audio: ['Audio', AUDIO_NAME],
   video: ['Video', VIDEO_NAME],
   noteful: ['Noteful', /\.noteful$/i],
-  // NoteComplete's own editable notebooks (projects).
   nfedit: ['NoteComplete (.nfedit)', /\.nfedit$/i],
 };
 export const typeOf = name => Object.keys(TYPES).find(k => TYPES[k][1].test(name || '')) || '';
@@ -70,7 +61,6 @@ export function matches(note, filters) {
 }
 export const SIZES = { small: ['Under 10 MB', 0, 10e6], medium: ['10–100 MB', 10e6, 100e6], large: ['Over 100 MB', 100e6, Infinity] };
 const inSize = (bytes, key) => Number.isFinite(Number(bytes)) && Number(bytes) >= SIZES[key][1] && Number(bytes) < SIZES[key][2];
-// Sorting: natural A–Z by default ("Tema 2" before "Tema 10").
 export const SORTS = { name: 'A – Z', opened: 'Last opened', favourites: 'Favorites first', newest: 'Newest', oldest: 'Oldest', largest: 'Largest', smallest: 'Smallest' };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 export function compareNotes(sort = 'name') {

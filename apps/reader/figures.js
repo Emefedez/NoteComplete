@@ -1,8 +1,3 @@
-// Graphs, tables, prefabs and UML diagrams on the page: inserting them (Insert menu, a box
-// dragged with the Shapes tool, the math keypad), opening their editors (one at a time),
-// placing what an editor returns, editing or resizing one already there, and the window
-// of kept exercise references. They are drawn as ordinary items, parts of one object
-// (part.rs), so any of it selects all of it. app.js wires it in with figureInserts().
 import { rgbaOf } from "./text-box.js";
 import { graphItems } from "./graph.js";
 import { tableItems, tableNaturalSize, tableSpec } from "./table.js";
@@ -19,18 +14,12 @@ import { savedUmlView } from "./uml.js";
 import { findElementForCandidate, findElementForUml, formatOccurrenceLabel, otherOccurrences } from "./project-model.js";
 
 export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, closeMenus, drawPlantuml, ensureEditableLayer, importImages, library, openBlankNoteForPrefab, pageCanvas, projectModel = null, selection, status, textBox, app }) {
-  // Graphs and tables (graph.js, table.js, compound-dialogs.js): drawn as ordinary items, parts
-  // of one object (part.rs) so that any of it selects all of it and its editor brings back
-  // what it is. Insert → Graph or Table, a box dragged with the Shapes tool's Graph or Table,
-  // or the math keypad's graph key; Edit graph / Edit table on the selected object.
   const COMPOUND_SIZE = { graph: [420, 300], table: [360, 132] };
   const compoundId = (kind) => `${kind[0]}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const penStyle = () => { const pen = { ...TOOL_DEFAULTS.draw, ...app.toolPrefs.draw }; return { rgba: [...rgbaOf(pen.color).slice(0, 3), 1], width: Number(pen.width) || 2 }; };
   function compoundItems(kind, box, spec, id = compoundId(kind)) {
     return kind === "graph" ? graphItems(box, spec, { ...penStyle(), layer: app.activeLayer, id }) : tableItems(box, spec, { layer: app.activeLayer, id });
   }
-  // A box on the page for a new graph or table: centred on `at` (or the middle of the view),
-  // inside the page with room for a graph's axis names past its edges.
   function compoundBox(p, kind, box = null, size = COMPOUND_SIZE[kind]) {
     if (box && box[2] >= 40 && box[3] >= 30) return box;
     const [w, h] = [Math.min(size[0], p.size[0] - 60), size[1]];
@@ -43,8 +32,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     }
     return [Math.max(20, Math.min(x, p.size[0] - w - 40)), Math.max(30, Math.min(y, p.size[1] - h - 30)), w, h];
   }
-  // The editor for a new graph or table, then the object in `box` (one undo step).
-  // If no document is open, edits first and opens a fresh note once accepted.
   async function insertCompound(p, kind, box = null, spec = {}) {
     const startedEmpty = !app.doc;
     if (startedEmpty ? !canReplace() : (!p || !ensureEditableLayer())) return false;
@@ -56,15 +43,12 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       if (!p || !ensureEditableLayer()) return false;
     }
     let items;
-    // A table as tall as its rows need (fit rows, a row per line of text), within the page.
     const size = kind === "table" ? ((w, h) => [w, Math.min(h, p.size[1] - 60)])(...tableNaturalSize(chosen)) : undefined;
     try { items = compoundItems(kind, compoundBox(p, kind, box, size), chosen); } catch (e) { return status(e.message, true), false; }
     await action("drawMany", { page: p.index, lines: items.lines, images: items.images });
     status(`${kind === "graph" ? "Graph" : "Table"} inserted. Select it to move it, resize it or edit it again; one undo removes it.`);
     return true;
   }
-  // Place a pre-populated Table prefab directly onto the page (e.g. from an AI chat table)
-  // without opening the modal editor first; still fully editable via Select → Edit table.
   async function placeTableDirect(p, spec = {}, box = null) {
     const startedEmpty = !app.doc;
     if (startedEmpty ? !canReplace() : (!p || !ensureEditableLayer())) return false;
@@ -80,19 +64,12 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     status("Table pasted as prefab. Select it to move, resize, or edit; one undo removes it.");
     return true;
   }
-  // The editor of a graph or table: its module's (prefabs/graph, prefabs/table: a movable window
-  // over the page, compound-dialogs.js), or the editor.js of a module put in their place.
   async function compoundEditor(kind, spec = {}, editing = false) {
     const { editor } = editorOf({ module: kind });
     if (editor === "module") return openFigureEditor({ module: kind, ...spec }, { editing });
     return (editor || kind) === "table" ? editTable({ spec, editing }) : editGraph({ spec, editing, rgba: penStyle().rgba, keypad: textBox.mathKeys });
   }
   $("insertGraph").onclick = () => insertPrefab(app.panels[app.page]);
-  // Prefabs (prefabs.js): the picker, then a graph or table's own editor, or an exam figure's.
-  // `box`: dragged with the Shapes tool's Prefab, or null for the middle of the view.
-  // `choice`: a PREFABS entry already chosen (a recent one), or null for the picker.
-  // One picker or figure editor at a time: on a slow first load, more taps on Insert prefab (or
-  // a card) opened one over another, and the ones under the last were left without a way out.
   let figureOpen = false;
   const figureIsOpen = () => figureOpen;
   async function oneFigure(open) {
@@ -119,7 +96,7 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       const { parsePlantUml, layoutFromPlantuml } = await import("./uml-plantuml.js");
       const parsed = parsePlantUml(text);
       if (!parsed.laidOut) {
-        try { const drawn = await drawPlantuml(text); if (drawn?.svg) layoutFromPlantuml(parsed.model, drawn.svg); } catch { /* Auto-laid-out fallback. */ }
+        try { const drawn = await drawPlantuml(text); if (drawn?.svg) layoutFromPlantuml(parsed.model, drawn.svg); } catch {   }
       }
       if (parsed.preamble.length) parsed.model.preamble = parsed.preamble;
       if (!parsed.model.name && fileName) parsed.model.name = fileName.replace(/\.[^.]+$/, "");
@@ -148,7 +125,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
         if (done) status(`${prefabName(spec)} inserted. Right-click it, hold it, or tap its ⋯ to edit it again; one undo removes it.`);
         return done;
       } catch (e) {
-        // Non-editable PlantUML diagrams (activity, sequence, state…) insert as a rendered picture.
         if (/picture/i.test(e.message) && /@startuml/i.test(choice.text)) {
           const res = await drawPlantuml(choice.text);
           if (res?.svg) {
@@ -165,8 +141,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     if (choice.kind !== "prefab" && choice.kind !== "uml") return insertCompound(p, choice.kind, box);
     if (!startedEmpty && !ensureEditableLayer()) return false;
     const note = app.epoch;
-    // A card of a type module draws a type another module owns: its spec names its own module,
-    // so that it edits in that module's base editor (and keeps its name) from the start.
     const start = choice.module && choice.spec && !choice.spec.module && moduleOf(choice.spec)?.manifest.id !== choice.module ? { module: choice.module, ...choice.spec } : choice.spec;
     const spec = await figureEditor(start);
     if (!spec || !sameNote(note, startedEmpty)) return false;
@@ -179,11 +153,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     if (done) await placeQueued(p); else queuedFigures.length = 0;
     return done;
   }
-  // The editor of a prefab's figure: the diagram editor for UML and node graphs, the chart
-  // editor (chart-editor.js) for process states, CPU timelines, charts and plots, and the JSON
-  // one for the rest or when asked (`mode` "json"). `mode` "answer" fills an exercise in.
-  // Snippets kept from the Grab tool (Keep for exercises), shown while filling a figure in; for
-  // this session only.
   const exerciseRefs = [];
   let keptRefsWin = null;
   function syncKeptRefsUi() {
@@ -280,22 +249,16 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
   }
   if ($("keptRefsOpen")) $("keptRefsOpen").onclick = () => { closeMenus(); openExerciseRefsWindow(); };
   if ($("keptRefsPill")) $("keptRefsPill").onclick = () => openExerciseRefsWindow();
-  // The menu bar stays usable over the editors: if another note was opened (or this one closed)
-  // meanwhile, what the editor returns is not put on it.
   function sameNote(note, startedEmpty = false) {
     if (startedEmpty ? (!app.doc && note === app.epoch) : (app.doc && note === app.epoch)) return true;
     status("Another note was opened while the editor was open; nothing was changed.", true);
     return false;
   }
-  // A module loaded the first time an editor opens can take a while on a tablet: past a
-  // moment, a toast says it is on its way (and goes once it is there).
   async function loading(promise, text = "Opening the editor…") {
     let shown = false;
     const timer = setTimeout(() => { shown = true; status(text); clearTimeout(app.statusTimer); }, 350);
     try { return await promise; } finally { clearTimeout(timer); if (shown) status(""); }
   }
-  // Figures a module's editor asked to add besides its own (host.insert): each opens in its
-  // editor, then goes on the page `p` (its own undo step), once the first one is placed.
   const queuedFigures = [];
   async function placeQueued(p) {
     const list = queuedFigures.splice(0);
@@ -310,9 +273,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     return oneFigure(() => openFigureEditor(spec, options));
   }
   async function openFigureEditor(spec, { editing = false, mode = "author", references = [], project = null, workspace = null } = {}) {
-    // The editor its module's manifest names (prefab-registry.js editorOf): its own editor.js,
-    // the chart or diagram editor, a window, or the JSON one; a type module edits in its base.
-    // A manifest that names none: chosen by the spec's type, as before modules.
     const { editor, module: owner } = editorOf(spec);
     const keepModule = (result) => (result && spec?.module && result.module !== spec.module ? { ...result, module: spec.module } : result);
     if (editor === "module") {
@@ -339,12 +299,8 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
         return null;
       }
     }
-    // The chart module's figures the chart editor does not paint (custom SVG), and the rest.
     return keepModule(await editPrefab({ spec, editing }));
   }
-  // "To look at" in the chart editors: another note's pages as pictures. The note opens in an
-  // engine worker of its own (the open note's stays as it is), its pages are drawn like the
-  // page snapshots (pageCanvas), and the worker goes away again.
   async function notePages(file, maxPages = 20) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const kind = fileKind(file.name, bytes);
@@ -366,7 +322,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       side.close();
     }
   }
-  // Recent notes the editor can show: the ones this device can read without a download.
   async function recentReferenceNotes() {
     const entries = await library.recent(30).catch(() => []);
     return entries
@@ -380,22 +335,18 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
         },
       }));
   }
-  // The UML diagram editor (uml-editor.js), loaded the first time it is needed.
   function umlEditor(spec, editing = false, workspace = null, project = null) {
     return oneFigure(() => openUmlEditor(spec, editing, project, workspace));
   }
   async function openUmlEditor(spec, editing = false, project = null, workspace = null) {
     try {
       const { openUmlEditor: open } = await loading(import("./uml-editor.js"));
-      // A new diagram opens in the view chosen in Insert prefab (drawing, PlantUML or both).
       return await open(spec, { editing, view: editing ? null : savedUmlView(), markdown: (text) => call("markdownHtml", { text }), draw: drawPlantuml, project, ...(workspace ? { workspace, key: workspace.key } : {}) });
     } catch (e) {
       status(`The diagram editor could not open: ${e.message}`, true);
       return null;
     }
   }
-  // An exam figure drawn into `box` (its width kept, its height from the figure), or a new box;
-  // `replace`: the items of the prefab it replaces, in the same undo step.
   async function placePrefab(p, spec, box = null, replace = null, id = undefined) {
     const missingMsg = missingPackMessage(spec);
     if (missingMsg) {
@@ -406,8 +357,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     let at;
     if (box && box[2] >= 40) at = [box[0], box[1], box[2], box[2] * aspect];
     else {
-      // A tap (no box dragged) places it from that point; nothing, in the middle of the view.
-      // A UML diagram keeps its own size (its units are the page's), when it fits.
       const natural = spec?.type === "uml" || spec?.type === "stickynote" ? prefabSvg(spec)?.width || (spec?.type === "stickynote" ? 256 : 440) : 440;
       const w = Math.min(natural, p.size[0] - 60, (p.size[1] - 60) / aspect), h = w * aspect;
       at = box ? [Math.max(20, Math.min(box[0], p.size[0] - w - 20)), Math.max(20, Math.min(box[1], p.size[1] - h - 20)), w, h] : compoundBox(p, "graph", null, [w, h]);
@@ -424,7 +373,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     }
   }
   $("insertTable").onclick = () => insertCompound(app.panels[app.page], "table");
-  // A UML diagram straight away (the picker's UML cards do the same): a class diagram to start.
   async function insertUml(p, box = null, diagram = "class") {
     const startedEmpty = !app.doc;
     if (app.editing || (startedEmpty ? !canReplace() : (!p || !ensureEditableLayer()))) return false;
@@ -449,18 +397,14 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     return done;
   }
   $("insertUml").onclick = () => insertUml(app.panels[app.page]);
-  // The editor on a page of its own (a window of its own in the desktop app).
   $("openUmlPage").onclick = () => { if (!window.open("./uml.html", "_blank")) status("The UML editor page could not open here; it is at uml.html next to the app.", true); };
   $("openChartsPage").onclick = () => { if (!window.open("./charts.html", "_blank")) status("The chart editor page could not open here; it is at charts.html next to the app.", true); };
-  // The box a graph or table has now: its frame's (moved or resized since it was drawn).
   async function compoundFrame(item) {
     const c = item.compound, info = await call("selection", { page: item.page, itemId: c.frame });
     const [x, y, w, h] = info.bounds, a = info.adjustment, pad = info.base_width / 2;
     const cw = (w - 2 * pad) * a.scale[0], ch = (h - 2 * pad) * a.scale[1], cx = x + w / 2 + a.translation[0], cy = y + h / 2 + a.translation[1];
     return [cx - cw / 2, cy - ch / 2, cw, ch];
   }
-  // A table given rows, columns or lines of text in its editor grows by as much (and shrinks when
-  // they go), from where it is, at the size it was given; kept inside the page.
   function tableGrown(page, kind, box, before, after) {
     if (kind !== "table") return box;
     const [w0, h0] = tableNaturalSize(before), [w1, h1] = tableNaturalSize(after), size = app.panels[page]?.size;
@@ -469,8 +413,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     if (size) { nw = Math.min(nw, Math.max(w, size[0] - x - 10)); nh = Math.min(nh, Math.max(h, size[1] - y - 10)); }
     return [x, y, Math.max(40, nw), Math.max(20, nh)];
   }
-  // Build a project connectivity context for UML / Textual Analysis editors ("Show in…",
-  // "Rename everywhere…", and focusElementId on jump).
   function makeEditorProject(spec, partId, focusElementId, state) {
     if (!projectModel || (spec?.type !== "uml" && spec?.type !== "textual-analysis")) return null;
     const isUml = spec.type === "uml";
@@ -548,11 +490,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       },
     };
   }
-  // Workspace tabs in the UML editor (uml-workspace.js): the note's other UML diagrams can be
-  // opened beside the one being edited, as in Visual Paradigm. Which tabs were open is kept for
-  // the note while it stays open. After Apply, `applyPending(page, near)` draws the other changed
-  // diagrams where they are and puts new ones on `page`, under the box `near` when given (each
-  // its own undo step).
   const umlTabs = { epoch: null, keys: [] };
   async function umlWorkspace(self, projState = { pendingJump: null, pendingRenames: [] }) {
     if (!app.doc || !projectModel) return null;
@@ -578,7 +515,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
         }
         pending = { changes: [], added: [] };
         if (n) status(`${n + 1} diagrams changed or added. Each has its own undo step.`);
-        // A new diagram has no edit of its own to follow (editCompound does this for one that does).
         if (!self) {
           for (const r of projState.pendingRenames.splice(0)) await projectModel?.applyRename?.(r.modelId, r.newName, { excludePartId: r.excludePartId });
           if (projState.pendingJump) await projectModel?.jumpTo?.(projState.pendingJump);
@@ -586,23 +522,21 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       },
     };
   }
-  // Edit graph / Edit table: its editor with what it is, then drawn again where it is now.
   async function editCompound(item, mode = "author", { focusElementId = null } = {}) {
     const c = item?.compound;
     if (!c || !app.doc) return;
     let spec = {};
-    try { spec = JSON.parse(c.spec || "{}"); } catch { /* Drawn again from the defaults. */ }
+    try { spec = JSON.parse(c.spec || "{}"); } catch {   }
     if (c.kind === "prefab") {
       const missing = missingPackFor(spec);
       if (missing && !(await oneFigure(() => askReinstallPack(missing)))) return;
-      // Filling in: the page the exercise is on, to read its statement beside the canvas.
       let references = [];
       if (mode === "answer") {
         try {
           const { canvas } = await pageCanvas(item.page, 1400);
           references = [{ name: `Page ${item.page + 1}`, src: canvas.toDataURL("image/jpeg", 0.85), kind: "image" }];
           canvas.width = canvas.height = 0;
-        } catch { /* The editor opens without it. */ }
+        } catch {   }
       }
       if (projectModel && (spec?.type === "uml" || spec?.type === "textual-analysis")) {
         await projectModel.ensureLoaded?.();
@@ -635,15 +569,11 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     const chosen = await oneFigure(() => compoundEditor(c.kind, spec, true));
     if (!chosen || !sameNote(note)) return;
     let items;
-    // The page stayed usable behind the window: it may have been moved, or deleted meanwhile.
     try { items = compoundItems(c.kind, tableGrown(item.page, c.kind, await compoundFrame(item), spec, chosen), chosen, c.id); } catch (e) { return status(e.message, true); }
     selection.clear();
     await action("drawMany", { page: item.page, replace: c.items, lines: items.lines, images: items.images });
     status(`${c.kind === "graph" ? "Graph" : "Table"} changed. One undo brings back the one before.`);
   }
-  // A graph, table or prefab resized with Select: drawn again into the box it was given, from
-  // what it is (its spec), so text and lines stay sharp at any size, in one undo step. A prefab
-  // keeps its own proportions (its width decides); a graph or table takes the box as it is.
   async function redrawResized(item, adjustment) {
     const c = item.compound, p = app.panels[item.page];
     if (!c || !p || !app.doc) return false;
@@ -666,8 +596,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
         targetW = Math.max(40, fw * scale);
         targetH = Math.max(20, targetW * aspect);
       }
-      // Anchored as the drag scaled the frame (its offset from the item's centre scales too), so
-      // a graph whose labels stick out of its frame does not jump on each resize.
       const box = [cx + (fx - cx) * (targetW / Math.max(1, fw)) + tx, cy + (fy - cy) * (targetH / Math.max(1, fh)) + ty, targetW, targetH];
       selection.clear();
       if (c.kind === "prefab") {
@@ -676,7 +604,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
         const items = compoundItems(c.kind, box, spec, c.id);
         await action("drawMany", { page: item.page, replace: c.items, lines: items.lines, images: items.images });
       }
-      // Still selected, as it was.
       const again = await pickWhole({ page: item.page, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2, tolerance: 4 }).catch(() => null);
       if (again?.compound?.id === c.id) selection.show(again);
       return true;
@@ -685,15 +612,11 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       return false;
     }
   }
-  // Any part picked selects the whole graph or table: a group of its parts, with what it is.
   async function pickWhole(args) {
     const item = await call("pick", args);
     const parts = app.panels[args.page]?.view?.parts;
     let part = item && parts?.find((q) => q.item === item.id);
     if (!part && parts?.length && Number.isFinite(args.x) && Number.isFinite(args.y)) {
-      // A click beside the drawn parts but inside a figure's frame: the frames asked for together
-      // (one round trip's wait, not one per figure), the topmost hit wins.
-      // A figure drawn under the item found (a photo laid over a graph) is not it: the item wins.
       const render = app.panels[args.page]?.render;
       const el = (id) => render?.querySelector(`[data-item="${CSS.escape(String(id))}"]`);
       const found = item && el(item.id);
@@ -729,7 +652,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
       compound: { id: part.id, kind: part.kind, spec: frame?.spec, frame: frame?.item ?? own[0].item, items: own.map((q) => q.item) },
     };
   }
-  // Find a prefab on `pageIndex` by its `partId` and return its compound selection object.
   async function prefabCompoundByPart(pageIndex, partId) {
     const p = app.panels[pageIndex];
     if (!p || !app.doc) return null;
@@ -759,9 +681,6 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     const frame = await compoundFrame(item);
     return placePrefab(p, newSpec, frame, item.compound.items, partId);
   }
-  // A figure for a Markdown editor (markdown-prefab.js): chosen in the picker and set in its
-  // editor, but not placed on a page. Resolves with { spec }, { kind: "table" } (Markdown has
-  // its own tables), or null. The function graph is an ink object of a page: not offered.
   async function chooseFigureSpec() {
     const choice = await oneFigure(() => choosePrefab({ only: (c) => c.kind === "prefab" || c.kind === "uml" || c.kind === "table", markdownTables: true }));
     if (!choice) return null;
@@ -777,8 +696,7 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     }
     notePrefabUsed(choice.id);
     if (choice.kind === "table") {
-      if (choice.tableFlavour !== "prefab") return { kind: "table" }; // plain GFM, as before
-      // Still inside oneFigure: do not call figureEditor() here (it would be blocked).
+      if (choice.tableFlavour !== "prefab") return { kind: "table" };
       const spec = await oneFigure(() => editTable({ spec: tableSpec(), editing: false }));
       return spec ? { spec: { module: "table", ...spec } } : null;
     }

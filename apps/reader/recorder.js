@@ -1,13 +1,8 @@
-// Audio and lightweight edit-history animations added in NoteComplete: recorded here
-// or imported audio files, kept per note in the library's settings store
-// (`recordings:<fingerprint>`, carried to newer versions like study material, see
-// versions.js) and written into .nfedit files by the core.
 const MAX_IMPORT = 500 * 1024 * 1024;
 
 export const AUDIO_TYPES = 'audio/*,.m4a,.mp3,.wav,.ogg,.oga,.opus,.webm,.flac,.caf,.aac';
 export const ANIMATION_MIME = 'application/vnd.notecomplete.animation+json';
 
-// The first format this engine can record; Chromium records WebM/Opus, Safari MP4.
 export function recordingMime(supported = t => globalThis.MediaRecorder?.isTypeSupported?.(t)) {
   return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => supported(t)) || '';
 }
@@ -32,13 +27,11 @@ export function animationTitle(created, locale = 'en') {
 
 export const clock = s => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 
-// Recordings that came with an opened project file, added to the kept ones once (by id).
 export function mergeAdded(kept, incoming) {
   const ids = new Set(kept.map(a => a.id));
   return [...kept, ...incoming.filter(a => a?.id && !ids.has(a.id))];
 }
 
-// The layout the core reads: bytes one after another, metadata in the same order.
 export async function packAdded(list) {
   const parts = await Promise.all(list.map(async a => new Uint8Array(await a.blob.arrayBuffer())));
   const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -72,13 +65,10 @@ export function addedAudio({ store, now = () => Date.now() }) {
   }
   async function add(fp, entry) { await update(fp, (current) => [...current, entry]); return entry; }
 
-  // Recording: bound to the note it started on, so switching notes mid-take still saves it there.
   async function start() {
     if (recorder) return;
     const fp = fingerprint, opened = generation;
     if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) throw Error('This device cannot record audio here.');
-    // Raw audio is best for transcribing, but a browser that does not know those settings (Safari
-    // on an iPad has refused them) is asked again with none; a refusal by the user is final.
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } })
       .catch(error => (['NotAllowedError', 'SecurityError', 'NotFoundError'].includes(error.name) ? Promise.reject(error) : navigator.mediaDevices.getUserMedia({ audio: true })));
     if (opened !== generation) {
@@ -86,7 +76,6 @@ export function addedAudio({ store, now = () => Date.now() }) {
       throw new DOMException('The document changed before recording started.', 'AbortError');
     }
     const mime = recordingMime();
-    // The same for the recorder: a type or bit rate it rejects falls back to its own choice.
     let media;
     try { media = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : {}); }
     catch {

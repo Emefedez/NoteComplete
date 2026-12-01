@@ -1,14 +1,8 @@
-// Text documents as study material. A text file has no pages, so flashcards,
-// quizzes and Ask AI work on numbered sections instead: the text split at
-// headings and blank lines into parts of a few thousand characters. Quizzes
-// cite a short quote, found again in the rendered text to scroll to it.
 
 const SIZE = 3500;
 
-// [{ start, end }] offsets into the text; always at least one section.
 export function textSections(text, size = SIZE) {
   const blocks = [];
-  // Blocks: runs of non-blank lines; a Markdown heading always starts one.
   let at = 0, start = -1;
   for (const line of text.split('\n')) {
     const end = at + line.length;
@@ -18,7 +12,6 @@ export function textSections(text, size = SIZE) {
     at = end + 1;
   }
   if (start >= 0) blocks.push({ start, end: text.length });
-  // Pack blocks up to `size`; a heading starts a new section once the current one is half full.
   const sections = [];
   let current = null;
   for (const block of blocks) {
@@ -31,7 +24,6 @@ export function textSections(text, size = SIZE) {
   if (current) sections.push(current);
   return sections.length ? sections : [{ start: 0, end: text.length }];
 }
-// A block longer than `size` cut at the last whitespace before each limit.
 function split(text, { start, end }, size) {
   const out = [];
   while (end - start > size) {
@@ -45,8 +37,6 @@ function split(text, { start, end }, size) {
   return out;
 }
 
-// Text compared without Markdown marks, case or spacing, so a quote from the
-// source is found in the rendered page (and the other way round).
 const SKIP = /[\s*_`#>|~\\[\]]/;
 export function normalize(text) {
   let out = '', space = false;
@@ -58,8 +48,6 @@ export function normalize(text) {
   }
   return out;
 }
-// Where a passage is in a list of text chunks (the rendered text nodes):
-// { from: [chunk, offset], to: [chunk, offset] }, or null.
 export function findPassage(chunks, passage) {
   const flat = [], map = [];
   let space = false;
@@ -74,8 +62,6 @@ export function findPassage(chunks, passage) {
   });
   const hay = flat.join(''), needle = normalize(passage);
   if (!needle) return null;
-  // The whole passage, else its first words (rendered links, formulas and the
-  // like change the rest).
   for (const n of [needle, needle.split(' ').slice(0, 8).join(' '), needle.split(' ').slice(0, 4).join(' ')]) {
     const at = n.length >= 3 ? hay.indexOf(n) : -1;
     if (at < 0) continue;
@@ -85,7 +71,6 @@ export function findPassage(chunks, passage) {
   return null;
 }
 
-// The open text document as study material for study.js, quiz.js and chat.js.
 export function textStudy({ body, text, selectionLimit = 4000 }) {
   let cache = { text: null, sections: [] };
   const sections = () => {
@@ -112,14 +97,12 @@ export function textStudy({ body, text, selectionLimit = 4000 }) {
   function scrollToFraction(fraction) {
     body.scrollTop = fraction * Math.max(0, body.scrollHeight - body.clientHeight);
   }
-  // Typing in Ask AI moves the selection out of the document: the last one made in it counts.
   let picked = '';
   body.ownerDocument.addEventListener('selectionchange', () => {
     const selection = body.ownerDocument.getSelection();
     if (!selection || !body.contains(selection.anchorNode)) return;
     picked = selection.isCollapsed ? '' : selection.toString().trim().slice(0, selectionLimit);
   });
-  // A passage marked for a moment with the CSS highlight API (no DOM changes).
   let clearMark = 0;
   function mark(range) {
     if (!globalThis.CSS?.highlights || typeof Highlight === 'undefined') return;
@@ -129,9 +112,7 @@ export function textStudy({ body, text, selectionLimit = 4000 }) {
   }
   return {
     get count() { return sections().length; },
-    // What the AI reads of a section, in the shape Find gives for note pages.
     sectionText: i => ({ document: chunk(i) }),
-    // The section at the reading point (a third down the view).
     current() {
       const list = sections(), total = cache.text.length || 1, nodes = textNodes();
       let fraction = (body.scrollTop + body.clientHeight / 3) / Math.max(1, body.scrollHeight);
@@ -143,7 +124,6 @@ export function textStudy({ body, text, selectionLimit = 4000 }) {
       const at = Math.min(total - 1, Math.max(0, fraction * total)), index = list.findIndex(s => at < s.end);
       return index >= 0 ? index : list.length - 1;
     },
-    // Scroll to a section, or to a quote inside it and mark it.
     jump(i, quote = '') {
       if (body.hidden) return false;
       const nodes = textNodes(), chunks = nodes.map(n => n.data);
@@ -158,7 +138,6 @@ export function textStudy({ body, text, selectionLimit = 4000 }) {
       if (s) scrollToFraction(s.start / Math.max(1, cache.text.length));
       return Boolean(s);
     },
-    // Text selected in the document, for Ask AI (kept while the question is typed).
     selected: () => picked,
     forget() { picked = ''; },
   };

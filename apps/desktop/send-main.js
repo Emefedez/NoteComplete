@@ -1,11 +1,3 @@
-// The main process's side of NoteComplete Send (send-hub.js): what each tab shows (its reader
-// reports it), the Recent notebooks, and handing sent files to the right tab:
-//   'tab:<id>'   that tab, brought to the front;
-//   'path:<file>' the tab that has the file open, or a new tab that opens it first (its reader
-//                collects the files with send:take once the file is open);
-//   'pick'       the front tab's reader asks which notebook (send:pick), then routes them.
-// Each delivery waits for the reader's send:done (what it did with the files) to answer the
-// extension.
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -19,11 +11,11 @@ export function sendMain({ app, ipcMain, guarded, shell, windows, views, tabs, a
   const userData = app.getPath('userData');
   const socketPath = sendSocketPath(userData);
   const targetsFile = path.join(userData, 'send-targets.json');
-  const states = new Map(); // tab id → { kind, title, path }
+  const states = new Map();
   let recent = [];
-  let lastFocused = null; // window id: when the browser has the focus, no app window is focused
-  const pending = new Map(); // token → { files, resolve, timer }
-  const queued = new Map(); // tab id → [token] waiting for the tab's file to open
+  let lastFocused = null;
+  const pending = new Map();
+  const queued = new Map();
 
   const launch = process.env.APPIMAGE ? [process.env.APPIMAGE] : app.isPackaged ? [process.execPath] : [process.execPath, app.getAppPath()];
   const installer = browserSend({
@@ -53,7 +45,6 @@ export function sendMain({ app, ipcMain, guarded, shell, windows, views, tabs, a
     bringToFront(win, id);
     view.webContents.send('send:files', payload(token, { ...extra, here: `tab:${id}` }));
   }
-  // Routes the files of `token` to `target`; throws when it cannot.
   function route(token, target) {
     if (!target) target = targets().default || 'pick';
     if (target.startsWith('tab:')) return sendToTab(Number(target.slice(4)), token);
@@ -110,7 +101,6 @@ export function sendMain({ app, ipcMain, guarded, shell, windows, views, tabs, a
     hub.changed();
     keepRecent();
   }));
-  // The files queued for this tab (sent to a notebook it was opened for, or to pick in it).
   ipcMain.handle('send:take', guarded((event) => {
     const tokens = queued.get(event.sender.id) || [];
     queued.delete(event.sender.id);
@@ -130,14 +120,12 @@ export function sendMain({ app, ipcMain, guarded, shell, windows, views, tabs, a
   ipcMain.handle('browserSend:uninstall', guarded(() => installer.uninstall()));
   ipcMain.handle('browserSend:openFolder', guarded(async () => { const error = await shell.openPath(installer.extensionDir); return { ok: !error, error }; }));
   ipcMain.handle('browserSend:openBrowserPage', guarded(async () => {
-    // chrome://extensions cannot be opened from outside the browser; the wizard tells the person.
     return { ok: true, url: 'chrome://extensions' };
   }));
 
   return {
     async start() {
       try { await hub.start(); } catch (e) { console.warn('NoteComplete Send socket:', e.message); return; }
-      // The helper keeps the path of the executable: after an update moved it, write it again.
       installer.status().then((s) => { if (s.browsers.length) installer.refreshHost().catch(() => {}); }).catch(() => {});
     },
     stop: () => hub.stop(),

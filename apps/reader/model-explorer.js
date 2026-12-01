@@ -1,7 +1,3 @@
-// Model Explorer side panel (Visual Paradigm-style): tree of model elements across every UML
-// diagram and Textual Analysis prefab in the open note, grouped by Candidate Items folders,
-// element kinds, and Diagrams. Clicking an occurrence jumps to that page and opens the prefab;
-// right-clicking offers Jump to…, Rename everywhere…, and Show occurrences.
 import { DIAGRAMS } from './uml.js';
 import { icon } from './icons.js';
 import { openContextMenu } from './context-menu.js';
@@ -20,7 +16,6 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 
-// Crisp 14x14 kind glyph matching UML & Textual Analysis visual language.
 function kindGlyph(kind) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
@@ -46,8 +41,6 @@ function kindGlyph(kind) {
   return svg;
 }
 
-// Modal dialog: "Rename everywhere…" (from Model Explorer or context menu).
-// Resolves to `{ name, scope: 'everywhere' }` or null if cancelled.
 export function promptRenameEverywhere({ element, oldName, occurrenceCount = 1, host = null } = {}) {
   const currentName = oldName ?? element?.name ?? '';
   const count = occurrenceCount || element?.occurrences?.length || 1;
@@ -100,8 +93,6 @@ export function promptRenameEverywhere({ element, oldName, occurrenceCount = 1, 
   });
 }
 
-// Modal dialog shown when renaming an element inside an editor that also appears in other diagrams.
-// Resolves to `'everywhere'` or `'here'`.
 export function askRenameScope({ oldName, newName, otherCount = 1, otherLabels = [], host = null } = {}) {
   return new Promise((resolve) => {
     const dialog = el('dialog', { className: 'me-dialog nc-modal', ariaLabel: 'Rename across project' });
@@ -138,12 +129,11 @@ export function askRenameScope({ oldName, newName, otherCount = 1, otherLabels =
   });
 }
 
-// Mount the Model Explorer inside `panelEl` (e.g. `<aside id="modelExplorerPanel">`).
 export function createModelExplorer(panelEl, { onJump = null, onRename = null, onRefresh = null, onClose = null } = {}) {
   let currentModel = { diagrams: [], elements: [], byId: new Map(), byDiagram: new Map() };
   let filter = '';
-  const expanded = new Set(); // modelIds expanded to show occurrences
-  const collapsedSections = new Set(); // section keys collapsed by user
+  const expanded = new Set();
+  const collapsedSections = new Set();
 
   const refreshBtn = el('button', { type: 'button', className: 'icon-button', ariaLabel: 'Refresh model', title: 'Refresh Model Explorer' }, icon('restart'));
   refreshBtn.onclick = () => onRefresh?.();
@@ -300,7 +290,6 @@ export function createModelExplorer(panelEl, { onJump = null, onRename = null, o
     const tree = modelTree(currentModel, { filter });
     const nodes = [];
 
-    // 1. Candidate Items (Visual Paradigm's Textual Analysis folders)
     if (tree.candidateFolders.length) {
       const folderNodes = tree.candidateFolders.map((f) =>
         el('div', { className: 'me-folder' },
@@ -312,12 +301,10 @@ export function createModelExplorer(panelEl, { onJump = null, onRename = null, o
       nodes.push(renderSection('candidates', 'Candidate Items', totalCands, folderNodes));
     }
 
-    // 2. Model elements grouped by kind (Classes, Actors, Use Cases, Activities, States…)
     for (const g of tree.groups) {
       nodes.push(renderSection(`group:${g.id}`, g.label, g.items.length, g.items.map((item) => renderElementNode(item, `${g.id}:`))));
     }
 
-    // 3. Diagrams list
     if (tree.diagrams.length) {
       const diagNodes = tree.diagrams.map((d) => {
         const label = d.module === 'textual-analysis' ? 'Textual Analysis' : (DIAGRAMS[d.kind]?.label || 'UML');

@@ -1,7 +1,4 @@
-// Ctrl/Cmd+K palette over every command the app registers, plus dynamic
-// entries (recent files, "go to 12.5 s", open tabs) produced from the typed query.
 
-// Subsequence match: consecutive and word-start hits score higher. null = no match.
 export function score(query, text) {
   const q = query.trim().toLowerCase(), t = text.toLowerCase();
   if (!q) return 0;
@@ -17,7 +14,6 @@ export function score(query, text) {
   return total - t.length * 0.01;
 }
 
-// Commands: { id, title, group, hint, keywords, enabled(): bool, run() }.
 export function rank(commands, query, limit = 50) {
   const q = query.trim();
   return commands

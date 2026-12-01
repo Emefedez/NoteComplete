@@ -18,7 +18,6 @@ test('recordings and pages come from the index and drawing block', async () => {
   assert.deepEqual([f.pages, f.audio.count, f.tags], [3, 0, []]);
 });
 
-// The owner's electronics note has one Noteful tag; it is outside the repository.
 const owner = process.env.NOTECOMPLETE_TAG_NOTE;
 test('Noteful tags (kind 19) are listed when the note is available', { skip: !owner || !existsSync(owner) }, async () => {
   const bytes = new Uint8Array(readFileSync(owner));

@@ -21,7 +21,6 @@ test('empty axes: grid, two arrows, axis names and numbers, no curve', () => {
   assert.deepEqual([frame.shape.start, frame.shape.end], [[100, 100], [500, 400]], 'the frame is the box and keeps the spec');
   assert.deepEqual(images.slice(0, 2).map((i) => i.text.text), ['x', 'y']);
   assert.ok(images.some((i) => i.text.text === '2') && images.some((i) => i.text.text === '−2'));
-  // Square cells: the x axis through the middle of the box.
   assert.equal(arrows[0].points[0][1], 250);
 });
 
@@ -59,6 +58,5 @@ test('every part names the graph; the first keeps its spec, which can change the
   assert.deepEqual(images.map((i) => i.text.text), ['x', 'y'], 'no numbers');
   const curves = lines.filter((l) => !l.shape);
   assert.equal(new Set(curves.map((c) => c.rgba.join())).size, 2, 'each function its own colour');
-  // y from 0 to 50: x² leaves the box at x = 7.07, so it ends on the top edge.
   assert.ok(curves.every((c) => c.points.every(inBox)));
 });

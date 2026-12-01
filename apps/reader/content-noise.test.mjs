@@ -1,5 +1,3 @@
-// Search inside notes (content-search.js), shared OCR passes (ocr.js), transcript noise flags
-// (transcript-revise.js) and the transcript caveat the AI always gets (ai-context.js).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { contentIndex, normalizeContent, hasContent, contentSearcher, contentSearchable } from './content-search.js';
@@ -49,7 +47,6 @@ describe('content search over kept note data', () => {
       open: async (entry) => ({ name: entry.name, size: 10, slice: () => new Blob(['x']), fp: files[entry.key] }),
       searchData: async (fp) => kept.get(fp) || null,
     };
-    // The fingerprint of a file is cached under the entry; give each entry its own.
     for (const key of Object.keys(files)) settings.set(`content-fp:${key}`, { version: '10||', fingerprint: files[key] });
     const entries = [
       { key: 'a', name: 'Tema 1.nfedit', size: 10 },
@@ -109,7 +106,6 @@ describe('transcript noise: flagged, never removed on its own', () => {
     assert.equal(result.words.length, original.length);
     assert.equal(result.flagged, 1);
     assert.deepEqual(result.words.filter((w) => w.noise).map((w) => w.text), ['¿vienes', 'luego', 'al', 'bar?']);
-    // The words shown are not touched until the revision is taken.
     assert.equal(original.some((w) => w.noise), false);
   });
   it('a far shorter reply is not taken, but its noise flags still are', async () => {

@@ -1,5 +1,3 @@
-// Clean, color-coded SVG card icons/covers for media, office documents, e-books, notebooks,
-// HTML pages and archives, so Recent, Folders and Cloud cards never show a blank striped box.
 import { isAudioName, isVideoName, isRDataName, isRScriptName } from './text-types.js';
 
 export const ICON_COVER = 'data-cover="icon1"';
@@ -20,58 +18,47 @@ const HTML_EXT = /\.html?$/i;
 const ARCHIVE_EXT = /\.(zip|tar|tgz|tar\.gz|gz|7z|rar)$/i;
 
 const GLYPHS = {
-  // Handwritten ink (Rnote notes): a pen line over ruled lines
   ink: (accent) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M112 70h96M112 92h96M112 114h96M112 136h64" stroke="#e2e8f0" stroke-width="3"/><path d="M116 116c10-26 20-30 24-14s6 22 14 4 14-30 22-10 8 18 20 2" stroke="${accent}" stroke-width="5"/></g>`,
-  // Headphones + sound waves
   audio: (accent) => `<g fill="none" stroke="${accent}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M122 108v-12a38 38 0 0 1 76 0v12"/>
     <rect x="112" y="102" width="18" height="32" rx="7" fill="${accent}" fill-opacity="0.16"/>
     <rect x="190" y="102" width="18" height="32" rx="7" fill="${accent}" fill-opacity="0.16"/>
     <path d="M148 112v14M160 104v30M172 112v14" stroke-width="4.5"/>
   </g>`,
-  // Film / video screen with play triangle
   video: (accent) => `<g fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="108" y="66" width="104" height="72" rx="12" fill="${accent}" fill-opacity="0.12"/>
     <polygon points="150,86 150,118 178,102" fill="${accent}" stroke="${accent}" stroke-width="3"/>
     <path d="M124 66v10M196 66v10M124 128v10M196 128v10" stroke-width="4"/>
   </g>`,
-  // Folded document page with lines
   doc: (accent) => `<g fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M124 56h50l22 22v68a6 6 0 0 1-6 6h-66a6 6 0 0 1-6-6V62a6 6 0 0 1 6-6Z" fill="${accent}" fill-opacity="0.10"/>
     <path d="M174 56v22h22"/>
     <path d="M136 96h48M136 112h48M136 128h32" stroke-width="4.5"/>
   </g>`,
-  // Spreadsheet grid
   sheet: (accent) => `<g fill="none" stroke="${accent}" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round">
     <rect x="114" y="62" width="92" height="82" rx="8" fill="${accent}" fill-opacity="0.10"/>
     <rect x="114" y="62" width="92" height="22" rx="6" fill="${accent}" fill-opacity="0.22" stroke="none"/>
     <path d="M114 84h92M114 106h92M114 126h92M146 62v82M176 62v82"/>
   </g>`,
-  // Presentation slide with chart bar
   slides: (accent) => `<g fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="108" y="62" width="104" height="70" rx="8" fill="${accent}" fill-opacity="0.10"/>
     <path d="M160 132v18M138 150h44"/>
     <path d="M134 114v-16M152 114V88M170 114V96M188 114V82" stroke-width="6"/>
   </g>`,
-  // Open book
   book: (accent) => `<g fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M160 72c-12-10-28-12-46-8v68c18-4 34-2 46 8 12-10 28-12 46-8V64c-18-4-34-2-46 8Z" fill="${accent}" fill-opacity="0.12"/>
     <path d="M160 72v68"/>
   </g>`,
-  // Code notebook
   notebook: (accent) => `<g fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="116" y="58" width="88" height="88" rx="10" fill="${accent}" fill-opacity="0.10"/>
     <path d="M148 88l-14 14 14 14M172 88l14 14-14 14M164 82l-8 40" stroke-width="4.5"/>
   </g>`,
-  // HTML code brackets
   html: (accent) => `<text x="160" y="114" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="800" fill="${accent}" text-anchor="middle">&lt;HTML/&gt;</text>`,
-  // Archive box
   archive: (accent) => `<g fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="106" y="60" width="108" height="24" rx="5" fill="${accent}" fill-opacity="0.18"/>
     <rect x="114" y="84" width="92" height="62" rx="5" fill="${accent}" fill-opacity="0.08"/>
     <rect x="144" y="100" width="32" height="9" rx="4" fill="${accent}"/>
   </g>`,
-  // R script / R Markdown / RData emblem
   rdata: (accent) => `<g fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="112" y="58" width="96" height="86" rx="10" fill="${accent}" fill-opacity="0.10"/>
     <path d="M126 124c14-2 22-34 34-34s20 32 34 34" stroke-width="4" opacity="0.55"/>
@@ -98,7 +85,6 @@ function describeCover(name) {
   return null;
 }
 
-// A generic cover for a handwritten notebook with no picture of its own yet (Rnote).
 export function inkNoteCoverSvg(pill = 'RNOTE', sub = 'Rnote note') {
   return coverSvg({ glyph: 'ink', bg: '#fdf2f8', card: '#ffffff', stroke: '#fbcfe8', accent: '#db2777', pill, sub });
 }
@@ -122,10 +108,8 @@ function coverSvg(spec) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-// True for files whose cover comes purely from their extension/icon (no need to read bytes from disk).
 export function hasStaticFileCover(name) {
   const n = String(name || '');
-  // .zip and .tar may hold a Goodnotes notebook or NoteComplete package whose own cover wins.
   if (/\.(zip|tar)$/i.test(n)) return false;
   return Boolean(describeCover(n));
 }

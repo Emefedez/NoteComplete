@@ -1,9 +1,3 @@
-// Zoom benchmark of the web reader (Chromium, after a web build): Ctrl + wheel zooms in and out
-// on a note, as a trackpad pinch (small steps, 16 ms apart) and a mouse wheel (notches 200 ms
-// apart, each one a real zoom) do on desktop. Reports the main thread's
-// longest task and the frames slower than 50 ms while zooming, and how long the page takes to
-// settle (sharp at the new size) after the wheel stops.
-//   node tools/zoom_bench.mjs [file] [--dpr 1|2] [--cpu N]
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
 const args = process.argv.slice(2);
@@ -43,7 +37,6 @@ try {
     }
     await p.keyboard.up('Control');
     const during = Date.now() - t0;
-    // Settled: no pinch transform, nothing loading, no long task for 500 ms.
     const settle0 = Date.now();
     await p.waitForFunction(() => !document.getElementById('pages').style.transform, null, { timeout: 10000 });
     let quiet = 0;
@@ -60,7 +53,6 @@ try {
   if (errors.length) console.log('page errors:', errors);
 } finally {
   await b.close();
-  // The server's close waits for idle connections; nothing else is left to wait for.
   server.close?.();
   process.exit(process.exitCode || 0);
 }

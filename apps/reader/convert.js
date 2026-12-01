@@ -6,10 +6,6 @@ import { createSourcePicker } from "./source-picker.js";
 import { resolveSources, formatSourceBundle } from "./source-extract.js";
 import { buildContinuationPrompt, saveAiDraft, loadAiDraft, clearAiDraft } from "./ai-context.js";
 
-// Markdown into handwritten pages, with the same engine as the MCP ink tools:
-// a dialog with the Markdown, the look and a live preview, that creates a new
-// note or inserts the pages into the open one. The dialog is built here so the
-// page markup stays as it is until it is first opened.
 
 export const LOOK_FIELDS = {
   look: [["study", "Study notes"], ["classic", "Plain notebook"]],
@@ -61,7 +57,6 @@ export const CHEATSHEET = [
   },
 ];
 
-// The choices of New note with AI: [id, label, what the AI tool is told].
 export const NOTE_LENGTHS = [
   ["standard", "Standard · 1–2 pages", "Keep it to one or two pages unless the material needs more"],
   ["short", "Short · 1 page", "Fit it on one page: only the essentials"],
@@ -83,9 +78,6 @@ export const NOTE_LEVELS = [
 export const NOTE_LANGUAGES = [["auto", "Match the request"], ["English", "English"], ["Spanish", "Español"], ["French", "Français"], ["German", "Deutsch"]];
 const hint = (list, id) => list.find(([key]) => key === id)?.[2] || "";
 
-// What the AI tool is asked for: study notes about a topic (or from pasted material and
-// chosen documents) in the handwriting dialect, so the answer goes straight into the preview.
-// Without the New note options it asks what Take notes with AI has always asked.
 export function aiPrompt({ request = "", dialect, look = "study", documents = "", length = "", focus = "", level = "", language = "", diagrams = true, strict = false, instructions = "" }) {
   const lengthHint = hint(NOTE_LENGTHS, length) || NOTE_LENGTHS[0][2];
   const languageLine = language && language !== "auto" ? `Write every word in ${language}.` : documents && !request.trim() ? "Write in the language of the documents." : "Write in the language of the request.";
@@ -105,8 +97,6 @@ export function aiPrompt({ request = "", dialect, look = "study", documents = ""
     "The request:\n" + (request.trim() || "A study note that covers the documents above."),
   ].filter(Boolean).join("\n\n");
 }
-// Your own Markdown, rewritten in the full handwriting syntax (highlights, cards, colours,
-// drawings) without changing what it says.
 export function aiEnrichPrompt({ markdown, dialect, look = "study" }) {
   return [
     "Rewrite the Markdown note below as Handwriting Markdown for NoteComplete, which writes it as real handwriting ink on A4 pages.",
@@ -117,18 +107,15 @@ export function aiEnrichPrompt({ markdown, dialect, look = "study" }) {
     "The note:\n" + markdown.trim(),
   ].join("\n\n");
 }
-// The Markdown in an answer: code fences some tools add anyway are taken off.
 export function answerMarkdown(text) {
   const fenced = String(text).match(/^\s*```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/);
   return (fenced ? fenced[1] : String(text)).trim();
 }
-// A name for the note from its first heading.
 export function titleOf(markdown) {
   const line = String(markdown).split("\n").find((l) => /^#\s/.test(l));
   return line ? line.replace(/^#\s+/, "").replace(/[*_=]+|\[\[|\]\]|:[a-z]+:/g, "").replace(/\s*\/\/\s*/, " ").trim().slice(0, 80) : "";
 }
 
-// The options the core expects, from the dialog's values (empty means default).
 export function optionsFrom(values) {
   const out = {};
   for (const key of Object.keys(LOOK_FIELDS)) {
@@ -144,23 +131,13 @@ const PROMPT_STORE = "notecomplete-note-ai-prefs";
 const DRAFT_KEY = "notecomplete-note-draft";
 const optionList = (list) => list.map(([id, label]) => `<option value="${id}">${label}</option>`).join("");
 
-// The handwriting dialog. Two tabs: "From a prompt" (New note with AI: a request, documents
-// to base it on, length, focus, level, language and instructions) and "From Markdown" (your
-// own Markdown, which the AI tool can make richer). Both stream into the same Markdown, with
-// undo and a live preview, and end in a new note (saved to a folder if you choose one) or
-// pages inserted into the open note.
 export function handwritingConverter({
   call, status, onCreate, onInsert, sourceText = () => "", hasDocument = () => false, store = globalThis.localStorage, ai = null,
-  // What documents and saving need, asked for on first open (the app makes some of it later):
-  // { openPdf, library, groups, hasOpenDoc, openDocTitle, openDocPages, openDocResource,
-  //   pageText, pageCanvas, notesText, openGeneratedFile, refreshHome } — the same sources as
-  // Create exam with AI, and a note saved straight to Recent or a folder.
   context = () => ({}),
 }) {
   let dialog = null, timer = 0, ask = 0, writing = null, model = null, typing = 0, picker = null, insertFirst = false;
   let openPdf = null, library = null, groups = null, pageText = null, pageCanvas = null, notesText = null, openGeneratedFile = null, refreshHome = null;
   let hasOpenDoc = () => false, openDocTitle = () => "Current note", openDocPages = () => 0, openDocResource = () => ({});
-  // The Markdown's history: past versions and the position in them.
   let versions = [], at = -1;
   function snapshot() {
     const text = el("hwMarkdown").value;
@@ -185,7 +162,7 @@ export function handwritingConverter({
   }
   const el = (id) => dialog.querySelector(`#${id}`);
   const load = (key) => { try { return JSON.parse(store?.getItem(key) || "{}"); } catch { return {}; } };
-  const save = (key, v) => { try { store?.setItem(key, JSON.stringify(v)); } catch { /* Optional. */ } };
+  const save = (key, v) => { try { store?.setItem(key, JSON.stringify(v)); } catch {   } };
   const remembered = () => load(STORE);
   const remember = (v) => save(STORE, v);
   const canSave = () => !!(library?.rememberImported && openGeneratedFile);
@@ -194,7 +171,6 @@ export function handwritingConverter({
     for (const key of Object.keys(LOOK_FIELDS)) v[key] = el(`hw-${key}`).value;
     return v;
   }
-  // The New note choices, remembered for next time (not the request or the documents).
   function noteOptions() {
     return {
       length: el("hwLength").value, focus: el("hwFocus").value, level: el("hwLevel").value, language: el("hwLanguage").value,
@@ -289,11 +265,9 @@ export function handwritingConverter({
     setBtnIcon("hwDocsTitle", "attach", "Documents to base it on");
     setBtnIcon("hwLookTitle", "draw", "Page look");
     el("hwCloseX").replaceChildren(icon("close"));
-    // Each option row gets its icon, as in the exam dialog's sections.
     const glyphs = { hwLength: "pages", hwFocus: "eye", hwLevel: "graph", hwLanguage: "text" };
     for (const [id, name] of Object.entries(glyphs)) el(id).parentElement.querySelector(".hw-label").prepend(icon(name));
 
-    // Interactive Markdown cheatsheet: click any snippet to insert at cursor.
     const sheet = el("hwCheatsheet");
     sheet.replaceChildren(...CHEATSHEET.map((sec) => {
       const box = document.createElement("div");
@@ -340,7 +314,6 @@ export function handwritingConverter({
     el("hwCancel").onclick = () => dialog.close();
     el("hwCloseX").onclick = () => dialog.close();
     dialog.addEventListener("close", () => stopWriting());
-    // Undo and redo for the Markdown: every AI write, opened file and pause in typing is a step.
     el("hwUndo").replaceChildren(icon("undo"));
     el("hwRedo").replaceChildren(icon("redo"));
     el("hwUndo").onclick = () => step(-1);
@@ -348,7 +321,6 @@ export function handwritingConverter({
     el("hwMarkdown").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => snapshot(), 800); });
     el("hwModePrompt").onclick = () => mode("prompt");
     el("hwModeMarkdown").onclick = () => mode("markdown");
-    // Your own Markdown from a file: it replaces the text and names the note.
     el("hwOpenFile").onclick = () => el("hwFile").click();
     el("hwFile").onchange = async () => {
       const file = el("hwFile").files[0];
@@ -361,7 +333,6 @@ export function handwritingConverter({
       el("hwName").value = titleOf(el("hwMarkdown").value) || file.name.replace(/\.[^.]+$/, "");
       schedule();
     };
-    // Documents: the same picker as Create exam with AI, without its Topics tab (the request is the topic).
     if (library || groups || hasOpenDoc()) {
       picker = createSourcePicker(el("hwSourceMount"), {
         library, groups, hasOpenDoc, openDocTitle, openDocPages,
@@ -378,7 +349,7 @@ export function handwritingConverter({
     }
     if (ai) {
       model = modelPicker(el("hwModel"), el("hwModelOther"), ai);
-      el("hwTool").onchange = () => { try { store?.setItem("notecomplete-ai-provider", el("hwTool").value); } catch { /* Optional. */ } model.load(el("hwTool").value); };
+      el("hwTool").onchange = () => { try { store?.setItem("notecomplete-ai-provider", el("hwTool").value); } catch {   } model.load(el("hwTool").value); };
       el("hwWrite").onclick = () => (writing ? stopWriting() : write("prompt"));
       el("hwEnrich").onclick = () => (writing ? stopWriting() : write("enrich"));
       el("hwContinue").onclick = () => (writing ? stopWriting() : write("continue"));
@@ -390,7 +361,7 @@ export function handwritingConverter({
     for (const id of ["hwLength", "hwFocus", "hwLevel", "hwLanguage", "hwDiagrams", "hwStrict", "hwInstructions"]) el(id).addEventListener("change", () => save(PROMPT_STORE, noteOptions()));
     for (const input of el("hwMarkdownBlock").querySelectorAll("textarea, input")) input.addEventListener("input", schedule);
     for (const input of el("hwLook").querySelectorAll("select, input")) input.addEventListener("input", schedule);
-    el("hwSaveTo").onchange = () => { try { store?.setItem("notecomplete-note-save-to", el("hwSaveTo").value); } catch { /* Optional. */ } };
+    el("hwSaveTo").onchange = () => { try { store?.setItem("notecomplete-note-save-to", el("hwSaveTo").value); } catch {   } };
     el("hwCreate").onclick = async () => {
       const job = read();
       if (!job) return;
@@ -406,7 +377,6 @@ export function handwritingConverter({
       await onInsert({ ...job, where: el("hwWhere").value });
     };
   }
-  // Saved straight to Recent (and a folder): written by the core as a Noteful project, then opened.
   async function saveNote({ title, markdown, options }, target) {
     try {
       const folder = target === "recent" ? null : (await groups?.folders?.().catch(() => []))?.find((g) => g.id === target) || null;
@@ -422,16 +392,14 @@ export function handwritingConverter({
       status?.(e?.message || String(e), true);
     }
   }
-  // Recent, then your folders (not the disk folders, which hold their own files).
   async function fillSaveTo() {
     const select = el("hwSaveTo");
     let saved = select.value;
-    try { saved = store?.getItem("notecomplete-note-save-to") ?? saved; } catch { /* Optional. */ }
+    try { saved = store?.getItem("notecomplete-note-save-to") ?? saved; } catch {   }
     while (select.options.length > 2) select.remove(2);
     for (const g of (await groups?.folders?.().catch(() => [])) || []) if (!g.folder) select.add(new Option(g.name || "Folder", g.id));
     select.value = select.querySelector(`option[value="${CSS.escape(saved || "")}"]`) ? saved : "";
   }
-  // The AI tools found on this computer, the last one used first.
   async function tools() {
     const select = el("hwTool");
     if (select.options.length) return;
@@ -441,14 +409,12 @@ export function handwritingConverter({
       select.add(option);
     }
     let saved = "";
-    try { saved = store?.getItem("notecomplete-ai-provider") || ""; } catch { /* Optional. */ }
+    try { saved = store?.getItem("notecomplete-ai-provider") || ""; } catch {   }
     if (saved && select.querySelector(`option[value="${saved}"]:not([disabled])`)) select.value = saved;
     else select.value = select.querySelector("option:not([disabled])")?.value || "";
     if (select.value) await model.load(select.value);
     else el("hwAiStatus").textContent = "No AI tool found. Install a supported AI tool and sign in.";
   }
-  // From a prompt, or from your Markdown made richer: the tool writes the Markdown, it
-  // streams into the editor and the preview follows.
   function mode(which) {
     const prompt = which === "prompt" && !!ai;
     el("hwModePrompt").setAttribute("aria-selected", String(prompt));
@@ -456,7 +422,6 @@ export function handwritingConverter({
     el("hwPromptPanel").hidden = !prompt;
     el("hwMarkdownPanel").hidden = prompt;
     el("hwWrite").hidden = !prompt;
-    // The Markdown is what a prompt produces: it shows in its own tab, the preview follows it here.
     el("hwMarkdownBlock").hidden = prompt;
     el("hwLook").open = !prompt;
     el("hwTitleLabel").replaceChildren(icon(prompt ? "spark" : "note"), document.createTextNode(prompt ? " New note with AI" : " Handwritten pages from Markdown"));
@@ -464,12 +429,10 @@ export function handwritingConverter({
       ? "Your AI tool writes the note from your request and the documents you add; it comes out as real pen and highlighter strokes you can edit, here and in Noteful."
       : "Written as real pen and highlighter strokes you can erase, recolour and move, here and in Noteful.";
     el("hwAiStatus").textContent = "";
-    // One main action at a time: Write the note while there is nothing written yet.
     el("hwCreate").classList.toggle("primary", !insertFirst && !(prompt && !el("hwMarkdown").value.trim()));
     syncDraft();
     (prompt ? el("hwRequest") : el("hwMarkdown")).focus();
   }
-  // An interrupted write (stopped, failed, or the dialog closed) is kept, to continue later.
   function syncDraft() {
     const draft = loadAiDraft(store, DRAFT_KEY);
     const show = !!draft?.partialText && !writing && el("hwModePrompt").getAttribute("aria-selected") === "true";
@@ -506,13 +469,11 @@ export function handwritingConverter({
     el("hwDiscardDraft").disabled = true;
     const before = el("hwMarkdown").value;
     snapshot();
-    // A continued note keeps what was written and adds to it.
     const kept = kind === "continue" ? answerMarkdown(draft.partialText) : "";
     let streamed = "", prompt = "", fallbackName = "";
     const shown = () => (kept ? `${kept}\n\n${answerMarkdown(streamed)}`.trim() : answerMarkdown(streamed));
     try {
       const m = model.value, caps = ai.capabilities?.(provider, m) || {};
-      // Small model: only the core of the dialect, so the prompt stays short.
       const raw = await call("dialect");
       const dialect = model?.small || caps.small ? compactDialect(raw) : raw;
       const look = el("hw-look").value;
@@ -570,13 +531,11 @@ export function handwritingConverter({
       if (!name || name === "Handwritten notes") el("hwName").value = titleOf(markdown) || fallbackName || name || "Handwritten notes";
       if (kind !== "enrich") clearAiDraft(store, DRAFT_KEY);
       snapshot();
-      // The note written from a prompt is now its Markdown: show it there, ready to edit or enrich.
       if (kind !== "enrich") { mode("markdown"); el("hwMarkdown").scrollTop = 0; }
       el("hwAiStatus").textContent = kind === "enrich" ? "Done: your Markdown now uses highlights, cards and colours. Check the preview; Undo brings back your version." : "Written. Check the preview, change anything, then create the note.";
       schedule();
     } catch (e) {
       if (!run.stopped) {
-        // A note that stopped half-way is kept to continue; anything else goes back as it was.
         if (kind !== "enrich" && streamed.trim()) keepDraft(prompt, kept, streamed);
         else el("hwMarkdown").value = before;
         el("hwAiStatus").textContent = e?.message || String(e);
@@ -621,7 +580,6 @@ export function handwritingConverter({
     try {
       const result = await call("composePreview", { markdown, options: optionsFrom(values()), max: 3 });
       if (n !== ask) return;
-      // The pages are SVG made by the core from the strokes it wrote; text never appears as markup.
       el("hwPages").replaceChildren(...result.pages.map((svg) => {
         const page = document.createElement("div");
         page.className = "hw-page";
@@ -635,7 +593,6 @@ export function handwritingConverter({
     }
   }
   return {
-    // withAi: open on "From a prompt" (File → New note with AI…).
     async open({ insert = false, withAi = false } = {}) {
       if (!dialog) build();
       const saved = remembered();

@@ -1,29 +1,3 @@
-// Java subset simulator: the public API.
-//
-//   runJava(source, { entry, args, input, recorder, maxSteps, maxMs, maxDepth, maxFrames,
-//                     record, shouldCancel, cancelFlag }) → trace
-//
-// source   a string, an array of { name, text } (several files) or { name: text }
-// entry    "Class.method" or "method" (default: the class with main(String[]))
-// args     JS values converted to the entry's parameter types: numbers, strings, booleans,
-//          arrays (→ Java arrays or lists), objects (→ maps), { vertices, edges } or
-//          "A-B 4, B-C 2" (→ the course's Graph), or { $java: "any Java expression" }
-// input    text read by new Scanner(System.in)
-// recorder a recorder (../trace/recorder.js: structure, set, mark, call, ret, step, finish);
-//          by default a new one that stops at the step cap and marks one step at a time
-// record   false: run without recording steps (faster; the trace has no steps)
-//
-// The trace follows docs/ALGORITHM-ANIMATIONS.md ({ structures, steps }) plus:
-//   result      the entry's return value as plain JS (arrays, objects, numbers, strings)
-//   resultText  the same as Java prints it (String.valueOf)
-//   output      what System.out printed;  errOutput: System.err
-//   error       { kind: 'compile'|'runtime'|'limit'|'cancelled'|'internal', message, line,
-//                 column, file, exception?, stack? } when the run did not complete
-//   stepsRun    statements executed;  truncated: the recorder's step cap was reached
-//
-// Pure module (no DOM); runs synchronously, so run it in a Worker (worker.js) to keep the UI
-// responsive: the step limit, the time limit, shouldCancel() and an Int32Array cancelFlag on a
-// SharedArrayBuffer stop it, and terminating the worker always does.
 
 import { CompileError } from './lexer.js';
 import { Interpreter, JavaThrow, RunLimit } from './interpreter.js';
@@ -34,8 +8,6 @@ import { JList, JSet, JMap, JPriorityQueue, JStack, JArrayDeque } from './lib/ut
 import { AedList, LinkedQueue, LinkedStack, Vertex, Edge, AdjacencyList, MapOfMap, CourseHashMap, CoursePair } from './lib/aed.js';
 import { simpleOf } from './library.js';
 
-// The one recorder of the module, as the interpreter uses it: step() returns false at the
-// cap (the trace is then `truncated`) and mark() marks the next step only.
 export const createRecorder = (options = {}) => newRecorder({ stopAtCap: true, stepMarks: true, ...options });
 
 export { CompileError };
@@ -134,7 +106,6 @@ function findEntry(rt, entry) {
   throw new CompileError(entry ? 'static method ' + entry + ' not found' : 'no static main method found (give an entry)', 1, 1, null);
 }
 
-// ── JS → Java ─────────────────────────────────────────────────────
 function toJava(rt, x, t, ctx) {
   const cls = ctx.cls;
   if (x === undefined) x = null;
@@ -212,7 +183,6 @@ function inferJava(rt, x) {
   return m;
 }
 
-// { vertices: [...], edges: [[from, to, label], ...] } or "A-B 4, B-C" (edges; "A" alone is a vertex)
 function toGraph(rt, x, vt, et, ctx, Klass) {
   const g = new Klass(rt);
   const vtx = (v) => new Vertex(rt, toJava(rt, v, vt, ctx));
@@ -236,7 +206,6 @@ function toGraph(rt, x, vt, et, ctx, Klass) {
   return g;
 }
 
-// ── Java → JS ─────────────────────────────────────────────────────
 export function toJS(rt, v, depth = 0) {
   if (v === undefined || v === null) return v === undefined ? undefined : null;
   if (depth > 20) return '…';
@@ -266,7 +235,7 @@ export function toJS(rt, v, depth = 0) {
   }
   if (v instanceof CoursePair) return [toJS(rt, v.k, depth + 1), toJS(rt, v.v, depth + 1)];
   if (v instanceof LibObject && typeof v._items === 'function') return v._items().map((x) => toJS(rt, x, depth + 1));
-  if (v instanceof LibObject && v.s !== undefined) return v.s; // StringBuilder
+  if (v instanceof LibObject && v.s !== undefined) return v.s;
   if (v instanceof LibObject) return rt.withQuiet(() => rt.displayStr(v));
   if (v instanceof JObject) {
     if (v.cls.isEnum) return v.f.$name;

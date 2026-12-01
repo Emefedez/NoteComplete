@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { overrides, spansOf, remapSpans, withoutKeys, fromRuns, spansFor } from "./rich-spans.js";
 
 const base = { font: "Barlow", bold: false, italic: false, rgba: [0, 0, 0, 1] };
-// "Libro de " plain, "Arquitectura" bold, ", del" plain.
 const spans = [{ len: 9 }, { len: 12, bold: true }, { len: 5 }];
 const text = "Libro de Arquitectura, del";
 
@@ -17,15 +16,10 @@ test("spans say only what differs, join alike neighbours, and vanish when nothin
 });
 
 test("typing keeps every part's style; new letters take the style before them", () => {
-  // Typed inside the bold word.
   assert.deepEqual(remapSpans(text, "Libro de Arquitecturas, del", spans), [{ len: 9 }, { len: 13, bold: true }, { len: 5 }]);
-  // Typed after the bold word (the comma is plain): plain.
   assert.deepEqual(remapSpans(text, "Libro de Arquitectura, del Grado", spans), [{ len: 9 }, { len: 12, bold: true }, { len: 11 }]);
-  // The bold word deleted: no spans left.
   assert.deepEqual(remapSpans(text, "Libro de , del", spans), []);
-  // Typed at the very start: the style of the first character.
   assert.deepEqual(remapSpans(text, "El Libro de Arquitectura, del", spans), [{ len: 12 }, { len: 12, bold: true }, { len: 5 }]);
-  // A replacement across the boundary.
   assert.deepEqual(remapSpans(text, "Libro sobre Arquitectura, del", spans), [{ len: 12 }, { len: 12, bold: true }, { len: 5 }]);
   assert.deepEqual(remapSpans(text, text, spans), spans);
 });

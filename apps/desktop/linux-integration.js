@@ -1,8 +1,3 @@
-// Linux desktop integration for the AppImage. An AppImage is just a file: nothing tells the
-// system which formats it opens, so double-clicking a .noteful file did nothing and "Open
-// with" never listed it. On each launch the app writes a menu entry (MimeType + %U so file
-// URLs are passed) and the shared-mime definitions for its own formats, and makes itself
-// the default for them. Own formats are claimed; common files (PDF, images…) are only offered.
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -20,7 +15,6 @@ ${t.ext.map(e => `    <glob pattern="*.${e}"/>`).join('\n')}
   return `<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">\n${types}\n</mime-info>\n`;
 }
 
-// Exec values with spaces or specials must be quoted; % is doubled.
 const execQuote = p => `"${p.replace(/(["`$\\])/g, '\\$1').replace(/%/g, '%%')}"`;
 
 export function desktopEntry(appImage, icon = 'notecomplete') {
@@ -87,7 +81,7 @@ export async function setEuroOfficeMenuEntry(enabled, { appImage = process.env.A
 
 const run = (file, args) => new Promise(resolve => execFile(file, args, { timeout: 15000 }, (error, stdout) => resolve(error ? null : String(stdout))));
 async function writeIfChanged(file, text) {
-  try { if (await readFile(file, 'utf8') === text) return false; } catch { /* Not there yet. */ }
+  try { if (await readFile(file, 'utf8') === text) return false; } catch {   }
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, text);
   return true;

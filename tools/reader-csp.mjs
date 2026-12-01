@@ -1,35 +1,7 @@
-// The reader's Content-Security-Policy, written once. apps/reader/index.html, tabs.html, uml.html and charts.html
-// hold a literal copy in a <meta http-equiv> tag (the reader has no build step that could
-// write it in); tools/reader-csp.test.mjs fails when a copy differs from `header` below.
-// The meta tag is what delivers the policy, so the website, the desktop app
-// (notecomplete://reader/), the Android app (http://127.0.0.1:8768), a sharing session
-// (http://<lan address>:41237, https://<name>.trycloudflare.com) and the dev server all get
-// it without knowing about it. After changing anything here:
-//   node tools/reader-csp.mjs          prints the meta tag to paste into both pages
-//   node --test tools/reader-csp.test.mjs
-//
-// A meta policy cannot carry frame-ancestors, report-uri or sandbox: `frameAncestors` is
-// sent as a header by the sharing server (apps/desktop/collab-server.js) and the dev server.
-//
-// Workers started from the app's own files take their policy from their own response, or
-// from this page in browsers that still hand the page's policy down. The policy is written
-// so that both work: what the workers fetch and run is listed here too.
 
-// HTML documents (html-view.js) are shown in a sandboxed <iframe srcdoc>. A srcdoc frame
-// inherits this page's policy on top of its own `csp` attribute, and those documents are
-// made of inline <script>, on…= handlers and sometimes eval (self-contained worksheets and
-// exams; the storage stand-in and Dark Reader are inline too). So while html-view.js uses
-// srcdoc, script-src here has to allow inline script and eval, which leaves the reader's own
-// page open to injected inline script: the policy then limits where script, frames and
-// plugins come from, and nothing more. To close it, html-view.js has to show the document
-// from a file of the app (a small page with the document's own policy that receives the
-// source by message) instead of srcdoc; then set this to false and paste the new meta tag.
-// The test fails if this flag and html-view.js stop agreeing.
 export const HTML_DOCUMENTS_INHERIT_POLICY = true;
 
-// directive → [source, the feature that needs it]
 const sources = {
-  // Anything without a directive of its own (the web manifest among them): the app's files.
   'default-src': [
     ["'self'", 'the app loads its own files only, unless a directive below says otherwise'],
   ],
@@ -66,14 +38,6 @@ const sources = {
     ['data:', 'fonts embedded in PDFs (pdf.js) and in HTML documents'],
     ['blob:', 'fonts pdf.js loads from a blob: URL'],
   ],
-  // Connections go to hosts that cannot all be named: model weights are redirected to
-  // storage hosts that have changed more than once (huggingface.co → cdn-lfs*.huggingface.co,
-  // cdn-lfs*.hf.co, cas-bridge.xethub.hf.co), Drive thumbnails to *.googleusercontent.com or
-  // *.google.com, Internet Archive downloads to ia*.us.archive.org, and a sharing session is
-  // at a LAN address or a trycloudflare.com name. A list that misses one breaks a download
-  // for everyone, and img-src already has to allow any https address, so a tight list here
-  // would not stop a script that is already running from sending data out. The hosts the
-  // app is known to use are in `inventory` below, and the test keeps that list complete.
   'connect-src': [
     ["'self'", "the app's own files (fetch), precache.json, site.json, the Android app's /incoming/… files"],
     ['https:', 'Google Drive, Internet Archive, jsDelivr (WebLLM, Tesseract language data, word lists), raw.githubusercontent.com, Hugging Face and its storage hosts, api.github.com: see `inventory`'],
@@ -97,7 +61,6 @@ const sources = {
   'base-uri': [["'none'", 'no page has a <base>; an injected one would redirect every relative address']],
 };
 
-// Removed from script-src when HTML documents no longer inherit this policy.
 const inheritedByHtmlDocuments = [
   ["'unsafe-inline'", 'HTML documents (html-view.js): inline <script> and on…= handlers inside the srcdoc frame, which inherits this policy'],
   ["'unsafe-eval'", 'HTML documents (html-view.js): their own policy allows eval, and this one is applied on top'],
@@ -108,25 +71,16 @@ const build = (inherit) => Object.fromEntries(Object.entries(sources).map(([name
 ]));
 const text = (policy) => Object.entries(policy).map(([name, list]) => `${name} ${list.join(' ')}`).join('; ');
 
-// The policy in force: directive → sources, and as the meta tag's content.
 export const policy = build(HTML_DOCUMENTS_INHERIT_POLICY);
 export const header = text(policy);
-// The policy aimed at: no inline script, no eval. The dev server sends it as
-// Content-Security-Policy-Report-Only, so the console shows what it would refuse.
 export const strictPolicy = build(false);
 export const strictHeader = text(strictPolicy);
-// Why each source is there, for a reader of the policy.
 export const reasons = Object.fromEntries(Object.entries(sources).map(([name, list]) => [
   name, Object.fromEntries([...list, ...(name === 'script-src' ? inheritedByHtmlDocuments : [])]),
 ]));
-// Header only (ignored in a meta tag): the reader may be framed by itself (tabs.html), by
-// nothing else.
 export const frameAncestors = "frame-ancestors 'self'";
 export const metaTag = `<meta http-equiv="Content-Security-Policy" content="${header}" />`;
 
-// Every address outside the app that the reader's code reaches, with the directive that
-// has to allow it. `literal: false` marks hosts that are not written in the reader's own
-// source (a library's default, or where a server redirects to).
 export const inventory = [
   { url: 'https://accounts.google.com/gsi/client', directive: 'script-src', feature: 'Google sign-in in a browser (drive-auth.js)' },
   { url: 'https://accounts.google.com/gsi/style', directive: 'style-src', feature: 'Google sign-in, if it shows its own interface (loaded by the sign-in script)', literal: false },
@@ -164,8 +118,6 @@ export const inventory = [
   { url: 'wss://example.trycloudflare.com/', directive: 'connect-src', feature: 'Sharing over the internet (sync.js)', literal: false },
 ];
 
-// Whether a list of sources allows `url` for a page at `self` (an origin). Enough of CSP's
-// matching for the tests: schemes, 'self', hosts with a leading *. and an optional path.
 export function allows(list, url, self = 'https://example.github.io') {
   const target = new URL(url, self.endsWith('/') ? self : self + '/');
   const sameOrigin = (a, b) => a.protocol === b.protocol && a.host === b.host;
@@ -173,7 +125,6 @@ export function allows(list, url, self = 'https://example.github.io') {
     if (source === "'none'" || (source.startsWith("'") && source !== "'self'")) return false;
     if (source === "'self'") {
       const own = new URL(self);
-      // 'self' also covers the same host over ws/wss, as browsers do.
       return sameOrigin(own, target) || (own.host === target.host && { 'http:': 'ws:', 'https:': 'wss:' }[own.protocol] === target.protocol);
     }
     if (/^[a-z][a-z\d+.-]*:$/i.test(source)) return target.protocol === source.toLowerCase();

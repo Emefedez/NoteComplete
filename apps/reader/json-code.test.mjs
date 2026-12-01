@@ -5,11 +5,9 @@ import { jsonErrorAt, jsonProblem } from './json-code.js';
 test('a JSON error is found where Safari does not say', () => {
   const text = '{\n  "a": 1,\n  "b": [1, 2,]\n}';
   let err; try { JSON.parse(text); } catch (e) { err = e; }
-  // Safari's words: no place in them.
   const at = jsonErrorAt(text, { message: 'JSON Parse error: Unexpected token \']\'' });
   assert.equal(at.line, 3);
   assert.match(at.message, /comma before \]/);
-  // Chromium's own place is used as it is.
   const v8 = jsonErrorAt(text, err);
   assert.equal(v8.line, 3);
 });

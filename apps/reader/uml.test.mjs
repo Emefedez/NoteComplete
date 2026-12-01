@@ -1,5 +1,3 @@
-// UML diagrams (uml.js, uml-xml.js): the registry is complete, variables read and write as
-// UML lines, every diagram kind draws, and diagrams survive XMI and Visual Paradigm XML.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DIAGRAMS, ELEMENTS, CONNECTORS, LISTS, ENUMS, SHAPE_ICONS, starterModel, normalizeModel, renderUml, parseLine, formatLine, makeElement, makeConnector, fitBounds, iconPath, umlName, connectorPath } from './uml.js';
@@ -41,7 +39,6 @@ test('variables read from and write back to one UML line', () => {
   assert.equal(op.params.length, 1, 'commas inside <> stay in one parameter');
   assert.equal(op.static, true);
   assert.deepEqual(parseLine('attribute', '- name'), { visibility: '-', name: 'name', type: '', multiplicity: '', default: '', static: false });
-  // Drawn, static and abstract are shown by underline and italics, not words.
   assert.equal(formatLine('attribute', parseLine('attribute', 'static # count: int'), { keywords: false }), '# count: int');
 });
 
@@ -52,7 +49,6 @@ test('each diagram kind draws an SVG with its elements, and the badge can be tur
     const out = renderUml(m, { ids: true });
     assert.ok(out.width > 100 && out.height > 60, `${kind}: ${out.width} × ${out.height}`);
     assert.match(out.svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
-    // The root has no font-family (prefabs.js adds one when it draws the picture).
     assert.doesNotMatch(out.svg.slice(0, out.svg.indexOf('>')), /font-family/);
     for (const e of m.elements) assert.ok(out.svg.includes(`data-uml-id="${e.id}"`), `${kind}: ${e.type} drawn`);
     if (DIAGRAMS[kind].notUml) continue;
@@ -60,7 +56,6 @@ test('each diagram kind draws an SVG with its elements, and the badge can be tur
     assert.doesNotMatch(renderUml({ ...m, badge: false }).svg, /uml-badge/);
     assert.match(umlName(m), /^UML .* diagram$/);
   }
-  // Special characters are escaped.
   const m = normalizeModel({ diagram: 'class', elements: [makeElement('class', [0, 0], { name: 'List<T> & "x"' })], connectors: [] });
   assert.match(renderUml(m).svg, /List&lt;T&gt; &amp; &quot;x&quot;/);
 });
@@ -81,9 +76,6 @@ test('a model read from anywhere is made whole: unknown types kept, broken links
   assert.ok(renderUml(m).svg.includes('B'), 'an unknown type draws as a box with its name');
 });
 
-// Compares what matters: types, names, positions, nesting, props; order aside.
-// `grid`: VP files hold whole numbers at VP's own scale, so a trip there moves a shape by up to
-// a couple of pixels.
 function same(a, b, grid = 1) {
   const nameOf = (m, id) => { const e = m.elements.find((q) => q.id === id); return `${e.type}:${e.name}`; };
   const key = (m) => ({
@@ -93,14 +85,12 @@ function same(a, b, grid = 1) {
   });
   assert.deepEqual(key(b), key(a));
   if (grid > 1) for (const e of a.elements) {
-    // Unnamed ones of a kind (activation bars) are told apart by where they are.
     const dist = (q) => q.bounds.reduce((sum, v, i) => sum + Math.abs(v - e.bounds[i]), 0);
     const o = b.elements.filter((q) => q.type === e.type && q.name === e.name).sort((p, q) => dist(p) - dist(q))[0];
     assert.ok(o.bounds.every((v, i) => Math.abs(v - e.bounds[i]) <= grid / 2), `${e.name}: ${o.bounds} ≈ ${e.bounds}`);
   }
 }
 
-// A diagram of everything a kind has, nested where it can be.
 function everything() {
   const out = [];
   for (const kind of Object.keys(DIAGRAMS)) {
@@ -159,7 +149,6 @@ test('every diagram kind survives XMI and Visual Paradigm XML, there and back', 
     same(m, importXmi(exportXmi(m)));
     same(m, importVp(exportVp(m)), 4);
     same(m, importUml(JSON.stringify(m)));
-    // And again: the second trip keeps the file's ids.
     const back = importXmi(exportXmi(m));
     assert.equal(exportXmi(back), exportXmi(importXmi(exportXmi(back))), `${m.diagram}: stable`);
   }
@@ -214,13 +203,11 @@ test('node graphs: no UML badge or files, start and accepting nodes, tree layout
   assert.throws(() => exportXmi(m), /not a UML diagram/);
   assert.throws(() => exportVp(m), /not a UML diagram/);
   same(m, importUml(JSON.stringify(m)));
-  // The tree: each child below its parent, the root centred over its children.
   const at = (name) => m.elements.find((e) => e.name === name).bounds;
   assert.ok(at('5')[1] > at('10')[1] && at('3')[1] > at('5')[1]);
   const mid = (b) => b[0] + b[2] / 2;
   assert.ok(Math.abs(mid(at('10')) - (mid(at('5')) + mid(at('15'))) / 2) < 1);
   assert.ok(Math.abs(mid(at('5')) - (mid(at('3')) + mid(at('7'))) / 2) < 1);
-  // An automaton: q0 → q1 and q1 → q0 are drawn apart; start and accepting are drawn.
   const a = { type: 'uml', diagram: 'graph', elements: [], connectors: [] };
   const q0 = makeElement('node', [0, 0], { name: 'q0', props: { start: true } }, a), q1 = makeElement('node', [200, 0], { name: 'q1', props: { accepting: true } }, a);
   a.elements.push(q0, q1);
@@ -236,7 +223,6 @@ test('node graphs: no UML badge or files, start and accepting nodes, tree layout
 test('Visual Paradigm projects from VP 16: the diagram chosen, its swimlanes, bends and arrows', async () => {
   const { readFileSync } = await import('node:fs');
   const sample = (d) => readFileSync(new URL(`../../samples/diagrams/${d}/project.xml`, import.meta.url), 'utf8');
-  // An activity diagram in two swimlanes.
   const a = importUml(sample('a'));
   assert.equal(a.diagram, 'activity');
   const lanes = a.elements.filter((e) => e.type === 'partition');
@@ -247,7 +233,6 @@ test('Visual Paradigm projects from VP 16: the diagram chosen, its swimlanes, be
   assert.ok(a.elements.some((e) => e.type === 'initial'), 'an activity\'s InitialNode');
   assert.equal(a.connectors.length, 21);
   assert.ok(a.connectors.some((c) => c.waypoints.length >= 2), 'bends kept');
-  // A project with three diagrams: the first, or the one asked for.
   assert.deepEqual(vpDiagrams(sample('b')).map((d) => d.kind), ['useCase', 'activity']);
   const uc = importUml(sample('b'));
   assert.equal(uc.diagram, 'useCase');
@@ -256,8 +241,6 @@ test('Visual Paradigm projects from VP 16: the diagram chosen, its swimlanes, be
   assert.equal(act.diagram, 'activity');
   assert.equal(act.elements.filter((e) => e.type === 'partition').length, 3);
   assert.equal(act.elements.filter((e) => e.type === 'fork' || e.type === 'join').length, 2);
-  // Use cases: no «UseCase» on every one, actors linked by their association ends, and
-  // generalization and extend pointing where VP draws them.
   const c = importUml(sample('c'));
   const named = (s) => c.elements.find((e) => e.name === s);
   assert.ok(c.elements.every((e) => !(e.props.stereotypes || []).length));
@@ -266,7 +249,6 @@ test('Visual Paradigm projects from VP 16: the diagram chosen, its swimlanes, be
   assert.equal(gen.to, named('Visitante').id);
   const ext = c.connectors.filter((q) => q.type === 'extend');
   assert.ok(ext.every((q) => q.from === named('Gestionar permisos de un usuario').id));
-  // And back out: VP's sizes and directions again.
   const again = importVp(exportVp(c));
   assert.equal(again.connectors.find((q) => q.type === 'generalization').to, again.elements.find((e) => e.name === 'Visitante').id);
 });
@@ -296,7 +278,6 @@ test('the full editor: every element and connector, no UML files, and other kind
   assert.ok(clipFitsDiagram(normalizeModel(starterModel('state')), 'full'));
 });
 
-// Text styles (bold, italic, underline) chosen by hand, kept sparsely in the spec.
 function styledClassModel() {
   const m = starterModel('class');
   const [book, member, ebook] = m.elements;
@@ -348,7 +329,6 @@ test('text styles: every kind of element draws its name in its style', () => {
       assert.ok([...svg.matchAll(/<text([^>]*)>([^<]*)<\/text>/g)].some((t) => t[2].includes(first) && /italic/.test(t[1])), `${kind}: ${e.type} ${e.name}`);
     }
   }
-  // States' internal actions, and enumeration literals, line by line.
   const s = starterModel('state');
   s.elements.find((e) => e.props.actions?.length).props.actions[0].style = { italic: true };
   assert.match(renderUml(s).svg, /font-style="italic"[^>]*>entry \/ start timer</);
@@ -385,7 +365,6 @@ test('text styles, end texts and reading survive XMI (NoteComplete extension) an
   assert.equal(assoc.props.toText, 'borrower');
   assert.deepEqual(assoc.props.toTextOffset, [4, -6]);
   assert.equal(assoc.props.reading, 'backward');
-  // Visual Paradigm's XML has no place for them: written without them, and read back as before.
   const vp = exportVp(m);
   assert.doesNotMatch(vp, /italic|nameStyle|lender/);
   assert.equal(importVp(vp).elements.length, m.elements.length);
@@ -406,11 +385,9 @@ test('reading direction: a filled triangle beside the name, pointing along the l
   c.props.reading = 'backward';
   const [tipX2, , baseX2] = tri(renderUml(m).svg);
   assert.ok(tipX2 < baseX2, 'backward points left, toward A');
-  // Without a name there is nothing to read.
   c.props.name = '';
   assert.equal(connectorReading(c), null);
   assert.deepEqual(labelBox([[0, 0], [0, 100]], 'x').dir, [0, 1]);
-  // Dependencies and graph edges have it too.
   assert.ok('reading' in CONNECTORS.dependency.fields && 'reading' in CONNECTORS.edge.fields);
 });
 
@@ -428,7 +405,6 @@ test('end texts: by each end, under the multiplicity, away from the middle label
   const moved = endTextBox([[0, 0], [100, 0]], 'from', 'x', { offset: [5, 7] });
   const home = endTextBox([[0, 0], [100, 0]], 'from', 'x');
   assert.deepEqual([moved.x - home.x, moved.y - home.y], [5, 7]);
-  // A dependency (no roles) shows them too.
   const d = makeConnector('dependency', a.id, b.id, { props: { toText: 'uses' } });
   assert.match(renderUml({ type: 'uml', version: 1, diagram: 'class', elements: [a, b], connectors: [d] }).svg, />uses</);
 });
@@ -442,7 +418,6 @@ test('a line routed around boxes goes around the one in its way, with right angl
   m.connectors.push(c);
   const way = routeAround(m, c);
   assert.ok(way.length >= 2);
-  // Every stretch level or upright, and none through the box in the way.
   const pts = [[50, 30], ...way, [450, 30]];
   const [wx, wy, ww, wh] = fitBounds(wall);
   for (let i = 1; i < way.length; i++) {

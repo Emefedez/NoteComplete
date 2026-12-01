@@ -1,5 +1,3 @@
-// Table prefab: the same tableItems() the page editor draws, rendered as a self-contained SVG
-// so it can be inserted into Markdown as a picture and edited again from its pill.
 import { tableItems, tableNaturalSize, tableSpec } from '../../table.js';
 import { escapeHtml } from '../kit/svg.js';
 

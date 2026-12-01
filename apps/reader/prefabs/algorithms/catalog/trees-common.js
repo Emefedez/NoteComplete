@@ -1,6 +1,3 @@
-// Trees as text, for the trees' inputs: a binary tree "A(B, C(D, E))" (a missing child "-":
-// "A(-, C)"), a general tree "A(B(E), C(F, G), D)". Nodes get ids in preorder (n0, n1…), so
-// the same text gives the same ids and the player can slide a node that moves.
 
 function tokens(text) {
   const out = [];
@@ -12,7 +9,6 @@ function tokens(text) {
   if (s.slice(re.lastIndex).trim()) throw Error(`Cannot read the tree near "${s.slice(re.lastIndex, re.lastIndex + 10)}"`);
   return out;
 }
-// → { id, label, children: [node|null] } (null: "-"), or null for an empty text.
 function parse(text, most = 63) {
   const tk = tokens(text);
   if (!tk.length) return null;

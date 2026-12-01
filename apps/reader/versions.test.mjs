@@ -7,7 +7,6 @@ test('pages are aligned like a diff: unchanged, changed, added and removed', () 
   assert.deepEqual(pageDiff(['a', 'b', 'c'], ['a', 'b', 'c']).map(s => s.type), ['same', 'same', 'same']);
   assert.deepEqual(pageDiff(['a', 'b', 'c'], ['a', 'X', 'c']), [
     { type: 'same', left: 0, right: 0 }, { type: 'changed', left: 1, right: 1 }, { type: 'same', left: 2, right: 2 }]);
-  // A page inserted in the middle does not mark the following pages as changed.
   assert.deepEqual(pageDiff(['a', 'b', 'c'], ['a', 'new', 'b', 'c']).map(s => s.type), ['same', 'added', 'same', 'same']);
   assert.deepEqual(pageDiff(['a', 'b', 'c'], ['a', 'c']), [
     { type: 'same', left: 0, right: 0 }, { type: 'removed', left: 1 }, { type: 'same', left: 2, right: 1 }]);
@@ -39,7 +38,7 @@ test('study material is copied to a new version without losing what is there', a
 
 test('migrating content can leave or empty the old note', async () => {
   const { clearStudy } = await import('./migrate.js').catch(() => ({}));
-  if (!clearStudy) return; // migrate.js touches the DOM only when used.
+  if (!clearStudy) return;
   const store = memoryStore();
   await store.set('settings', 'decks:old', [{ id: 'd1' }]);
   await store.set('settings', 'notes:old', 'Resumen');
@@ -58,15 +57,11 @@ test('a forced check always answers, and trusts a different checksum over the da
     drive: { ready: true, newest: async () => newest },
     open: async () => {}, status: text => messages.push(text), fingerprint: async () => '',
   });
-  // Same content: up to date, and the answer is shown.
   assert.equal(await make([{ id: 'a', md5Checksum: 'x', modifiedTime: '2026-10-27T00:00:00Z' }]).openRecent(entry, local, { force: true }), true);
   assert.match(messages.at(-1), /up to date/);
-  // Older date and same checksum without force: silent.
   assert.equal(await make([{ id: 'a', md5Checksum: 'x', modifiedTime: '2026-10-27T00:00:00Z' }]).openRecent(entry, local), false);
-  // Not found in the folder.
   assert.equal(await make([]).openRecent(entry, local, { force: true }), true);
   assert.match(messages.at(-1), /Nothing named/);
-  // Drive not connected.
   const off = versionChooser({ library: { store: {} }, drive: { ready: false }, open() {}, status: text => messages.push(text), fingerprint: async () => '' });
   assert.equal(await off.openRecent(entry, local, { force: true }), true);
   assert.match(messages.at(-1), /Connect Google Drive/);

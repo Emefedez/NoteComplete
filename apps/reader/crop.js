@@ -1,10 +1,6 @@
-// Crop an image in place (Select → Crop): the whole image shows faintly, the kept part
-// brightly inside a frame with corner and edge handles; drag the frame to move it.
-// Enter or Done applies (one undoable edit in the core), Esc or Cancel leaves it as it was.
 const ns = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
 
-// Native image units ↔ page units, from the selection the core reports.
 export function cropFrame(item) {
   const [x, y, w, h] = item.bounds, a = item.adjustment, c = item.crop;
   const angle = (item.base_rotation + a.rotation) * Math.PI / 180;
@@ -21,7 +17,6 @@ export function cropFrame(item) {
   };
 }
 
-// Handles 0–3 are corners (top-left clockwise), 4–7 edges (top, right, bottom, left).
 const MOVES = [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1], [1, 0, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 0]];
 export function dragRect(start, handle, [dx, dy], [sw, sh], min) {
   let [x0, y0, x1, y1] = start;
@@ -37,8 +32,6 @@ export function dragRect(start, handle, [dx, dy], [sw, sh], min) {
   return [x0, y0, x1, y1];
 }
 
-// `drag`: { handle, event }: a corner already being dragged (Alt on the selection's corner);
-// letting go of it applies the crop.
 export function cropMode({ p, item, coords, apply, done, drag: quick = null }) {
   const element = p.render?.querySelector(`[data-item="${item.id}"]`), href = element?.querySelector('image')?.getAttribute('href');
   if (!href || !item.native || !item.crop) return null;
@@ -63,7 +56,6 @@ export function cropMode({ p, item, coords, apply, done, drag: quick = null }) {
     return h;
   });
   overlay.append(g);
-  // Done / Whole image / Cancel float above the image, in the app's menu look.
   const bar = document.createElement('div');
   bar.className = 'grab-menu crop-menu';
   bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Crop');
@@ -101,7 +93,6 @@ export function cropMode({ p, item, coords, apply, done, drag: quick = null }) {
   if (element) element.style.visibility = 'hidden';
   draw();
   p.el.append(overlay, bar);
-  // The bar sits above the crop's highest point, in page percentages so zoom keeps it there.
   const box = overlay.getBoundingClientRect(), frameBox = outline.getBoundingClientRect();
   bar.style.left = `${((frameBox.left - box.left) / box.width) * 100}%`;
   bar.style.top = `calc(${((frameBox.top - box.top) / box.height) * 100}% - 40px)`;

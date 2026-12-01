@@ -10,12 +10,8 @@ import * as Sharing from 'expo-sharing';
 import {mobileDriveToken} from './drive-auth.mjs';
 import {IncomingFiles} from './incoming-files.mjs';
 import {readerURL, exportRequest, shareRequest, allowsNavigation} from './connection.mjs';
-// The provider's file names and Share intents come from the app's own module (absent in Expo Go).
 const files = requireOptionalNativeModule('ReaderServer');
 
-// Another app's file is first streamed into the cache by the native module (Expo's file system
-// rejects most providers' content:// URIs). The bundled reader then fetches it from the
-// loopback server; a hosted reader still gets base64. Expo Go has no module and reads directly.
 async function readIncoming(uri, bundled) {
  if(!files?.stage)return FileSystem.readAsStringAsync(uri,{encoding:FileSystem.EncodingType.Base64});
  const token=await files.stage(uri);
@@ -23,8 +19,6 @@ async function readIncoming(uri, bundled) {
  try{return await FileSystem.readAsStringAsync(`${FileSystem.cacheDirectory}incoming/${token}`,{encoding:FileSystem.EncodingType.Base64});}
  finally{files.release(token);}
 }
-// The reader's updater (android-updates.js) needs this app's version to compare releases.
-// SafeAreaView already applies top/bottom system bar insets, so mark the root to avoid double inset padding.
 const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canShareQr: !!files?.shareFile })};document.documentElement.classList.add('nc-native-app');true;`;
 export default function App() {
  const web = useRef(null), sharing = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
@@ -32,7 +26,6 @@ export default function App() {
  const [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
  const dark = useColorScheme() === 'dark';
  const background = dark ? '#1c2839' : '#f1f5f9', ink = dark ? '#e8eef8' : '#202d40';
- // Installed Android builds serve the bundled reader on loopback unless a hosted URL is configured.
  const bundled = Platform.OS === 'android' && Constants.appOwnership !== 'expo' && !process.env.EXPO_PUBLIC_READER_URL;
  const [localUri, setLocalUri] = useState('');
  useEffect(() => {
@@ -46,7 +39,6 @@ export default function App() {
  catch (e) { configError = e.message; }
  if(!incoming.current)incoming.current=new IncomingFiles({read:uri=>readIncoming(uri,bundled),release:file=>{if(file.data?.token)files?.release?.(file.data.token);},post:message=>web.current?.postMessage(JSON.stringify(message)),error:e=>setNotice('Could not open that file: '+e.message),describe:files?.describe?uri=>files.describe(uri):null});
  useEffect(()=>{const subscription=Linking.addEventListener('url',event=>incoming.current.open(event.url));Linking.getInitialURL().then(url=>incoming.current.open(url)).catch(e=>setError(e.message));
-  // Share → NoteComplete: the launch's files, then any shared while open.
   let shared;try{for(const u of files?.takeShared?.()||[])incoming.current.open(u);shared=files?.addListener?.('onShared',event=>{for(const u of event?.uris||[])incoming.current.open(u);});}catch(e){setNotice('Could not open the shared file: '+e.message);}
   return()=>{subscription.remove();shared?.remove();};},[]);
  const reply = result => web.current?.postMessage(JSON.stringify({type:'noteful-export-result', ...result}));

@@ -1,6 +1,3 @@
-// An array: a row of cells with their index under them and named pointers (i, j, pivot…)
-// under the indexes. Marks by index; a set shows "old → new" over its cell; a swap slides the
-// two cells (their hidden ids move with them). Also the heap's array (from position 1).
 import { esc, markStyle, badge, changeText, keyed, r1, show, MONO, textWidth } from './theme.js';
 
 const H = 34, TOP = 18;
@@ -18,7 +15,6 @@ function groupPointers(pointers = {}) {
   return at;
 }
 
-// `prefix`: the key prefix (a heap draws its array under "a"). `base`: the first index shown.
 export function draw(snap, { id, marks = {}, changes = [], c, prefix = '', hint = null }) {
   const items = snap.items || [], ids = snap.ids || [];
   const base = Number.isInteger(snap.base) ? snap.base : 0;

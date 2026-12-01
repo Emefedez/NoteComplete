@@ -1,18 +1,3 @@
-// The dictionary on the main thread (docs/CHINESE-INPUT.md §15): `chinese()` is one client whose
-// worker (engine-worker.js) starts on the first call, never at app start. Every method is async.
-//   candidates(input, {script, limit}) → {reading, rest, items: [{text, pinyin, consumed, level, gloss, sentence}]},
-//     or null when a newer candidates() call was made meanwhile (a stale answer is dropped)
-//   choose(input, item, script)            learn a chosen candidate (user dictionary)
-//   chooseSequence(parts, script)          several candidates chosen for one input (小 + 明): learnt
-//                                          as a word; offered as one after the second time
-//   addWord(hanzi, pinyin)                 "Add to my words"
-//   annotate(text, {script})               → [{start, end, text, pinyin: ["nǐ"…], level}] per word of the Han runs
-//   lookup(text, {script})                 → {entries: [{simp, trad, pinyin, gloss: [], level}], words: [{text,
-//     pinyin, gloss, level}], char?: {char, readings: [{pinyin, count}], strokes, radical: {number, char,
-//     residual, simplified}, definition, variants: {simp, trad, other}, decomposition, etymology}}
-//   convert(text, "s2t" | "t2s") → string; convertParts(text, dir) → [{text, source, alternatives?}]
-//   packs() → [{id, name, levels, bundled, installed, words, bytes}]; installPack(id, onProgress); removePack(id)
-// script: "simplified" | "traditional" (or "s" | "t").
 import { userDict, joinChoices } from './user-dict.js';
 import { packManager } from './packs.js';
 
@@ -52,7 +37,6 @@ export function createClient({
       worker?.terminate?.();
       worker = null;
     };
-    // The user's rows and installed expansions go first, so the first answer already uses them.
     started = Promise.all([dict.all().catch(() => null), pm.installedWords().catch(() => [])]).then(([user, words]) => {
       if (user) post('user', [user]).catch(() => {});
       if (words.length) post('expansions', [words]).catch(() => {});
@@ -92,7 +76,6 @@ export function createClient({
     async installPack(id, onProgress) { await pm.installPack(id, onProgress); await refreshExpansions(); },
     async installLocalPack(name, text) { const row = await pm.installLocalPack(name, text); await refreshExpansions(); return row; },
     async removePack(id) { await pm.removePack(id); await refreshExpansions(); },
-    // The user dictionary for Settings → Chinese export / import.
     exportUser: () => dict.export(),
     async importUser(data) { await dict.import(data); await refreshUser(); },
   };

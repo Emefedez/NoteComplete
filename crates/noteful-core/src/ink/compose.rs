@@ -1,9 +1,3 @@
-//! Markdown into handwritten pages, in two looks. `classic` is a plain
-//! notebook: headings, bullets, checkboxes, boxed notes, dividers. `study` is
-//! a composed study sheet: titles with shadows, section accents, cards,
-//! columns, colour zones, stickies, stats, tree maps and SVG drawings. See
-//! `super::DIALECT` for the syntax. Ported from noteful-mcp's layout.py and
-//! study.py (MIT).
 use super::{
     font::{FontName, Pt},
     hand::{
@@ -48,7 +42,6 @@ const DARK: [(&str, &str); 6] = [
     ("#ffa24c", "peach"),
     ("#c38bff", "lavender"),
 ];
-/// Palette slot of an accent name (coral, amber, sky, purple, teal, pink and synonyms).
 pub fn accent_index(name: &str) -> Option<usize> {
     Some(match name.trim().to_ascii_lowercase().as_str() {
         "coral" | "red" | "orange" | "peach" => 0,
@@ -86,7 +79,6 @@ struct Span {
     end: usize,
     kind: Kind,
     color: Option<String>,
-    /// For links (`[label](url)`): where the written label goes.
     link: Option<String>,
 }
 
@@ -103,8 +95,6 @@ fn starts(hay: &[char], at: usize, s: &str) -> bool {
     let n: Vec<char> = s.chars().collect();
     hay.len() >= at + n.len() && hay[at..at + n.len()] == n[..]
 }
-/// `**bold**`, `==highlight==` (`=={pink}..==`, `{hl:pink}==..==`), `[[pill]]`,
-/// `((grey))` and `[label](url)` links: plain text and the spans they mark, in characters.
 fn parse_inline(text: &str) -> (String, Vec<Span>) {
     let t = chars(text);
     let mut out: Vec<char> = Vec::new();
@@ -151,7 +141,6 @@ fn parse_inline(text: &str) -> (String, Vec<Span>) {
                 matched = Some((i + 2, e, e + 2, Kind::Grey, None));
             }
         }
-        // [label](https://…): the label is written, the address kept with its words.
         if matched.is_none() && t[i] == '[' && !starts(&t, i, "[[") {
             if let Some(e) = closing(i + 1, "](") {
                 if let Some(z) = find_from(&t, &[')'], e + 2) {
@@ -321,7 +310,6 @@ fn doodle(name: &str, cx: f64, cy: f64, s: f64) -> (Vec<Vec<Pt>>, Vec<Vec<Pt>>) 
     }
 }
 
-/// Composer options; see `super::ComposeOptions` for the public form.
 pub(crate) struct Setup {
     pub study: bool,
     pub dark: bool,
@@ -411,7 +399,6 @@ impl Composer {
         c.new_page();
         c
     }
-    /// Compose into a region of an existing page (write_on_page markdown items).
     pub fn at(mut self, x0: f64, x1: f64, y: f64) -> Self {
         self.x0 = x0;
         self.x1 = x1.max(x0 + 40.);
@@ -419,8 +406,6 @@ impl Composer {
         self
     }
 
-    // -- plumbing -----------------------------------------------------------
-    /// The words of a line just written, for the page's text.
     fn words(&mut self, text: &str, x: f64, y: f64, style: &TextStyle) {
         let words = hand::word_boxes(text, x, y, style);
         self.page().words.extend(words);
@@ -457,7 +442,6 @@ impl Composer {
             return self.colour();
         };
         if let Some(i) = accent_index(name) {
-            // Named accents keep their hue even when the palette was rotated.
             let tones = if self.dark { DARK } else { LIGHT };
             return hand::hex(tones[i].0).unwrap();
         }
@@ -521,7 +505,6 @@ impl Composer {
     fn add1(&mut self, line: Line) {
         self.page().lines.push(line);
     }
-    /// Highlighter goes first, under all ink of the page (later fills lower).
     fn add_under(&mut self, mut lines: Vec<Line>) {
         for l in &mut lines {
             l.under = true;
@@ -635,14 +618,13 @@ impl Composer {
     }
     fn fill(&mut self, polys: Vec<Vec<Pt>>, colour: Rgba, band: f64) {
         if self.dark {
-            return; // pastel washes vanish on black; outlines carry the colour
+            return;
         }
         let pastel = self.pastel(colour);
         let lines = svg::fill_shapes(&[(polys, pastel)], band, 0., &mut self.pen.rng);
         self.add_under(lines);
     }
 
-    // -- text cases --------------------------------------------------------
     fn upper(&self, text: &str) -> String {
         let text = if self.turkish {
             text.replace('i', "İ").replace('ı', "I")
@@ -659,9 +641,6 @@ impl Composer {
             })
             .collect()
     }
-    /// Capitals for headings; Greek, units and formulas (digits, scripts,
-    /// inner capitals like mV or pH, single small letters) and `backticks`
-    /// keep their case.
     fn caps(&self, text: &str) -> String {
         let mut out = String::new();
         let t = chars(text);
@@ -722,7 +701,6 @@ impl Composer {
         text.replace('`', "")
     }
 
-    // -- classic blocks ---------------------------------------------------------
     fn highlight_spans(
         &mut self,
         line: &str,
@@ -988,8 +966,6 @@ impl Composer {
         }
     }
 
-    // -- study: inline -------------------------------------------------------
-    /// One line with its inline marks; returns the end x.
     #[allow(clippy::too_many_arguments)]
     fn rich_line(
         &mut self,
@@ -1059,7 +1035,6 @@ impl Composer {
             let first_word = self.page().words.len();
             self.words(&piece, cx, b, &pst);
             self.add(s);
-            // A link: its words carry the address, and it is underlined like a link.
             if let Some(link) = link {
                 for w in &mut self.page().words[first_word..] {
                     w.link = Some(link.clone());
@@ -1166,7 +1141,6 @@ impl Composer {
         }
     }
 
-    // -- study: titles -------------------------------------------------------
     fn title(&mut self, text: &str) {
         let mut text = text.trim_end().to_owned();
         let mut icon = None;
@@ -1325,7 +1299,6 @@ impl Composer {
         }
     }
 
-    // -- study: headings and body ---------------------------------------------
     fn section_heading(&mut self, text: &str, level: usize) {
         if level == 2 {
             self.section += 1;
@@ -1464,7 +1437,6 @@ impl Composer {
         self.section += 1;
     }
 
-    // -- study: cards and regions ----------------------------------------------
     fn colour_prefix<'a>(&mut self, text: &'a str) -> (Option<Rgba>, &'a str) {
         let t = text.trim_start();
         if let Some(rest) = t.strip_prefix('[') {
@@ -1680,7 +1652,6 @@ impl Composer {
         if !self.dark {
             let pastel = self.pastel(colour);
             let last = self.pages.len() - 1;
-            // The band runs to the foot of each page the zone fills, then to its end.
             for page in first..=last {
                 let y0 = if page == first { top - 18. } else { 42. };
                 let y1 = if page == last { bottom } else { A4[1] - 40. };
@@ -1709,7 +1680,6 @@ impl Composer {
         let page = self.pages.len();
         let (x0, x1) = (self.x0, self.x1);
         let mut bottom = start;
-        // Where columns that moved to a new page ended there.
         let mut later: Option<f64> = None;
         let mut cx = x0;
         for (g, w) in groups.iter().zip(widths) {
@@ -1772,7 +1742,6 @@ impl Composer {
             let bx = self.x0 + colw * (i as f64 + 0.5);
             let label = self.caps(name);
             let mut lab = bst;
-            // Long labels shrink to fit their column, down to a small x-height.
             while text_width(&label, &lab) > colw - 14. && lab.size > self.size * 0.8 {
                 lab.size *= 0.92;
             }
@@ -1851,7 +1820,6 @@ impl Composer {
         }
     }
 
-    // -- study: block parser -----------------------------------------------------
     fn until_end<'a>(lines: &[&'a str], mut i: usize) -> (Vec<&'a str>, usize) {
         let mut depth = 0;
         let mut out = Vec::new();
@@ -2024,7 +1992,6 @@ impl Composer {
     }
 }
 
-/// Parses a single-line (`$$ expr $$`) or multi-line (`$$\nexpr\n$$`) display-math block starting at `idx`.
 fn consume_display_math(lines: &[&str], idx: usize, next_i: &mut usize) -> Option<String> {
     let trimmed = lines[idx].trim();
     let after = trimmed.strip_prefix("$$")?;
@@ -2053,7 +2020,6 @@ fn consume_display_math(lines: &[&str], idx: usize, next_i: &mut usize) -> Optio
     None
 }
 
-/// `1. text` or `2) text` → ("1", "text").
 fn numbered(line: &str) -> Option<(&str, &str)> {
     let digits = line.chars().take_while(char::is_ascii_digit).count();
     if digits == 0 || digits > 3 {
@@ -2066,7 +2032,6 @@ fn numbered(line: &str) -> Option<(&str, &str)> {
     Some((&line[..digits], rest))
 }
 
-/// An arrow with a hollow triangle head, as in hand-drawn tree diagrams.
 fn arrow_open(pen: &mut Pen, a: Pt, b: Pt, head: f64) -> Vec<Line> {
     let ang = (b[1] - a[1]).atan2(b[0] - a[0]);
     let base = [b[0] - head * ang.cos(), b[1] - head * ang.sin()];
@@ -2096,7 +2061,6 @@ mod tests {
         assert_eq!(spans[0].link.as_deref(), Some("https://example.com/a"));
         assert_eq!((spans[0].start, spans[0].end), (4, 14));
         assert_eq!(spans[1].kind, Kind::Pill);
-        // Written: the label's words carry the address; the others do not.
         let pages = crate::ink::compose(
             "- Code on [GitHub here](https://github.com/x/y) and [install](notecomplete:install)",
             &Default::default(),

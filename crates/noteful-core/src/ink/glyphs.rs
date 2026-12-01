@@ -1,11 +1,5 @@
-//! Hand-designed single-line glyphs for science notes (Greek letters and math
-//! signs the fonts lack), accents for composed letters, and super/subscripts.
-//! Coordinates are in x-heights: baseline y = 0, x-height y = 1, capitals
-//! ~1.4, descenders ~-0.45, y up. Greek and math shapes are from noteful-mcp
-//! (MIT).
 use super::font::{arc, Pt};
 
-/// The next character is raised (superscript) or lowered (subscript).
 pub const SUP: char = '\u{e000}';
 pub const SUB: char = '\u{e001}';
 
@@ -13,7 +7,6 @@ fn cat(parts: &[&[Pt]]) -> Vec<Pt> {
     parts.iter().flat_map(|p| p.iter().copied()).collect()
 }
 
-/// (advance, strokes) of a glyph drawn here.
 pub fn extra(c: char) -> Option<(f64, Vec<Vec<Pt>>)> {
     let a = arc;
     Some(match c {
@@ -371,7 +364,6 @@ pub enum Accent {
     Stroke,
 }
 
-/// Base letter and accent of a Latin letter.
 pub fn decompose(c: char) -> Option<(char, Accent)> {
     use Accent::*;
     const TABLE: &[(&str, &str, Accent)] = &[
@@ -410,8 +402,6 @@ pub fn decompose(c: char) -> Option<(char, Accent)> {
 fn dot(x: f64, y: f64) -> Vec<Pt> {
     vec![[x - 0.03, y - 0.02], [x + 0.03, y + 0.02]]
 }
-/// Accent strokes around (0, 0) in x-heights, y up; Stroke is in the letter's
-/// box (-0.5..0.5 on both axes).
 pub fn accent_strokes(accent: Accent) -> Vec<Vec<Pt>> {
     use Accent::*;
     match accent {
@@ -458,8 +448,6 @@ const SUPER_PLAIN: &str = "0123456789+-=()ni";
 const SUBS: &str = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₓ";
 const SUB_PLAIN: &str = "0123456789+-=()aex";
 
-/// `T^4`, `m^{-2}`, `CO_2`, `λ_{max}` and Unicode super/subscripts: each
-/// script character is preceded by SUP or SUB.
 pub fn scripts(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
@@ -475,7 +463,6 @@ pub fn scripts(text: &str) -> String {
                     .filter(|&n| n > 0)
                     .map(|n| (chars[i + 2..i + 2 + n].to_vec(), n + 3))
             } else if c == '^' {
-                // ^4, ^-2, ^+, ^n, ^T: a sign then letters or digits.
                 let mut n = 1;
                 if matches!(chars[i + 1], '-' | '+') {
                     n += 1;
@@ -486,7 +473,6 @@ pub fn scripts(text: &str) -> String {
                 }
                 (n > start).then(|| (chars[i + 1..i + n].to_vec(), n))
             } else {
-                // _2, _12: digits only, so snake_case words stay as written.
                 let mut n = 1;
                 while i + n < chars.len() && chars[i + n].is_ascii_digit() {
                     n += 1;

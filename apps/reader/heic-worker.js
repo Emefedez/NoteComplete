@@ -1,7 +1,3 @@
-// Decodes HEIC photos (an iPhone's camera) for heic.js, off the main thread: libheif
-// (vendor/libheif, LGPL-3.0) decodes the photo, and an OffscreenCanvas encodes it as a JPEG
-// the browser can show. Message in: { id, bytes }; out: { id, blob, width, height } or
-// { id, error }.
 let lib = null;
 async function library() {
   if (!lib) {
@@ -17,7 +13,6 @@ self.onmessage = async ({ data: { id, bytes } }) => {
     const decoder = new heif.HeifDecoder();
     const images = decoder.decode(new Uint8Array(bytes));
     if (!images?.length) throw Error('No picture in this HEIC file');
-    // The primary picture (a HEIC may hold a burst or a depth map after it).
     const image = images[0];
     const width = image.get_width(), height = image.get_height();
     const pixels = await new Promise((resolve, reject) => image.display({ data: new Uint8ClampedArray(width * height * 4), width, height }, (out) => (out ? resolve(out) : reject(Error('Could not decode this HEIC photo')))));

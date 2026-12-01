@@ -1,33 +1,14 @@
-// Selection mode over Recent for batch actions (Batch transcribe, Batch OCR): notes the
-// action cannot use are greyed out, notes are picked with the standard circle tick, and a
-// note with several items (recordings) gets a pill to pick which ones (all by default).
-// The action itself (its dialog and its job) belongs to the caller: batch-transcribe.js and
-// batch-ocr.js. Only one selection mode runs at a time (home.js exits the others).
 import { openContextMenu } from './context-menu.js';
 
 const TICK = (size) => `<span class="note-select-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>`;
 const plural = (n, [one, many]) => `${n} ${n === 1 ? one : many}`;
 
-// config:
-//   ids        { mode, selectAll, start, cancel }: the Recent toolbar buttons
-//   discover   async (entry) => items [{ id, name, detail? }] the action can use in that note
-//   noun       ['audio', 'audios']: what an item is called
-//   startLabel (notes, items) => text of the Start button
-//   pill       (info, picked) => { text, title }: the chip on a selected card
-//   noItems    status message for a click on a note it cannot use
-//   skip       (card) optional: true when the card's known facts already rule the note out
-//   annotate   (card, info) optional: after discovery, before the card is drawn
-//   open       () => the action's dialog (Start pressed)
-//   onEnter    () optional: another selection mode is left
 export function batchSelection({ doc = document, status = () => {}, ids, discover, noun, startLabel, pill, noItems, skip = () => false, annotate = () => {}, open, onEnter = () => {}, onToolbar = () => {} }) {
   const $ = (id) => doc.getElementById(id);
   let selecting = false;
-  // Map<entryKey, { entry, title, items, selectedIds: Set<string> }>
   const noteMap = new Map();
   const selectedNotes = new Set();
   let inspectToken = 0;
-  // enter({ keys, autoStart }): notes chosen elsewhere (the Select mode) and the action's dialog
-  // opened as soon as they have been read.
   let pendingKeys = null, autoStart = false;
 
   function totals() {
@@ -38,7 +19,6 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
     }
     return { notes, items };
   }
-  // The chosen items, note by note.
   function tasks() {
     const out = [];
     for (const key of selectedNotes) {
@@ -74,7 +54,6 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
     }
   }
 
-  // All of a note's items on or off.
   function setNote(info, on) {
     if (on) { info.items.forEach((i) => info.selectedIds.add(i.id)); selectedNotes.add(info.entry.key); }
     else { info.selectedIds.clear(); selectedNotes.delete(info.entry.key); }
@@ -111,7 +90,6 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
       chip.className = 'chip card-batch-pick';
       card.parentElement?.append(chip);
     }
-    // The note may have been read again since the chip was made: it always opens the current one.
     chip.onclick = (e) => {
       e.stopPropagation();
       if (noteMap.get(key)?.items.length > 1) openItemMenu(chip, noteMap.get(key));
@@ -141,7 +119,6 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
 
   async function inspect() {
     const token = ++inspectToken;
-    // A few notes at a time (each is read whole to find its items), not every Recent at once.
     const queue = [...doc.querySelectorAll('#recentList .note-card')];
     const inspectCard = async (card) => {
       const entry = card.noteEntry;
@@ -219,10 +196,6 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
     updateToolbar();
   }
 
-  // The dialog's list of chosen notes, each with its items when it has several; a click on a
-  // note or an item changes the selection on the cards too. `labels(items)` gives the summary
-  // and the confirm button's text. The notes chosen when the dialog opens stay listed while
-  // their items are ticked on and off (a note emptied here can be chosen again).
   function renderChecklist({ list, summary, confirm, selectAll, labels }) {
     const shown = [...noteMap.values()].filter((info) => info.items.length > 0 && selectedNotes.has(info.entry.key) && info.selectedIds.size > 0);
     const draw = () => {
@@ -255,7 +228,6 @@ export function batchSelection({ doc = document, status = () => {}, ids, discove
             row.querySelector('.bt-rec-name').textContent = item.name;
             row.querySelector('.bt-rec-dur').textContent = item.detail || '';
             row.onclick = () => {
-              // In a note not chosen yet, a click chooses that item alone.
               if (!noteSelected) setNote(info, false);
               toggleItem(info, item.id);
               changed(info);

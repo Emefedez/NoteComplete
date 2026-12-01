@@ -1,4 +1,3 @@
-//! The importer over small Goodnotes and Notability notebooks (tests/fixtures/import).
 use noteful_core::{Editor, Image, Line, ProjectExportOptions, TextBox};
 use noteful_import::{format_of, import};
 
@@ -7,10 +6,8 @@ fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!("{path}{name}")).unwrap()
 }
 
-/// Strokes, text boxes and the PDF (resource, page) behind a page.
 type PageFacts = (usize, usize, Option<(String, u64)>);
 
-/// Each page of the note, in page order.
 fn pages(editor: &Editor) -> Vec<PageFacts> {
     editor
         .page_order()
@@ -64,7 +61,6 @@ fn goodnotes_ink_text_shapes_and_pictures() {
     assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
     let pages = pages(&imported.editor);
     assert_eq!(pages.len(), 2);
-    // Three strokes and two shapes, one text box; then two strokes (and the picture).
     assert!(pages[0].0 >= 5 && pages[0].1 == 1, "{pages:?}");
     assert_eq!(pages[1].0, 2);
     let view = imported.editor.view(1).unwrap();
@@ -78,7 +74,6 @@ fn goodnotes_ink_text_shapes_and_pictures() {
         ("goodnotes", "Lecture 3.goodnotes")
     );
     assert_eq!(origin.bytes, bytes);
-    // What was imported is locked under the undo floor, while its shapes stay real editable shapes.
     let v0 = imported.editor.view(0).unwrap();
     assert_eq!(v0["can_undo"], false);
     assert_eq!(v0["shapes"].as_array().unwrap().len(), 2);
@@ -110,7 +105,6 @@ fn notability_points_become_page_units_and_paper_a_pdf() {
     let pages = pages(&imported.editor);
     assert_eq!(pages.len(), 2);
     assert!(pages[0].0 >= 4 && pages[1].0 == 2, "{pages:?}");
-    // The grid paper is drawn into a PDF behind both pages.
     assert!(pages.iter().all(|p| p.2.is_some()));
     let size = imported.editor.view(0).unwrap()["size"].clone();
     let w = size[0].as_f64().unwrap();
@@ -177,21 +171,18 @@ fn imported_notes_edit_save_and_reopen_like_any_note() {
             "{name}"
         );
 
-        // The .nfedit keeps the edits, the Markdown and the notebook it came from.
         let archive = editor.save_project_archive().unwrap();
         let reopened = Editor::open_project_bytes(&archive).unwrap();
         assert_eq!(pages(&reopened), after, "{name}");
         assert_eq!(reopened.markdown(), "# Notes\n\nKept with the notebook.");
         assert_eq!(reopened.origin().unwrap().bytes, bytes, "{name}");
         assert!(reopened.view(0).unwrap()["can_undo"].as_bool().unwrap());
-        // Its JSON form (autosave) too.
         let json = editor.save_project().unwrap();
         assert_eq!(
             pages(&Editor::open_project(&json).unwrap()),
             after,
             "{name}"
         );
-        // A filtered copy keeps the edits.
         let filtered = editor
             .export_filtered_project_archive(ProjectExportOptions::default())
             .unwrap();
@@ -200,7 +191,6 @@ fn imported_notes_edit_save_and_reopen_like_any_note() {
             after.len()
         );
 
-        // And the plain Noteful note other apps read.
         let noteful = editor.export_noteful().unwrap();
         assert_eq!(pages(&Editor::open(&noteful).unwrap()), after, "{name}");
     }
@@ -208,8 +198,6 @@ fn imported_notes_edit_save_and_reopen_like_any_note() {
 
 const PHOTO: &str = "0000009A-0000-4000-8000-0000ABCDEF01";
 
-/// A Goodnotes notebook of one page with these elements, written by oblyx's writer in this
-/// order (each element's clock follows it), with the 8×8 PNG of `goodnotes-basic` as `PHOTO`.
 fn goodnotes_page(items: Vec<oblyx::doc::Item>) -> Vec<u8> {
     let png = oblyx::doc::Document::from_bytes(fixture("goodnotes-basic.goodnotes"))
         .unwrap()
@@ -222,8 +210,6 @@ fn goodnotes_page(items: Vec<oblyx::doc::Item>) -> Vec<u8> {
     doc.insert_attachment(PHOTO, png);
     let page = oblyx::doc::Page::new("page", items);
     let written = oblyx::goodnotes_write::write_goodnotes_to_vec(&[page], &doc).unwrap();
-    // The writer stores the picture under a new id but keeps `PHOTO` in the page: the
-    // picture is listed again under `PHOTO` (one index record: 1 id, 2 path).
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(written)).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = zip::write::SimpleFileOptions::default();
@@ -272,7 +258,6 @@ fn photo() -> oblyx::doc::Item {
     })
 }
 
-/// The kinds of a page's items in the order the reader draws them: `s` ink, `p` a picture.
 fn drawn(editor: &Editor, page: usize) -> String {
     let view = editor.view(page).unwrap();
     let svg = view["svg"].as_str().unwrap();
@@ -294,14 +279,11 @@ fn drawn(editor: &Editor, page: usize) -> String {
 
 #[test]
 fn goodnotes_pictures_stay_under_the_ink() {
-    // Ink written before and after a pasted picture: Goodnotes keeps pictures under the ink,
-    // so both strokes are drawn over it, in the note and in the Noteful file it saves.
     let bytes = goodnotes_page(vec![stroke(100.), photo(), stroke(300.)]);
     let editor = import("Photo.goodnotes", &bytes).unwrap().editor;
     assert_eq!(drawn(&editor, 0), "pss");
     let note = editor.export_noteful().unwrap();
     assert_eq!(drawn(&Editor::open(&note).unwrap(), 0), "pss");
-    // A picture pasted last does not cover the handwriting either.
     let bytes = goodnotes_page(vec![stroke(100.), stroke(300.), photo()]);
     let editor = import("Photo.goodnotes", &bytes).unwrap().editor;
     assert_eq!(drawn(&editor, 0), "pss");
@@ -334,7 +316,6 @@ fn goodnotes_filled_shapes_stay_real_editable_shapes_without_flattening() {
     assert_eq!(shapes.len(), 1, "shape must stay a real Shape object");
     assert_eq!(shapes[0]["line"]["shape"]["kind"], "rectangle");
     assert!(shapes[0]["line"]["shape"]["fill"].is_array());
-    // Must not have been flattened into highlighter bands (tool == 1).
     assert!(!view["svg"]
         .as_str()
         .unwrap()

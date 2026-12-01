@@ -1,14 +1,7 @@
-// "Create UML diagrams" from a Textual Analysis (pure, no DOM): its class candidates become a
-// class diagram (each with the attributes and operations that belong to it, `owner`), its
-// actors and use cases a use case diagram (a use case linked to its actor by an association),
-// both in uml.js's own model, so they open in the diagram editor and go on the page like any
-// UML prefab. Each diagram gets an `id` and an `origin` naming the analysis and the candidate
-// of every element; the analysis gets, on each candidate, the elements made from it (`uml`).
 import { makeElement, makeConnector, fitBounds, parseLine, UML_VERSION } from '../../uml.js';
 
 const uid = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const blank = (diagram, name, analysis) => ({ type: 'uml', version: UML_VERSION, diagram, id: uid('uml'), name, badge: true, elements: [], connectors: [], origin: { module: 'textual-analysis', id: analysis.id, candidates: {} } });
-// Names as UML wants them: no spaces in an attribute or operation.
 export const memberName = (name) => String(name || '').trim().replace(/\s+(\p{L})/gu, (_, c) => c.toUpperCase()).replace(/\s+/g, '');
 const member = memberName;
 const classNameFromAttr = (name) => {
@@ -20,11 +13,6 @@ const foldKey = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]
 export const makeAttributeLine = (cand) => parseLine('attribute', `- ${memberName(cand.name || cand.text)}`);
 export const makeOperationLine = (cand) => parseLine('operation', `+ ${memberName(cand.name || cand.text).replace(/\(.*$/, '')}()`);
 
-// Groups candidates of a Textual Analysis for the UML sidebar & class-diagram builder:
-// - classes: each class with its owned attributes & operations (plus soft suggestions for
-//   unowned attributes whose name references that class, e.g. "nombreCliente" → Cliente)
-// - looseAttributes / looseOperations: attributes & operations without an owner
-// - actors, usecases, others
 export function groupAnalysisCandidates(analysis) {
   const cands = Array.isArray(analysis?.candidates) ? analysis.candidates : [];
   const classes = cands.filter((c) => c.kind === 'class');
@@ -52,7 +40,6 @@ export function groupAnalysisCandidates(analysis) {
   };
 }
 
-// Builds a UML class element from a class candidate and its attributes/operations.
 export function makeClassFromCandidate(cand, { attributes = [], operations = [], at = [40, 40] } = {}, diagram = null) {
   const e = makeElement('class', at, {
     name: cand.name,
@@ -67,8 +54,6 @@ export function makeClassFromCandidate(cand, { attributes = [], operations = [],
   return e;
 }
 
-// Promotes an attribute candidate (e.g. "numeroTelefono") into a UML class ("NumeroTelefono")
-// containing itself as a private attribute ("- numeroTelefono").
 export function makeClassFromAttribute(cand, { at = [40, 40] } = {}, diagram = null) {
   const e = makeElement('class', at, {
     name: classNameFromAttr(cand.name || cand.text),
@@ -83,9 +68,6 @@ export function makeClassFromAttribute(cand, { at = [40, 40] } = {}, diagram = n
   return e;
 }
 
-// Syncs an existing UML diagram with a linked Textual Analysis: links `origin`, adds any
-// missing classes (or actors/use cases for useCase diagrams) and missing owned attributes/operations.
-// Returns { addedElements, addedMembers }.
 export function syncDiagramWithAnalysis(diagram, analysis) {
   if (!diagram || !analysis) return { addedElements: 0, addedMembers: 0 };
   diagram.origin = {
@@ -164,8 +146,6 @@ export function syncDiagramWithAnalysis(diagram, analysis) {
   return { addedElements, addedMembers };
 }
 
-// { diagrams: [uml specs], links: { candidateId: [{ diagram, element, list? }] }, skipped:
-// [names of attributes/operations with no class] }.
 export function umlFromAnalysis(analysis) {
   const cands = analysis.candidates || [];
   const links = {};
@@ -199,7 +179,6 @@ export function umlFromAnalysis(analysis) {
       if (owner) link(x, d, owner, x.kind === 'attribute' ? 'attributes' : 'operations');
       else skipped.push(x.name);
     }
-    // Rows of three, each row as tall as its tallest class.
     let y = 30;
     for (let i = 0; i < d.elements.length; i += 3) {
       const row = d.elements.slice(i, i + 3);
@@ -239,7 +218,6 @@ export function umlFromAnalysis(analysis) {
   return { diagrams, links, skipped };
 }
 
-// The analysis with the new links on its candidates (added to any it had).
 export function withLinks(analysis, links) {
   return { ...analysis, candidates: analysis.candidates.map((c) => (links[c.id] ? { ...c, uml: [...(c.uml || []), ...links[c.id]] } : c)) };
 }

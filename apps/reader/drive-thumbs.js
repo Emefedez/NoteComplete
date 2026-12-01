@@ -1,14 +1,8 @@
-// Previews for listed Drive files, never by downloading a whole note:
-//   1. a cover already kept in the library for this file version;
-//   2. Google's thumbnail for PDFs and images;
-//   3. the note's own first-page JPEG, read with byte ranges (note-cover.js).
-// A few files load in parallel; cancel() drops queued and late results.
 import { FOLDER_MIME, supportedDriveFile } from './drive-client.js';
 import { noteCover } from './note-cover.js';
 import { noteFacts } from './note-facts.js';
 import { fileCoverSvg } from './file-covers.js';
 
-// Ranges already fetched serve later reads inside them (cover and facts share the head and tail).
 export function cachingReader(read) {
   const chunks = [];
   return async (start, end) => {
@@ -20,7 +14,6 @@ export function cachingReader(read) {
   };
 }
 
-// Small JPEG data URLs keep the library store compact and survive reloads.
 export async function shrink(blob, width = 320) {
   if (typeof createImageBitmap !== 'function') return URL.createObjectURL(blob);
   const bitmap = await createImageBitmap(blob);
@@ -38,7 +31,6 @@ export async function shrink(blob, width = 320) {
 
 export function driveThumbnails(client, { library = null, resize = shrink, parallel = 4 } = {}) {
   let generation = 0, controller = new AbortController(), active = 0;
-  // Covers go first; recordings and tags (for filters) only when no cover is waiting.
   const queue = [], later = [], urls = [];
   function pump() {
     while (active < parallel && (queue.length || later.length)) {
@@ -60,7 +52,6 @@ export function driveThumbnails(client, { library = null, resize = shrink, paral
     if (kept) return kept;
     let url = '';
     if (typeof client.thumbnail === 'function' && (file.thumbnailLink || file.source === 'dropbox')) url = await client.thumbnail(file, signal).catch(error => { if (error.name === 'AbortError') throw error; return ''; });
-    // A note's own cover also stands in when Google has no usable thumbnail for it.
     if (!url && isNote(file)) {
       const cover = await noteCover(readerFor(file, signal), Number(file.size));
       if (cover) url = await resize(new Blob([cover.bytes], { type: cover.mime }));
@@ -71,12 +62,9 @@ export function driveThumbnails(client, { library = null, resize = shrink, paral
     return url;
   }
   return {
-    // Resolves to a preview URL for a listed file, '' when it has none, or null when
-    // it was cancelled or failed (network, quota), so the caller can ask again later.
     get(file) {
       if (file?.mimeType === FOLDER_MIME || !supportedDriveFile(file) || file.capabilities?.canDownload === false) return Promise.resolve('');
       const token = generation, signal = controller.signal, key = library?.coverKey(file);
-      // A cover kept from before shows at once, without waiting behind network reads.
       return Promise.resolve(key ? library.cover(key) : null).catch(() => null).then(kept => kept || new Promise(resolve => {
         queue.push(async () => {
           if (token !== generation) return resolve(null);
@@ -86,7 +74,6 @@ export function driveThumbnails(client, { library = null, resize = shrink, paral
         pump();
       }));
     },
-    // Recordings and tags for filtering, cached per file version.
     facts(file) {
       if (!isNote(file) || file.capabilities?.canDownload === false) return Promise.resolve(null);
       const token = generation, signal = controller.signal, key = library?.coverKey(file);

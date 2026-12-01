@@ -1,6 +1,3 @@
-// Study -> Saved resources...: unified, wide resource hub for this device with per-section
-// "This note" vs "All" toggles across Quizzes, Flashcard decks, Exams (linked to sources),
-// and Scratchpad (AI conversations kept per note).
 import { score } from './quiz.js';
 import { noteFingerprint } from './find.js';
 import { icon } from './icons.js';
@@ -12,7 +9,6 @@ const $ = id => document.getElementById(id);
 const KINDS = ['quizzes', 'decks'];
 const SECTIONS = ['quizzes', 'decks', 'exams', 'scratch'];
 
-// Items of one kind grouped by document, newest documents first, unknown ones last.
 export function groupQuizzes(stored, docs, prefix = 'quizzes:') {
   const groups = [];
   for (const [key, list] of stored) {
@@ -23,7 +19,6 @@ export function groupQuizzes(stored, docs, prefix = 'quizzes:') {
   return groups.sort((a, b) => (!!b.doc - !!a.doc) || (b.doc?.at || 0) - (a.doc?.at || 0) || (a.doc?.title || '').localeCompare(b.doc?.title || ''));
 }
 
-// One line of detail for a quiz or a deck; a damaged record says so instead of failing the list.
 export function describe(kind, item) {
   if (kind === 'decks') {
     const cards = Array.isArray(item?.cards) ? item.cards.length : 0;
@@ -109,7 +104,6 @@ export function allQuizzes({
     return { stored, docs, exams };
   }
 
-  // Older material: find its document among the notes kept in Recent, once.
   async function backfill(missing, docs) {
     if (!missing.size) return;
     for (const entry of await library.recent(200).catch(() => [])) {
@@ -121,7 +115,7 @@ export function allQuizzes({
       const doc = { title: entry.name.replace(/\.[^.]+$/, ''), entryKey: entry.key, at: entry.openedAt || 0 };
       docs.set(fp, doc);
       missing.delete(fp);
-      await library.store.set('settings', `doc:${fp}`, doc).catch(() => { /* Optional. */ });
+      await library.store.set('settings', `doc:${fp}`, doc).catch(() => {   });
     }
   }
 
@@ -154,7 +148,6 @@ export function allQuizzes({
       b.onclick = () => {
         const sec = b.closest('[data-sec]')?.dataset.sec;
         if (!sec || b.disabled) return;
-        // One filter for the whole window: every section follows (each still shows its own counts).
         for (const k of SECTIONS) scopes[k] = b.dataset.sectionScope;
         draw();
       };
@@ -478,7 +471,6 @@ export function allQuizzes({
     const missing = new Set(allGroups.filter(g => !g.doc && !String(g.fp).startsWith('general:') && !String(g.fp).startsWith('received:')).map(g => g.fp));
 
     if (!keepScopes && current) {
-      // If a section is set to 'note' and has 0 matches for this note while having items in 'all', keep it intuitive or stay as requested.
     }
     draw();
     if (missing.size) {

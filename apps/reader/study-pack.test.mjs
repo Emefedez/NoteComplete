@@ -36,7 +36,6 @@ test('a pack read from outside is checked and cleaned', () => {
   assert.throws(() => readPack('{"format":"other"}'), /not a NoteComplete study pack/);
   assert.throws(() => readPack({ ...pack, version: 99 }), /newer NoteComplete/);
   assert.throws(() => readPack({ format: PACK_FORMAT, version: 1, decks: [{ nope: true }], quizzes: [] }), /empty/);
-  // Unknown fields and broken records are dropped, not trusted.
   const dirty = readPack({ ...pack, extra: 'x', decks: [deck('d1', 1), null, 5, { cards: 'no' }], __proto__: { polluted: 1 } });
   assert.deepEqual(Object.keys(dirty).sort(), ['created', 'decks', 'format', 'fingerprint', 'from', 'notes', 'title', 'version'].sort());
   assert.equal(dirty.decks.length, 1);
@@ -45,7 +44,6 @@ test('a pack read from outside is checked and cleaned', () => {
 
 test('a pack for a document this device has is merged into it; otherwise it is a document of its own', async () => {
   const store = memoryStore();
-  // This device already has the document and one of the decks.
   await store.set('settings', 'doc:fp1', { title: 'Tema 1', at: 1 });
   await store.set('settings', 'decks:fp1', [deck('d1', 3)]);
   await store.set('settings', 'notes:fp1', 'mis apuntes');
@@ -56,10 +54,8 @@ test('a pack for a document this device has is merged into it; otherwise it is a
   assert.deepEqual((await store.get('settings', 'decks:fp1')).map((d) => d.id), ['d1', 'd2'], 'the deck it had is not doubled');
   assert.equal((await store.get('settings', 'quizzes:fp1')).length, 1);
   assert.match(await store.get('settings', 'notes:fp1'), /mis apuntes[\s\S]*apuntes de Ana/);
-  // Importing it again changes nothing.
   await importPack(store, pack);
   assert.equal((await store.get('settings', 'decks:fp1')).length, 2);
-  // Another device does not have the document: it becomes one of its own.
   const other = memoryStore();
   const kept = await importPack(other, pack, { now: () => 1700000000000 });
   assert.equal(kept.merged, false);

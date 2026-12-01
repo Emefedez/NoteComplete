@@ -1,5 +1,3 @@
-// Single-row strips (the Notes head and its Markdown bar, Ask AI's Send row): click-and-drag
-// or wheel scrolls them sideways, and an edge fades while more is hidden that way (data-fade).
 export function makeDragScrollStrip(strip) {
   if (!strip || strip.__dragStripWired) return () => {};
   strip.__dragStripWired = true;

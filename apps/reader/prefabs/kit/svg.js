@@ -1,6 +1,3 @@
-// The prefab kit's SVG helpers (docs/PREFAB-MODULES.md): text escaping, the safe maths
-// evaluator plots use, and the SVG sanitizer. Shared by the modules' renderers and the exam
-// HTML (exam-html.js re-exports them, so its importers are unchanged).
 export function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -42,10 +39,6 @@ const MATH_CONSTS = Object.assign(Object.create(null), {
   tau: Math.PI * 2,
 });
 
-/**
- * Pure, safe recursive-descent mathematical expression evaluator (no eval/Function).
- * Supports +, -, *, /, %, ^, **, parentheses, implicit multiplication (2x, 2sin(x)), and common math functions.
- */
 export function evalMathExpr(expr, vars = { x: 0 }) {
   const src = String(expr ?? '').trim();
   if (!src || src.length > 300) return NaN;
@@ -55,7 +48,6 @@ export function evalMathExpr(expr, vars = { x: 0 }) {
     .replace(/÷/g, '/')
     .replace(/π/g, 'pi');
 
-  // Tokenize
   const rawTokens = [];
   let i = 0;
   while (i < normSrc.length) {
@@ -95,7 +87,6 @@ export function evalMathExpr(expr, vars = { x: 0 }) {
     return NaN;
   }
 
-  // Insert implicit multiplication tokens (e.g. 2x, 3(x+1), (x+1)(x-1), 2sin(x))
   const tokens = [];
   for (let k = 0; k < rawTokens.length; k++) {
     const cur = rawTokens[k];
@@ -163,7 +154,7 @@ export function evalMathExpr(expr, vars = { x: 0 }) {
     if (tok.t === 'id') {
       const lower = tok.v.toLowerCase();
       if (peek()?.t === '(' && lower in MATH_FUNCS) {
-        next(); // consume '('
+        next();
         const args = [];
         if (peek()?.t !== ')') {
           args.push(parseExpr());
@@ -238,11 +229,6 @@ function sanitizeSvgStyle(rawStyle) {
     .join(';');
 }
 
-/**
- * Strictly sanitizes raw SVG markup into safe pure SVG primitives (`<svg>`, `<g>`, `<defs>`,
- * `<line>`, `<rect>`, `<circle>`, `<ellipse>`, `<path>`, `<polygon>`, `<polyline>`, `<text>`, `<tspan>`, `<marker>`).
- * Strips scripts, foreignObject, images, use, event handlers, and unsafe URLs.
- */
 export function sanitizeSvg(rawSvg) {
   const src = String(rawSvg ?? '').trim();
   if (!src) return '';

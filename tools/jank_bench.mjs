@@ -1,9 +1,3 @@
-// Jank benchmark: what a slow tablet feels as sudden lag. Opens a note at a tablet-like CPU
-// (CDP CPU throttling, 4× by default), then writes, scrolls, zooms and waits long enough for
-// auto-save, and reports every main-thread task over 50 ms (long tasks), the longest one, the
-// frames that took over 50 ms, and, with --profile, the functions that spent the most time
-// inside the long tasks.
-//   node tools/jank_bench.mjs [file] [--cpu 4] [--strokes 40] [--profile] [--json out.json]
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -52,7 +46,6 @@ async function stopProfile() {
   for (let i = 0; i < prof.samples.length; i++) {
     const node = nodes.get(prof.samples[i]), f = node.callFrame;
     if (f.functionName === '(idle)' || f.functionName === '(program)') continue;
-    // A built-in (no script) is named with the script function that called it.
     let key = name(f);
     if (!f.url) { let up = parent.get(node.id); while (up && !up.callFrame.url) up = parent.get(up.id); if (up) key += ` ← ${name(up.callFrame)}`; }
     self.set(key, (self.get(key) || 0) + (prof.timeDeltas[i] || 0) / 1000);
@@ -108,7 +101,6 @@ for (let i = 0; i < 6; i++) { await p.keyboard.down('Control'); await p.mouse.wh
 await p.waitForTimeout(1500);
 
 await phase('idle');
-// Long enough for one auto-save copy (every minute) and the work after edits.
 await p.waitForTimeout(Number(process.env.IDLE_MS || 70000));
 
 const { long, frames } = await p.evaluate(() => ({ long: window.__long, frames: window.__frames }));

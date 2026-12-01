@@ -1,7 +1,3 @@
-// Euro-Office editor tab (docs/TABLES-AND-OFFICE.md phase 3c):
-// Hosts DocsAPI.DocEditor inside a NoteComplete view, loads api.js from the local desktop
-// DocumentServer on 127.0.0.1, forwards save callbacks (status 6 / 2) to NoteComplete's save
-// paths, and offers "Open as text" to switch back to the Markdown view.
 import { extensionOf, textViewOpens } from './open-with.js';
 
 const OOXML_BY_TYPE = { word: 'docx', cell: 'xlsx', slide: 'pptx' };
@@ -22,11 +18,6 @@ export function convertedCopyName(name, targetExt) {
   return `${base}.${ext}`;
 }
 
-// How saves are routed for each Euro-Office open mode:
-// - edit: overwrite the original file in place
-// - lossy-edit: ask once whether to save in place (may lose formatting) or as an OOXML copy
-// - convert: always save as a new OOXML file beside the original (never overwrite legacy/ODF)
-// - view: read-only
 export function savePlanFor({ mode = 'view', name = '', documentType = '', lossyChoice = '' } = {}) {
   if (mode === 'view') return { kind: 'none', name };
   const ext = extensionOf(name);
@@ -72,13 +63,12 @@ export function officeViewer({
   confirmLossy = (name, copyName) => (globalThis.confirm?.(`Editing "${name}" in place may lose some formatting.\n\nOK: save in place\nCancel: save as a new ${copyName} copy beside it`) ? 'in-place' : 'copy'),
   onSaveBytes = async () => ({ savedName: '' }),
   onOpenAsText = () => {},
-  // A file the text view does not open itself but can go back to (a document made from Markdown).
   canOpenAsText = () => false,
   onEditPrefab = null,
   onDirtyChange = () => {},
   onStatus = () => {},
 } = {}) {
-  let active = null; // { file, sessionId, mode, documentType, lossyChoice, copyTarget, editor, dirty, unsub }
+  let active = null;
 
   function setState(text) {
     if (stateEl) stateEl.textContent = text;
@@ -131,7 +121,7 @@ export function officeViewer({
       try {
         const st = await bridge.status();
         firstLaunch = Boolean(st?.installed && st.fontsGenerated === false);
-      } catch { /* Keep default message. */ }
+      } catch {   }
     }
     if (active !== state) return false;
     const slowHint = firstLaunch ? setTimeout(() => {
@@ -183,7 +173,6 @@ export function officeViewer({
             status: ev.status,
           });
           if (res?.copyTarget) state.copyTarget = res.copyTarget;
-          // Keep an updated File in memory so "Open as text" reflects saved edits.
           state.file = new File([ev.bytes], res?.savedName || state.file.name, { type: state.file.type });
           state.dirty = false;
           onDirtyChange(false, state.file.name);
@@ -235,7 +224,6 @@ export function officeViewer({
     return res;
   }
 
-  // App shortcuts & "Edit prefab…" from the Euro-Office editor frame (desktop preload.cjs).
   globalThis.addEventListener?.('message', (e) => {
     const d = e.data;
     if (!active || !/^http:\/\/127\.0\.0\.1:\d+$/.test(String(e.origin || ''))) return;

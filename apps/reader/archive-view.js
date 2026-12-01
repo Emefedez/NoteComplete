@@ -1,7 +1,3 @@
-// The archive window: what a .zip, .tar, .tar.gz/.tgz or .gz holds, as a tree (names, sizes,
-// dates), each entry marked intact or not, with a summary at the top. It floats beside the
-// document (data-window), so entries can be opened one after another. Nested archives open in
-// the same window, with a path back at the top. The reading and checking is archive.js.
 import { icon } from './icons.js';
 import {
   readArchive, extractEntry, archiveTree, formatSize, typeLabel, formatLabel, looksLikeGoodnotes,
@@ -13,7 +9,6 @@ const KIND_ICON = { note: 'note', pdf: 'pdfBg', image: 'image', html: 'code', au
 const BAD = new Set(['damaged', 'unsafe']);
 const STATUS_TEXT = { ok: 'Intact', damaged: 'Damaged', encrypted: 'Encrypted', unsupported: 'Not checked', unsafe: 'Unsafe name', refused: 'Not unpacked', unchecked: 'Not checked' };
 
-// `open(file, title)`: opens an entry as a document (false when it was not); `save(bytes, name)`.
 export function archiveView({ $ = (id) => document.getElementById(id), open, save, status = () => {} }) {
   const dlg = $('zipWindow');
   let stack = [], controller = null, expanded = new Set(), filter = '';
@@ -147,8 +142,7 @@ export function archiveView({ $ = (id) => document.getElementById(id), open, sav
         name: level.name, signal: c.signal,
         onProgress: (done, total) => { level.progress = `Checking… ${Math.round((done / Math.max(1, total)) * 100)}%`; if (top() === level) summary(); },
       });
-      level.bytes = null; // kept by the archive itself
-      // Small archives open with every folder shown; big ones with their first level.
+      level.bytes = null;
       expanded = new Set();
       const dirs = level.archive.entries.length <= 80;
       if (dirs) for (const e of level.archive.entries) { const parts = e.path.split('/'); for (let i = 1; i < parts.length; i++) expanded.add(parts.slice(0, i).join('/')); }
@@ -160,7 +154,6 @@ export function archiveView({ $ = (id) => document.getElementById(id), open, sav
     }
     if (top() === level || !stack.length) render();
   }
-  // Opens an archive file: `bytes` (Uint8Array) named `name`; a nested one is added to the path.
   async function show(bytes, name, { nested = false } = {}) {
     if (!nested) stack = [];
     const level = { name, bytes, archive: null, tree: null, progress: 'Checking…' };
@@ -180,7 +173,6 @@ export function archiveView({ $ = (id) => document.getElementById(id), open, sav
     try {
       const bytes = await entryBytes(entry);
       if (entry.opens === 'archive') {
-        // A zipped Goodnotes notebook opens as the notebook; other archives in this window.
         const inner = await readArchive(bytes, { name: entry.name, verify: false }).catch(() => null);
         if (inner && inner.format === 'zip' && looksLikeGoodnotes(inner.entries)) {
           return void (await open(new File([bytes], `${notebookTitle(entry.name)}.goodnotes`), titleOf(entry.path)));
@@ -210,7 +202,6 @@ export function archiveView({ $ = (id) => document.getElementById(id), open, sav
   return {
     show,
     get open() { return dlg.open; },
-    // For tests and the e2e: the archive on screen.
     get current() { return top()?.archive || null; },
   };
 }

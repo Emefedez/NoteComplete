@@ -1,7 +1,3 @@
-// Fact check (Study → Fact check…): the AI reads pages of the note and reports, per page,
-// what is wrong, inconsistent (on the page, or with another page of the check), unclear or
-// missing, each with a correction. The findings go into the Markdown notes under a heading,
-// one `<!-- page N -->` marker (a page badge that jumps to the page) per page.
 
 export const KINDS = {
   error: { mark: '❌', label: 'Error' },
@@ -10,8 +6,6 @@ export const KINDS = {
   missing: { mark: '➕', label: 'Missing' },
 };
 
-// The request for one batch of pages; `reference` is the text of the other pages checked,
-// so inconsistencies across the whole selection can be found.
 export function factCheckPrompt({ title, language, unit = 'page', pages = [], reference = '' }) {
   const lang = language ? `Write in ${language}.` : "Write in the note's own language.";
   const nums = pages.map(p => p + 1);
@@ -27,7 +21,6 @@ Reply with ONLY this JSON, no prose: {"pages":[{"page":${nums[0] ?? 1},"issues":
 }
 
 const text = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
-// The findings of one batch, only for its pages: [{ page (1-based), issues: […] }].
 export function cleanFindings(value, pages) {
   const asked = new Set(pages.map(p => p + 1)), out = new Map();
   for (const p of asked) out.set(p, []);
@@ -49,8 +42,6 @@ export function cleanFindings(value, pages) {
   return [...out].map(([page, issues]) => ({ page, issues }));
 }
 
-// Markdown for the notes: a heading, then each page with findings under its page badge,
-// and the pages found correct in one line.
 export function findingsMarkdown(findings, { title = 'AI fact check', provider = '', date = new Date(), unit = 'page' } = {}) {
   const sorted = [...findings].sort((a, b) => a.page - b.page);
   const pages = sorted.map(f => f.page), word = unit === 'section' ? '§' : 'p.';
@@ -76,7 +67,6 @@ export function findingsMarkdown(findings, { title = 'AI fact check', provider =
   return lines.join('\n').trim();
 }
 
-// The text of the pages checked, short, for comparing across batches.
 export function referenceText(texts, limit = 30000) {
   const per = Math.max(400, Math.floor(limit / Math.max(1, texts.length)));
   return texts.filter(t => t.text.trim()).map(t => `[${t.label}]\n${t.text.trim().slice(0, per)}`).join('\n\n').slice(0, limit);

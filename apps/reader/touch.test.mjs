@@ -30,7 +30,6 @@ test('two fingers scroll when they move together, even as their gap wobbles, and
   const g = new TouchGesture();
   g.start(t([100, 100], [200, 100]), 0);
   assert.deepEqual(g.move(t([100, 130], [200, 130])), [{ type: 'pan', dx: 0, dy: 30 }]);
-  // The gap changes by 4%: still a scroll.
   assert.deepEqual(g.move(t([100, 160], [204, 160])), [{ type: 'pan', dx: 2, dy: 30 }]);
   g.end([], 500);
   const z = new TouchGesture();
@@ -39,9 +38,7 @@ test('two fingers scroll when they move together, even as their gap wobbles, and
   assert.equal(zoom.type, 'zoom');
   assert.equal(zoom.step, 2);
   assert.equal(zoom.x, 150);
-  // Once zooming, it keeps zooming.
   assert.equal(z.move(t([40, 120], [260, 120]))[0].type, 'zoom');
-  // One finger: the tool or the browser handles it.
   const h = new TouchGesture();
   h.start(t([0, 0]), 0);
   assert.deepEqual(h.move(t([0, 40])), []);
@@ -55,7 +52,6 @@ test('a two-finger scroll glides on when the fingers lift', () => {
   const out = g.end([], 170);
   const fling = out.find((a) => a.type === 'fling');
   assert.ok(fling && fling.vy > 1000, JSON.stringify(out));
-  // A scroll that stopped before lifting stays put.
   g.start(two(500), 1000);
   for (let t = 1016, y = 480; t <= 1100; t += 16, y -= 20) g.move(two(y), t);
   assert.deepEqual(g.end([], 1400), []);
@@ -69,7 +65,6 @@ test('two fingers held still open the quick menu, and lifting them does not undo
   assert.deepEqual(g.hold(600), [{ type: 'menu', x: 140, y: 300 }]);
   assert.deepEqual(g.hold(900), []);
   assert.deepEqual(g.end([], 950), []);
-  // Moved fingers are a scroll, not a hold.
   g.start(two, 2000);
   g.move([{ clientX: 100, clientY: 260 }, { clientX: 180, clientY: 260 }], 2050);
   assert.deepEqual(g.hold(2600), []);
@@ -93,7 +88,6 @@ test('only deliberate two-finger holds count: together, and not a palm', () => {
 });
 
 test('iPad fingers count: Safari\'s coarse radii, 0 or missing, and only a clear palm is not', () => {
-  // Safari on iPad: radiusX and radiusY both the touch's major radius, in steps of about 10.4.
   const ipad = (r) => ({ radiusX: r, radiusY: r, force: 0, touchType: 'direct' });
   assert.equal(deliberate([ipad(20.83), ipad(31.25)], 40), true, 'light fingertips');
   assert.equal(deliberate([ipad(41.67), ipad(41.67)], 40), true, 'fingertips pressed a little');
@@ -106,17 +100,14 @@ test('iPad fingers count: Safari\'s coarse radii, 0 or missing, and only a clear
 
 test('fingers held close together settle without turning the hold into a zoom', () => {
   const g = new TouchGesture();
-  // Two fingertips side by side, 50 px apart; their gap shrinks by 5 px (10 %) as they settle.
   g.start(t([200, 300], [250, 300]), 0);
   assert.deepEqual(g.move(t([202, 300], [247, 301]), 60), []);
   assert.deepEqual(g.hold(400), [{ type: 'menu', x: 224.5, y: 300.5 }]);
-  // A real pinch still zooms.
   const z = new TouchGesture();
   z.start(t([200, 300], [250, 300]), 0);
   assert.equal(z.move(t([190, 300], [262, 300]), 60)[0].type, 'zoom');
 });
 
-// touchGestures on a stand-in for the pages, fed iPad-like touch events.
 function pages() {
   const handlers = {};
   return {
@@ -136,7 +127,6 @@ test('iPad: two fingers that land in one event, held still, open the quick menu'
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const view = pages(), menus = [];
   touchGestures({ viewport: view, pinchBy() {}, cancelGesture() {}, undo() {}, redo() {}, menu: (x, y) => menus.push([x, y]) });
-  // An earlier one-finger touch, long ago: the gap is measured from this gesture's start.
   view.fire('touchstart', [ipadFinger(50, 50)], [ipadFinger(50, 50)], 1000);
   view.fire('touchend', [], [ipadFinger(50, 50)], 1100);
   const a = ipadFinger(300, 400), b = ipadFinger(380, 400, 41.67);
@@ -155,12 +145,10 @@ test('iPad: a hold whose fingers were never heard lifting does not spoil the nex
   view.fire('touchstart', [a, b], [b], 60);
   t.mock.timers.tick(400);
   assert.equal(menus.length, 1);
-  // No touchend arrives (it went to a part of the page that was redrawn). The next hold:
   view.fire('touchstart', [a], [a], 5000);
   view.fire('touchstart', [a, b], [b], 5050);
   t.mock.timers.tick(400);
   assert.equal(menus.length, 2, 'the second hold opens it too');
-  // A palm beside a finger, or a hold right after the Pencil wrote, does not.
   view.fire('touchend', [], [a, b], 6000);
   const palm = ipadFinger(380, 420, 83.33);
   view.fire('touchstart', [a, palm], [a, palm], 7000);

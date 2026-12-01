@@ -1,12 +1,3 @@
-// The formats Euro-Office opens, as its own manifest lists them (Euro-Office v9.3.8,
-// document-formats/onlyoffice-docs-formats.json; the ONLYOFFICE Docs list, AGPL-3.0 project).
-// Only facts are kept: extension, editor type (word / cell / slide / pdf / diagram), the actions
-// that decide how a file opens (view, edit, lossy-edit, auto-convert) and the MIME types; the
-// convert targets and the image/zip entries are left out. This is the built-in fallback: once
-// the module is installed, the manifest it carries is used instead (its entries,
-// { name, type, actions, mime }, are read too: open-with.js `formatTable`), so a newer
-// Euro-Office adds formats without a NoteComplete release.
-// [extension, type, actions, mime[]]
 export const OFFICE_FORMATS = [
   ['doc', 'word', 'view auto-convert', ['application/msword']],
   ['docm', 'word', 'view edit', ['application/vnd.ms-word.document.macroenabled.12']],

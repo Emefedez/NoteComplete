@@ -1,8 +1,3 @@
-// The editors of graphs and tables (graph.js, table.js), the shipped "window" prefab modules
-// (prefabs/graph, prefabs/table): what a graph or table is, changed in a movable window over
-// the page (the kit's movableWindow, not modal: the page stays in sight and scrolls behind it)
-// with a live preview, then drawn (again) on the page as one undo step. The math keypad
-// (math-keypad.js) types into a graph's function fields, inside the window.
 import { graphSpec, graphItems } from './graph.js';
 import { tableSpec, tableItems, tableNaturalSize, resized, TINTS, BACKGROUNDS, BORDERS, TEXT_SIZES, MAX_ROWS, MAX_COLUMNS, mergeAt, anchorOf, mergeArea, mergeCells, splitCell, insertLines, deleteLines, areaAnchors, formatOf, formatCells, sortRows, canSort, pasteBlock } from './table.js';
 import { clipboardBlock } from './table-paste.js';
@@ -25,10 +20,6 @@ const iconButton = (glyph, title, onclick, className = 'icon-button') => {
 };
 const hex = (rgba) => `rgb(${rgba.slice(0, 3).map((c) => Math.round(c * 255)).join(',')})`;
 
-// The items a graph or table is made of, drawn small: lines as polylines (fills as polygons,
-// highlighter bands blended under the ink as on the page, clear lines left out), text boxes as
-// text laid out as the core lays them out (core text.rs: 5 in from the box's sides, lines at least
-// 15 apart, aligned by the box's align).
 export function previewSvg({ lines, images }, box, size = [360, 240], pad = 26) {
   const svg = document.createElementNS(SVG, 'svg');
   const [bx, by, bw, bh] = box;
@@ -71,8 +62,6 @@ export function previewSvg({ lines, images }, box, size = [360, 240], pad = 26) 
   return svg;
 }
 
-// The window both editors are built in: its body, an error line and Cancel / Insert at its foot.
-// `finish(null)` is what Esc and × do.
 function windowShell(key, title, { width, height = null, minWidth, minHeight }) {
   let finish = () => {};
   const win = movableWindow({ key, title, width, height, minWidth, minHeight, className: 'compound-window', onClose: () => finish(null), onApply: () => apply.click() });
@@ -86,8 +75,6 @@ function windowShell(key, title, { width, height = null, minWidth, minHeight }) 
   return { win, body, error, cancel, apply, onFinish: (fn) => { finish = fn; } };
 }
 
-// Opens the graph editor. `spec`: the graph's (or {} for a new one); `editing`: Apply instead of
-// Insert. Resolves with the new spec, or null when cancelled.
 export function editGraph({ spec = {}, editing = false, rgba, keypad = null } = {}) {
   return new Promise((resolve) => {
     let value = graphSpec(spec);
@@ -129,7 +116,7 @@ export function editGraph({ spec = {}, editing = false, rgba, keypad = null } = 
     }
     value.functions.forEach(addRow);
     let katex = null;
-    loadKatex().then((k) => { katex = k; refresh(); }).catch(() => { /* Optional. */ });
+    loadKatex().then((k) => { katex = k; refresh(); }).catch(() => {   });
     function read() {
       const range = (a, b) => [Number(a.value), Number(b.value)];
       return graphSpec({
@@ -167,36 +154,24 @@ export function editGraph({ spec = {}, editing = false, rgba, keypad = null } = 
     onFinish(finish);
     cancel.onclick = () => finish(null);
     apply.onclick = () => { if (!apply.disabled) finish(read()); };
-    // The keypad shows inside the window, under the functions, in its flow so it never covers
-    // the buttons (and moves with the window).
     keypad?.mount(body);
     list.querySelector('input')?.focus({ preventScroll: true });
   });
 }
 
-// Opens the table editor: a grid of cells to type in, rows and columns added or removed where
-// the cursor is, cells merged into one and split again, their looks (bold, italic, alignment,
-// fill) set on the chosen cells, columns and rows sized by dragging their edges, a range pasted
-// from a spreadsheet, rows sorted, every change undoable, and a preview of the table as it will
-// be drawn. Resolves with the new spec, or null.
 const PREVIEW_KEY = 'notecomplete-table-preview';
 const columnName = (c) => (c >= 26 ? String.fromCharCode(64 + Math.floor(c / 26)) : '') + String.fromCharCode(65 + (c % 26));
 export function editTable({ spec = {}, editing = false } = {}) {
   return new Promise((resolve) => {
-    // A new table's rows fit their text.
     let value = tableSpec(!editing && !spec.cells ? { ...spec, fit: true } : spec);
     const { win, body, error, cancel, apply, onFinish } = windowShell('table', editing ? 'Edit table' : 'Insert table', { width: 600, minWidth: 340, minHeight: 260 });
     apply.textContent = editing ? 'Apply' : 'Insert';
     const grid = make('div', { className: 'table-grid' });
-    // `at`: the cell with the cursor (the first cell of its merge). `sel`: cells chosen (to merge,
-    // give a look or clear), from one cell to another, or null.
     let at = [0, 0], sel = null;
     const span = () => { const m = mergeAt(value, ...at); return m ? [m[2], m[3]] : [1, 1]; };
     const area = () => { const a = sel && mergeArea(value, sel.from, sel.to); return a && a[2] * a[3] > 1 ? a : null; };
-    // The cells a look or Delete acts on: the chosen ones, or the cursor's.
     const targets = () => (area() ? areaAnchors(value, area()) : [anchorOf(value, ...at)]);
 
-    // Undo and redo over the whole table (and where the cursor was). Typing in one cell is one step.
     const past = [], future = [];
     let typing = null;
     const snapshot = () => JSON.stringify({ value, at });
@@ -220,10 +195,10 @@ export function editTable({ spec = {}, editing = false } = {}) {
     const sortDown = iconButton('sortDesc', 'Sort rows by this column, Z to A and 9 to 1', () => change(sortRows(value, at[1], -1), at));
     const undoButton = iconButton('undo', 'Undo (Ctrl+Z)', undo), redoButton = iconButton('redo', 'Redo (Ctrl+Shift+Z)', redo);
     let previewOn = false;
-    try { previewOn = localStorage.getItem(PREVIEW_KEY) === 'on'; } catch { /* Folded by default, like process timeline. */ }
+    try { previewOn = localStorage.getItem(PREVIEW_KEY) === 'on'; } catch {   }
     const togglePreview = () => {
       previewOn = !previewOn;
-      try { localStorage.setItem(PREVIEW_KEY, previewOn ? 'on' : 'off'); } catch { /* For this window only. */ }
+      try { localStorage.setItem(PREVIEW_KEY, previewOn ? 'on' : 'off'); } catch {   }
       showPreview();
     };
     const previewButton = iconButton('eye', 'Show or hide the table as it will look on the page', togglePreview);
@@ -244,13 +219,11 @@ export function editTable({ spec = {}, editing = false } = {}) {
     tools.setAttribute('role', 'toolbar');
     tools.setAttribute('aria-label', 'Rows and columns');
 
-    // The format bar: the looks of the chosen cells (or the cursor's).
     const isHead = (r, c) => (value.header && value.cells.length > 1 && r === 0) || (!!value.headerColumn && value.cells[0].length > 1 && c === 0);
     const lookOf = (r, c) => {
       const f = formatOf(value, r, c), [ar, ac] = anchorOf(value, r, c);
       return { bold: f.bold ?? isHead(ar, ac), italic: !!f.italic, align: f.align || (mergeAt(value, r, c) ? 'center' : 'left'), valign: f.valign || 'middle', fill: f.fill || null };
     };
-    // A look given to the target cells; a value that is what the cell has anyway is not kept.
     const setLook = (field, next) => {
       remember();
       for (const [r, c] of targets()) {
@@ -296,7 +269,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
     format.setAttribute('role', 'toolbar');
     format.setAttribute('aria-label', 'Cell format');
 
-    // The look of the whole table.
     const select = (label, options, current, onchange) => {
       const el = make('select', {}, ...Object.entries(options).map(([key, text]) => make('option', { value: key, textContent: text })));
       el.setAttribute('aria-label', label);
@@ -332,20 +304,17 @@ export function editTable({ spec = {}, editing = false } = {}) {
     const hint = make('p', { className: 'muted', textContent: 'Tab and the arrow keys move between cells; Tab in the last cell adds a row. Shift + click, Shift + arrows or a drag choose cells; Delete clears them. Paste a range from a spreadsheet. Drag the edges of the column letters or row numbers to size them (double-click: all equal). $…$ in a cell is math.' });
     body.append(tools, format, look, grid, previewBox, hint);
 
-    // `next`: the table after a change (table.js insertLines, sortRows…), as one undo step.
     function change(next, focus) {
       remember();
       value = tableSpec(next);
       sel = null;
       draw(focus);
     }
-    // A row (axis 0) or column (axis 1) inserted before `at`, unless the table is at its limit.
     function add(axis, before, focus) {
       const next = insertLines(value, axis, before);
       if (next.cells.length === value.cells.length && next.cells[0].length === value.cells[0].length) { error.textContent = `Up to ${MAX_ROWS} rows and ${MAX_COLUMNS} columns.`; return; }
       change(next, focus);
     }
-    // The text field showing a cell: the one of its merge when it is merged.
     function cell(r, c) {
       if (r < 0 || c < 0 || r >= value.cells.length || c >= value.cells[0].length) return null;
       const [ar, ac] = anchorOf(value, r, c);
@@ -370,12 +339,10 @@ export function editTable({ spec = {}, editing = false } = {}) {
       fillNone.setAttribute('aria-pressed', String(!l.fill));
       for (const f of fills) f.setAttribute('aria-pressed', String(f.dataset.fill === l.fill));
     }
-    // As many rows as its lines, and more when a long line wraps (once it is on the page).
     const fit = (input) => {
       input.rows = Math.max(1, input.value.split('\n').length);
       if (input.isConnected && input.scrollHeight > input.clientHeight + 1) input.rows += Math.ceil((input.scrollHeight - input.clientHeight) / 18);
     };
-    // Column widths and row heights as the grid shows them: relative to each other, as on the page.
     const columnsTemplate = (ws) => {
       const mean = ws.reduce((s, w) => s + w, 0) / ws.length;
       return `30px ${ws.map((w) => `minmax(${Math.round(Math.max(36, 72 * w / mean))}px, ${(w / mean).toFixed(3)}fr)`).join(' ')}`;
@@ -384,7 +351,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
       const least = hs && Math.min(...hs);
       return `24px ${value.cells.map((_, r) => (hs ? `minmax(${Math.round(Math.min(400, 30 * hs[r] / least))}px, auto)` : 'auto')).join(' ')}`;
     };
-    // Dragging the edge of a column letter (axis 1) or row number (axis 0); arrow keys on it too.
     function sizeGrip(axis, i) {
       const g = make('span', { className: `table-grip table-grip-${axis ? 'col' : 'row'}`, tabIndex: 0, title: `Drag to size ${axis ? `column ${columnName(i)}` : `row ${i + 1}`}; double-click: all equal` });
       g.setAttribute('role', 'separator');
@@ -436,7 +402,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
       g.dataset.i = i;
       return g;
     }
-    // Choosing a whole column or row from its letter or number.
     const chooseLine = (axis, i) => {
       const last = axis ? value.cells.length - 1 : value.cells[0].length - 1;
       sel = axis ? { from: [0, i], to: [last, i] } : { from: [i, 0], to: [i, last] };
@@ -474,8 +439,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
         input.style.gridArea = `${r + 2} / ${c + 2} / span ${rs} / span ${cs}`;
         input.classList.toggle('table-merged', !!m);
         input.classList.toggle('table-head', isHead(r, c));
-        // The look as the table will have it (table.js tableItems): the cell's fill, the header
-        // column's tint, or its row's band.
         const l = lookOf(r, c), body_ = r - (headed ? 1 : 0), head = headed && r === 0;
         const band = value.background === 'all' ? (head ? tint.head : tint.body)
           : value.background === 'striped' ? (head ? tint.head : body_ % 2 === 1 ? tint.body : null)
@@ -497,7 +460,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
           showSelection();
           schedulePreview();
         });
-        // Shift + click chooses the cells from the cursor's to this one; a drag from one cell to others too.
         input.addEventListener('pointerdown', (e) => {
           if (e.button !== 0) return;
           if (e.shiftKey) { e.preventDefault(); sel = { from: sel?.from || at, to: [r, c] }; showSelection(); return; }
@@ -510,7 +472,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
           if (mod && !e.altKey && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); toggle('bold'); return; }
           if (mod && !e.altKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); toggle('italic'); return; }
           if ((e.key === 'Delete' || e.key === 'Backspace') && area()) {
-            // Several cells chosen: their text goes, in one step.
             e.preventDefault();
             const next = value.cells.map((row_) => [...row_]);
             for (const [i, j] of areaAnchors(value, area())) next[i][j] = '';
@@ -524,7 +485,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
           const step = { ArrowUp: !before.includes('\n') && [-1, 0], ArrowDown: !after.includes('\n') && [rs, 0],
             ArrowLeft: input.selectionStart === 0 && input.selectionEnd === 0 && [0, -1], ArrowRight: input.selectionStart === input.value.length && [0, cs] }[e.key];
           if (step && e.shiftKey) {
-            // Shift + arrows: the chosen cells grow or shrink from the cursor's.
             e.preventDefault();
             const to = sel?.to || [r, c], next = [to[0] + Math.sign(step[0]), to[1] + Math.sign(step[1])];
             if (next[0] < 0 || next[1] < 0 || next[0] >= rows || next[1] >= cols) return;
@@ -541,7 +501,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
             return;
           }
           if (e.key === 'Enter' && !e.shiftKey && !mod) {
-            // Enter goes down (Shift + Enter starts a new line in the cell).
             e.preventDefault();
             const next = cell(r + rs, c);
             if (next) { next.focus({ preventScroll: false }); next.select(); }
@@ -567,7 +526,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
       showSelection();
       showPreview();
     }
-    // The preview: the items table.js draws, as an SVG at the size the table would be put on the page.
     let previewQueued = false;
     function showPreview() {
       preview.hidden = !previewOn;
@@ -585,7 +543,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
       previewQueued = true;
       requestAnimationFrame(() => { previewQueued = false; showPreview(); });
     };
-    // Dragging across cells chooses them; within one cell it selects text as usual.
     let drag = null;
     grid.addEventListener('pointermove', (e) => {
       if (!drag || !(e.buttons & 1)) { drag = null; return; }
@@ -597,8 +554,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
       showSelection();
     });
     grid.addEventListener('pointerup', () => { drag = null; });
-    // A range copied from a spreadsheet, a CSV or TSV, or an HTML table: written from the cursor
-    // (or the first chosen cell) on, the table growing to take it. Plain text goes into the cell.
     grid.addEventListener('paste', (e) => {
       const block = clipboardBlock({ html: e.clipboardData?.getData('text/html') || '', text: e.clipboardData?.getData('text/plain') || '' });
       if (!block) return;
@@ -609,7 +564,6 @@ export function editTable({ spec = {}, editing = false } = {}) {
       change(next, from);
       if (cut) error.textContent = `Pasted up to ${MAX_ROWS} rows and ${MAX_COLUMNS} columns; the rest was left out.`;
     });
-    // Undo and redo for the table, not the text field's own.
     win.el.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();

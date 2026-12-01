@@ -6,7 +6,6 @@ export function normalizationGain(channels, enabled) {
     for (const channel of channels) mono += channel[i] / channels.length;
     peak = Math.max(peak, Math.abs(mono));
   }
-  // Avoid amplifying near-silence into noise. Limit automatic gain to +18 dB.
   return peak > 0.001 ? Math.min(8, 0.9 / peak) : 1;
 }
 

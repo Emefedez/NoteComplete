@@ -1,21 +1,7 @@
-//! Compacting a project's edit history, so a note edited for a long time does not grow
-//! without end. The edits up to a point (an automatic save, or the present) are kept only
-//! as far as they shape the note now:
-//! - strokes, pictures and text boxes added and later erased go, with every edit of theirs;
-//! - of the moves and restyles of one item, only the last of a run that does not lock or
-//!   unlock it stays (each is the whole adjustment, not a step); likewise the last
-//!   reshaping of a shape and the last text of a text box;
-//! - compacting to the present also drops what was undone (the redo steps).
-//!
-//! Undo then stops at that point (`floor`). Later edits stay as they were. Added items are
-//! named by the position of the edit that added them (`new:12`, `image:7`), so every
-//! reference is renumbered. The result is opened again from its project and every page
-//! compared with the note before; if anything differs, nothing changes.
 use crate::editor::{Edit, Editor};
 use crate::{Error, Result};
 use std::collections::{HashMap, HashSet};
 
-/// What compacting did: edits before and after, and the project's size before and after.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Compacted {
     pub edits_before: usize,
@@ -24,7 +10,6 @@ pub struct Compacted {
     pub bytes_after: usize,
 }
 
-/// The index of an added item's id (`new:12` → 12), for ids the history names by position.
 fn added_index(id: &str) -> Option<usize> {
     id.strip_prefix("new:")
         .or_else(|| id.strip_prefix("image:"))?
@@ -49,9 +34,6 @@ fn renamed(id: &str, map: &HashMap<usize, usize>) -> Result<String> {
         }
     }
 }
-/// A place in a layer's stack (Bring to front and the like) with the edits renumbered: in the
-/// bands of added items it is counted in edit positions, so it moves with the kept edits
-/// around it, in proportion, and stays between the same items.
 fn renumbered_place(z: [f64; 2], kept: &[(usize, usize)]) -> [f64; 2] {
     if z[0] == crate::manipulation::IMPORTED {
         return z;
@@ -72,10 +54,7 @@ fn renumbered_place(z: [f64; 2], kept: &[(usize, usize)]) -> [f64; 2] {
     };
     [z[0], value]
 }
-/// A page's drawing without item names (they are renumbered), for comparing pages.
 fn unnamed(svg: &str) -> String {
-    // The names of added items (`data-item`, and `data-tape` on a strip of tape) change
-    // with compacting; nothing else may.
     let mut svg = svg.to_owned();
     for attr in [" data-item=\"", " data-tape=\""] {
         let mut out = String::with_capacity(svg.len());
@@ -104,12 +83,9 @@ fn without_ids(list: &serde_json::Value) -> serde_json::Value {
 }
 
 impl Editor {
-    /// Where the history is now: the edits applied, and a digest of them. An automatic
-    /// save keeps both, so it can later be offered as a point to compact the history to.
     pub fn history_mark(&self) -> Result<(usize, String)> {
         Ok((self.cursor, self.prefix_digest(self.cursor)?))
     }
-    /// A digest of the first `edits` edits.
     pub fn prefix_digest(&self, edits: usize) -> Result<String> {
         let prefix = self
             .history
@@ -118,22 +94,16 @@ impl Editor {
         let bytes = serde_json::to_vec(prefix).map_err(|e| Error::new(0, e.to_string()))?;
         Ok(crate::md5_hex(&bytes))
     }
-    /// The first edit that can still be undone.
     pub fn history_floor(&self) -> usize {
         self.floor
     }
 
-    /// Compacts the edits before `upto` (at most the edits applied now; the present when
-    /// it is the cursor), after which undo stops there. Fails, leaving the note as it was,
-    /// when the result would not draw every page the same.
     pub fn compact_history(&mut self, upto: usize) -> Result<Compacted> {
         let (next, done) = self.compacted(upto)?;
         *self = next;
         Ok(done)
     }
 
-    /// What `compact_history(upto)` would do, without changing the note: the sizes it would
-    /// give (for showing how much space a cut frees).
     pub fn compact_preview(&self, upto: usize) -> Result<Compacted> {
         Ok(self.compacted(upto)?.1)
     }
@@ -154,7 +124,6 @@ impl Editor {
         };
         let history = &self.history[..end];
 
-        // Added items erased within the compacted part, and the edits that erased them.
         let mut erased: HashSet<usize> = HashSet::new();
         for edit in &history[..upto] {
             if let Edit::Erase { ids, .. } = edit {
@@ -166,10 +135,8 @@ impl Editor {
             }
         }
         let mut keep = vec![true; history.len()];
-        // Per item: the last reshaping and the last text in the compacted part.
         let mut last_replace: HashMap<(usize, &str), usize> = HashMap::new();
         let mut last_retext: HashMap<(usize, &str), usize> = HashMap::new();
-        // Per item: its moves and restyles in the compacted part, in order.
         let mut adjusts: HashMap<(usize, &str), Vec<usize>> = HashMap::new();
         for (i, edit) in history[..upto].iter().enumerate() {
             let named = |id: &str| added_index(id).is_some_and(|n| erased.contains(&n));
@@ -194,8 +161,6 @@ impl Editor {
                 _ => {}
             }
         }
-        // A move or restyle goes when the next one of the same item replaces it and neither
-        // it nor the next changes the lock (a lock change must stay its own edit).
         let locked = |i: usize| match &history[i] {
             Edit::Adjust { adjustment, .. } => adjustment.locked,
             _ => None,
@@ -213,8 +178,6 @@ impl Editor {
             }
         }
 
-        // Background changes: per slot before `upto`, only the latest before `upto` has any
-        // final effect (unless a PDF from an earlier edit is still referenced later).
         let mut bg_slots: HashMap<usize, Vec<usize>> = HashMap::new();
         for (i, edit) in history[..upto].iter().enumerate() {
             if let Edit::SetPageBackground { pages, .. } = edit {
@@ -266,7 +229,6 @@ impl Editor {
                 }
             }
         }
-        // Erasures left with nothing to erase go too.
         let gone = |id: &str| added_index(id).is_some_and(|n| erased.contains(&n));
         for (i, edit) in history[..upto].iter().enumerate() {
             if let Edit::Erase { ids, .. } = edit {
@@ -275,7 +237,6 @@ impl Editor {
                 }
             }
         }
-        // The kept edits, numbered again; erase lists without the items that went.
         let map: HashMap<usize, usize> = (0..history.len())
             .filter(|i| keep[*i])
             .enumerate()
@@ -310,7 +271,6 @@ impl Editor {
                     }
                 }
                 Edit::Replace { id, .. } | Edit::Retext { id, .. } => *id = renamed(id, &map)?,
-                // What is compacted can no longer be undone: no step starts inside it.
                 Edit::Add { line, .. } if i < upto => line.joined = false,
                 _ => {}
             }
@@ -319,7 +279,6 @@ impl Editor {
         let floor = compacted.iter().filter(|(i, _)| *i < upto).count();
         let cursor = compacted.iter().filter(|(i, _)| *i < self.cursor).count();
 
-        // Open the result as a project, and check every page draws the same.
         let mut project: serde_json::Value = serde_json::from_str(&self.save_project()?)
             .map_err(|e| Error::new(0, e.to_string()))?;
         project["history"] =

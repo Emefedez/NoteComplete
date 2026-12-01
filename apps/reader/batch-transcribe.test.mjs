@@ -39,7 +39,7 @@ describe('batch-transcribe recording discovery', () => {
       header.set(enc.encode(name), 0);
       header.set(enc.encode('0000644\0'), 100);
       header.set(enc.encode(payload.length.toString(8).padStart(11, '0') + '\0'), 124);
-      header[156] = 48; // '0' regular file
+      header[156] = 48;
       header.set(enc.encode('ustar\0'), 257);
       header.fill(32, 148, 156);
       let sum = 0;

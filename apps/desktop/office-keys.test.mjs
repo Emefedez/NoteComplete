@@ -1,5 +1,3 @@
-// preload.cjs officeKeyHook: NoteComplete's Ctrl shortcuts pressed inside Euro-Office's frames go
-// up to the reader; the editor keeps its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

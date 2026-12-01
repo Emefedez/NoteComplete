@@ -1,12 +1,3 @@
-// The character panel (docs/CHINESE-INPUT.md §8): a character or a word looked up from a
-// right-click, a long press or a selection. A movable window on a computer, a bottom sheet on a
-// phone. Header: the character, every reading in tone colours (the one used here first, "Use
-// here" sets it for pinyin over characters), 🔊 to hear it (S; Shift: slower; each syllable
-// plays its own tone when clicked, chinese/speech.js streams the audio on demand), and the
-// stroke player with Practise. Then meanings, HSK level, forms, structure and words with it,
-// each a link to its own look-up (← goes back), and the actions.
-//   openLookup("好", { host, context: { reading, replace(text), setReading(pinyin) }, near })
-// host: { status, script(), decks(), addCards(cards, { deckId, title }), insertFigure(spec) }.
 import { openContextMenu } from '../context-menu.js';
 import { icon } from '../icons.js';
 import { zhWindow, modalHost, langToggle } from './zh-window.js';
@@ -18,7 +9,6 @@ import { numbersToMarks } from './pinyin.js';
 import { IDC, sayer, syllables as toneSyllables, formRows, structureRows } from './char-info.js';
 
 export { toneOf } from './char-info.js';
-// Crisp bilingual (en / es) meanings for common Kangxi radicals & component variants.
 const COMPONENT_MEANINGS = {
   一: ['one', 'uno'], 二: ['two', 'dos'], 十: ['ten', 'diez'], 八: ['eight', 'ocho'],
   人: ['person', 'persona'], 亻: ['person', 'persona'], 儿: ['legs · child', 'piernas · niño'],
@@ -111,12 +101,11 @@ async function resolveComponentMeanings(c, lang, scriptValue, client) {
         if (lang === 'es' && res) res = await localizeLookup(res, lang).catch(() => res);
         const g = shortGloss(res);
         if (g) out[p] = g;
-      } catch { /* Optional */ }
+      } catch {   }
     }));
   }
   return out;
 }
-// The readings of the panel's header, the one used here first: [{ pinyin, here }].
 export function readingsFor(result, here = '') {
   const list = result?.char?.readings?.length ? result.char.readings.map((r) => r.pinyin) : (result?.entries || []).map((e) => e.pinyin);
   const unique = [...new Set(list.filter(Boolean))];
@@ -124,7 +113,6 @@ export function readingsFor(result, here = '') {
   if (h && !unique.includes(h)) unique.unshift(h);
   return unique.sort((a, b) => (b === h) - (a === h)).map((pinyin) => ({ pinyin, here: !!h && pinyin === h }));
 }
-// Meanings grouped by reading: [{ pinyin, gloss: [..], level, forms: "妳" (another written form) }].
 export function meaningsOf(result, text) {
   const out = [];
   for (const e of result?.entries || []) {
@@ -147,7 +135,6 @@ export function meaningsOf(result, text) {
   }
   return out;
 }
-// Simplified, traditional and other forms: [{ label, chars: [..] }].
 export function formsOf(result, text) {
   const v = result?.char?.variants || {}, simp = new Set(), trad = new Set(), other = new Set();
   for (const e of result?.entries || []) { if (e.simp !== text) simp.add(e.simp); if (e.trad !== text) trad.add(e.trad); }
@@ -164,7 +151,6 @@ export function closeLookup() { current?.close(); current = null; }
 export function openLookup(text, { host = {}, context = {}, near = null } = {}) {
   text = String(text || '').trim();
   if (!text) return null;
-  // One panel: reused, unless it is in another modal dialog than the one asked from.
   if (current && (current.el.closest('dialog') || null) !== modalHost(near)) closeLookup();
   if (current) { current.show(text, context, true); return current; }
   const win = zhWindow({ key: 'zh-lookup', title: `Look up ${text}`, width: 400, tall: 680, near, onClose: () => { players.forEach((p) => p.destroy?.()); stopSpeech(); current = null; } });
@@ -220,7 +206,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
     b.onclick = run;
     return b;
   };
-  // A character or word that opens its own look-up.
   const link = (t, cls = 'zh-lk-link zh-cjk') => { const b = el('button', cls, t); b.type = 'button'; b.title = `Look up ${t}`; b.onclick = () => go(t); return b; };
   const syllables = (pinyin, chars = '') => toneSyllables(pinyin, chars, say);
   const section = (title, open = true) => {
@@ -246,7 +231,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       const client = chinese();
       const lang = zhLang();
       [result] = await Promise.all([client.lookup(t, { script: script() }), refreshFavorites()]);
-      // Meanings in Spanish with the es | en toggle (cached after the first time).
       [result, partMeanings] = await Promise.all([
         localizeLookup(result, lang).catch(() => result),
         resolveComponentMeanings(result?.char, lang, script(), client).catch(() => ({})),
@@ -268,7 +252,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
     const gloss = (meanings.find((m) => m.pinyin === reading)?.gloss || meanings[0]?.gloss || []).slice(0, 3).join('; ');
     const body = [];
 
-    // ── Header ──
     const head = el('div', 'zh-lk-head');
     if (history.length) {
       const back = el('button', 'zh-lk-back');
@@ -320,12 +303,10 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       facts.prepend(speakBtn);
     }
     side.append(facts);
-    // es | en: the meanings in Spanish or English (every Chinese window follows it).
     facts.append(langToggle({ onChange: () => { if (shown?.text === t) show(t, shown.context, false); } }));
     head.append(big, side);
     body.push(head);
 
-    // ── Strokes: the player, or practice ──
     const han = [...t].filter((c) => HAN.test(c));
     if (han.length && han.length <= 6) {
       const box = el('div', 'zh-lk-strokes');
@@ -333,7 +314,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       const bar = el('div', 'zh-lk-row');
       let practising = false;
       const practiseBtn = btn('Practise', 'draw', () => (practising ? player() : practice(0)));
-      // No stroke data here: one link to look it up elsewhere (once, however often the player returns).
       const yellowBridge = () => {
         if (bar.querySelector('.zh-yb')) return;
         const ybBtn = btn(`Look up ${han[0]} on YellowBridge ↗`, 'search', () => window.open(`https://www.yellowbridge.com/chinese/character-stroke-order.php?word=${encodeURIComponent(han[0])}`, '_blank', 'noopener,noreferrer'));
@@ -370,7 +350,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       showPlayer();
     }
 
-    // ── Meanings ──
     if (meanings.length) {
       const s = section('Meanings');
       const ol = el('ol', 'zh-lk-meanings');
@@ -389,7 +368,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       s.append(el('p', 'zh-lk-def', result.char.definition));
       body.push(s);
     }
-    // ── The characters of a word ──
     if (!single && han.length > 1) {
       const s = section('Characters');
       const row = el('div', 'zh-lk-chips');
@@ -397,14 +375,12 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       s.append(row);
       body.push(s);
     }
-    // ── Forms ──
     const forms = formsOf(result, t);
     if (forms.length) {
       const s = section('Forms');
       s.append(...formRows(forms, link));
       body.push(s);
     }
-    // ── Structure ──
     const c = result.char;
     const partChip = (ch) => {
       const m = partMeanings[ch];
@@ -419,7 +395,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
       s.append(...structure);
       body.push(s);
     }
-    // ── Words with it (built when opened) ──
     if (result.words?.length) {
       const s = section(`Words with ${t} (${result.words.length})`, false);
       const fill = () => {
@@ -444,7 +419,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
     }
     win.body.replaceChildren(...body);
 
-    // ── Actions ──
     const copy = (value, what) => navigator.clipboard?.writeText(value).then(() => status(`Copied ${what}.`), () => status('Could not copy.', true));
     const actions = [
       btn('Copy', 'copy', (e) => {
@@ -532,7 +506,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
     win.foot.replaceChildren(...footActions);
     win.foot.classList.add('zh-lk-actions');
   }
-  // Convert here: the occurrence to its other form, when it has one.
   function convertHere(t, ctx) {
     const b = btn('Convert here', 'swap', async () => {
       if (!b.dataset.to) return;
@@ -564,7 +537,6 @@ export function openLookup(text, { host = {}, context = {}, near = null } = {}) 
     ].filter(Boolean), { title: 'Add to flashcards', host: win.el.closest('dialog') });
   }
 
-  // S: listen (Shift+S slower), unless typing in a field of the panel.
   win.el.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== 's' || e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
     const b = win.body.querySelector('.zh-lk-head .zh-lk-say');

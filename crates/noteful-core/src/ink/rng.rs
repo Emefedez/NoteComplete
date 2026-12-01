@@ -1,6 +1,3 @@
-//! A small seeded generator (SplitMix64) so the same seed and input always
-//! write the same strokes, on every platform, with no dependency.
-
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
 
@@ -15,20 +12,17 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ (z >> 31)
     }
-    /// Uniform in [0, 1).
     pub fn unit(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
     pub fn uniform(&mut self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.unit()
     }
-    /// A fresh seed for a child pen.
     pub fn seed(&mut self) -> u64 {
         self.next_u64() >> 2
     }
 }
 
-/// Smooth 1-D value noise for tremor, drift and shape wobble.
 pub struct Noise([f64; 64]);
 impl Noise {
     pub fn new(rng: &mut Rng) -> Self {
@@ -49,7 +43,6 @@ impl Noise {
     }
 }
 
-/// A stable seed from text (FNV-1a), for "same title, same pages".
 pub fn seed_of(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)

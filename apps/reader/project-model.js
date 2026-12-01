@@ -1,11 +1,7 @@
-// Unified project model across all UML diagrams and Textual Analysis prefabs in a note (or a
-// folder of notes). Pure (no DOM): used by the Model Explorer panel, the UML editor's "Show in…"
-// and rename-everywhere actions, the Textual Analysis editor, and unit tests.
 import { DIAGRAMS, ELEMENTS } from './uml.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-// Short deterministic FNV-1a hash (base 36), matching textual-analysis/model.js.
 function hash(s) {
   let h = 0x811c9dc5;
   for (const c of String(s)) {
@@ -17,7 +13,6 @@ function hash(s) {
 
 const nameKey = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
-// Canonical model element groups (Visual Paradigm-style Model Explorer categories).
 export const MODEL_GROUPS = [
   { id: 'class', label: 'Classes', icon: 'class' },
   { id: 'interface', label: 'Interfaces', icon: 'interface' },
@@ -38,7 +33,6 @@ export const MODEL_GROUPS = [
 
 const GROUP_MAP = new Map(MODEL_GROUPS.map((g) => [g.id, g]));
 
-// Maps any UML element type or Textual Analysis candidate kind to a canonical group id.
 export function canonicalKind(typeOrKind) {
   switch (typeOrKind) {
     case 'class': return 'class';
@@ -76,7 +70,6 @@ export function groupLabel(groupId) {
   return GROUP_MAP.get(groupId)?.label || 'Other';
 }
 
-// Parse a prefab spec defensively (object or JSON string).
 function parseSpec(raw) {
   if (!raw) return null;
   if (typeof raw === 'string') {
@@ -85,7 +78,6 @@ function parseSpec(raw) {
   return typeof raw === 'object' ? raw : null;
 }
 
-// Extract UML and Textual Analysis prefabs from page views (`{ pageIndex, parts, noteId?, noteTitle? }`).
 export function extractPrefabsFromPages(pages) {
   const out = [];
   for (const page of pages || []) {
@@ -121,7 +113,6 @@ export function makeDiagramKey({ noteId, pageIndex, partId, id }, fallbackIndex 
   return `${prefix}p${Number(pageIndex) || 0}:${partId || id || `d${fallbackIndex}`}`;
 }
 
-// Human-readable label for a diagram or occurrence, e.g. "Class diagram: Classes (p. 2)".
 export function formatOccurrenceLabel(occ) {
   const pageText = Number.isInteger(occ.pageIndex) ? `p. ${occ.pageIndex + 1}` : '';
   const notePrefix = occ.noteTitle ? `${occ.noteTitle} · ` : '';
@@ -139,11 +130,8 @@ export function formatOccurrenceLabel(occ) {
   return loc ? `${name} (${loc})` : name;
 }
 
-// UML member name normalization (matching uml-from.js) for attribute/operation rename matching.
 const umlMemberName = (name) => String(name ?? '').trim().replace(/\s+(\p{L})/gu, (_, c) => c.toUpperCase()).replace(/\s+/g, '');
 
-// Build the unified project model from a list of prefab entries:
-//   [{ pageIndex, partId, spec, items?, frame?, noteId?, noteTitle? }]
 export function buildProjectModel(prefabs = []) {
   const normalized = [];
   prefabs.forEach((entry, idx) => {
@@ -166,11 +154,10 @@ export function buildProjectModel(prefabs = []) {
 
   const diagrams = [];
   const byDiagram = new Map();
-  const byId = new Map(); // modelId -> model element
-  const byKindName = new Map(); // `${group}:${nameKey}` -> modelId
-  // Reverse lookup from `(diagramId, elementId)` -> candidate modelId (and member links).
-  const umlLinkToCand = new Map(); // `${diagramId}:${elementId}` -> candidateId
-  const memberLinks = new Map(); // `${diagramId}:${elementId}` -> [{ candidateId, list }]
+  const byId = new Map();
+  const byKindName = new Map();
+  const umlLinkToCand = new Map();
+  const memberLinks = new Map();
 
   function ensureElement({ modelId, name, kind, folder = '', description = '', colour = '', candidateId = null }) {
     let el = byId.get(modelId);
@@ -208,7 +195,6 @@ export function buildProjectModel(prefabs = []) {
     if (!dup) el.occurrences.push(occ);
   }
 
-  // Pass 1: index Textual Analysis prefabs first so candidate ids are primary modelIds.
   for (const item of normalized) {
     if (item.spec.type !== 'textual-analysis') continue;
     const spec = item.spec;
@@ -281,7 +267,6 @@ export function buildProjectModel(prefabs = []) {
     }
   }
 
-  // Pass 2: index UML diagrams.
   for (const item of normalized) {
     if (item.spec.type !== 'uml') continue;
     const spec = item.spec;
@@ -322,12 +307,6 @@ export function buildProjectModel(prefabs = []) {
       const originCandId = spec.origin?.candidates?.[e.id];
       const reverseCandId = umlLinkToCand.get(`${diagramId}:${e.id}`);
 
-      // Priority for model identity:
-      // 1. Explicit element.modelId (survives renames across diagrams)
-      // 2. Diagram origin.candidates[e.id] (survives renames from Textual Analysis)
-      // 3. Reverse link from a Textual Analysis candidate's `uml` list
-      // 4. Same (canonicalKind, normalizedName) across diagrams
-      // 5. Deterministic new id
       let modelId = null;
       if (typeof e.modelId === 'string' && ID_RE.test(e.modelId)) {
         modelId = e.modelId;
@@ -361,8 +340,6 @@ export function buildProjectModel(prefabs = []) {
         role: 'element',
       });
 
-      // If this is a sequence lifeline typed by a known class/interface (e.g. props.type = "Cliente"
-      // or name "c : Cliente"), also link it as a lifeline occurrence on that class!
       if (e.type === 'lifeline') {
         const typeStr = String(e.props?.type || '').trim() || (name.includes(':') ? name.split(':').slice(1).join(':').trim() : '');
         const tk = nameKey(typeStr);
@@ -388,7 +365,6 @@ export function buildProjectModel(prefabs = []) {
         }
       }
 
-      // Attach UML diagram occurrences to attribute/operation candidates linked to this class.
       const members = memberLinks.get(`${diagramId}:${e.id}`);
       if (members) {
         for (const m of members) {
@@ -415,14 +391,12 @@ export function buildProjectModel(prefabs = []) {
     }
   }
 
-  // Sort diagrams by note, page, then name.
   diagrams.sort((a, b) =>
     String(a.noteTitle || '').localeCompare(String(b.noteTitle || ''))
     || a.pageIndex - b.pageIndex
     || a.name.localeCompare(b.name)
   );
 
-  // Sort elements by name; sort each element's occurrences by page & module (TA first on same page).
   const elements = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
   for (const el of elements) {
     el.occurrences.sort((a, b) =>
@@ -435,8 +409,6 @@ export function buildProjectModel(prefabs = []) {
   return { diagrams, elements, byId, byDiagram };
 }
 
-// Organize the project model into a Visual Paradigm-style tree (Candidate Items folders +
-// kind groups + Diagrams list), with optional case-insensitive search filter.
 export function modelTree(projectModel, { filter = '' } = {}) {
   const q = String(filter || '').trim().toLowerCase();
   const matchesEl = (el) => {
@@ -452,7 +424,6 @@ export function modelTree(projectModel, { filter = '' } = {}) {
       || (DIAGRAMS[d.kind]?.label || 'Textual analysis').toLowerCase().includes(q);
   };
 
-  // Candidate Items (elements that appear in Textual Analysis, grouped by folder).
   const candidateFolderMap = new Map();
   for (const el of projectModel.elements) {
     if (!el.occurrences.some((o) => o.module === 'textual-analysis')) continue;
@@ -465,7 +436,6 @@ export function modelTree(projectModel, { filter = '' } = {}) {
     .sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b))
     .map(([folder, items]) => ({ folder: folder || 'Unfiled', rawFolder: folder, items }));
 
-  // Model elements grouped by canonical kind.
   const groups = [];
   for (const def of MODEL_GROUPS) {
     const items = projectModel.elements.filter((el) => el.group === def.id && matchesEl(el));
@@ -477,7 +447,6 @@ export function modelTree(projectModel, { filter = '' } = {}) {
   return { candidateFolders, groups, diagrams };
 }
 
-// Find the unified model element for a UML element currently open in the diagram editor.
 export function findElementForUml(projectModel, { diagramId = '', partId = '', elementId = '', elementType = '', elementName = '', modelId = '' } = {}) {
   if (!projectModel) return null;
   if (modelId && projectModel.byId.has(modelId)) return projectModel.byId.get(modelId);
@@ -500,7 +469,6 @@ export function findElementForUml(projectModel, { diagramId = '', partId = '', e
   return null;
 }
 
-// Find the unified model element for a Textual Analysis candidate.
 export function findElementForCandidate(projectModel, { analysisId = '', partId = '', candidateId = '', candidateName = '', candidateKind = '' } = {}) {
   if (!projectModel) return null;
   if (candidateId && projectModel.byId.has(candidateId)) return projectModel.byId.get(candidateId);
@@ -523,7 +491,6 @@ export function findElementForCandidate(projectModel, { analysisId = '', partId 
   return null;
 }
 
-// Occurrences of `element` outside the current diagram/prefab (for "Show in…").
 export function otherOccurrences(element, { diagramKey = '', diagramId = '', partId = '' } = {}) {
   if (!element?.occurrences?.length) return [];
   return element.occurrences.filter((o) => {
@@ -534,8 +501,6 @@ export function otherOccurrences(element, { diagramKey = '', diagramId = '', par
   });
 }
 
-// Pure rename propagation planner: computes the updated prefab specs across the note for
-// renaming `modelId` to `newName`. When `onlyDiagramKey` is given, only that prefab is updated.
 export function planRename(prefabs, projectModel, modelId, rawNewName, { onlyDiagramKey = null } = {}) {
   const newName = String(rawNewName ?? '').trim();
   const el = projectModel?.byId?.get(modelId);
@@ -546,7 +511,6 @@ export function planRename(prefabs, projectModel, modelId, rawNewName, { onlyDia
   const oldMember = umlMemberName(oldName);
   const newMember = umlMemberName(newName);
 
-  // Index prefabs by their diagramKey so we can clone & mutate only the affected ones.
   const prefabByKey = new Map();
   prefabs.forEach((entry, idx) => {
     const spec = parseSpec(entry?.spec);
@@ -557,7 +521,6 @@ export function planRename(prefabs, projectModel, modelId, rawNewName, { onlyDia
     prefabByKey.set(key, { ...entry, pageIndex, partId, key, spec });
   });
 
-  // Group occurrences by diagramKey.
   const occsByDiagram = new Map();
   for (const occ of el.occurrences) {
     if (onlyDiagramKey && occ.diagramKey !== onlyDiagramKey) continue;
@@ -606,7 +569,6 @@ export function planRename(prefabs, projectModel, modelId, rawNewName, { onlyDia
             target.name = newName;
             changes++;
           }
-          // Stamp stable modelId so future renames stay connected even across diagrams.
           if (!target.modelId && ID_RE.test(modelId)) target.modelId = modelId;
         }
       }
@@ -620,7 +582,6 @@ export function planRename(prefabs, projectModel, modelId, rawNewName, { onlyDia
           }
         }
       }
-      // Also update `owner` references in the same Textual Analysis (matching model.js update()).
       for (const c of afterSpec.candidates) {
         if (c.owner && nameKey(c.owner) === nameKey(oldName)) {
           c.owner = newName;

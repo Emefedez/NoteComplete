@@ -1,7 +1,3 @@
-// Trees: a binary tree { root: { id, label, left, right } } (a missing child of a node with
-// one child is a small ghost dot, as in the course's drawings) or a general tree { root: { id,
-// label, children } }. Leaves take one slot each; a parent sits over the middle of its
-// children. Marks by node id; nodes are keyed by id, so they slide when the tree changes.
 import { esc, markStyle, keyed, r1, show, FONT } from './theme.js';
 
 const R = 16, DX = 42, DY = 54;

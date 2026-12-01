@@ -1,10 +1,4 @@
-// Internet Archive downloads for the reader (files:download-url in main.js). The address
-// comes from the reader's page, so it is checked here: Electron's network stack also reads
-// file:// and any host, and a page that could run script would otherwise read local files
-// or reach the local network through it.
 
-// What the reader can open in practice: notes of 250 MB are real, and the bytes are held
-// in memory twice on the way to the page (here and in the reader).
 export const MAX_DOWNLOAD_BYTES = 2 * 1024 ** 3;
 const MAX_REDIRECTS = 5;
 
@@ -13,17 +7,14 @@ function httpsUrl(address) {
   try { url = new URL(String(address)); } catch { return null; }
   return url.protocol === 'https:' && !url.username && !url.password && !url.port ? url : null;
 }
-// The address a download starts from: what archiveUrl (reader archive-client.js) builds.
 export function downloadStartAllowed(address) {
   const url = httpsUrl(address);
   return !!url && url.hostname === 'archive.org' && url.pathname.startsWith('/download/');
 }
-// /download/ answers with a redirect to a file server such as ia800000.us.archive.org.
 export function downloadRedirectAllowed(address) {
   const url = httpsUrl(address);
   return !!url && (url.hostname === 'archive.org' || url.hostname.endsWith('.archive.org'));
 }
-// The size a response announces, or 0 when it does not say (or says nonsense).
 export function declaredLength(headers) {
   const raw = headers?.['content-length'] ?? headers?.['Content-Length'];
   const text = Array.isArray(raw) ? raw[0] : raw;
@@ -32,9 +23,6 @@ export function declaredLength(headers) {
 const tooLarge = limit => Error(`This file is larger than ${Math.round(limit / 1024 ** 2)} MB, the most NoteComplete downloads.`);
 const aborted = () => Object.assign(Error('Download cancelled.'), { name: 'AbortError' });
 
-// Downloads `url` and resolves with its bytes. `request` is Electron's net.request (or a
-// stand-in with the same events): redirects are handled by hand so that every hop is
-// checked before any byte from it is read.
 export function archiveDownload({ request, url, signal, onProgress = () => {}, limit = MAX_DOWNLOAD_BYTES }) {
   return new Promise((resolve, reject) => {
     if (!downloadStartAllowed(url)) { reject(Error('Only Internet Archive downloads are allowed.')); return; }
@@ -44,12 +32,11 @@ export function archiveDownload({ request, url, signal, onProgress = () => {}, l
     let received = 0, hops = 0, settled = false;
     const onAbort = () => fail(aborted());
     const finish = () => { settled = true; signal?.removeEventListener('abort', onAbort); };
-    // Any failure also stops the transfer: nothing more is read or kept.
     function fail(error) {
       if (settled) return;
       finish();
       chunks.length = 0;
-      try { req.abort(); } catch { /* Already closed. */ }
+      try { req.abort(); } catch {   }
       reject(error);
     }
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -89,8 +76,6 @@ export function archiveDownload({ request, url, signal, onProgress = () => {}, l
   });
 }
 
-// Downloads in progress, by tab and by the stream id its page chose, so that a cancel
-// message or the tab closing stops exactly its own transfers.
 export function downloadRegistry() {
   const live = new Map();
   return {

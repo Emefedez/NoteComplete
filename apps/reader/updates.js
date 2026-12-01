@@ -1,6 +1,3 @@
-// New versions (desktop app): a pill in the top bar says what is available and asks;
-// nothing installs without Update. Linux AppImages update in place and restart on
-// request; other installs open the release page. Help → Check for updates… asks now.
 const $ = id => document.getElementById(id);
 
 export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }) {
@@ -19,7 +16,6 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
     buttons(result.install === 'appimage' ? 'Update' : 'Download');
     $('updateChip').hidden = false;
   }
-  // Installed (a release or a branch build): the pill offers the restart.
   function offerRestart(version) {
     offer = { version, install: 'appimage' };
     $('updateText').textContent = `${version} installed`;
@@ -77,15 +73,11 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
     $('updateOnOpen').setAttribute('aria-checked', String(s.checkOnOpen));
     $('updateVersion').textContent = `This is version ${s.current}`;
     if ($('homeVersion') && s.current) $('homeVersion').textContent = `v${s.current}`;
-  }).catch(() => { /* Optional. */ });
-  // On open: shortly after start, so it never slows the first paint.
+  }).catch(() => {   });
   setTimeout(() => check(false), 3000);
-  // Left open for days: look again every six hours (the offer stays until answered).
   setInterval(() => { if ($('updateChip').hidden) check(false); }, 6 * 60 * 60 * 1000);
 }
 
-// Help → Update from a branch (beta)…: one branch of the repository built on this computer and
-// installed in place of this copy (desktop branch-build.js); Linux AppImage only.
 const BRANCH_KEY = 'notecomplete-update-branch';
 function branchDialog({ bridge, status, offerRestart, chip, hide }) {
   const b = bridge.branch, dialog = $('branchDialog');
@@ -93,7 +85,7 @@ function branchDialog({ bridge, status, offerRestart, chip, hide }) {
   const log = $('branchLog'), say = (text) => { $('branchState').textContent = text; };
   let busy = false;
   const stored = () => { try { return localStorage.getItem(BRANCH_KEY) || ''; } catch { return ''; } };
-  const store = (name) => { try { localStorage.setItem(BRANCH_KEY, name); } catch { /* Optional. */ } };
+  const store = (name) => { try { localStorage.setItem(BRANCH_KEY, name); } catch {   } };
   b.onLine((lines) => {
     log.hidden = false;
     log.textContent = (log.textContent + lines.join('\n') + '\n').slice(-30000);
@@ -121,7 +113,7 @@ function branchDialog({ bridge, status, offerRestart, chip, hide }) {
     if (!$('branchName').value) $('branchName').value = stored() || info.last?.branch || '';
     b.list().then((heads) => {
       $('branchList').replaceChildren(...heads.map((h) => Object.assign(document.createElement('option'), { value: h.name })));
-    }).catch(() => { /* Typing a name still works. */ });
+    }).catch(() => {   });
     const missing = await b.missing().catch(() => []);
     if (missing.length) say(`Install ${missing.join(', ')} on this computer first: the build runs them.`);
     else await describe();

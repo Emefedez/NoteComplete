@@ -1,6 +1,3 @@
-// How drawing costs grow with a note's edit history: draws strokes in batches and reports,
-// per batch, the main-thread work per stroke and the time from pen up to the stroke settled.
-//   node tools/history_bench.mjs [file] [--batches N] [--per N]
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

@@ -64,7 +64,6 @@ test('GIF, WebP and animated PNG keep their own bytes; HEIC photos open as image
   assert.equal(pictureFormat(heic), 'heic');
   assert.equal(fileKind('IMG_0001.HEIC', heic), 'image');
   assert.equal(fileKind('opaque', enc('\0\0\0\x18ftypmif1\0\0\0\0heic')), 'image');
-  // M4A audio is an ftyp file too: never a picture.
   assert.equal(pictureFormat(enc('\0\0\0\x20ftypM4A \0\0\0\0')), null);
   assert.equal(fileKind('photo.jfif', new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), 'image');
 });

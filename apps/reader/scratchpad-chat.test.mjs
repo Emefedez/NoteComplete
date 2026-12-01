@@ -218,7 +218,7 @@ async function withFakeGlobals(ids, fn) {
 test('largeRect fills most of the screen, centred, with no upper limit, and clamps safely', () => {
   assert.deepEqual(
     largeRect({ width: 1440, height: 900 }, { min: { width: 280, height: 220 } }),
-    { left: 43, top: 27, width: 1354, height: 846 }, // 94 % of 1440 × 900
+    { left: 43, top: 27, width: 1354, height: 846 },
   );
   assert.deepEqual(
     largeRect({ width: 1600, height: 1000 }, { min: { width: 280, height: 220 } }),
@@ -228,7 +228,6 @@ test('largeRect fills most of the screen, centred, with no upper limit, and clam
     largeRect({ width: 700, height: 500 }, { min: { width: 280, height: 220 } }),
     { left: 21, top: 15, width: 658, height: 470 },
   );
-  // Smaller than min: area still wins.
   assert.deepEqual(
     largeRect({ width: 240, height: 180 }, { min: { width: 280, height: 220 } }),
     { left: 0, top: 0, width: 240, height: 180 },
@@ -260,15 +259,13 @@ test('floatingWindow openLarge expands inside screen() without overwriting saved
     assert.equal(panel.hidden, false);
     assert.equal(win.large, true);
     assert.equal(panel.classList.contains('window-large'), true);
-    assert.equal(panel.style.width, '1354px'); // round(1440 * 0.94)
-    assert.equal(panel.style.height, '801px'); // round(852 * 0.94) = 801
+    assert.equal(panel.style.width, '1354px');
+    assert.equal(panel.style.height, '801px');
     assert.equal(panel.style.left, '43px');
-    assert.equal(panel.style.top, '74px'); // 48 + round((852 - 801) / 2) = 48 + 26
+    assert.equal(panel.style.top, '74px');
 
-    // Saved small rect in localStorage was not overwritten.
     assert.deepEqual(JSON.parse(store.get('notecomplete-chat-window:screen')), { left: 980, top: 20, width: 390, height: 520 });
 
-    // Closing resets large mode and restores saved small rect for the next normal open.
     panel.hidden = true;
     for (const o of observers) o.trigger();
     assert.equal(win.large, false);
@@ -377,7 +374,6 @@ test('chatController.openThread displays full conversation big without calling A
       assert.equal(bubbles[1].className, 'chat-assistant');
       assert.equal(bubbles[1].querySelector('.chat-body').children[0].textContent, 'They map virtual pages to frames.');
 
-      // Scratchpad button under the 1st assistant answer snapshots up to turn 1 with the same id.
       const scratchBtns = bubbles[1].querySelectorAll('.scratch-keep');
       assert.equal(scratchBtns.length, 1);
       scratchBtns[0].onclick();
@@ -432,7 +428,6 @@ test('allQuizzes renders Open in Ask AI on scratchpad items, closes dialog, and 
       assert.ok(askBtn, 'Open in Ask AI button should be rendered');
       assert.equal(askBtn.getAttribute('aria-label'), 'Open in Ask AI');
 
-      // Existing action buttons (Copy, Delete) remain present.
       const row = list.querySelector('.scratch-saved-row');
       assert.ok(row.children.some(b => b.getAttribute?.('aria-label') === 'Copy conversation Markdown'));
       assert.ok(row.children.some(b => b.classList?.contains('saved-delete')));
@@ -505,11 +500,9 @@ test('chatController keeps sent images visible in user bubbles until cleared and
 
         byId.get('chatInput').value = 'What is shown here?';
         await byId.get('chatForm').onsubmit({ preventDefault() {} });
-        // Wait a tick for async ask() to finish.
         await new Promise((r) => setTimeout(r, 20));
         assert.match(lastPrompt, /Focus on the content on this page first/i);
 
-        // Pending tray is cleared after sending, while the sent user bubble keeps the image.
         assert.equal(byId.get('chatAttachments').hidden, true);
         const bubbles = byId.get('chatMessages').children;
         const userBubble = bubbles.find((b) => b.classList.contains('chat-user'));
@@ -520,24 +513,20 @@ test('chatController keeps sent images visible in user bubbles until cleared and
         assert.equal(sentImgs[0].alt, 'a region of page 1');
         assert.equal(userBubble.querySelector('.chat-user-text').textContent, 'What is shown here?');
 
-        // Clicking the sent image opens the lightbox viewer.
         sentImgs[0].onclick();
         assert.equal(byId.get('imageViewer').open, true);
         assert.equal(byId.get('imageViewerImage').src, dataUrl);
 
-        // Saving to Scratchpad keeps the sent image on the user turn.
         const assistantBubble = bubbles.at(-1);
         assistantBubble.querySelector('.scratch-keep').onclick();
         assert.equal(kept.length, 1);
         assert.deepEqual(kept[0].messages[0].images, [{ url: dataUrl, label: 'a region of page 1' }]);
 
-        // Reopening that thread restores the sent image.
         await chat.openThread(kept[0]);
         const restoredImgs = byId.get('chatMessages').children[0].querySelectorAll('img');
         assert.equal(restoredImgs.length, 1);
         assert.equal(restoredImgs[0].src, dataUrl);
 
-        // Starting a new conversation removes the sent images when no longer needed.
         byId.get('chatClear').onclick();
         await new Promise((r) => setTimeout(r, 10));
         assert.equal(byId.get('chatMessages').querySelectorAll('img').length, 0);

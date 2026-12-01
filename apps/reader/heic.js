@@ -1,11 +1,3 @@
-// HEIC photos on the computer: the core draws an iPhone photo as <image data-format="heic">
-// over a labelled box (scene.rs), which Safari shows as it is but Chromium and Electron cannot
-// read. Here each one is decoded once (heic-worker.js, libheif, loaded only when a note has
-// such a photo) into a JPEG that takes its place; the same photo on another page or drawn
-// again reuses it. The worker is let go after a minute without photos to decode.
-// One decode per photo: the page in the window uses a blob: URL, but an SVG drawn as an image
-// (PDF export, thumbnails, OCR) cannot fetch a blob: URL from inside itself, so those renders
-// use a data: URL of the same decoded JPEG. Both are made from the same cached blob.
 const done = new Map();
 const blobUrls = new Map(), dataUrls = new Map();
 let worker = null, next = 0, idleTimer = 0;
@@ -41,11 +33,9 @@ function decode(bytes) {
     decoder().postMessage({ id, bytes: bytes.buffer }, [bytes.buffer]);
   });
 }
-// A HEIC/HEIF file (its bytes) as a JPEG blob: a photo opened or imported from the computer.
 export function heicBlob(bytes) {
   return decode(new Uint8Array(bytes));
 }
-// A short key for a data URL of a few hundred KB: its length and both ends.
 const keyOf = (href) => `${href.length}:${href.slice(0, 160)}:${href.slice(-160)}`;
 
 function decoded(href) {
@@ -56,7 +46,6 @@ function decoded(href) {
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const job = decode(bytes);
-    // A photo that could not be decoded keeps its labelled box; asked again later, it is tried again.
     job.catch(() => done.delete(key));
     done.set(key, job);
   }
@@ -71,13 +60,10 @@ function cached(map, key, make) {
   return map.get(key);
 }
 
-// A blob: URL of the photo as a JPEG (one decode per photo), for the page in this window.
 export function heicUrl(href) {
   return cached(blobUrls, keyOf(href), () => decoded(href).then((blob) => URL.createObjectURL(blob)));
 }
 
-// A data: URL of the same JPEG. Offscreen SVG renders (PDF export, thumbnails, OCR) draw the
-// page as an image, and a browser will not fetch a blob: URL from inside an SVG image.
 export function heicDataUrl(href) {
   return cached(dataUrls, keyOf(href), async () => {
     const blob = await decoded(href);
@@ -88,10 +74,6 @@ export function heicDataUrl(href) {
   });
 }
 
-// Whether this browser shows HEIC itself (Safari on iPad, iPhone and the Mac): asked once, with
-// the first photo. There the conversion is skipped: it cost the iPad a decoder download, the
-// photo copied out of its text on the main thread (a stall while scrolling) and a second
-// decode, for a picture Safari was already showing.
 let native = null;
 function showsHeic(href) {
   native ??= (async () => {
@@ -102,8 +84,6 @@ function showsHeic(href) {
   return native;
 }
 
-// Puts the decoded photo in place of every HEIC picture in `root` (a drawn page). `dataUrl`
-// is for renders that draw the SVG as an image, where a blob: URL would not be fetched.
 export async function showHeicPictures(root, { dataUrl = false } = {}) {
   const pictures = [...root.querySelectorAll('image[data-format="heic"]')];
   const first = pictures.map((image) => image.getAttribute('href') || '').find((href) => href.startsWith('data:image/heic'));
@@ -113,7 +93,6 @@ export async function showHeicPictures(root, { dataUrl = false } = {}) {
     if (!href.startsWith('data:image/heic')) return;
     try {
       const url = await (dataUrl ? heicDataUrl(href) : heicUrl(href));
-      // The page may have been drawn again meanwhile: only a picture still showing it changes.
       if (image.getAttribute('href') !== href) return;
       image.setAttribute('href', url);
       image.setAttribute('data-converted', 'heic');

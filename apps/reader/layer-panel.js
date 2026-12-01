@@ -1,13 +1,7 @@
-// Layers of the open note: the Layers panel (show, hide, lock, rename, reorder by dragging,
-// opacity, add and remove), which layer edits go to (ensureEditableLayer picks an unlocked,
-// visible one), and the ink not yet written at the audio's playing time, dimmed (syncInk).
-// app.js wires it in with layerPanelController(); `app.activeLayer` is the layer in use.
 import { indexTimedInk, updateTimedInk } from "./ink-timeline.js";
 import { icon } from "./icons.js";
 
 export function layerPanelController({ $, action, audio, resize, status, app }) {
-  // Dims ink not yet written at the playing time. Only pages on screen are touched (others catch up
-  // when they come into view), and nothing at all while sync is off and the ink is already whole.
   let inkSyncedOff = false;
   function syncInk() {
     const recording = audio.recording,
@@ -200,7 +194,6 @@ export function layerPanelController({ $, action, audio, resize, status, app }) 
     });
     syncActiveLayerHighlight();
   }
-  // Drag a layer card vertically to reorder layers.
   $("layersList").addEventListener("pointerdown", (down) => {
     const item = down.target.closest(".layer");
     if (!item || down.button !== 0 || down.target.closest("button, input")) return;
@@ -216,7 +209,7 @@ export function layerPanelController({ $, action, audio, resize, status, app }) 
         dragging = true;
         grab = startY - item.getBoundingClientRect().top;
         item.classList.add("dragging");
-        try { item.setPointerCapture(pointer); } catch { /* Released already. */ }
+        try { item.setPointerCapture(pointer); } catch {   }
       }
       item.style.transform = "";
       const others = siblings().filter((el) => el !== item);

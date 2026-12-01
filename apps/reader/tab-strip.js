@@ -1,17 +1,7 @@
-// The tab strip in the top bar (desktop app): one tab per open note in this
-// window, + for a new tab, × to close, drag to reorder, the wheel scrolls it
-// sideways, and a tab dragged out of the strip opens in a window of its own.
-// A single tab is shown as a tab too: the bar never switches to a centred title.
-// (Without a tab bridge there are no tabs and #title stays.) Narrow windows, where the
-// strip has no room, show the number of tabs instead; it opens a list of them. A right-click
-// on a tab opens its menu (onMenu).
 import { sortable } from './reorder.js';
 
 const $ = id => document.getElementById(id);
 
-// Ctrl/Cmd + 1–8 goes to that tab, Ctrl/Cmd + 9 to the last, as in browsers: the tab id for
-// `digit` in `list` (the bridge's list, in strip order), or null when there is none or it is
-// the tab already shown.
 export function tabForDigit(list, digit) {
   if (!Array.isArray(list) || !list.length || !(digit >= 1 && digit <= 9)) return null;
   const tab = digit === 9 ? list[list.length - 1] : list[digit - 1];
@@ -48,7 +38,6 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
       el.append(label, close);
       el.onclick = () => (tab.current ? onCurrent?.() : bridge.activate(tab.id));
       el.onauxclick = event => event.button === 1 && bridge.close(tab.id);
-      // Right-click: the tab's menu (save, export, share; switch, close).
       el.oncontextmenu = event => { if (!onMenu) return; event.preventDefault(); onMenu(tab, event.clientX, event.clientY); };
       return el;
     }) : [];
@@ -67,7 +56,6 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
     if (!menu.hidden) fillMenu();
     if (switchedIn) onCurrent?.();
   }
-  // Narrow windows: the count opens the list (switch, close, new tab).
   const count = $('tabCount'), menu = $('tabMenu');
   const closeMenu = () => { menu.hidden = true; count.setAttribute('aria-expanded', 'false'); };
   function fillMenu() {
@@ -104,19 +92,16 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
   };
   document.addEventListener('pointerdown', event => { if (!menu.hidden && !menu.contains(event.target) && event.target !== count) closeMenu(); }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) closeMenu(); });
-  // Drag a tab along the strip; the others slide aside, and it lands where dropped.
-  // Dragged out of the strip, it moves to a new window, note and edits included.
   sortable(strip, { items: '.tab', ignore: '.tab-close', key: el => Number(el.dataset.id),
     onReorder: (order, id) => bridge.move(id, order.indexOf(id)), onDetach: id => bridge.detach(id) });
   strip.addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) { strip.scrollLeft += event.deltaY; event.preventDefault(); }
   }, { passive: false });
   bridge.onList(render);
-  bridge.list().then(render).catch(() => { /* Optional. */ });
-  // beforeClose: a sharing session asks first (it may end the session or cancel).
+  bridge.list().then(render).catch(() => {   });
   bridge.onCloseRequest(async () => {
     if (!(await beforeClose())) return;
     if (!dirty() || confirm('This tab has unsaved changes. Close it and discard them?')) bridge.closeSelf();
   });
-  return { update: state => bridge.update(state).catch(() => { /* Optional. */ }) };
+  return { update: state => bridge.update(state).catch(() => {   }) };
 }

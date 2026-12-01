@@ -1,9 +1,3 @@
-// Browser check of the "window" prefab modules (Chromium, after a web build): the graph and
-// table editors open as movable windows over the page, not modal. The graph window is dragged
-// by its title bar (mouse and finger), stays inside the window, is resized from its corner and
-// opens again where it was left; the page scrolls behind it; Esc leaves without changes;
-// Insert puts the graph and the table on the page, and Edit graph… applies in place.
-//   node tools/prefab_window_e2e.mjs [screenshots folder]
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
@@ -26,7 +20,6 @@ try {
   const WIN = '.pk-window.compound-window';
   const box = async () => p.locator(WIN).boundingBox();
 
-  // 1. Insert prefab → Function graph: a window over the page, not a modal dialog.
   await p.evaluate(() => document.getElementById('insertGraph').click());
   await p.waitForSelector('.prefab-grid');
   await p.click('.prefab-card:has(strong:text-is("Function graph"))');
@@ -35,7 +28,6 @@ try {
   assert.equal(await p.evaluate(() => !!document.querySelector('dialog:modal')), false, 'not modal');
   if (DIR) await p.screenshot({ path: DIR + 'graph-window.png' });
 
-  // 2. Dragged by its title bar with the mouse.
   const a = await box();
   const head = await p.locator(`${WIN} .pk-window-head`).boundingBox();
   await p.mouse.move(head.x + 60, head.y + head.height / 2);
@@ -43,9 +35,7 @@ try {
   await p.mouse.move(head.x - 200, head.y + 100, { steps: 6 });
   await p.mouse.up();
   const moved = await box();
-  // Down as far as it fits (the keypad makes it tall): kept whole inside the window.
   assert.ok(Math.abs(moved.x - (a.x - 260)) < 3 && moved.y >= a.y && moved.y <= a.y + 100 - head.height / 2 + 1 && moved.y + moved.height <= 860, `moved: ${JSON.stringify([a, moved])}`);
-  // Pushed far past the bottom right: it stays whole inside the window.
   const h2 = await p.locator(`${WIN} .pk-window-head`).boundingBox();
   await p.mouse.move(h2.x + 60, h2.y + 10);
   await p.mouse.down();
@@ -55,7 +45,6 @@ try {
   assert.ok(edge.x + edge.width <= 1280 && edge.y + edge.height <= 860 && edge.x >= 0, `kept inside: ${JSON.stringify(edge)}`);
   console.log('· the graph window is dragged by its title bar and stays inside the window');
 
-  // 3. A finger drags it too (touch pointer events).
   const cdp = await p.context().newCDPSession(p);
   const h3 = await p.locator(`${WIN} .pk-window-head`).boundingBox();
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
@@ -68,7 +57,6 @@ try {
   assert.ok(fingered.x < edge.x - 200 && fingered.y < edge.y, `moved by a finger: ${JSON.stringify([edge, fingered])}`);
   console.log('· a finger drags it as well');
 
-  // 4. Resized from its corner.
   const g = await p.locator(`${WIN} .pk-grip-rb`).boundingBox();
   await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await p.mouse.down();
@@ -78,7 +66,6 @@ try {
   assert.ok(sized.width > fingered.width + 50 && sized.height > fingered.height + 40, `resized: ${JSON.stringify([fingered, sized])}`);
   console.log('· resized from its corner');
 
-  // 5. The page scrolls behind it (a wheel over the page, outside the window).
   const before = await p.evaluate(() => document.getElementById('viewport').scrollTop);
   const view = await p.locator('#viewport').boundingBox();
   const spot = [sized.x > view.x + 200 ? view.x + 100 : view.x + view.width - 100, view.y + view.height - 120];
@@ -92,7 +79,6 @@ try {
   await sleep(300);
   console.log('· the page scrolls behind the window');
 
-  // 6. Esc leaves without changes; it opens again where it was left.
   await p.click(`${WIN} .graph-row input`);
   await p.keyboard.press('Escape');
   await p.waitForSelector(WIN, { state: 'detached' });
@@ -105,7 +91,6 @@ try {
   assert.ok(Math.abs(again.x - sized.x) < 2 && Math.abs(again.y - sized.y) < 2 && Math.abs(again.width - sized.width) < 2, `remembered: ${JSON.stringify([sized, again])}`);
   console.log('· Esc closes it unchanged; it opens again where it was left');
 
-  // 7. Insert: the graph on the page as ink and text boxes.
   await p.fill(`${WIN} .graph-row input`, 'x^2 - 1');
   await sleep(200);
   assert.ok(await p.locator(`${WIN} .compound-preview polyline`).count() > 2, 'a live preview');
@@ -116,7 +101,6 @@ try {
   if (DIR) await p.screenshot({ path: DIR + 'graph-inserted.png' });
   console.log(`· Insert puts the graph on the page (${graphItems} items)`);
 
-  // 8. Edit graph… from its menu: the window with what it is; Apply redraws in place.
   const any = await p.locator(ADDED).first().boundingBox();
   await p.mouse.click(any.x + any.width / 2, any.y + any.height / 2, { button: 'right' });
   await p.waitForSelector('.context-menu');
@@ -136,7 +120,6 @@ try {
   assert.ok((await items()) > graphItems, 'redrawn with the second function');
   console.log('· Edit graph… opens the window with its functions and applies in place');
 
-  // 9. A table, in its own window.
   await p.keyboard.press('Escape');
   await p.evaluate(() => document.getElementById('insertTable').click());
   await p.waitForSelector(`${WIN} .table-grid input`);
@@ -145,7 +128,6 @@ try {
   await p.fill(`${WIN} .table-grid input[data-r="0"][data-c="0"]`, 'x');
   await p.keyboard.press('Tab');
   await p.keyboard.type('y');
-  // A background: striped rows in green, shown in the editor's cells before it is applied.
   await p.selectOption(`${WIN} .table-look select`, 'striped');
   await p.click(`${WIN} .table-swatch[data-tint="green"]`);
   for (const [r, v] of [[1, '1'], [2, '2'], [3, '3']]) await p.fill(`${WIN} .table-grid input[data-r="${r}"][data-c="0"]`, v).catch(async () => {
@@ -161,7 +143,6 @@ try {
   await p.click(`${WIN} button.primary`);
   await p.waitForSelector(WIN, { state: 'detached' });
   await p.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > n, [ADDED, beforeTable]);
-  // Its green bands are on the page, under the ink.
   const bands = await p.evaluate(() => [...document.querySelectorAll('.render svg path, .render svg polyline, .render svg line')].map((e) => (e.getAttribute('stroke') || '').toLowerCase()).filter((c) => c === '#c7ebcc' || c === 'rgb(199,235,204)' || /c7ebcc|e6f6e8/.test(c)).length);
   if (DIR) await p.screenshot({ path: DIR + 'table-page.png' });
   console.log(`· Insert table: its window, then the table on the page (${bands} green bands found)`);

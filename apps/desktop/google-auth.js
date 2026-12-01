@@ -1,7 +1,6 @@
 import http from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 const READ = 'https://www.googleapis.com/auth/drive.readonly';
-// Write access is asked for only when the user chooses to upload changes.
 const WRITE = 'https://www.googleapis.com/auth/drive';
 export function desktopCredentials(value) {
   const config = value?.installed;
@@ -19,7 +18,6 @@ export async function desktopSignIn({ credentials, openExternal, signal, fetcher
   const timeout = setTimeout(cancel, 180000);
   let finish;
   const callback = new Promise((resolve, reject) => { finish = { resolve, reject }; });
-  // Attach a rejection handler before launching the browser.
   callback.catch(() => {});
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -64,7 +62,7 @@ export async function refreshDesktopToken({ credentials, refreshToken, scope = R
   const response = await fetcher('https://oauth2.googleapis.com/token', { method: 'POST', body, signal });
   if (!response.ok) {
     let code = '';
-    try { code = (await response.json())?.error || ''; } catch { /* Ignore non-JSON body. */ }
+    try { code = (await response.json())?.error || ''; } catch {   }
     const err = Error(code === 'invalid_grant' ? 'Saved Google session was revoked. Connect again.' : 'Could not refresh the Google session.');
     err.code = code;
     throw err;

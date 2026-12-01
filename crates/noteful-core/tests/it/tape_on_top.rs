@@ -1,4 +1,3 @@
-//! Tape covers what is under it: it is drawn after every other item, whatever the order.
 use noteful_core::{Editor, Line};
 
 #[test]
@@ -23,7 +22,6 @@ fn tape_is_drawn_over_ink_added_after_it() {
 fn tape_covering_exam_content_stays_opaque_and_tappable_through_noteful_export() {
     let mut e =
         Editor::create_document_with("Exam Tape", &[([800., 600.], None)], &[], "x", 1.).unwrap();
-    // Draw ink text/answer at y=150, then censor a horizontal band over it with tool=2 tape.
     e.add_line(
         0,
         Line::new(vec![[80., 150.], [420., 150.]], 4., [0., 0., 0., 1.]),

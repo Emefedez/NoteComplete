@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { applyDrawPatch, placeDrawnItem } from './draw-patch.js';
 
-// A page as the core writes it: paper, a group per visible layer, then the layers' tape.
 const item = (id, body = '<polyline points="1,1 2,2"/>') => `<g data-item="${id}">${body}</g>`;
 const taped = (id) => `<g data-item="${id}" data-tape="${id}" data-revealed="0" opacity="1"><path d="M0 0"/><g class="nc-tape-pattern"><path d="M0 0"/></g></g>`;
 const DEFS = '<defs><pattern id="ncTape" width="14" height="14"></pattern><style>.nc-tape-pattern path{fill:url(#ncTape)!important}</style></defs>';
@@ -27,7 +26,6 @@ test('a line goes last in its layer, and the small fields follow', () => {
   assert.deepEqual({ ...next, svg: '' }, { ...before, svg: '', visible_added: 4, edit_count: 10, can_redo: false, engine_state: 41 });
   assert.deepEqual(before, kept, 'the view it was given is not changed');
   assert.notEqual(next.shapes, undefined);
-  // Again from the result: the next line's base is the state this one left.
   assert.equal(applyDrawPatch(next, drawn('new:10')), null);
   const again = applyDrawPatch(next, drawn('new:10', { base_state: 41, engine_state: 42, edit_count: 11 }));
   assert.ok(again.svg.endsWith(`${item('new:9')}${item('new:10')}</g></svg>`));
@@ -46,7 +44,6 @@ test('the layer is found among others, with and without tape after them', () => 
       assert.equal(next.svg, page({ layers: expected, tapes }), `layer ${layer}, tapes ${JSON.stringify(Object.keys(tapes))}`);
     }
   }
-  // A hidden layer has no group: the last visible one is the last on the page.
   const hidden = view({ layers: [[0, [item('stroke:0')]]] }, { layers: [{ id: 0, visible: true }, { id: 3, visible: false }] });
   assert.ok(applyDrawPatch(hidden, drawn('new:9')).svg.endsWith(`${item('new:9')}</g></svg>`));
   assert.equal(applyDrawPatch(hidden, drawn('new:9', { layer: 3 })), null);
@@ -56,13 +53,10 @@ test('a line under the ink goes before the item the engine names, or last', () =
   const layers = [[0, [item('new:2'), item('stroke:0'), item('image:1'), item('new:3')]], [1, [item('stroke:9')]]];
   const next = applyDrawPatch(view({ layers }), drawn('new:9', { under: true, before: 'stroke:0' }));
   assert.equal(next.svg, page({ layers: [[0, [item('new:2'), item('new:9'), item('stroke:0'), item('image:1'), item('new:3')]], layers[1]] }));
-  // Only lines under the ink on the layer: last.
   const only = applyDrawPatch(view({ layers: [[0, [item('new:2')]], layers[1]] }), drawn('new:9', { under: true }));
   assert.equal(only.svg, page({ layers: [[0, [item('new:2'), item('new:9')]], layers[1]] }));
-  // The named item is on another layer, or nowhere: not here.
   assert.equal(applyDrawPatch(view({ layers }), drawn('new:9', { under: true, before: 'stroke:9' })), null);
   assert.equal(applyDrawPatch(view({ layers }), drawn('new:9', { under: true, before: 'stroke:77' })), null);
-  // "stroke:1" is not the start of "stroke:10".
   const tens = view({ layers: [[0, [item('stroke:10'), item('stroke:1')]]] });
   assert.ok(applyDrawPatch(tens, drawn('new:9', { under: true, before: 'stroke:1' })).svg.includes(`${item('stroke:10')}${item('new:9')}${item('stroke:1')}`));
 });
@@ -75,7 +69,6 @@ test('tape goes last in its layer\'s tape, and only where there is tape already'
   assert.deepEqual(first.tapes, [...listed, strip.tape_entry]);
   const second = applyDrawPatch(view({ layers, tapes }, { tapes: listed }), drawn('new:9', { ...strip, layer: 1 }));
   assert.equal(second.svg, page({ layers, tapes: { 0: tapes[0], 1: [taped('new:4'), taped('new:9')] } }));
-  // The layer's first tape, and the page's first (no stripes defined): the whole view.
   assert.equal(applyDrawPatch(view({ layers, tapes: { 1: tapes[1] } }, { tapes: listed }), drawn('new:9', strip)), null);
   assert.equal(applyDrawPatch(view({ layers }), drawn('new:9', strip)), null);
   assert.equal(applyDrawPatch(view({ layers, tapes: { 0: [item('stroke:5')] }, defs: false }, { tapes: listed }), drawn('new:9', strip)), null);
@@ -113,7 +106,6 @@ test('anything but the view from just before the line is refused', () => {
   ]) assert.equal(applyDrawPatch(v, d), null, why);
 });
 
-// The few things of an element the page's code uses.
 class El {
   constructor(localName, attributes = {}, children = []) {
     Object.assign(this, { localName, attributes, children: [], id: attributes.id || '' });

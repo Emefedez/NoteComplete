@@ -7,7 +7,6 @@ import { drawStep, KINDS } from '../structures/index.js';
 import { parseEdges, normalizeGraph, edgesText } from '../catalog/common.js';
 import { javaHash, parseOps } from '../catalog/hashmap.js';
 
-// SVG that an XML parser would take: tags balanced and attributes quoted, no stray "<" or "&".
 function wellFormed(svg) {
   assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), 'an svg root');
   const stack = [];
@@ -176,10 +175,8 @@ test('every structure kind draws, empty or full', () => {
   void c;
 });
 
-// The activities' JUnit tests (aedii-activities src/test), on the same data.
 test('phase 2: the results the activities’ tests expect', () => {
   const by = (id, label) => { const a = algorithmById(id); const p = a.presets.find((q) => q.label.includes(label)); assert.ok(p, `${id}: preset ${label}`); return record(a.run, a.normalize(p.input)).result; };
-  // Activity 1
   assert.equal(by('factorial', '5'), 120);
   assert.equal(by('sum-digits', '1369'), 19);
   assert.equal(by('gcd', '84'), 12);
@@ -188,7 +185,6 @@ test('phase 2: the results the activities’ tests expect', () => {
   assert.equal(by('minimum', 'Eight'), 1);
   assert.equal(by('binary-search', 'Found'), 5);
   assert.equal(by('binary-search', 'Not there'), -1);
-  // Activity 2 (BinaryTreeRepository): tree A = A(B, C(D, E)), tree B = A(B, C(D, -))
   assert.equal(by('tree-height', 'Tree A'), 2);
   assert.equal(by('nodes-in-level', 'Tree A'), 2);
   assert.equal(by('is-complete', 'Complete'), true);
@@ -207,7 +203,6 @@ test('phase 2: the results the activities’ tests expect', () => {
   const avl = by('avl', 'four');
   assert.deepEqual(avl.rotations.map((r) => r.slice(0, 2)), ['LL', 'RR', 'RL', 'RL']);
   assert.equal(by('avl', 'Sorted').tree, '4(2(1, 3), 6(5, 7))');
-  // Activity 5 (TreeRepository / IntTreeRepository)
   assert.equal(by('tree-sum', '67'), 67);
   assert.equal(by('tree-grade', 'Tree A'), 3);
   assert.equal(by('tree-grade', 'Tree B'), 4);
@@ -218,18 +213,15 @@ test('phase 2: the results the activities’ tests expect', () => {
   assert.equal(by('is-23-tree', 'Tree B'), false);
   assert.equal(by('is-selection-general', 'Tree A'), true);
   assert.equal(by('is-selection-general', 'Tree B'), false);
-  // Activity 6
   assert.deepEqual(by('anagrams', 'rato').map((g) => g.sort().join(' ')).sort(), ['arto rato taro', 'bato tabo', 'par']);
   assert.deepEqual(by('related-words', 'fool foul foil').sort(), ['fool-cool', 'fool-foil', 'fool-foul', 'fool-pool', 'foul-foil', 'pool-cool']);
   assert.ok(!by('related-words', 'coil').includes('fool-foil'));
-  // Activity 7
   assert.deepEqual(by('predecessors', 'of D').sort(), ['B', 'C']);
   assert.equal(by('regular', 'ring (yes)'), true);
   assert.equal(by('connected-from', 'Two parts'), false);
   assert.equal(by('path-between', 'F to A'), false);
   assert.equal(by('is-cycle', 'A B C A'), false);
   assert.equal(by('components', 'Three'), 3);
-  // Activity 8 (GreedyRepository)
   assert.deepEqual(by('dijkstra', 'Activity 8'), { ONE: 0, TWO: 3, THREE: 10, FOUR: 7, FIVE: 11, SIX: 5 });
   assert.deepEqual(by('prim', 'Activity 8').edges.map((e) => [e.from, e.to].sort().join('-')).sort(), ['FIVE-THREE', 'FOUR-SIX', 'FOUR-THREE', 'ONE-SIX', 'ONE-TWO']);
   assert.deepEqual(by('traveller', 'ONE').route, ['ONE', 'TWO', 'THREE', 'FIVE', 'FOUR', 'SIX']);
@@ -240,7 +232,6 @@ test('phase 2: the results the activities’ tests expect', () => {
   assert.deepEqual(by('exam-schedule', 'Activity'), { SO: 'wednesday', BD: 'monday', EST: 'monday', AEDII: 'tuesday', AL: 'monday' });
   assert.deepEqual(by('activity-planner', 'Activity').sort(), ['act1', 'act4', 'act5']);
   assert.equal(by('kruskal', 'Activity').weight, 16);
-  // Activity 9 (BacktrackingRepository)
   assert.deepEqual(by('bt-give-change', '2100'), { 500: 3, 200: 3 });
   assert.deepEqual(by('flash-drive', '21').sort(), ['p1', 'p2', 'p3', 'p4']);
   assert.deepEqual(by('subset-sum', '21'), [1, 1, 1, 1, 0, 0, 0, 1, 0]);
@@ -249,18 +240,15 @@ test('phase 2: the results the activities’ tests expect', () => {
   assert.deepEqual(by('word-path', 'ADE'), [' OOXX', ' DXOX', '    X', 'ODO  ', 'OOOA ']);
   assert.deepEqual(by('word-path', 'ADEI'), ['AOOXX', 'DDXOX', 'EADEX', 'ODOAD', 'OOOAE']);
   assert.deepEqual(by('puzzle-cards', 'Activity'), ['0054 0135 0321 0043', '4210 2354 1523 0234', '5201 3542 3421 3205', '2400 4320 2410 1500']);
-  // Activity 10
   assert.equal(by('quickselect', '5th'), 9);
   assert.equal(by('fixed-point', 'Activity'), 2);
   assert.equal(by('valley', 'curve'), 6);
   assert.equal(by('valley', 'line'), -1);
   assert.equal(by('inversions', 'Activity 10').inversions, 22);
   assert.deepEqual(by('hanoi', 'Three').list, ['1:AC', '2:AB', '1:CB', '3:AC', '1:BA', '2:BC', '1:AC']);
-  // Activity 11
   assert.equal(by('fibonacci', '10'), 55);
   assert.deepEqual(by('dp-change', '1200'), { 500: 2, 200: 1 });
   assert.deepEqual(by('knapsack', 'Activity 11').chosen, ['doll', 'ball']);
-  // Extras
   assert.deepEqual(by('bellman-ford', 'Negative'), { S: 0, A: 2, B: 7, C: 4, D: -2 });
   assert.equal(by('bellman-ford', 'cycle'), null);
   assert.deepEqual(by('floyd', 'Four').C, { A: 6, B: 2, C: 0, D: 3 });

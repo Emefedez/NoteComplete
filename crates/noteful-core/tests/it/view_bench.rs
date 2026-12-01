@@ -1,9 +1,6 @@
-//! How long `Editor::view` takes as strokes are added to a page. Not run by default:
-//! `cargo test --release -p noteful-core --test it -- --ignored view_bench --nocapture`
 use noteful_core::{Editor, Line};
 use std::time::Instant;
 
-/// A handwritten-looking stroke of 60 points, different for every `n`.
 fn stroke(n: usize) -> Line {
     let (x, y) = (40. + (n % 50) as f64 * 14., 60. + (n / 50) as f64 * 12.);
     Line::new(
@@ -20,7 +17,6 @@ fn stroke(n: usize) -> Line {
         [0.1, 0.1, 0.6, 1.],
     )
 }
-/// The median time of `runs` calls, in milliseconds.
 fn median_ms(runs: usize, mut call: impl FnMut()) -> f64 {
     let mut times: Vec<f64> = (0..runs)
         .map(|_| {
@@ -46,7 +42,6 @@ fn view_bench() {
         }
         let first = e.view(0).unwrap();
         assert_eq!(first["visible_added"], target);
-        // What drawing costs: the view after a new stroke on a page already viewed.
         let mut drawn = Vec::new();
         for _ in 0..9 {
             e.add_line(0, stroke(added)).unwrap();

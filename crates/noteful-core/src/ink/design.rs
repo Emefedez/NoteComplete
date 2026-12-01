@@ -1,15 +1,3 @@
-//! A page design (an image model's mockup, or any picture of a page) copied
-//! into real Noteful ink. The agent lists what is on the mockup in its own
-//! pixels; each item is drawn at the same place and size: text as handwriting
-//! (the agent supplies the right words, so a mockup's garbled text never
-//! reaches the page), cards, bands, highlighter, sticky notes, arrows and
-//! circled numbers as pen and highlighter strokes, and drawings traced
-//! straight out of the mockup. Ported from noteful-mcp's design.py (MIT).
-//!
-//! Spec (JSON): `{"size": [896, 1200], "theme": "light", "paper": "dot",
-//! "valign": "middle", "items": [...]}`, or `"parts": [{"items", "scale",
-//! "top", "mockup"}, ...]` for several designs on one page. Colours are
-//! "#rrggbb" or "auto" (sampled from the mockup at that spot). See `SPEC_DOC`.
 use super::{
     font::{FontName, Pt},
     hand::{
@@ -26,7 +14,6 @@ use crate::{Error, Line, Result};
 use serde_json::{json, Map, Value};
 use std::f64::consts::TAU;
 
-/// Cap height over x-height of the handwriting fonts.
 const CAP: f64 = 1.563;
 
 pub const SPEC_DOC: &str = r##"Design spec (JSON), one per page; coordinates and sizes are the mockup's pixels:
@@ -65,9 +52,7 @@ fn text_of(it: &Value) -> String {
     }
 }
 
-/// One text run: its text, colour, highlight colour and size factor.
 type Run = (String, Option<String>, Option<String>, f64);
-/// `{#hex:text}`, `{#hex@1.3:text}` and `{hl:c}==text==` / `==text==` runs.
 fn runs(text: &str) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
     let mut plain = String::new();
@@ -156,11 +141,9 @@ impl Page<'_> {
             self.oy + (self.top + (y - self.dy) * self.s) * self.k,
         ]
     }
-    /// A size (text, radius, height) in page units.
     fn l(&self, v: f64) -> f64 {
         v * self.k * self.s
     }
-    /// A horizontal extent in page units.
     fn lx(&self, v: f64) -> f64 {
         v * self.k
     }
@@ -187,7 +170,6 @@ impl Page<'_> {
             color(&self.ink.clone()).unwrap()
         })
     }
-    /// Highlighter ink that shows as `c` on the page (on black, the colour itself).
     fn fill_colour(&mut self, c: &str) -> Rgba {
         if !c.starts_with('#') {
             return highlight_color(c);
@@ -199,7 +181,6 @@ impl Page<'_> {
             solid([rgba[0], rgba[1], rgba[2]])
         }
     }
-    /// A pressure pen like a pencil; `even` is for colouring (no pressure).
     fn pen(&mut self, colour: &str, width: f64, even: bool) -> Pen {
         let mut p = Pen::new(self.rgba(colour), self.rng.seed());
         if even {
@@ -211,7 +192,6 @@ impl Page<'_> {
         }
         p
     }
-    /// Colour shapes: highlighter when it can show the colour, opaque pen otherwise.
     fn paint(&mut self, polys: Vec<Vec<Pt>>, c: &str, band: f64, opaque: bool) -> Vec<Line> {
         let rgba = self.rgba(c);
         if c.starts_with('#') && (opaque || self.dark || !reachable([rgba[0], rgba[1], rgba[2]])) {
@@ -243,7 +223,6 @@ impl Page<'_> {
             .unwrap_or(Hand::Natural);
         text_style(font, self.l(num(it, "h").unwrap_or(20.)) / CAP, hand)
     }
-    /// Re-wrap a paragraph (text with "wrap") at this part's size; marks stay whole.
     fn wrap(&self, it: &Value) -> Vec<String> {
         let st = self.style(it);
         let wrap_w = num(it, "wrap").unwrap_or(800.);
@@ -253,7 +232,6 @@ impl Page<'_> {
         let mut rest = text.as_str();
         while let Some(start) = rest.find(|c: char| !c.is_whitespace()) {
             rest = &rest[start..];
-            // A marked run stays one token, with what sticks to it.
             let marked = if rest.starts_with("{hl:") || rest.starts_with("==") {
                 let from = rest.find("==").unwrap_or(0) + 2;
                 rest[from..].find("==").map(|e| from + e + 2)
@@ -288,7 +266,6 @@ impl Page<'_> {
         }
         lines
     }
-    /// Paragraphs that now take fewer lines pull what is below them up (`_dy`).
     fn flow(&self, items: &mut [Value]) {
         for it in items.iter_mut() {
             if kind(it) == "text" && num(it, "wrap").is_some() {
@@ -320,7 +297,6 @@ impl Page<'_> {
         }
     }
 
-    // -- items ----------------------------------------------------------------
     fn draw(&mut self, it: &Value) -> Result<()> {
         match kind(it) {
             "text" => self.text(it),
@@ -385,7 +361,6 @@ impl Page<'_> {
         let mut width = measure(&st);
         let room = num(it, "_room").map(|r| self.lx(r));
         if let Some(w) = num(it, "w") {
-            // Match the mockup's line length: letter spacing first, then size.
             let want = room.map_or(self.lx(w), |r| self.lx(w).min(r));
             if width > 0. {
                 st.tracking = (st.tracking * want / width).clamp(0.94, 1.1);
@@ -450,7 +425,6 @@ impl Page<'_> {
         };
         let (mut strokes, mut under, actual) = draw(self, &st, width);
         if let Some(limit) = limit.filter(|l| actual > l * 1.02) {
-            // Spaces and letters come out a little wider than measured.
             st.size *= limit / actual;
             let w = measure(&st);
             (strokes, under, _) = draw(self, &st, w);
@@ -505,7 +479,6 @@ impl Page<'_> {
     }
     fn sticky(&mut self, it: &Value) -> Result<()> {
         let (mut strokes, mut under) = (vec![], vec![]);
-        // A sticky note is opaque paper: it covers what is under it.
         let mut paper = it.clone();
         paper["fill"] = it.get("fill").cloned().unwrap_or(json!("auto"));
         paper["solid"] = json!(true);
@@ -718,7 +691,6 @@ impl Page<'_> {
             },
         );
         if self.dark {
-            // Opaque colour is pen ink: it goes in order, under the outlines.
             self.strokes
                 .extend(t.under.into_iter().map(|l| Line { under: false, ..l }));
             self.strokes.extend(t.strokes);
@@ -750,7 +722,6 @@ fn block_arrow(a: Pt, b: Pt, width: f64, head: f64) -> Vec<Pt> {
     pts.into_iter().chain([first]).collect()
 }
 
-/// Top of an item in mockup pixels (for flow).
 fn top_of(it: &Value) -> f64 {
     let n = |k| num(it, k).unwrap_or(0.);
     match kind(it) {
@@ -774,7 +745,6 @@ fn top_of(it: &Value) -> f64 {
         _ => n("y"),
     }
 }
-/// Vertical extent of a text-like item.
 fn span(it: &Value) -> Option<(f64, f64)> {
     let n = |k| num(it, k).unwrap_or(0.);
     match kind(it) {
@@ -818,7 +788,6 @@ fn anchor_x(it: &Value) -> f64 {
     }
 }
 
-/// A `lines` block becomes one text item per line (or one re-wrapped paragraph).
 fn expand(items: Vec<Value>) -> Vec<Value> {
     let mut out = Vec::new();
     for it in items {
@@ -875,8 +844,6 @@ fn expand(items: Vec<Value>) -> Vec<Value> {
     out
 }
 
-/// At a smaller scale, things on one line keep their order but close up
-/// towards where the line starts; centred text, boxes, bands and traces stay.
 fn compress(items: &mut [Value], s: f64) {
     let left = |it: &Value| {
         kind(it) == "text" && it.get("align").and_then(Value::as_str).unwrap_or("left") == "left"
@@ -953,8 +920,6 @@ fn compress(items: &mut [Value], s: f64) {
     }
 }
 
-/// Each left-aligned text gets the width it may use (`_room`): to the inner
-/// edge of its card, the next box or text on its line, or the page margin.
 fn fit_room(items: &mut [Value], page_w: f64) {
     let rect = |it: &Value| {
         Some([
@@ -969,7 +934,6 @@ fn fit_room(items: &mut [Value], page_w: f64) {
         .filter(|it| matches!(kind(it), "rect" | "sticky"))
         .filter_map(rect)
         .collect();
-    // Texts at the top level and inside stickies (with their sticky's box).
     let mut texts: Vec<(Value, Option<[f64; 4]>)> = Vec::new();
     for it in items.iter() {
         let left = |t: &Value| {
@@ -1046,18 +1010,14 @@ fn fit_room(items: &mut [Value], page_w: f64) {
     }
 }
 
-/// A drawn design page, with any text that still overlaps.
 pub struct Designed {
     pub page: InkPage,
     pub collisions: Vec<String>,
     pub warnings: Vec<String>,
 }
 
-/// Mockup images by the paths a spec names (decoded by the host).
 pub type Mockups = std::collections::HashMap<String, Raster>;
 
-/// Draw one design spec as a page. Text that runs into the text below it
-/// pushes that text (and what is under it in the same column) down.
 pub fn design_page(spec: &Value, seed: u64, mockups: &Mockups) -> Result<Designed> {
     let mut push: std::collections::HashMap<usize, f64> = Default::default();
     let mut last = None;
@@ -1213,7 +1173,6 @@ fn draw_spec(
         .and_then(Value::as_str)
         .and_then(Paper::parse)
         .unwrap_or(Paper::DOT);
-    // Collisions: letter boxes of two text items overlapping.
     let tol = 1.5;
     let mut hits = Vec::new();
     for (i, (ia, a, sa, ba)) in drawn.iter().enumerate() {

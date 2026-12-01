@@ -1,4 +1,3 @@
-// Translation of selections, Spanish meanings and the colour matching (chinese/translate.js).
 import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { translate, translateMany, localizeLookup, isPinyin, pinyinToHanzi, alignWords, forgetTranslations, SERVICES } from './translate.js';
@@ -33,7 +32,6 @@ test('several words go in one request, one per line', async () => {
   const fetch = (url) => { calls++; const q = decodeURIComponent(new URL(url).searchParams.get('q')); return json(google(q.split('\n').map((l) => `<${l}>`).join('\n'))); };
   assert.deepEqual(await translateMany(['喜欢', '学', '喜欢'], { to: 'es', fetch }), ['<喜欢>', '<学>', '<喜欢>']);
   assert.equal(calls, 1);
-  // A service that merges the lines: each is asked alone.
   forgetTranslations();
   let n = 0;
   const merging = () => { n++; return json(google(n === 1 ? 'merged' : `w${n}`)); };
@@ -78,7 +76,6 @@ test('words are matched to the parts of the translation they mean', () => {
   const tr = 'Me gusta aprender chino.';
   const got = alignWords(words, tr).map(({ word, start, end }) => [words[word].text, tr.slice(start, end)]);
   assert.deepEqual(got, [['我', 'Me'], ['喜欢', 'gusta'], ['学', 'aprender'], ['中文', 'chino']]);
-  // English, with dictionary meanings only; a word used once.
   const en = 'I like studying Chinese';
   const got2 = alignWords([{ text: '我', meanings: ['I; me'] }, { text: '喜欢', meanings: ['to like'] }, { text: '学', meanings: ['to study'] }, { text: '中文', meanings: ['Chinese (language)'] }], en)
     .map(({ start, end }) => en.slice(start, end));

@@ -1,7 +1,3 @@
-// A small spinner for work that quietly reads a document (Find's first indexing pass, a big
-// Markdown render). It stays out of the way for quick parses: only after `delay` ms of active
-// work does a spinning mark appear in the command bar, and it goes away when the last parse
-// ends. One spinner is shared by every parse in the window.
 
 export function parseSpinner({ doc = globalThis.document, delay = 3000 } = {}) {
   const active = new Set();

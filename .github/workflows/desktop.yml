@@ -1,7 +1,5 @@
 name: Desktop packages
 on:
-  # Default targets: Linux x64 and arm64, macOS Apple Silicon, Windows x64. Intel Macs are no
-  # longer built by default (releases skip them); tick the box on a manual run to build one.
   workflow_dispatch:
     inputs:
       intel_mac:
@@ -37,7 +35,6 @@ jobs:
           cache-dependency-path: apps/reader/package-lock.json
       - run: cargo install wasm-bindgen-cli --version 0.2.128 --locked --root work/wasm-tools
       - run: python tools/build_web.py
-      # The sharing server's packages (ws, yjs); Electron itself is not needed for the tests.
       - run: npm ci --ignore-scripts
         working-directory: apps/desktop
       - run: node --test apps/reader/*.test.mjs apps/reader/math/*.test.mjs apps/reader/chinese/*.test.mjs apps/reader/prefabs/*/test/*.test.mjs apps/desktop/*.test.mjs
@@ -49,7 +46,6 @@ jobs:
           path: apps/desktop/reader/
           if-no-files-found: error
           retention-days: 7
-  # The package matrix: the default targets, plus the optional ones asked for.
   targets:
     runs-on: ubuntu-24.04
     outputs:
@@ -88,7 +84,6 @@ jobs:
           GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: node tools/configure_desktop_oauth.mjs
-      # The app ships the note server (noteful mcp) for the user's AI tools.
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the bundled note server
         shell: bash
@@ -107,7 +102,6 @@ jobs:
         working-directory: apps/desktop
       - run: npm run dist -- --${{ matrix.platform }} --${{ matrix.arch }}
         working-directory: apps/desktop
-      # zstd behind AppImage's type2 runtime starts ~0.8 s faster than electron-builder's gzip image.
       - name: Repack the AppImage with zstd
         if: matrix.platform == 'linux'
         run: |
