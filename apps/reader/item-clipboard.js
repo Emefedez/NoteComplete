@@ -171,7 +171,14 @@ export function itemClipboard({ $, action, call, drawPlantuml, ensureEditableLay
       return;
     }
     const text = event.clipboardData?.getData("text/plain") || "";
-    const images = [...(event.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
+    const files = [...(event.clipboardData?.files || [])];
+    if (!files.length && event.clipboardData?.items) {
+      for (const item of event.clipboardData.items) if (/^image\//.test(item.type || "")) {
+        const file = item.getAsFile?.();
+        if (file) files.push(file);
+      }
+    }
+    const images = files.filter((f) => /^image\//.test(f.type));
     if (text === CLIP_MARK && (clip || images.length)) {
       pastedAt = event.timeStamp;
       event.preventDefault();

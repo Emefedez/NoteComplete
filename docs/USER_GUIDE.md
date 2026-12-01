@@ -227,7 +227,7 @@ Not yet tried on real phones, tablets or styluses: see [Collaboration](COLLABORA
 
 ## Open from Google Drive or Dropbox
 
-Choose **Home → Cloud** (or **File → Import, export and share… → Google Drive** / **Dropbox**) in the browser or desktop app, connect your account, find your folder and select a file to download and open. Subfolders, search, batch queue downloads, version checks and paginated listings are supported. Local edits are never uploaded back to Dropbox (or to Google Drive unless explicitly requested). Unsaved edits are checked before opening a downloaded document. See [Google Drive setup](GOOGLE_DRIVE.md) and [Dropbox setup](DROPBOX.md).
+Choose **Home → Cloud** (or **File → Import, export and share… → Google Drive** / **Dropbox**) in the browser or desktop app, connect your account, find your folder and select a file to download and open. To open a shared folder link instead, use the **Use a public folder link** option under Google Drive: paste the link and choose **Open folder** — a signed-in account stays connected while browsing it. Subfolders, search, batch queue downloads, version checks and paginated listings are supported. Local edits are never uploaded back to Dropbox (or to Google Drive unless explicitly requested). Unsaved edits are checked before opening a downloaded document. See [Google Drive setup](GOOGLE_DRIVE.md) and [Dropbox setup](DROPBOX.md).
 
 ## Display quality
 

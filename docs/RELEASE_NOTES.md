@@ -2,9 +2,10 @@
 
 - **Native printing.** File → Print (Ctrl/Cmd+P), the tab menu, and the export dialog now open the system print dialog directly, in both modes: every page as shown for handwritten notes, or the Markdown and notes styled. The export dialog also accepts **Print up to line**, which trims the Markdown before the styled PDF or print is generated: the document stops at that line, and the notes print only when the whole document fits — leave it empty to print everything.
 - Markdown code blocks can run R, Python, C, C++, and Java using tools installed on the desktop. Results appear below the block.
-- The Markdown preview handles pasted piecewise formulas and inequalities. Ctrl/Cmd+F searches the side notes. Grab can copy a high-resolution PNG to the clipboard.
+- The Markdown preview handles pasted piecewise formulas and inequalities. Ctrl/Cmd+F searches the side notes. Grab copies the selection as a high-resolution PNG together with its text when there is any, and says the size; pasting a screenshot into the note now also works when the clipboard only carries image items.
 - The AI can inspect pages and insert prefabs without an interactive approval prompt when it works through the built-in providers.
-- Mobile content fits within the safe area, and signed-in Drive users can open a public folder link without disconnecting.
+- **Public Drive folder links while signed in.** Home → Google Drive now has its own **Use a public folder link** option: paste a shared folder link and open it without signing out. The signed-in session stays connected, and **Back** returns to the previous listing.
+- Mobile content fits within the safe area.
 - Windows and macOS download the matching installer to Downloads and verify it against the release checksum. Open the installer to finish the update.
 - On Android 10 and newer, the installed app can queue the release APK in Downloads. Open the APK to confirm installation.
 - Apple Notes imports use less memory. Ink and rich text render with fewer allocations, mobile exports avoid parsing file contents twice, and toolbar dragging and pen hover do less work.

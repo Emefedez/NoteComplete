@@ -382,3 +382,14 @@ test('inline toolOptionsMirror styles match data-mirror-id descendants so poppin
   assert.match(styleCss, /:is\(#toolOptions, #toolOptionsMirror\)\.inline :is\(#selectionOptions, \[data-mirror-id="selectionOptions"\]\) fieldset \{ display: flex;/);
   assert.doesNotMatch(styleCss, /:is\(#toolOptions, #toolOptionsMirror\)\.inline #(drawingOptions|selectionOptions)\b/);
 });
+
+test('grab copies the screenshot as PNG with its text and pasting screenshots works from clipboard items', () => {
+  assert.match(appJs, /const text = typeof target\.text === "string" \? target\.text : "";/);
+  assert.match(appJs, /writePng\(new Uint8Array\(await blob\.arrayBuffer\(\)\), text\)/);
+  assert.match(appJs, /if \(text\) item\["text\/plain"\] = new Blob\(\[text\]/);
+  assert.match(appJs, /Screenshot \$\{size\} and its text copied/);
+  assert.match(appJs, /Screenshot \$\{size\} copied to the clipboard/);
+  const clipJs = readFileSync(new URL('./item-clipboard.js', import.meta.url), 'utf8');
+  assert.match(clipJs, /event\.clipboardData\?\.items\)/);
+  assert.match(clipJs, /item\.getAsFile\?\.\(\)/);
+});

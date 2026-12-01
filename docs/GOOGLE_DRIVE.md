@@ -20,7 +20,7 @@ A folder shared as **Anyone with the link** can be browsed and downloaded withou
 2. Set it in `<meta name="google-drive-api-key" content="AIza…">` in `apps/reader/index.html` before deploying. This shared key is the default for every visitor. Anyone can override it on their device with a personal key under **Connection setup → Personal Google API key**. The personal key is saved locally, and clearing it returns to the site's key.
 3. Open **Home → Google Drive → Use a public folder link**, paste the folder link and choose **Open folder**. Subfolders and downloads work the same way. Folder search needs sign-in.
 
-Signing in still takes precedence when connected. Without an API key or a sign-in, Google refuses all Drive API requests, so a public link alone cannot be opened.
+Opening a public link does not disconnect a signed-in account: the session stays connected, **Back** returns to the previous listing, and further folders open through the same public link flow. Signing in still takes precedence when connected. Without an API key or a sign-in, Google refuses all Drive API requests, so a public link alone cannot be opened.
 
 ## Deployment setup
 

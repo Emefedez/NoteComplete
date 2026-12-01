@@ -6851,19 +6851,22 @@ $("grabCopyImage").onclick = async () => {
   const target = grabbed;
   if (!target) return;
   try {
-    const png = async () => {
-      const canvas = await grabCanvas(target, true);
-      try {
-        return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error("Could not encode the screenshot.")), "image/png"));
-      } finally { canvas.width = canvas.height = 0; }
-    };
+    const canvas = await grabCanvas(target, true);
+    const size = `${canvas.width}×${canvas.height}`;
+    let blob;
+    try {
+      blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(Error("Could not encode the screenshot.")), "image/png"));
+    } finally { canvas.width = canvas.height = 0; }
+    const text = typeof target.text === "string" ? target.text : "";
     if (window.notecompleteClipboard?.writePng) {
-      await window.notecompleteClipboard.writePng(new Uint8Array(await (await png()).arrayBuffer()));
+      await window.notecompleteClipboard.writePng(new Uint8Array(await blob.arrayBuffer()), text);
     } else if (navigator.clipboard?.write && window.ClipboardItem) {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
+      const item = { "image/png": blob };
+      if (text) item["text/plain"] = new Blob([text], { type: "text/plain" });
+      await navigator.clipboard.write([new ClipboardItem(item)]);
     } else throw Error("Image clipboard access is unavailable in this browser.");
     if (grabbed === target) clearGrab();
-    status("Screenshot copied to the clipboard.");
+    status(text ? `Screenshot ${size} and its text copied. Paste it anywhere.` : `Screenshot ${size} copied to the clipboard.`);
   } catch (error) { status(error.message, true); }
 };
 async function findItemsInGrab(p, rect) {
