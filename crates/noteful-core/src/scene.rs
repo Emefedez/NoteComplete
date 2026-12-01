@@ -1,6 +1,7 @@
 use crate::{Error, Field, Package, Result, Stroke, WireValue};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
+use std::fmt::Write;
 
 pub struct Scene {
     pub title: String,
@@ -130,12 +131,15 @@ pub(crate) fn line_svg(points: &[[f64; 2]], radius: f64, rgba: &[f64; 4]) -> Str
             rgba[3]
         );
     }
-    let p = points
-        .iter()
-        .map(|p| format!("{:.5},{:.5}", p[0], p[1]))
-        .collect::<Vec<_>>()
-        .join(" ");
-    format!("<polyline points=\"{p}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"{}\"/>",color(rgba),radius*2.,rgba[3])
+    let mut svg = String::from("<polyline points=\"");
+    for (i, [x, y]) in points.iter().enumerate() {
+        if i > 0 {
+            svg.push(' ');
+        }
+        let _ = write!(svg, "{x:.5},{y:.5}");
+    }
+    let _ = write!(svg, "\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"{}\"/>",color(rgba),radius*2.,rgba[3]);
+    svg
 }
 pub(crate) fn stroke_svg(s: &Stroke) -> Result<String> {
     if s.radius < 0. || s.radii.iter().any(|r| *r < 0.) {
@@ -162,7 +166,6 @@ pub(crate) fn run_svg(points: &[[f64; 2]], radii: &[f64], radius: f64, rgba: &[f
     }
 }
 pub(crate) fn run_outline(points: &[[f64; 2]], radii: &[f64]) -> String {
-    use std::fmt::Write;
     let mut d = String::new();
     let f = |v: f64| (v * 1000.).round() / 1000.;
     for (p, r) in points.iter().zip(radii) {
@@ -205,18 +208,10 @@ pub(crate) fn run_outline(points: &[[f64; 2]], radii: &[f64]) -> String {
         if area < 0. {
             quad.reverse();
         }
-        let _ = write!(
-            d,
-            "M{} {}L{} {}L{} {}L{} {}Z",
-            f(quad[0][0]),
-            f(quad[0][1]),
-            f(quad[1][0]),
-            f(quad[1][1]),
-            f(quad[2][0]),
-            f(quad[2][1]),
-            f(quad[3][0]),
-            f(quad[3][1])
-        );
+        for (command, [x, y]) in ['M', 'L', 'L', 'L'].into_iter().zip(quad) {
+            let _ = write!(d, "{command}{} {}", f(x), f(y));
+        }
+        d.push('Z');
     }
     d
 }

@@ -13,11 +13,11 @@ public class Main {
   public static int[] run(int[] values) {
     Stack<Integer> stack = new Stack<>();
     for (int v : values) {
-      stack.push(v);                       // a stack of the values…
+      stack.push(v);
     }
     int[] reversed = new int[values.length];
     for (int i = 0; i < reversed.length; i++) {
-      reversed[i] = stack.pop();           // …taken out the other way round
+      reversed[i] = stack.pop();
     }
     return reversed;
   }

@@ -16,12 +16,12 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
   let penHoverOn = appleDevice || /Android/i.test(navigator.userAgent);
   try { const saved = localStorage.getItem("notecomplete-pen-hover"); if (saved === "1" || saved === "0") penHoverOn = saved === "1"; } catch {   }
   const penHoverEnabled = () => penHoverOn;
-  let penHoverTools = new Set(HOVER_TOOLS.map(([id]) => id));
+  const toolIds = HOVER_TOOLS.map(([id]) => id);
+  let penHoverTools = new Set(toolIds);
   try {
     const savedTools = JSON.parse(localStorage.getItem("notecomplete-pen-hover-tools") || "null");
     if (Array.isArray(savedTools)) {
-      const valid = new Set(HOVER_TOOLS.map(([id]) => id));
-      penHoverTools = new Set(savedTools.filter((id) => valid.has(id)));
+      penHoverTools = new Set(toolIds.filter((id) => savedTools.includes(id)));
     }
   } catch {   }
   function savePenHoverTools() {
@@ -56,18 +56,18 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
     if (!e) return;
     const sheet = e.target.closest?.(".sheet"), p = sheet && app.panels[Number(sheet.dataset.page)];
     if (!p || !penHoverTools.has(app.tool)) return hidePenHover();
-    const scale = p.el.getBoundingClientRect().width / p.size[0];
     const strokeTool = ["draw", "highlight", "erase", "tape"].includes(app.tool);
-    const size = Math.round(strokeTool
-      ? Math.max(6, (app.tool === "erase" ? app.eraserRadius() * 2 : Number($("width").value) || 2) * scale)
-      : app.tool === "shape"
-        ? Math.max(8, (Number($("width").value) || 2) * scale)
-        : 12);
+    const scaled = strokeTool || app.tool === "shape";
+    let size = 12;
+    if (scaled) {
+      const width = app.tool === "erase" ? app.eraserRadius() * 2 : Number($("width").value) || 2;
+      size = Math.round(Math.max(strokeTool ? 6 : 8, width * (p.el.getBoundingClientRect().width / p.size[0])));
+    }
     const style = penHoverRing.style;
     if (size !== penHoverShown.size) { style.width = style.height = `${size}px`; penHoverShown.size = size; }
     style.transform = `translate(${e.clientX - size / 2}px, ${e.clientY - size / 2}px)`;
     if (app.tool !== penHoverShown.tool) { penHoverRing.dataset.tool = app.tool; penHoverShown.tool = app.tool; }
-    const color = app.tool === "erase" ? "#ed6b55" : strokeTool || app.tool === "shape" ? $("color").value : "var(--accent)";
+    const color = app.tool === "erase" ? "#ed6b55" : scaled ? $("color").value : "var(--accent)";
     if (color !== penHoverShown.color) { style.setProperty("--hover-color", color); penHoverShown.color = color; }
     if (penHoverRing.hidden) penHoverRing.hidden = false;
     if (!penHoverTimer) penHoverTimer = setTimeout(penHoverIdle, PEN_HOVER_IDLE_MS);
@@ -128,11 +128,14 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
     if ($("hoverToolsMaster")) $("hoverToolsMaster").checked = penHoverOn;
   };
   penHoverSwitch();
-  $("penHoverToggle").onclick = () => {
-    penHoverOn = !penHoverOn;
+  function setPenHover(enabled) {
+    penHoverOn = enabled;
     try { localStorage.setItem("notecomplete-pen-hover", penHoverOn ? "1" : "0"); } catch {   }
     if (!penHoverOn) hidePenHover();
     penHoverSwitch();
+  }
+  $("penHoverToggle").onclick = () => {
+    setPenHover(!penHoverOn);
     status(penHoverOn ? "Pen hover preview on: a cursor shows over the page." : "Pen hover preview off.");
   };
   function renderHoverToolsDialog() {
@@ -161,20 +164,11 @@ export function penHoverAndTips({ $, closeMenus, status, uiZoom, app }) {
     renderHoverToolsDialog();
     $("hoverToolsDialog").showModal();
   };
-  $("hoverToolsMaster").onchange = () => {
-    penHoverOn = $("hoverToolsMaster").checked;
-    try { localStorage.setItem("notecomplete-pen-hover", penHoverOn ? "1" : "0"); } catch {   }
-    if (!penHoverOn) hidePenHover();
-    penHoverSwitch();
-  };
+  $("hoverToolsMaster").onchange = () => setPenHover($("hoverToolsMaster").checked);
   $("hoverToolsReset").onclick = () => {
-    penHoverTools = new Set(HOVER_TOOLS.map(([id]) => id));
+    penHoverTools = new Set(toolIds);
     savePenHoverTools();
-    if (!penHoverOn) {
-      penHoverOn = true;
-      try { localStorage.setItem("notecomplete-pen-hover", "1"); } catch {   }
-      penHoverSwitch();
-    }
+    if (!penHoverOn) setPenHover(true);
     renderHoverToolsDialog();
   };
   $("hoverToolsClose").onclick = () => $("hoverToolsDialog").close();

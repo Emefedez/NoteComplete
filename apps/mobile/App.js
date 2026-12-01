@@ -112,7 +112,7 @@ export default function App() {
     }
     return;
    }
-   request = exportRequest(event.nativeEvent.data, event.nativeEvent.url, uri);
+   request = exportRequest(message, event.nativeEvent.url, uri);
    if (sharing.current) throw Error('Finish saving the previous file first.');
    sharing.current = true;
    try {

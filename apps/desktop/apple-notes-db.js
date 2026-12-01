@@ -74,14 +74,14 @@ export async function readAppleNotesSqlite(dbPath) {
       const hasTitle2 = cols.has('ZTITLE2');
       const hasParent = cols.has('ZPARENT');
       const hasSnippet = cols.has('ZSNIPPET');
-      const hasCreated = cols.has('ZCREATIONDATE3') ? 'ZCREATIONDATE3' : (cols.has('ZCREATIONDATE1') ? 'ZCREATIONDATE1' : (cols.has('ZCREATIONDATE') ? 'ZCREATIONDATE' : null));
-      const hasModified = cols.has('ZMODIFICATIONDATE1') ? 'ZMODIFICATIONDATE1' : (cols.has('ZMODIFICATIONDATE') ? 'ZMODIFICATIONDATE' : null);
+      const hasCreated = ['ZCREATIONDATE3', 'ZCREATIONDATE1', 'ZCREATIONDATE'].find(col => cols.has(col));
+      const hasModified = ['ZMODIFICATIONDATE1', 'ZMODIFICATIONDATE'].find(col => cols.has(col));
 
       const folderMap = new Map();
       if (hasTitle2) {
         const fRows = db.prepare(
           `SELECT Z_PK as id, ZTITLE2 as title${hasParent ? ', ZPARENT as parent' : ''} FROM ZICCLOUDSYNCINGOBJECT WHERE ZTITLE2 IS NOT NULL${hasDeleted ? ' AND (ZMARKEDFORDELETION IS NULL OR ZMARKEDFORDELETION = 0)' : ''}`,
-        ).all();
+        ).iterate();
         for (const r of fRows) {
           if (r.title) folderMap.set(Number(r.id), { title: String(r.title).trim(), parent: Number(r.parent) || 0 });
         }
@@ -106,16 +106,13 @@ export async function readAppleNotesSqlite(dbPath) {
         if (cols.has('ZFILENAME')) aCols.push('ZFILENAME as filename');
         if (cols.has('ZALTTEXT')) aCols.push('ZALTTEXT as altText');
         const mergeCol = cols.has('ZMERGEABLEDATA1') ? 'ZMERGEABLEDATA1' : (cols.has('ZMERGEABLEDATA') ? 'ZMERGEABLEDATA' : null);
-        if (mergeCol) aCols.push(`${mergeCol} as mergeable`);
-        const aRows = db.prepare(`SELECT ${aCols.join(', ')} FROM ZICCLOUDSYNCINGOBJECT WHERE ZIDENTIFIER IS NOT NULL AND ZTYPEUTI IS NOT NULL`).all();
+        if (mergeCol) aCols.push(`CASE WHEN ZTYPEUTI = 'com.apple.notes.table' THEN ${mergeCol} END as mergeable`);
+        const aRows = db.prepare(`SELECT ${aCols.join(', ')} FROM ZICCLOUDSYNCINGOBJECT WHERE ZIDENTIFIER IS NOT NULL AND ZTYPEUTI IS NOT NULL`).iterate();
         for (const a of aRows) {
           if (!a.id) continue;
           const uti = String(a.uti || '');
           let tableMd = '';
-          if (uti === 'com.apple.notes.table' && a.mergeable && a.mergeable.length) {
-            const rawTable = maybeGunzip(a.mergeable instanceof Uint8Array ? a.mergeable : new Uint8Array(a.mergeable));
-            tableMd = decodeTable(rawTable);
-          }
+          if (a.mergeable?.length) tableMd = decodeTable(maybeGunzip(a.mergeable));
           attachments[String(a.id)] = {
             title: a.title ? String(a.title) : '',
             filename: a.filename ? String(a.filename) : '',
@@ -135,7 +132,7 @@ export async function readAppleNotesSqlite(dbPath) {
         hasPinned ? 'o.ZISPINNED as pinned' : '0 as pinned',
         hasCreated ? `o.${hasCreated} as created` : '0 as created',
         hasModified ? `o.${hasModified} as modified` : '0 as modified',
-        'd.ZDATA as zdata',
+        hasLocked ? 'CASE WHEN o.ZISPASSWORDPROTECTED = 1 THEN NULL ELSE d.ZDATA END as zdata' : 'd.ZDATA as zdata',
       ];
       const rows = db.prepare(
         `SELECT ${noteSelect.join(', ')}
@@ -143,7 +140,7 @@ export async function readAppleNotesSqlite(dbPath) {
          LEFT JOIN ZICNOTEDATA d ON d.ZNOTE = o.Z_PK
          WHERE (o.ZTITLE1 IS NOT NULL OR d.ZDATA IS NOT NULL)
            ${hasDeleted ? 'AND (o.ZMARKEDFORDELETION IS NULL OR o.ZMARKEDFORDELETION = 0)' : ''}`,
-      ).all();
+      ).iterate();
 
       const notes = [];
       const folderSet = new Set();
@@ -157,16 +154,14 @@ export async function readAppleNotesSqlite(dbPath) {
         const folder = folderPathOf(r.folderId);
         let markdown = '';
         let decodedTitle = '';
-        if (r.zdata && r.zdata.length) {
-          const raw = maybeGunzip(r.zdata instanceof Uint8Array ? r.zdata : new Uint8Array(r.zdata));
-          const decoded = decodeProto(raw, { attachments });
+        if (r.zdata?.length) {
+          const decoded = decodeProto(maybeGunzip(r.zdata), { attachments });
           markdown = decoded.markdown;
           decodedTitle = decoded.title;
         }
         const title = String(r.title || decodedTitle || 'Apple Note').trim();
         if (!markdown) {
-          const fallbackBody = [title, r.snippet ? String(r.snippet).trim() : ''].filter(Boolean).join('\n\n');
-          markdown = fallbackBody;
+          markdown = [title, r.snippet ? String(r.snippet).trim() : ''].filter(Boolean).join('\n\n');
         }
         if (!markdown.trim()) continue;
         folderSet.add(folder);

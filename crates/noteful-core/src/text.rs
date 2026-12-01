@@ -164,22 +164,22 @@ pub fn decode_rich_text(v: &Value) -> RichText {
     }
     RichText { runs, warnings }
 }
-pub(crate) fn xml(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            '&' => "&amp;".into(),
-            '<' => "&lt;".into(),
-            '>' => "&gt;".into(),
-            '"' => "&quot;".into(),
-            '\'' => "&apos;".into(),
-            c if (c < ' ' && !matches!(c, '\n' | '\r' | '\t'))
-                || matches!(c, '\u{fffe}' | '\u{ffff}') =>
-            {
-                "�".into()
+fn xml(s: &str) -> String {
+    let mut escaped = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&apos;"),
+            '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {
+                escaped.push('�')
             }
-            _ => c.to_string(),
-        })
-        .collect()
+            _ => escaped.push(c),
+        }
+    }
+    escaped
 }
 fn family(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")

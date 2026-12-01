@@ -1,5 +1,6 @@
 import { chmod, mkdir, open as openFile, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { crc32 } from 'node:zlib';
 
 const TEXT = 'txt|md|markdown|rst|adoc|asciidoc|org|rmd|qmd|csv|tsv|log|json|ya?ml|toml|xml|ini|conf|cfg|env|properties|sh|bash|zsh|fish|ps1|bat|py|c|h|cc|cpp|hpp|cs|java|kt|swift|dart|m?js|cjs|jsx|ts|tsx|css|scss|rs|go|rb|php|sql|tex|bib|r|m|jl|hs|asm|s|lua|vhdl?|v|sv|mk|cmake|nix|proto|awk|sed|diff|patch|puml|plantuml|pu|iuml|wsd';
 const NOTE = new RegExp(`(\\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|html?|pdf|png|jpe?g|webp|gif|bmp|avif|heic|heif|jfif|apng|ico|svg|mp3|m4a|wav|ogg|oga|opus|flac|aac|weba|mp4|m4v|webm|mkv|mov|avi|ogv|docx|docm|dotx|doc|rtf|odt|fodt|xlsx|xlsm|xlsb|xls|ods|fods|pptx|pptm|ppt|odp|epub|ipynb|rdata|rda|rds|${TEXT})$)|^[^.]+$`, 'i');
@@ -8,6 +9,7 @@ async function textStart(file) {
   try { const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0); return !buffer.subarray(0, bytesRead).includes(0); }
   finally { await handle.close(); }
 }
+const fileNameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const RECENT = 500, FOLDERS = 50;
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 const MAX_PICTURE = 25 * 1048576, MAX_PICTURES = 300;
@@ -26,12 +28,6 @@ export async function isGoodnotesFolder(dir) {
     return names.has('index.notes.pb') && (names.has('schema.pb') || names.has('notes'));
   } catch { return false; }
 }
-const CRC = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-  return t;
-})();
-const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 export async function zipFolder(dir, { max = 2048 * 1048576 } = {}) {
   const files = [];
   let total = 0;
@@ -195,9 +191,7 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       if (!(bytes instanceof Uint8Array)) throw Error('Expected file bytes.');
       const folder = (await load()).folder, file = path.join(folder, plainName(name));
       await mkdir(folder, { recursive: true });
-      const partial = path.join(folder, `.${path.basename(file)}.${process.pid}.partial`);
-      await writeFile(partial, bytes);
-      await rename(partial, file);
+      await writeAtomic(file, bytes);
     },
     async remove(name) {
       await rm(path.join((await load()).folder, plainName(name)), { force: true });
@@ -251,7 +245,7 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
         }
       };
       await walk(folder, 0);
-      return files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      return files.sort((a, b) => fileNameOrder.compare(a.name, b.name));
     },
     async documentFolder(file) {
       await opened(file);
