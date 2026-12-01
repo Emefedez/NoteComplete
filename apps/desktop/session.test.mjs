@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { cleanState, sessionOf, saveSession, takeSession, FRESH_MS } from './session.js';
+import { cleanState, sessionOf, saveSession, takeSession, readLastDocuments, writeLastDocuments, FRESH_MS } from './session.js';
 
 test('a tab keeps only what restoring uses, and only when it showed a document', () => {
   assert.deepEqual(cleanState({ entryKey: 'local:/a.nfedit', page: 3, title: 'A', extra: 'x' }), { entryKey: 'local:/a.nfedit', slot: '', title: 'A', page: 3 });
@@ -37,4 +37,36 @@ test('the session is taken once, and only soon after an update restart', async (
   assert.equal(await takeSession(file, 1), null, 'not an update restart');
   await writeFile(file, 'not json');
   assert.equal(await takeSession(file, 1), null);
+});
+
+test('last documents read back cleaned to restorable shapes', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nc-last-'));
+  const file = path.join(dir, 'last-documents.json');
+  writeLastDocuments(file, { windows: [{ tabs: [{ entryKey: 'local:/a.nfedit', page: 3, title: 'A', extra: 'x' }, { title: 'Home' }], active: 0 }, { tabs: [{ slot: 'auto-1' }], active: 0 }] });
+  assert.deepEqual(await readLastDocuments(file), { windows: [{ tabs: [{ entryKey: 'local:/a.nfedit', slot: '', title: 'A', page: 3 }], active: 0 }, { tabs: [{ entryKey: '', slot: 'auto-1', title: '', page: 0 }], active: 0 }] });
+});
+
+test('last documents are null when missing, empty, home-only, or invalid', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nc-last-'));
+  const file = path.join(dir, 'last-documents.json');
+  assert.equal(await readLastDocuments(file), null, 'missing file');
+  writeLastDocuments(file, { windows: [] });
+  assert.equal(await readLastDocuments(file), null, 'no windows');
+  writeLastDocuments(file, { windows: [{ tabs: [{ title: 'Home' }], active: 0 }] });
+  assert.equal(await readLastDocuments(file), null, 'only Home tabs');
+  await writeFile(file, 'not json');
+  assert.equal(await readLastDocuments(file), null, 'invalid JSON');
+});
+
+test('last documents survive a write-read-write round-trip and can be removed', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nc-last-'));
+  const file = path.join(dir, 'last-documents.json');
+  writeLastDocuments(file, { windows: [{ tabs: [{ entryKey: 'a', page: 2 }, { entryKey: 'b' }], active: 1 }] });
+  const first = await readLastDocuments(file);
+  assert.deepEqual(first, { windows: [{ tabs: [{ entryKey: 'a', slot: '', title: '', page: 2 }, { entryKey: 'b', slot: '', title: '', page: 0 }], active: 1 }] });
+  writeLastDocuments(file, first);
+  assert.deepEqual(await readLastDocuments(file), first, 'a second round-trip is stable');
+  writeLastDocuments(file, null);
+  await assert.rejects(access(file), 'removed once dismissed');
+  assert.equal(await readLastDocuments(file), null, 'nothing after removal');
 });

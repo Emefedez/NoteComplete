@@ -1,3 +1,4 @@
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile, rm } from 'node:fs/promises';
 
 export const FRESH_MS = 30 * 60_000;
@@ -44,11 +45,29 @@ export async function takeSession(file, now = Date.now()) {
   try { data = JSON.parse(await readFile(file, 'utf8')); } catch { return null; }
   await rm(file, { force: true }).catch(() => {});
   if (data?.reason !== 'update' || !Number.isFinite(data.at) || now - data.at > FRESH_MS || now < data.at - 60_000) return null;
+  return readWindows(data);
+}
+
+function readWindows(data) {
   if (!Array.isArray(data.windows) || !data.windows.length) return null;
+  let remaining = MAX_TABS;
   const windows = data.windows.slice(0, 20).map((w) => {
-    const tabs = (Array.isArray(w?.tabs) ? w.tabs : []).map(cleanState).filter(Boolean);
+    const tabs = (Array.isArray(w?.tabs) ? w.tabs : []).slice(0, remaining).map(cleanState).filter(Boolean);
+    remaining -= tabs.length;
     const active = Number.isInteger(w?.active) && w.active >= 0 && w.active < tabs.length ? w.active : 0;
     return { tabs, active };
   });
   return windows.some((w) => w.tabs.length) ? { windows } : null;
+}
+
+export async function readLastDocuments(file) {
+  try { return readWindows(JSON.parse(await readFile(file, 'utf8'))); }
+  catch { return null; }
+}
+
+export function writeLastDocuments(file, session) {
+  if (!session) { rmSync(file, { force: true }); return; }
+  const tmp = file + '.tmp';
+  writeFileSync(tmp, JSON.stringify(session));
+  renameSync(tmp, file);
 }

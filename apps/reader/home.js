@@ -1491,6 +1491,27 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     status,
   });
   if ($('findDuplicates')) $('findDuplicates').onclick = () => dups.open();
+  const restoreBridge = () => globalThis.notecompleteRestore;
+  function setRestoreCount(count) {
+    const wrap = $('restoreLastWrap'), btn = $('restoreLast'), label = $('restoreLastLabel');
+    const n = Number(count) || 0;
+    if (wrap) wrap.hidden = !(n > 0);
+    if (btn) btn.hidden = !(n > 0);
+    const text = `Restore last session (${n})`;
+    if (label) label.textContent = text;
+    else if (btn) btn.textContent = text;
+  }
+  async function refreshRestoreOffer() {
+    try { const res = await restoreBridge()?.last?.(); setRestoreCount(res?.count ?? 0); }
+    catch { setRestoreCount(0); }
+  }
+  if ($('restoreLast')) $('restoreLast').onclick = async () => {
+    try { await restoreBridge()?.restoreLast?.(); }
+    catch (e) { status?.(e.message, true); }
+    refreshRestoreOffer();
+  };
+  try { restoreBridge()?.onLastChanged?.((c) => setRestoreCount(typeof c === 'number' ? c : c?.count)); } catch {   }
+  refreshRestoreOffer();
   return {
     showFolder,
     showCloudProvider,
@@ -1508,7 +1529,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         $('homeButton').title = hasDocument ? 'Back to open document' : 'Home: recent notes and cloud storage';
       }
       if (!shown) { shown = true; drive?.show?.(); dropbox?.show?.(); moodle?.show?.(); github?.show?.(); webdav?.show?.(); archive?.show?.(); }
-      renderRecent(); renderFolder();
+      renderRecent(); renderFolder(); refreshRestoreOffer();
     },
     hide() {
       $('empty').hidden = true;

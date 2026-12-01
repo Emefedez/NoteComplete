@@ -348,6 +348,10 @@ contextBridge.exposeInMainWorld('notecompletePrefabs', {
 });
 contextBridge.exposeInMainWorld('notecompleteRestore', {
   take: () => ipcRenderer.invoke('session:take'),
+  last: () => ipcRenderer.invoke('session:last'),
+  restoreLast: () => ipcRenderer.invoke('session:restore-last'),
+  dismissLast: () => ipcRenderer.invoke('session:dismiss-last'),
+  onLastChanged: callback => { const l = (_event, count) => callback(count); ipcRenderer.on('session:last-changed', l); return () => ipcRenderer.removeListener('session:last-changed', l); },
 });
 contextBridge.exposeInMainWorld('notecompleteUpdates', {
   check: (manual = false) => ipcRenderer.invoke('update:check', manual === true),

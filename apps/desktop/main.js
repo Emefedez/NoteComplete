@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { tabStore } from './tabs.js';
 import { updater } from './updater.js';
 import { branchBuilder } from './branch-build.js';
-import { saveSession, takeSession } from './session.js';
+import { saveSession, takeSession, sessionOf, readLastDocuments, writeLastDocuments } from './session.js';
 import { prefabFolder, userPrefabPath } from './prefab-folder.js';
 import { menuTemplate, uiZoomStep, ownPage } from './app-menu.js';
 export { uiZoomStep };
@@ -207,6 +207,8 @@ let tabGone = () => {};
 const launchPending = new Map();
 const restorePending = new Map();
 const sessionFile = () => path.join(app.getPath('userData'), 'session.json');
+const lastDocumentsFile = () => path.join(app.getPath('userData'), 'last-documents.json');
+let lastDocuments = null, quitSnapshot = null, collectingQuit = false, updating = false;
 const launchQueue = launchFiles(process.argv, { packaged: app.isPackaged });
 let started = false;
 let sendBridge = null;
@@ -245,6 +247,47 @@ function activate(win, id) {
   views.get(id)?.webContents.focus();
   broadcast(win);
 }
+async function collectSession(openWindows, update) {
+  async function snapshot(tab) {
+    const contents = views.get(tab.id)?.webContents;
+    if (!contents || contents.isDestroyed()) return null;
+    let timer;
+    try {
+      return await Promise.race([
+        contents.executeJavaScript(`window.notecompleteSession?.(${update}) ?? null`),
+        new Promise(resolve => { timer = setTimeout(() => resolve(null), update ? 8000 : 2000); }),
+      ]);
+    } catch { return null; }
+    finally { clearTimeout(timer); }
+  }
+  return Promise.all(openWindows.map(async win => ({
+    tabs: await Promise.all(tabs.list(win.id).map(async tab => ({ active: tab.active, state: await snapshot(tab) }))),
+  })));
+}
+const lastCount = () => lastDocuments?.windows.reduce((count, win) => count + win.tabs.length, 0) || 0;
+function setLastDocuments(session) {
+  if (!session && !lastDocuments) return;
+  lastDocuments = session;
+  try { writeLastDocuments(lastDocumentsFile(), session); }
+  catch (error) { log.write?.(`session: ${error.message}`); }
+  for (const view of views.values()) {
+    if (!view.webContents.isDestroyed()) view.webContents.send('session:last-changed', lastCount());
+  }
+}
+function rememberClosedDocuments(windows) {
+  const saved = sessionOf(windows);
+  if (saved.windows.some(win => win.tabs.length)) setLastDocuments({ windows: saved.windows });
+}
+function restoreDocuments(session, firstWindow = null, homeTab = null) {
+  session.windows.filter(win => win.tabs.length).forEach((saved, index) => {
+    const win = index === 0 && firstWindow ? firstWindow : createWindow({ tab: false });
+    const offset = tabs.list(win.id).length;
+    const ids = saved.tabs.map(state => openTab(win, null, { ...state, manual: Boolean(firstWindow) }, { background: true }));
+    ids.forEach((id, i) => tabs.move(id, offset + i));
+    activate(win, ids[saved.active]);
+    if (index === 0 && homeTab != null) closeTab(homeTab);
+  });
+}
 export function editMenu(params, contents) {
   const f = params?.editFlags || {};
   if (params?.isEditable) {
@@ -266,6 +309,7 @@ export function editMenu(params, contents) {
   return [];
 }
 function openTab(win, file = null, restore = null, { background = false } = {}) {
+  if (file) setLastDocuments(null);
   const view = new WebContentsView({ webPreferences });
   view.setBackgroundColor(backdrop());
   const contents = view.webContents, id = contents.id;
@@ -850,6 +894,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('update:check-on-open', guarded((_event, on) => updates.setCheckOnOpen(on)));
   ipcMain.handle('update:page', guarded((_event, url) => shell.openExternal(/^https:\/\/github\.com\/Emefedez\/NoteComplete\/releases\/[\w./-]+$/.test(String(url)) ? String(url) : 'https://github.com/Emefedez/NoteComplete/releases')));
   ipcMain.handle('update:restart', guarded(async () => {
+    updating = true;
     const ask = (contents) => Promise.race([
       contents.executeJavaScript('window.notecompleteSession ? window.notecompleteSession() : null', true),
       new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
@@ -868,6 +913,23 @@ app.whenReady().then(async () => {
     restorePending.delete(event.sender.id);
     return state;
   }));
+  ipcMain.handle('session:last', guarded(() => ({ count: lastCount() })));
+  ipcMain.handle('session:restore-last', guarded(event => {
+    const session = lastDocuments;
+    if (!session) return { ok: false };
+    const count = lastCount();
+    setLastDocuments(null);
+    restoreDocuments(session, windowOf(event.sender), event.sender.id);
+    return { ok: true, count };
+  }));
+  ipcMain.handle('session:dismiss-last', guarded(() => { setLastDocuments(null); }));
+  app.on('before-quit', (event) => {
+    if (collectingQuit || updating) return;
+    if (!windows.size) return;
+    event.preventDefault();
+    collectingQuit = true;
+    collectSession([...windows.values()], true).then((collected) => rememberClosedDocuments(collected)).catch(() => {}).finally(() => app.quit());
+  });
   ipcMain.handle('windows:list', guarded(event => tabs.all().map(t => ({ id: t.id, title: t.title, current: t.id === event.sender.id }))));
   ipcMain.handle('windows:focus', guarded((_event, id) => {
     const win = windows.get(tabs.windowOf(id));
@@ -1287,6 +1349,8 @@ app.whenReady().then(async () => {
   sendBridge?.start();
   const launchedEuroOffice = process.argv.includes('--euro-office');
   const restored = await takeSession(sessionFile()).catch(() => null);
+  lastDocuments = await readLastDocuments(lastDocumentsFile()).catch(() => null);
+  if (restored) setLastDocuments(null);
   const initialFiles = launchQueue.splice(0);
   if (restored) {
     restored.windows.forEach((w, i) => {

@@ -1,4 +1,8 @@
-## What's new in 2.0.74
+## What's new in 2.0.75
+
+- **Restore last session.** NoteComplete remembers the documents that were open when you closed it, and the Home screen offers a **Restore last session** button with how many there are. One tap reopens them where you left them, including unsaved changes kept in autosave. Opening another document first dismisses the offer; the automatic update restore is unaffected.
+
+## 2.0.74
 
 - **Markdown writer.** Line numbers use a slimmer shaded gutter with the active line highlighted. Secondary view controls move into a compact menu on narrower windows.
 - **Split preview and Find.** Preview refreshes keep the scroll position across table updates. Searching and mapping selections are faster in long documents, and wide tables fade where columns continue offscreen.

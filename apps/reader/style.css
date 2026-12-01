@@ -1571,6 +1571,8 @@ body.bar-compact .palette-trigger span, body.bar-compact .palette-trigger kbd { 
 .home-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #empty .home-actions button { padding-inline: 12px; }
 .home-section { max-width: 1240px; margin: 22px auto 0; }
+.restore-last { max-width: 1240px; margin: 14px auto 0; }
+.restore-last-btn > svg { width: 14px; height: 14px; flex: none; }
 .home-section h3 { font-size: 15px; margin: 0; }
 .recent-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .folder-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }

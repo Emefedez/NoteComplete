@@ -851,6 +851,9 @@ function saveLabel() {
     ? "Save to the Noteful file (no undo history; notes, added recordings and study sets stay on this device)."
     : "Save .nfedit project: original note, full undo history, Markdown notes, handwriting text, added recordings, quizzes, flashcards and scratchpad.";
 }
+function dismissRestoreOffer() {
+  window.notecompleteRestore?.dismissLast?.()?.catch(() => {});
+}
 async function load(file, preparedDocument = null) {
   if (!ready || busy()) {
     status("Wait for the current operation to finish.", true);
@@ -912,6 +915,7 @@ async function load(file, preparedDocument = null) {
       documentControls();
       status(prepared.kind === "html" ? "HTML document opened." : prepared.converted ? `Opened as Markdown. Edit it if you like: Save keeps a .md copy${convertedImages.length ? " and its pictures" : ""} beside the file and never changes the original.` : "Text document opened.");
       collab?.documentChanged();
+      dismissRestoreOffer();
       return;
     }
     const openedBytes = prepared.bytes?.byteLength || 0;
@@ -980,6 +984,7 @@ async function load(file, preparedDocument = null) {
     } else status("Document opened.");
     collab?.documentChanged();
     autosave.opened(recovering);
+    dismissRestoreOffer();
   } catch (e) {
     status("Could not open: " + e.message, true);
     throw e;
@@ -5593,7 +5598,10 @@ async function restoreAfterUpdate() {
     }
     if (state.slot && !(await autosave.restore(state.slot)) && !doc) throw Error(`The unsaved changes of “${state.title || "a note"}” were not kept.`);
     if (doc && state.page > 0) jump(Math.min(state.page, (doc.pages || 1) - 1));
-    if (doc || sideView()) status(state.slot ? "Updated. Your note is open again, with its unsaved changes." : "Updated. Your note is open again.");
+    if (doc || sideView()) {
+      if (state.manual) status(state.slot ? "Restored your last session, with its unsaved changes." : "Restored your last session.");
+      else status(state.slot ? "Updated. Your note is open again, with its unsaved changes." : "Updated. Your note is open again.");
+    }
     else status(`${state.title || "The note"} could not be opened again; it is in Recent.`, true);
   } catch (e) {
     status(e.message, true);
@@ -6070,6 +6078,7 @@ async function openWeb(member) {
   webView.open({ url: member.url, name: member.name, darkReader: loadDarkReader });
   showDocument();
   documentControls();
+  dismissRestoreOffer();
   const entry = await library.rememberWeb(member.url, member.name);
   noteEntryKey = entry.key;
   const host = linkTitle(member.url).split("/")[0], esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);

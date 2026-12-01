@@ -244,6 +244,88 @@ test('homeScreen rememberCover does not throw for .nfedit and recentCard marks m
   }
 });
 
+test('homeScreen shows the restore offer with its count, restores on click, and hides at zero', async () => {
+  const prevDoc = globalThis.document;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  const prevOption = globalThis.Option;
+  const prevRestore = globalThis.notecompleteRestore;
+  const fake = makeFakeDom();
+  globalThis.document = fake.document;
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.Option = function Option(text, value) { return { text, value }; };
+  let currentCount = 3;
+  let changedCb = null, restored = 0;
+  globalThis.notecompleteRestore = {
+    last: async () => ({ count: currentCount }),
+    restoreLast: async () => { restored++; return { ok: true, count: currentCount }; },
+    dismissLast: async () => {},
+    onLastChanged: (cb) => { changedCb = cb; return () => { changedCb = null; }; },
+  };
+  const entry = { key: 'local:/notes/exam.nfedit', source: 'local', path: '/notes/exam.nfedit', name: 'exam.nfedit', openedAt: Date.now() };
+  const library = {
+    store: { get: async () => null, set: async () => {} },
+    coverKey: (f) => `${f.id}@${f.modifiedTime || ''}`,
+    cover: async () => null,
+    saveCover: async () => {},
+    facts: async () => null,
+    recent: async () => [entry],
+    open: async () => null,
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 15));
+  try {
+    const home = homeScreen({
+      library,
+      drive: { show() {}, hide() {}, list: () => [], setQuick() {} },
+      open: async () => true,
+      status: () => {},
+    });
+    home.show(false);
+    await flush();
+    const wrap = fake.byId.get('restoreLastWrap');
+    const btn = fake.byId.get('restoreLast');
+    assert.equal(wrap.hidden, false);
+    assert.equal(btn.hidden, false);
+    assert.equal(fake.byId.get('restoreLastLabel').textContent, 'Restore last session (3)');
+    await btn.onclick();
+    assert.equal(restored, 1);
+    await flush();
+    assert.ok(changedCb, 'onLastChanged subscribed');
+    changedCb(0);
+    await flush();
+    assert.equal(wrap.hidden, true);
+    assert.equal(btn.hidden, true);
+    assert.equal(fake.byId.get('restoreLastLabel').textContent, 'Restore last session (0)');
+    changedCb(2);
+    await flush();
+    assert.equal(wrap.hidden, false);
+    assert.equal(fake.byId.get('restoreLastLabel').textContent, 'Restore last session (2)');
+    currentCount = 0;
+    home.show(false);
+    await flush();
+    assert.equal(wrap.hidden, true);
+    assert.equal(btn.hidden, true);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+    globalThis.Option = prevOption;
+    if (prevRestore === undefined) delete globalThis.notecompleteRestore;
+    else globalThis.notecompleteRestore = prevRestore;
+  }
+});
+
+test('app.js dismisses the restore offer after a manual open and words manual restores plainly', () => {
+  assert.match(appJs, /function dismissRestoreOffer\(\) \{[^}]*dismissLast/);
+  assert.match(appJs, /dismissRestoreOffer\(\);/);
+  assert.match(appJs, /Restored your last session/);
+  assert.match(appJs, /state\.manual/);
+  assert.match(indexHtml, /id="restoreLastWrap"[^>]*hidden/);
+  assert.match(indexHtml, /id="restoreLast"[^>]*data-icon="restart"/);
+  assert.match(styleCss, /\.restore-last\s*\{/);
+});
+
 test('app.js wires spread persistence, navExamHtml, big scratchpad chat, and removes file exam handlers', () => {
   assert.equal(appJs.includes('fileCreateExam'), false);
   assert.equal(appJs.includes('fileSolveExam'), false);
