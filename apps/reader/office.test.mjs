@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parseDelimited, guessSeparator, delimitedMarkdown, gridMarkdown, tableMarkdown, escapeText, parseXml, odfToMarkdown, zipEntry, zipList, odtMarkdown,
   htmlToMarkdown, docxToMarkdown, docxDocument, docxXmlDocument, odtDocument, odpDocument, pptxDocument, docDocument, pptDocument, rtfToMarkdown, epubDocument, ipynbDocument, parseCfb, officeDocument, imageFolder, imageExtension, linkPath, workbookMarkdown, readWorkbook, officeMarkdown, tableBlock, spanGrid, MAX_ROWS, MAX_COLUMNS } from './office.js';
 import { fileKind, prepareDocument } from './media-import.js';
+import { buildMarkdownOdt } from './markdown-odt-package.js';
 import { isOfficeName, isAudioName, isVideoName, isImageName } from './text-types.js';
 import { fileCoverSvg, hasStaticFileCover } from './file-covers.js';
 import { zip, docx, odt, workbook, ODT_CONTENT, CSV, XLSX, mammoth } from '../../tests/fixtures/office-files.mjs';
@@ -107,6 +108,24 @@ test('ODT styles: named ones from styles.xml, and "normal" undoes a bold parent'
   assert.equal(odfToMarkdown(content, styles), '**fuerte** y *cursiva*\n');
   assert.equal(odfToMarkdown(`<office:document-content ${ns}><office:body><office:text/></office:body></office:document-content>`), '*This document has no text.*\n');
   assert.throws(() => odfToMarkdown('<x/>'), /no text/);
+});
+
+test('ODT restores equations, original TeX and coloured text marks to Markdown', async () => {
+  const math = (inner) => `<math xmlns="http://www.w3.org/1998/Math/MathML">${inner}</math>`;
+  const object = (name) => `<draw:frame><draw:object xlink:href="./${name}"/><draw:image xlink:href="Pictures/preview.png"/></draw:frame>`;
+  const style = (name, properties) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${properties}/></style:style>`;
+  const bytes = buildMarkdownOdt({
+    bodyXml: `<text:p><text:span text:style-name="Fill">café</text:span> <text:span text:style-name="Under">under</text:span> <text:span text:style-name="Ink">ink</text:span> ${object('Formula-1')} and ${object('Formula-2')}</text:p><text:p>${object('Display')}</text:p>`,
+    automaticStyles: style('Fill', 'fo:background-color="#fab0c8"') +
+      style('Under', 'style:text-underline-style="solid" style:text-underline-color="#2c7fd6"') +
+      style('Ink', 'fo:color="#d92d20"'),
+    formulas: [
+      { name: 'Formula-1', mathMl: math('<semantics><mi>x</mi><annotation encoding="application/x-tex">\\alpha_1</annotation></semantics>') },
+      { name: 'Formula-2', mathMl: math('<mfrac><mn>1</mn><mi>x</mi></mfrac>') },
+      { name: 'Display', mathMl: math('<msup><mi>x</mi><mn>2</mn></msup>').replace('<math ', '<math display="block" ') },
+    ],
+  });
+  assert.equal(await odtMarkdown(bytes), '=={#fab0c8}café== =={_#2c7fd6}under== =={.#d92d20}ink== $\\alpha_1$ and $\\frac{1}{x}$\n\n$${x}^{2}$$\n');
 });
 
 test('zip entries are read stored or deflated; .odt files open from their zip', async () => {

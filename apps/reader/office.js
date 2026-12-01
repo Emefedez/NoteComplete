@@ -7,6 +7,8 @@
 // and this module are fetched only when such a file is opened.
 import { decodeText } from './text-types.js';
 import { cleanMerges, mergedTableHtml } from './html-table.js';
+import { wrapHighlight } from './md-highlight.js';
+import { odfEquation } from './odf-math.js';
 
 // Big sheets are cut, so the view stays responsive.
 export const MAX_ROWS = 1000, MAX_COLUMNS = 50;
@@ -63,7 +65,7 @@ function inlineMarkdown(runs) {
   const groups = [];
   for (const run of runs) {
     const last = groups.at(-1);
-    if (run.t !== undefined && last?.t !== undefined && last.b === run.b && last.i === run.i && last.s === run.s && last.href === run.href) last.t += run.t;
+    if (run.t !== undefined && last?.t !== undefined && last.b === run.b && last.i === run.i && last.s === run.s && last.href === run.href && last.mark === run.mark) last.t += run.t;
     else groups.push({ ...run });
   }
   let out = '';
@@ -78,6 +80,7 @@ function inlineMarkdown(runs) {
     if (g.i) body = `*${body}*`;
     if (g.b) body = `**${body}**`;
     if (g.href) body = `[${body}](${g.href.replace(/[()\s]/g, encodeURIComponent)})`;
+    if (g.mark) body = wrapHighlight(body, g.mark);
     out += lead + body + trail;
   }
   // A hard break at the very start or end of a paragraph means nothing.
@@ -254,6 +257,12 @@ function documentMarkdown(root, dialect) {
       const r = dialect.inline(n, style);
       if (r.skip) continue;
       if (r.br) out.push({ br: true });
+      else if (r.math) {
+        const { tex, display } = r.math;
+        const delimiter = display ? '$$' : '$';
+        const math = `${delimiter}${tex.replace(/(?<!\\)\|/g, '\\vert ')}${delimiter}`;
+        out.push({ raw: style.mark ? wrapHighlight(math, style.mark) : math });
+      }
       else if (r.text !== undefined) out.push({ ...style, t: r.text });
       else if (r.image !== undefined && r.src) out.push({ raw: imageMarkdown(r.image, r.src) });
       else if (r.image !== undefined) out.push({ ...style, t: r.image ? `[Image: ${r.image}]` : '[Image]' });
@@ -322,9 +331,9 @@ function zipDirectory(bytes) {
   const entries = [];
   for (let n = count; n > 0 && at + 46 <= bytes.length; n--) {
     if (view.getUint32(at, true) !== 0x02014b50) throw Error('Damaged zip archive.');
-    const method = view.getUint16(at + 10, true), size = view.getUint32(at + 20, true), offset = view.getUint32(at + 42, true);
+    const method = view.getUint16(at + 10, true), size = view.getUint32(at + 20, true), expanded = view.getUint32(at + 24, true), offset = view.getUint32(at + 42, true);
     const nameLength = view.getUint16(at + 28, true), entry = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
-    entries.push({ name: entry, method, size, offset });
+    entries.push({ name: entry, method, size, expanded, offset });
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
   return entries;
@@ -334,11 +343,14 @@ export function zipList(bytes) {
 }
 // One file of a zip archive, or null when it has none by that name.
 export async function zipEntry(bytes, name) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const target = String(name || '').replace(/^\.\//, '');
   const entries = zipDirectory(bytes);
   const hit = entries.find((e) => e.name === target) || entries.find((e) => e.name.toLowerCase() === target.toLowerCase());
+  return readZipEntry(bytes, hit);
+}
+async function readZipEntry(bytes, hit) {
   if (!hit) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const start = hit.offset + 30 + view.getUint16(hit.offset + 26, true) + view.getUint16(hit.offset + 28, true);
   const data = bytes.subarray(start, start + hit.size);
   if (hit.method === 0) return data;
@@ -375,6 +387,7 @@ function parseRels(xml) {
 // Bold, italic and struck-through text styles, and numbered or bulleted list levels, from
 // content.xml's automatic styles and styles.xml's named ones.
 function odfStyles(...trees) {
+  const hex = value => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : '';
   const text = new Map(), lists = new Map();
   for (const tree of trees) {
     for (const s of descendants(tree, 'style:style')) {
@@ -384,6 +397,11 @@ function odfStyles(...trees) {
       if (weight) style.b = weight === 'bold' || Number(weight) >= 600;
       if (slant) style.i = slant === 'italic' || slant === 'oblique';
       if (strike) style.s = strike !== 'none';
+      const underline = p['style:text-underline-style'];
+      const colour = hex(p['fo:color']), fill = hex(p['fo:background-color']);
+      if (underline && underline !== 'none') style.mark = `_${hex(p['style:text-underline-color']) || colour}`;
+      else if (fill) style.mark = fill;
+      else if (colour && colour !== '#000000') style.mark = `.${colour}`;
       text.set(s.attrs['style:name'], { style, parent: s.attrs['style:parent-style-name'] });
     }
     for (const l of descendants(tree, 'text:list-style')) {
@@ -400,7 +418,7 @@ function odfStyles(...trees) {
   return { text: (name) => resolve(name), list: (name, depth) => lists.get(name)?.[depth + 1] ?? false };
 }
 
-function odfDialect(styles, pictures = new Map()) {
+function odfDialect(styles, pictures = new Map(), equations = new Map()) {
   const listStyle = new Map();
   const SKIP = new Set(['text:tracked-changes', 'text:sequence-decls', 'text:variable-decls', 'text:user-field-decls', 'office:forms', 'office:annotation',
     'office:annotation-end', 'text:soft-page-break', 'text:bookmark', 'text:bookmark-start', 'text:bookmark-end', 'text:reference-mark', 'text:reference-mark-start',
@@ -459,24 +477,53 @@ function odfDialect(styles, pictures = new Map()) {
         case 'draw:frame': {
           // Text boxes keep their text; a picture is named by its title or description.
           if (find(n, 'draw:text-box')) return { style };
+          const object = find(n, 'draw:object');
+          const math = object && (odfEquation(findLocal(object, 'math')) || equations.get(object.attrs['xlink:href']));
+          if (math) return { math };
           const picture = find(n, 'draw:image');
           if (!picture) return { style };
-          const label = (find(n, 'svg:title') || find(n, 'svg:desc'))?.children.filter((c) => typeof c === 'string').join('').trim();
+          let label = plainTextOf(find(n, 'svg:title') || find(n, 'svg:desc')).trim();
+          // Prefab metadata belongs to the figure, outside the visible Markdown caption.
+          if (label.startsWith('notecomplete-prefab:')) {
+            try { label = JSON.parse(label.slice('notecomplete-prefab:'.length))?.title || ''; }
+            catch { label = ''; }
+            if (typeof label !== 'string') label = '';
+          }
           return { image: label || '', src: pictures.get(picture.attrs['xlink:href']) };
         }
+        case 'draw:object': return { skip: true };
         default: return { style };
       }
     },
   };
 }
 
-export function odfToMarkdown(contentXml, stylesXml = '', pictures = new Map()) {
-  const content = parseXml(contentXml);
+export function odfToMarkdown(contentXml, stylesXml = '', pictures = new Map(), equations = new Map()) {
+  const content = typeof contentXml === 'string' ? parseXml(contentXml) : contentXml;
   const styles = odfStyles(content, parseXml(stylesXml));
   const docRoot = find(content, 'office:document-content') || find(content, 'office:document');
   const body = find(find(docRoot, 'office:body'), 'office:text');
   if (!body) throw Error('This file has no text.');
-  return documentMarkdown(body, odfDialect(styles, pictures));
+  return documentMarkdown(body, odfDialect(styles, pictures, equations));
+}
+
+async function extractOdfEquations(bytes, content, entries) {
+  const equations = new Map(), seen = new Set(), decoder = new TextDecoder();
+  for (const object of descendants(content, 'draw:object')) {
+    const href = object.attrs['xlink:href'];
+    if (!href || /^[a-z][a-z\d+.-]*:|^\/\//i.test(href) || seen.has(href)) continue;
+    seen.add(href);
+    let path = href;
+    try { path = decodeURIComponent(path); } catch { /* Try the literal archive path. */ }
+    const hit = entries.get(`${resolveZipPath('content.xml', path).replace(/\/$/, '')}/content.xml`);
+    if (!hit || hit.expanded > 512 * 1024) continue;
+    const data = await readZipEntry(bytes, hit).catch(() => null);
+    if (!data || data.length > 512 * 1024) continue;
+    const math = descendantsLocal(parseXml(decoder.decode(data)), 'math').next().value;
+    const equation = odfEquation(math);
+    if (equation) equations.set(href, equation);
+  }
+  return equations;
 }
 
 async function extractOdfPictures(bytes, xml, folder) {
@@ -493,13 +540,15 @@ async function extractOdfPictures(bytes, xml, folder) {
 
 // { markdown, images }: the pictures of the text, as files under `folder`.
 export async function odtDocument(bytes, folder = 'document_files') {
-  const content = await zipEntry(bytes, 'content.xml');
+  const entries = new Map(zipDirectory(bytes).map(e => [e.name, e]));
+  const content = await readZipEntry(bytes, entries.get('content.xml'));
   if (!content) throw Error('This file has no text.');
-  const styles = await zipEntry(bytes, 'styles.xml');
+  const styles = await readZipEntry(bytes, entries.get('styles.xml'));
   const decode = (b) => new TextDecoder().decode(b);
   const xml = decode(content);
-  const { collector, pictures } = await extractOdfPictures(bytes, xml, folder);
-  return { markdown: odfToMarkdown(xml, styles ? decode(styles) : '', pictures), images: collector.images };
+  const tree = parseXml(xml);
+  const [{ collector, pictures }, equations] = await Promise.all([extractOdfPictures(bytes, xml, folder), extractOdfEquations(bytes, tree, entries)]);
+  return { markdown: odfToMarkdown(tree, styles ? decode(styles) : '', pictures, equations), images: collector.images };
 }
 export async function odtMarkdown(bytes) { return (await odtDocument(bytes)).markdown; }
 

@@ -81,10 +81,13 @@ function positionSheet(sheet, anchor) {
     }
   }
 
-  left = Math.max(m, Math.min(vw - w - m, left));
-  top = Math.max(m, Math.min(vh - h - m, top));
-  sheet.style.left = `${left}px`;
-  sheet.style.top = `${top}px`;
+  placeSheet(sheet, left, top);
+}
+
+function placeSheet(sheet, left, top) {
+  const z = uiZoom(), margin = 10;
+  sheet.style.left = `${Math.max(margin, Math.min(innerWidth / z - sheet.offsetWidth - margin, left))}px`;
+  sheet.style.top = `${Math.max(margin, Math.min(innerHeight / z - sheet.offsetHeight - margin, top))}px`;
 }
 
 async function copyText(text, label, status) {
@@ -135,6 +138,23 @@ export function openMathAdaptSheet({ anchor = null, onInsert = null, status = ()
 
   const hostEl = anchor?.closest?.('dialog[open]') || document.body;
   hostEl.append(sheet);
+  let drag = null, moved = false;
+  head.onpointerdown = event => {
+    if (event.button !== 0 || event.target.closest('button')) return;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: parseFloat(sheet.style.left), top: parseFloat(sheet.style.top),
+    };
+    head.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+  head.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    const z = uiZoom();
+    placeSheet(sheet, drag.left + (event.clientX - drag.x) / z, drag.top + (event.clientY - drag.y) / z);
+    moved = true;
+  };
+  head.onlostpointercapture = () => { drag = null; };
 
   const sections = Array.isArray(MATH_ADAPT_CHEATSHEET) ? MATH_ADAPT_CHEATSHEET : [];
 
@@ -277,7 +297,9 @@ export function openMathAdaptSheet({ anchor = null, onInsert = null, status = ()
     }
   };
   const onResize = () => {
-    if (sheet.isConnected) positionSheet(sheet, anchor);
+    if (!sheet.isConnected) return;
+    if (moved) placeSheet(sheet, parseFloat(sheet.style.left), parseFloat(sheet.style.top));
+    else positionSheet(sheet, anchor);
   };
 
   const armTimer = setTimeout(() => {

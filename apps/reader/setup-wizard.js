@@ -220,6 +220,15 @@ export function buildSteps(env) {
       },
     },
     {
+      id: 'markdown', label: 'Markdown', optional: true,
+      available: () => has(s, 'markdownRate', 'markdownTurbo'),
+      render(sec) {
+        const body = section(sec, 'Markdown preview', 'Choose how soon the split preview updates after you pause typing.', true);
+        if (s.markdownRate) body.append(choiceGrid(s.markdownRate.choices, s.markdownRate.get(), (rate) => s.markdownRate.set(rate)));
+        if (s.markdownTurbo) body.append(toggle(s.markdownTurbo, 'Turbo preview', 'Use a separate Markdown worker. This uses more memory.'));
+      },
+    },
+    {
       id: 'writing', label: 'Writing', optional: false,
       available: () => has(s, 'pressure', 'smoothing', 'toolNames', 'newFormat'),
       render(sec) {

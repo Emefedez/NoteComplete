@@ -1264,3 +1264,7 @@ Since 1.1.5: no waiting between Pencil strokes on iPad, the drawing tablet's loa
 
 - **Editable OpenDocument export.** Markdown exports as flowing text with headings, lists, and tables. LaTeX formulas become editable equations at text size, and multilingual text keeps its original characters.
 - **Faster ODT export.** The exporter measures just the equations and skips syntax highlighting and pinyin decoration used by the on-screen preview.
+
+## 2.0.72
+
+- **Branch updates.** The updater shows Git download progress, reports connection failures, and stops stalled requests. The existing AppImage stays available until the replacement is fully prepared.

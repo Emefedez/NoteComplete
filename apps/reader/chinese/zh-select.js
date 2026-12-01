@@ -11,6 +11,7 @@ import { icon } from '../icons.js';
 import { openContextMenu } from '../context-menu.js';
 import { adaptMath, adaptMathToLatex, isInsideMathDelimiters } from '../math/math-adapt.js';
 import { openMathAdaptSheet } from '../math/math-adapt-sheet.js';
+import { HIGHLIGHT_COLOURS, wrapHighlight } from '../md-highlight.js';
 import { HAN, hasHan, lookUp, listen, lookupable, editableReplacer } from './zh-menu.js';
 import {
   translate, translateMany, isPinyin, pinyinToHanzi, alignWords, zhLang, ALIGN_COLOURS,
@@ -72,6 +73,66 @@ function textButton(label, title, run, iconName = '') {
   b.onclick = (e) => { e.stopPropagation(); const t = barFor; hideBar(); run(t); };
   return b;
 }
+const markDefaults = { '': '', _: '_', '.': '.red' };
+function markButton(iconName, label, prefix, apply) {
+  const control = el('div', 'sel-bar-mark');
+  const button = iconButton(iconName, label, t => apply(t, markDefaults[prefix]));
+  button.setAttribute('aria-expanded', 'false');
+  button.title = `${label} · hover or press Down for colours`;
+  const palette = el('div', 'sel-bar-palette');
+  palette.hidden = true;
+  palette.setAttribute('role', 'group');
+  palette.setAttribute('aria-label', `${label} colours`);
+  const show = open => {
+    if (open) for (const other of bar?.querySelectorAll('.sel-bar-mark') || []) {
+      if (other !== control) {
+        other.querySelector('.sel-bar-palette').hidden = true;
+        other.firstChild.setAttribute('aria-expanded', 'false');
+      }
+    }
+    palette.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) {
+      palette.classList.remove('above');
+      palette.classList.toggle('above', palette.getBoundingClientRect().bottom > innerHeight - 4);
+    }
+  };
+  for (const [name, colour] of Object.entries(HIGHLIGHT_COLOURS)) {
+    if (prefix === '.' && name === 'yellow') continue;
+    const tag = name === 'yellow' ? prefix : `${prefix}${name}`;
+    const chip = el('button', 'sel-bar-swatch');
+    chip.type = 'button';
+    chip.title = colour.label;
+    chip.setAttribute('aria-label', `${label}: ${colour.label}`);
+    chip.style.setProperty('--swatch', prefix ? colour.strong : colour.fill);
+    chip.addEventListener('pointerdown', e => e.preventDefault());
+    chip.onclick = e => { e.stopPropagation(); markDefaults[prefix] = tag; apply(barFor, tag); hideBar(); };
+    palette.append(chip);
+  }
+  const pickDefault = button.onclick;
+  button.onclick = e => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') { e.stopPropagation(); show(palette.hidden); }
+    else pickDefault(e);
+  };
+  button.onkeydown = e => {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault(); e.stopPropagation();
+    show(true);
+    palette.firstElementChild?.focus();
+  };
+  let timer = 0;
+  control.onpointerenter = e => {
+    clearTimeout(timer);
+    if (e.pointerType === 'mouse') timer = setTimeout(() => show(true), 170);
+  };
+  control.onpointerleave = e => {
+    clearTimeout(timer);
+    if (e.pointerType === 'mouse') timer = setTimeout(() => show(false), 140);
+  };
+  control.onfocusout = e => { if (!control.contains(e.relatedTarget)) show(false); };
+  control.append(button, palette);
+  return control;
+}
 function buildRow(tag, controls) {
   const items = controls.filter(Boolean);
   if (!items.length) return null;
@@ -124,11 +185,13 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
       // A Format action on visible maths must replace the whole $…$ expression, not just the
       // selected words inside it (which would leave Markdown markers inside the TeX).
       const formatReplace = mathText && replaceFormula ? replaceFormula : replace;
+      const mark = (value, tag) => formatReplace(wrapHighlight(mathText || value, tag));
       rows.push(buildRow('Format', [
         iconButton('bold', 'Bold (**…**)', (t) => formatReplace(mathText ? `**${mathText}**` : `**${t}**`)),
         iconButton('italic', 'Italic (*…*)', (t) => formatReplace(mathText ? `*${mathText}*` : `*${t}*`)),
-        iconButton('highlight', 'Highlight (==…==)', (t) => formatReplace(mathText ? `==${mathText}==` : `==${t}==`)),
-        iconButton('underline', 'Underline (=={_}…==)', (t) => formatReplace(mathText ? `=={_}${mathText}==` : `=={_}${t}==`)),
+        markButton('highlight', 'Highlight', '', mark),
+        markButton('underline', 'Underline', '_', mark),
+        markButton('text', 'Text colour', '.', mark),
         iconButton('code', 'Inline code (`…`)', (t) => replace(`\`${t}\``)),
       ]));
     }
@@ -284,7 +347,9 @@ export function installZhSelection(h = {}) {
   document.addEventListener('pointerup', (e) => { pointer = [e.clientX, e.clientY]; if (!e.target.closest?.('.zh-select-bar')) check(); }, true);
   document.addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a')) { pointer = null; check(); } }, true);
   document.addEventListener('pointerdown', (e) => { if (bar && !bar.hidden && !e.target.closest?.('.zh-select-bar')) hideBar(); }, true);
-  document.addEventListener('selectionchange', () => { if (bar && !bar.hidden && fromSelection && !String(currentSelection(pointer)?.text || '').trim()) hideBar(); });
+  document.addEventListener('selectionchange', () => {
+    if (bar && !bar.hidden && fromSelection && !bar.contains(document.activeElement) && !String(currentSelection(pointer)?.text || '').trim()) hideBar();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && bar && !bar.hidden) { hideBar(); return; }
     // Alt + Left/Right (with or without Shift): jump / select to line start or end in editable fields

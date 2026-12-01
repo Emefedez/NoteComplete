@@ -127,12 +127,13 @@ export function loadKatex() {
 
 // `document`: a text document's own Markdown, whose links are not AI page or image
 // references (text-view.js follows them); web links still open in the browser.
-export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true } = {}) {
+export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true, current = () => true } = {}) {
   // A document's HTML tables with merged cells (office.js writes them) are the one piece of
   // raw HTML read as markup: rebuilt from their cells, spans only (html-table.js).
   const marker = `NCTABLE${Math.random().toString(36).slice(2, 10)}`;
   const tables = own ? htmlTablesToPipes(text, marker) : { text, tables: [] };
   const html = await toHtml(normalizeMarkdown(tables.text, { links: !own }));
+  if (!current()) return;
   // Parsed apart from the page, so no picture is fetched before it is settled: a picture
   // beside the document is shown through `imageUrl(path)` (a URL, or null) in a document, and
   // is only its description elsewhere (AI answers, notes), where no file sits beside the text.
@@ -152,6 +153,7 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
     if (own && src) note.title = `${path}: this picture is not available here`;
     img.replaceWith(note);
   }));
+  if (!current()) return;
   // ==highlights== (md-highlight.js): the core leaves them as text; marked here.
   highlightElement(inert);
   element.replaceChildren(...inert.childNodes);
@@ -190,7 +192,7 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   const maths = element.querySelectorAll('.math');
   if (!maths.length) return;
   const tex = await loadKatex().catch(() => null);
-  if (!tex) return;
+  if (!tex || !current()) return;
   for (const span of maths) {
     const source = span.textContent;
     span.dataset.tex = source;

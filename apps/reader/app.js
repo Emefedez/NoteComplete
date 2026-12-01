@@ -13,7 +13,7 @@ import {
   fileKind,
 } from "./media-import.js";
 import { htmlViewer } from "./html-view.js";
-import { textViewer, isMarkdownName, isDiagramName, zoomControl } from "./text-view.js";
+import { textViewer, isMarkdownName, isDiagramName, zoomControl, MARKDOWN_PREVIEW_RATES } from "./text-view.js";
 import { isRScriptName, decodeText } from "./text-types.js";
 import { textStudy } from "./text-study.js";
 import { textFind } from "./text-find.js";
@@ -6457,6 +6457,14 @@ const textView = textViewer({
   },
 });
 const markdownAudioAlias = (identity) => `markdown-audio:${identity}`;
+$("viewMarkdownRate").onclick = () => {
+  const rect = $("viewMarkdownRate").getBoundingClientRect();
+  closeMenus();
+  openContextMenu(rect.left, rect.bottom, MARKDOWN_PREVIEW_RATES.map(rate => ({
+    label: rate.title, checked: textView.previewRate === rate.value,
+    run: () => { textView.setPreviewRate(rate.value); status(`Markdown preview: ${rate.title}.`); },
+  })), { title: "Markdown preview rate" });
+};
 async function openMarkdownAudio(draft = "") {
   if (collab?.role === "guest") return;
   const opened = ++markdownAudioOpen;
@@ -8852,6 +8860,8 @@ $("uiReset").onclick = () => applyUiSize(0);
         },
       },
       quality: { get: () => quality.get(), set: (value, detail, raster) => quality.set(value, detail, raster) },
+      markdownRate: { get: () => textView.previewRate, set: (rate) => textView.setPreviewRate(rate), choices: MARKDOWN_PREVIEW_RATES },
+      markdownTurbo: { get: () => textView.turbo, set: (on) => textView.setTurbo(on) },
       pressure: { get: () => pressureOn(), set: (on) => { $("pressure").value = on ? "on" : "off"; $("pressure").dispatchEvent(new Event("change")); } },
       smoothing: { get: () => smoothingOn, set: (on) => { if (on !== smoothingOn) $("penSmoothToggle").click(); } },
       toolNames: { get: () => toolNamesOn(), set: (on) => { if (on !== toolNamesOn()) $("toolNames").click(); } },

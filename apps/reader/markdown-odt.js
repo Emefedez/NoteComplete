@@ -2,6 +2,7 @@ import { renderMarkdown } from './rich-text.js';
 import { svgUriSize, svgUriToPng } from './markdown-prefab.js';
 import { buildMarkdownOdt } from './markdown-odt-package.js';
 import { xmlEscape } from './odt-export.js';
+import { highlightStyle } from './md-highlight.js';
 
 const imageExtensions = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif',
@@ -138,6 +139,16 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
     pictureNodes.set(sources[i], image);
   }
 
+  const markStyles = new Map();
+  function markStyle(tag) {
+    const { colour, strong, underline, text } = highlightStyle(tag);
+    const properties = underline
+      ? `style:text-underline-style="solid" style:text-underline-type="single" style:text-underline-color="${strong}"`
+      : text ? `fo:color="${strong}"` : `fo:background-color="${colour}"`;
+    if (!markStyles.has(properties)) markStyles.set(properties, `Mark${markStyles.size + 1}`);
+    return markStyles.get(properties);
+  }
+
   function inline(node) {
     if (node.nodeType === 3) return escape(node.data.replace(/[\t\n\r ]+/g, ' '));
     if (skipTags.has(node.tagName)) return '';
@@ -153,6 +164,7 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
       const href = node.getAttribute('href') || '';
       return /^(https?:|mailto:|#)/i.test(href) ? `<text:a xlink:type="simple" xlink:href="${escape(href)}">${inner}</text:a>` : inner;
     }
+    if (node.tagName === 'MARK') return formatted(inner, markStyle(node.getAttribute('data-hl')));
     return textStyles[node.tagName] ? formatted(inner, textStyles[node.tagName]) : inner;
   }
 
@@ -194,5 +206,7 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
 
   const notesXml = flow(notes.childNodes);
   const bodyXml = flow(content.childNodes) + (notesXml ? '<text:h text:style-name="Heading1" text:outline-level="1">Notes</text:h>' + notesXml : '');
-  return buildMarkdownOdt({ title, bodyXml, pictures, formulas });
+  const automaticStyles = [...markStyles].map(([properties, name]) =>
+    `<style:style style:name="${name}" style:family="text"><style:text-properties ${properties}/></style:style>`).join('');
+  return buildMarkdownOdt({ title, bodyXml, pictures, formulas, automaticStyles });
 }

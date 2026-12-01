@@ -16,13 +16,13 @@ const O = await import('./open-with-pref.js');
 const setting = (value) => ({ get: () => value, set: (v) => { value = v; } });
 
 test('the steps, in order, and only those with something to set here', () => {
-  const all = { theme: setting('system'), darkPages: setting(false), quality: setting({}), pressure: setting(true), menuBarAutoHide: setting(false) };
+  const all = { theme: setting('system'), darkPages: setting(false), quality: setting({}), markdownRate: setting('balanced'), pressure: setting(true), menuBarAutoHide: setting(false) };
   const steps = W.buildSteps({ settings: all, modules: [{ id: 'x' }] });
-  assert.deepEqual(steps.map((s) => s.id), ['look', 'performance', 'writing', 'ai', 'modules', 'prefabs', 'prefs']);
-  assert.deepEqual(steps.map((s) => s.label), ['Look', 'Performance', 'Writing', 'AI', 'Modules', 'Prefabs', 'Preferences']);
-  assert.deepEqual(steps.filter((s) => s.optional).map((s) => s.id), ['ai', 'prefabs']);
+  assert.deepEqual(steps.map((s) => s.id), ['look', 'performance', 'markdown', 'writing', 'ai', 'modules', 'prefabs', 'prefs']);
+  assert.deepEqual(steps.map((s) => s.label), ['Look', 'Performance', 'Markdown', 'Writing', 'AI', 'Modules', 'Prefabs', 'Preferences']);
+  assert.deepEqual(steps.filter((s) => s.optional).map((s) => s.id), ['markdown', 'ai', 'prefabs']);
   for (const s of steps) assert.equal(typeof s.render, 'function');
-  assert.deepEqual(steps.filter((s) => s.available()).map((s) => s.id), ['look', 'performance', 'writing', 'ai', 'modules', 'prefabs', 'prefs']);
+  assert.deepEqual(steps.filter((s) => s.available()).map((s) => s.id), ['look', 'performance', 'markdown', 'writing', 'ai', 'modules', 'prefabs', 'prefs']);
   // Nothing from the app: only AI and Prefabs are left (Modules needs a module).
   assert.deepEqual(W.buildSteps({ settings: {}, modules: [] }).filter((s) => s.available()).map((s) => s.id), ['ai', 'prefabs']);
   assert.deepEqual(W.buildSteps({ settings: {}, modules: [], prefabs: false }).filter((s) => s.available()).map((s) => s.id), ['ai']);

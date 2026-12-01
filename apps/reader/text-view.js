@@ -5,6 +5,7 @@
 // text; the app saves the result (onChange reports every edit).
 import { renderMarkdown } from './rich-text.js';
 import { parse } from './parse-spinner.js';
+import { Engine } from './engine.js';
 import { highlight, langFromName, codeEditor } from './code-highlight.js';
 import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
@@ -29,6 +30,13 @@ const CODE_LIMIT = 2_000_000;
 
 const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 const ZOOM_KEY = 'notecomplete-text-zoom';
+const TURBO_KEY = 'notecomplete-markdown-turbo';
+const RATE_KEY = 'notecomplete-markdown-preview-rate';
+export const MARKDOWN_PREVIEW_RATES = [
+  { value: 'fast', title: 'Fast', sub: 'Refresh after a short pause', small: 120, large: 300 },
+  { value: 'balanced', title: 'Balanced', sub: 'Refresh once typing settles', small: 350, large: 800 },
+  { value: 'relaxed', title: 'Relaxed', sub: 'Refresh less often', small: 750, large: 1500 },
+];
 
 // Zoom steps shared by text documents and HTML pages; remembered on this device.
 export function zoomControl({ key = ZOOM_KEY, out, into, value, apply }) {
@@ -82,6 +90,49 @@ export function headingFor(headings, fragment) {
 // a word after a table's copy (table-filter.js attachTableFilters says more).
 export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, onRendered = () => {}, openLink = () => {}, openFragment = () => false, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
+  const turboButton = root?.querySelector?.('#textTurbo');
+  let turboWorker = null, turbo = false, previewRate = MARKDOWN_PREVIEW_RATES[1];
+  try {
+    turbo = localStorage.getItem(TURBO_KEY) === '1';
+    const saved = localStorage.getItem(RATE_KEY);
+    previewRate = MARKDOWN_PREVIEW_RATES.find(rate => rate.value === saved) || previewRate;
+  } catch { /* Optional. */ }
+  function releaseTurbo() {
+    const worker = turboWorker;
+    turboWorker = null;
+    worker?.worker.terminate();
+    worker?.rejectAll('Turbo preview stopped.');
+  }
+  function syncTurbo() {
+    if (!turboButton) return;
+    turboButton.hidden = !markdown || isDiagram() || typeof Worker !== 'function';
+    turboButton.setAttribute('aria-pressed', String(turbo));
+  }
+  function setTurbo(on) {
+    turbo = Boolean(on);
+    if (!turbo) releaseTurbo();
+    try { localStorage.setItem(TURBO_KEY, turbo ? '1' : '0'); } catch { /* Optional. */ }
+    syncTurbo();
+    if (name && !body.hidden) void render();
+  }
+  if (turboButton) turboButton.onclick = () => setTurbo(!turbo);
+  async function previewHtml(value, current) {
+    if (!turbo || typeof Worker !== 'function') return toHtml(value);
+    try {
+      turboWorker ||= new Engine({
+        create: () => new Worker(new URL('./markdown-worker.js', import.meta.url), { type: 'module' }),
+        onFatal: releaseTurbo,
+      });
+      return await turboWorker.call({ text: value });
+    } catch {
+      if (!current()) return '';
+      releaseTurbo();
+      turbo = false;
+      syncTurbo();
+      tableNotify('Turbo preview is unavailable. Using the standard Markdown renderer.', true);
+      return toHtml(value);
+    }
+  }
   // The split Markdown editor mirrors the selection and caret across both panes. `sourceMap`
   // belongs to the preview currently in `body`; it is rebuilt on every render.
   let sourceMap = null, previewText = null, selectionFrame = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, lastEditorCaret = null;
@@ -574,8 +625,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (isDiagram()) { sourceMap = null; previewText = null; clearPreviewMarks(); return renderDiagram(token); }
     const renderedText = text;
     const scratch = body.ownerDocument.createElement('div');
-    await parse.whileParsing(renderMarkdown(scratch, renderedText, toHtml, { document: true, imageUrl }));
-    if (token !== renders || renderedText !== text) return;
+    const current = () => token === renders && renderedText === text;
+    await parse.whileParsing(renderMarkdown(scratch, renderedText, value => previewHtml(value, current), { document: true, imageUrl, current }));
+    if (!current()) return;
     // The preview can still be scrolled while Markdown and its pictures are loading.
     const top = body.scrollTop, left = body.scrollLeft;
     clearPreviewMarks();
@@ -604,7 +656,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (editing && splitPreview && markdown && !isDiagram()) {
       if (previewWasCurrent) { clearPreviewMarks(); clearCaret(); }
       clearTimeout(splitTimer);
-      const delay = text.length > 80_000 ? 800 : 350;
+      const delay = text.length > 80_000 ? previewRate.large : previewRate.small;
       splitTimer = setTimeout(() => { if (editing && splitPreview) render(); }, delay);
     }
   }
@@ -777,6 +829,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   const remembered = (k, fallback) => { try { const v = localStorage.getItem(`notecomplete-text-md:${k}`); return v === null ? fallback : v === '1'; } catch { return fallback; } };
   format.onclick = () => {
     markdown = !markdown;
+    if (!markdown) releaseTurbo();
+    syncTurbo();
     try { if (key) localStorage.setItem(`notecomplete-text-md:${key}`, markdown ? '1' : '0'); } catch { /* Optional. */ }
     format.setAttribute('aria-pressed', String(markdown));
     syncSplitLayout();
@@ -792,6 +846,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       sourceMap = null;
       splitPreview = Boolean(openSplit);
       labelFormat();
+      syncTurbo();
       syncRubyBtn();
       syncZhBar();
       if (title) title.textContent = shown;
@@ -800,6 +855,16 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       return openEdit ? startEditing() : render();
     },
     insertTraceSpec,
+    get turbo() { return turbo; },
+    setTurbo,
+    get previewRate() { return previewRate.value; },
+    setPreviewRate(value) {
+      const next = MARKDOWN_PREVIEW_RATES.find(rate => rate.value === value);
+      if (!next) return;
+      previewRate = next;
+      try { localStorage.setItem(RATE_KEY, value); } catch { /* Optional. */ }
+      if (editing && splitPreview && markdown && !isDiagram() && text !== previewText) void render();
+    },
     async insertMarkdown(value) {
       if (!name || isDiagram() || !markdown) return false;
       if (editing && mde?.editor) {
@@ -830,12 +895,12 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     },
     get markdown() { return markdown; },
     // The file was renamed on disk: new title and the key MD on/off is remembered under.
-    rename(shown, id = shown) { name = shown; key = id; labelFormat(); if (title) title.textContent = shown; },
+    rename(shown, id = shown) { name = shown; key = id; labelFormat(); syncTurbo(); if (title) title.textContent = shown; },
     // Draw again (pictures beside the file can be read once its place is known).
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
-    close() { stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
+    close() { stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
     get diagram() { return isDiagram(); },
     diagramModel: () => diagramDoc?.model?.() || null,
     diagramPlantuml: () => diagramDoc?.plantuml?.() || text,
