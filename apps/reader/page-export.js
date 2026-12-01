@@ -49,6 +49,38 @@ export async function pageSvg(p, { pdfImage, backgroundPlacement, chinese = null
 
 const blobOf = (canvas, type, quality) => new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(Error('This page could not be drawn.'))), type, quality));
 
+export function trimTextLines(text, upToLine) {
+  const limit = Math.floor(Number(upToLine));
+  if (!text || !(limit >= 1)) return text || '';
+  const lines = String(text).split('\n');
+  return lines.length > limit ? lines.slice(0, limit).join('\n') : String(text);
+}
+
+export function lineLimitTexts({ documentText = '', notesText = '' } = {}, upToLine) {
+  const limit = Math.floor(Number(upToLine));
+  if (!(limit >= 1)) return { documentText, notesText };
+  const docLines = String(documentText || '').split('\n').length;
+  return {
+    documentText: trimTextLines(documentText, limit),
+    notesText: limit >= docLines ? notesText : '',
+  };
+}
+
+const escapeAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function pagesPrintHtml(images, title = '') {
+  const css = images.map((_, i) => `@page p${i} { size: ${Math.round(images[i].widthPt || 595)}pt ${Math.round(images[i].heightPt || 842)}pt; margin: 5mm; }`).join('\n');
+  const pages = images.map((img, i) => `<div class="ink-page" style="page:p${i}"><img src="${escapeAttr(img.src)}" alt="" /></div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeAttr(title || 'Document')}</title><style>
+@page { margin: 5mm; }
+html, body { margin: 0; padding: 0; }
+.ink-page { page-break-after: always; break-after: page; text-align: center; }
+.ink-page:last-child { page-break-after: auto; break-after: auto; }
+.ink-page img { max-width: 100%; max-height: 100%; }
+${css}
+</style></head><body>${pages}</body></html>`;
+}
+
 export function pageExporter({
   pageCanvas,
   call,
@@ -121,10 +153,11 @@ export function pageExporter({
       job.fail(error.message);
     }
   }
-  async function markdownPdf({ keepSource = true } = {}) {
+  async function markdownPdf({ keepSource = true, upToLine = undefined } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
     try {
-      const info = await markdownPdfInfo();
+      const raw = await markdownPdfInfo();
+      const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
       if (!info.documentText?.trim() && !info.notesText?.trim()) return job.fail('There is no document text or Markdown to export.');
       const name = String(info.title || filename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'Document';
       const html = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
@@ -140,6 +173,48 @@ export function pageExporter({
     } catch (error) {
       job.fail(error.message);
     }
+  }
+  async function printMarkdown({ upToLine = undefined } = {}) {
+    try {
+      const raw = await markdownPdfInfo();
+      const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
+      if (!info.documentText?.trim() && !info.notesText?.trim()) return status('There is no document text or Markdown to print.', true);
+      const html = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
+        ...info,
+        toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
+        imageUrl: info.imageUrl || imageUrl,
+        keepSource: false,
+      }));
+      status('Opening the print dialog…');
+      await import('./markdown-pdf.js').then((m) => m.printStyledHtml(html, { doc }));
+    } catch (error) {
+      status(error.message, true);
+    }
+  }
+  async function printInk() {
+    const { pages, title } = documentInfo();
+    if (!pages) return;
+    try {
+      status('Preparing the print dialog…');
+      const images = [];
+      for (let i = 0; i < pages; i++) {
+        const { canvas, widthPt, heightPt } = await draw(i);
+        images.push({ src: canvas.toDataURL('image/jpeg', 0.88), widthPt, heightPt });
+        canvas.width = canvas.height = 0;
+      }
+      const html = pagesPrintHtml(images, title);
+      await import('./markdown-pdf.js').then((m) => m.printStyledHtml(html, { doc }));
+    } catch (error) {
+      status(error.message, true);
+    }
+  }
+  async function printDocument() {
+    if (documentInfo().pages) return printInk();
+    return printMarkdown({ upToLine: readUpToLine() });
+  }
+  function readUpToLine() {
+    const value = Number($?.('printUpToLine')?.value);
+    return value >= 1 ? Math.floor(value) : undefined;
   }
   async function image(typeId) {
     const type = IMAGE_TYPES.find(t => t.id === typeId) || IMAGE_TYPES[0], page = currentPage();
@@ -193,8 +268,11 @@ export function pageExporter({
     };
     if ($('exportMarkdownPdf')) $('exportMarkdownPdf').onclick = () => {
       closeMenus();
-      markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false });
+      markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false, upToLine: readUpToLine() });
     };
+    if ($('printPages')) $('printPages').onclick = () => { closeMenus(); if (!busy()) printInk(); };
+    if ($('printMarkdown')) $('printMarkdown').onclick = () => { closeMenus(); if (!busy()) printMarkdown({ upToLine: readUpToLine() }); };
+    if ($('printDoc')) $('printDoc').onclick = () => { closeMenus(); if (!busy()) printDocument(); };
     if ($('imageTypes') && doc) {
       $('imageTypes').replaceChildren(...IMAGE_TYPES.map((t) => {
         const b = doc.createElement('button');
@@ -234,5 +312,5 @@ export function pageExporter({
     });
   }
 
-  return { pdf, markdownPdf, image, svg, exportRequest, exportRequested };
+  return { pdf, markdownPdf, printInk, printMarkdown, printDocument, image, svg, exportRequest, exportRequested };
 }

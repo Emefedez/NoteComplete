@@ -18,6 +18,7 @@ export const paths = {
  redo:'m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6',
  open:'M12 16V3m-5 5 5-5 5 5M4 14v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6',
  export:'M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4',
+ print:'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z',
  import:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4',
  plus:'M12 5v14M5 12h14',
  note:'M6 3h10l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm9 0v5h5M8 12h8M8 16h6',

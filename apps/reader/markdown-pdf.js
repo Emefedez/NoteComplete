@@ -100,6 +100,35 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${await fullPrintCss()}</style></head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
+export function printViaIframe(html, doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc?.body) throw Error('Printing is not available here.');
+  const iframe = doc.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  doc.body.appendChild(iframe);
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    iframe.remove();
+  };
+  const fail = (error) => { finish(); throw error; };
+  iframe.onload = () => {
+    const win = iframe.contentWindow;
+    if (!win) return fail(Error('Printing is not available here.'));
+    win.focus();
+    win.onafterprint = finish;
+    try { win.print(); } catch (error) { return fail(error); }
+    setTimeout(finish, 1000);
+  };
+  iframe.srcdoc = String(html || '');
+}
+
+export async function printStyledHtml(html, { bridge = globalThis.notecompleteFiles, doc = null } = {}) {
+  if (typeof bridge?.printHtml === 'function') return bridge.printHtml(html);
+  return printViaIframe(html, doc);
+}
+
 export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = null, keepSource = true } = {}) {
   const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: css || await fullPrintCss() });
   const meta = keepSource && html?.match?.(/<meta name="notecomplete:markdown" content="([^"]*)"/);

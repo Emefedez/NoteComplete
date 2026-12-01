@@ -145,7 +145,12 @@ export function invocation(provider, { prompt, images, attachedPaths = [], dir, 
   if (provider === 'codex') {
     const last = path.join(dir, 'answer.txt');
     const args = ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '-o', last];
-    if (mcp) args.push('-c', `mcp_servers.notecomplete.command=${JSON.stringify(mcp)}`, '-c', 'mcp_servers.notecomplete.args=["mcp"]');
+    if (mcp) {
+      args.push('-c', `mcp_servers.notecomplete.command=${JSON.stringify(mcp)}`, '-c', 'mcp_servers.notecomplete.args=["mcp"]');
+      for (const tool of ['list_notes', 'note_outline', 'page_text', 'page_image', 'page_layout', 'search_note', 'read_notes', 'add_prefab']) {
+        args.push('-c', `mcp_servers.notecomplete.tools.${tool}.approval_mode="approve"`);
+      }
+    }
     if (model) args.push('-m', model);
     for (const image of images) if (/\.(png|jpe?g)$/i.test(image)) args.push('-i', image);
     args.push('-');

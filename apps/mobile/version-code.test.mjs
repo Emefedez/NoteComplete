@@ -11,6 +11,7 @@ test('each release has a higher Android versionCode than the last', () => {
   assert.ok(appConfig.versionCode('1.2.29') > 1, 'above the 1 every earlier APK had');
   assert.throws(() => appConfig.versionCode('1.2'));
   const config = appConfig({ config: app.expo });
-  assert.equal(config.android.versionCode, appConfig.versionCode(app.expo.version));
+  assert.equal(config.version, require('../desktop/package.json').version);
+  assert.equal(config.android.versionCode, appConfig.versionCode(config.version));
   assert.equal(config.android.package, 'com.notecomplete.viewer');
 });

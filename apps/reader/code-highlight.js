@@ -1014,7 +1014,7 @@ export function decorateCodeBlocks(root, { maxChars = 400000 } = {}) {
     if (pre.classList.contains('code-block')) continue;
     const named = [...code.classList].find((c) => /^language-/.test(c)) || '';
     const raw = named.slice(9);
-    const lang = resolveLang(raw);
+    const lang = resolveLang(raw.match(/^\{([\w+]+)(?:[,}\s]|$)/)?.[1] || raw);
     const source = code.textContent;
     if (lang && source.length <= maxChars) {
       code.innerHTML = highlight(source, lang);
@@ -1038,6 +1038,33 @@ export function decorateCodeBlocks(root, { maxChars = 400000 } = {}) {
       copy.title = ok ? 'Copied' : 'Could not copy: select the code and copy it';
       setTimeout(() => { copy.innerHTML = COPY_ICON; copy.classList.remove('copied'); copy.title = 'Copy code'; }, 1400);
     });
+    if (globalThis.notecompleteCode && ['r', 'python', 'c', 'cpp', 'java'].includes(lang) && source.trim() && source.length <= maxChars) {
+      const run = doc.createElement('button');
+      run.type = 'button';
+      run.className = 'code-run';
+      run.textContent = 'Run';
+      run.setAttribute('aria-label', `Run ${shown} code`);
+      const output = doc.createElement('samp');
+      output.className = 'code-result';
+      output.setAttribute('aria-live', 'polite');
+      run.addEventListener('click', async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        run.disabled = true;
+        run.textContent = 'Running…';
+        try {
+          const result = await globalThis.notecompleteCode.run(lang, source);
+          if (result !== null) output.textContent = result || 'Finished without output.';
+        } catch (error) {
+          output.textContent = error.message;
+        } finally {
+          run.disabled = false;
+          run.textContent = 'Run';
+        }
+      });
+      pre.prepend(run);
+      pre.append(output);
+    }
     pre.prepend(copy);
     done++;
   }

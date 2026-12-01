@@ -326,6 +326,15 @@ test('app.js dismisses the restore offer after a manual open and words manual re
   assert.match(styleCss, /\.restore-last\s*\{/);
 });
 
+test('app.js wires native print and the printable document controls', () => {
+  assert.match(appJs, /\$\("printDoc"\)\?\.click\(\)/);
+  assert.match(appJs, /e\.key\.toLowerCase\(\) === "p"\) \{\s*e\.preventDefault\(\);/);
+  assert.match(appJs, /\$\("printMarkdown"\)\.hidden = \$\("printMarkdown"\)\.disabled = \$\("printUpToLineRow"\)\.hidden = !canStylePdf;/);
+  assert.match(appJs, /\$\("printDoc"\)\.disabled = !canStylePdf;/);
+  assert.match(appJs, /\$\("printPages"\)\.hidden = !open;/);
+  assert.match(appJs, /\{ label: "Print", icon: "print", run: click\("printDoc"\) \}/);
+});
+
 test('app.js wires spread persistence, navExamHtml, big scratchpad chat, and removes file exam handlers', () => {
   assert.equal(appJs.includes('fileCreateExam'), false);
   assert.equal(appJs.includes('fileSolveExam'), false);

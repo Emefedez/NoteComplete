@@ -25,9 +25,10 @@ import { prefabFolder, userPrefabPath } from './prefab-folder.js';
 import { menuTemplate, uiZoomStep, ownPage } from './app-menu.js';
 export { uiZoomStep };
 import { readerPermissionAllowed } from './permissions.js';
-import { renderHtmlToPdfWithTapes } from './html-pdf.js';
+import { renderHtmlToPdfWithTapes, printHtmlToPrinter } from './html-pdf.js';
 import { appLog } from './app-log.js';
 import { diagramRenderer } from './diagrams.js';
+import { runCode } from './code-runner.js';
 import { createRBridge } from './r-bridge.js';
 import { createOfficeBridge } from './office-bridge.js';
 import { systemOpenWith } from './system-open-with.js';
@@ -680,6 +681,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('files:read-sibling', guarded((_event, file, relative) => files.readSibling(file, relative)));
   ipcMain.handle('files:save-copy', guarded((_event, file, options) => files.saveCopy(file, options)));
   ipcMain.handle('files:render-html-pdf', guarded((_event, html) => renderHtmlToPdfWithTapes({ BrowserWindow, html })));
+  ipcMain.handle('files:print-html', guarded((_event, html) => printHtmlToPrinter({ BrowserWindow, html })));
   ipcMain.handle('files:write-opened', guarded((_event, file, bytes) => files.writeOpened(file, bytes)));
   ipcMain.handle('files:save', guarded(async (event, defaultName, bytes, filters) => {
     const chosen = await dialog.showSaveDialog(windowOf(event.sender), {
@@ -722,6 +724,14 @@ app.whenReady().then(async () => {
   const pictures = pngClipboard({ clipboard, ClipboardItem, run: processRunner(spawn) });
   ipcMain.handle('clipboard:write-png', guarded((_event, bytes, text) => pictures.write(bytes, typeof text === 'string' ? text : '')));
   ipcMain.handle('diagrams:plantuml', guarded((_event, text, file) => diagrams.plantuml(text, typeof file === 'string' ? file : '')));
+  ipcMain.handle('code:run', guarded(async (event, language, source) => {
+    const answer = await dialog.showMessageBox(windowOf(event.sender), {
+      type: 'question', buttons: ['Cancel', 'Run code'], cancelId: 0, defaultId: 0,
+      message: 'Run this code on your computer?',
+      detail: 'Code from this document will run with your account’s access to files and programs.',
+    });
+    return answer.response === 1 ? runCode(language, source, rBridge) : null;
+  }));
   ipcMain.handle('rbridge:status', guarded(() => rBridge.status()));
   ipcMain.handle('rbridge:eval-figure', guarded((_event, request) => rBridge.evalFigure(request || {})));
   ipcMain.handle('rbridge:eval-code', guarded((_event, request) => rBridge.evalCode(request || {})));
@@ -855,14 +865,31 @@ app.whenReady().then(async () => {
   ipcMain.on('asr:cancel', event => { if (trusted(event)) asr.cancel(event.sender.id); });
   ipcMain.handle('windows:new', guarded(() => { createWindow(); }));
   const updates = updater({ app, stateFile: path.join(app.getPath('userData'), 'updates.json') });
-  let opening = null, openedAt = 0;
-  ipcMain.handle('update:check', guarded((_event, manual) => {
-    if (manual) return updates.check({ manual: true }).catch(error => ({ current: app.getVersion(), error: error.message }));
-    if (!opening || Date.now() - openedAt > 60_000) {
-      openedAt = Date.now();
-      opening = updates.check().catch(error => ({ current: app.getVersion(), error: error.message }));
+  let opening = null, openedAt = 0, downloaded = null;
+  async function checkRelease(manual) {
+    const result = await updates.check({ manual });
+    if (result.install !== 'download' || result.skipped) return result;
+    try {
+      const file = await updates.install();
+      downloaded = file;
+      return { ...result, version: file.version, install: 'downloaded' };
+    } catch (error) {
+      return { ...result, install: 'page', error: error.message };
     }
-    return opening;
+  }
+  ipcMain.handle('update:check', guarded(async (_event, manual) => {
+    try {
+      if (manual) return await checkRelease(true);
+      if (!opening || Date.now() - openedAt > 60_000) {
+        openedAt = Date.now();
+        opening = checkRelease(false);
+      }
+      return await opening;
+    } catch (error) { return { current: app.getVersion(), error: error.message }; }
+  }));
+  ipcMain.handle('update:reveal', guarded((_event, version) => {
+    if (!downloaded || version !== downloaded.version || !existsSync(downloaded.path)) throw Error('Check for updates again to locate this installer.');
+    shell.showItemInFolder(downloaded.path);
   }));
   ipcMain.handle('update:install', guarded(event => updates.install(p => { if (!event.sender.isDestroyed()) event.sender.send('update:progress', p); })));
   const branches = branchBuilder({ app, stateFile: path.join(app.getPath('userData'), 'branch-build.json') });
@@ -889,9 +916,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('branch:cancel', guarded(() => branches.cancel()));
   ipcMain.handle('branch:log', guarded(async () => { const err = await shell.openPath(branches.logFile); return !err; }));
   app.on('will-quit', () => { branches.cancel(); sendBridge?.stop().catch(() => {}); });
-  ipcMain.handle('update:skip', guarded((_event, version) => updates.skip(String(version))));
+  ipcMain.handle('update:skip', guarded(async (_event, version) => { await updates.skip(String(version)); opening = null; }));
   ipcMain.handle('update:settings', guarded(() => updates.settings()));
-  ipcMain.handle('update:check-on-open', guarded((_event, on) => updates.setCheckOnOpen(on)));
+  ipcMain.handle('update:check-on-open', guarded(async (_event, on) => { await updates.setCheckOnOpen(on); opening = null; }));
   ipcMain.handle('update:page', guarded((_event, url) => shell.openExternal(/^https:\/\/github\.com\/Emefedez\/NoteComplete\/releases\/[\w./-]+$/.test(String(url)) ? String(url) : 'https://github.com/Emefedez/NoteComplete/releases')));
   ipcMain.handle('update:restart', guarded(async () => {
     updating = true;

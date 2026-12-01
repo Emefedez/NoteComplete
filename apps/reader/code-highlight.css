@@ -58,6 +58,8 @@ pre.code-block > .code-copy {
   border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--code-label);
   cursor: pointer; opacity: 0.75;
 }
+pre.code-block > .code-run { position: absolute; top: 4px; right: 34px; min-height: 22px; padding: 0 7px; font: 12px/1.5 system-ui, sans-serif; }
+pre.code-block > .code-result:not(:empty) { display: block; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.code-block > .code-copy:hover, pre.code-block > .code-copy:focus-visible { opacity: 1; background: var(--fill, #eef0f3); border-color: var(--line, #dce0e5); }
 pre.code-block > .code-copy.copied { opacity: 1; color: var(--ok, #1d7a4a); }
 pre.code-block code.code-highlighted { color: var(--tk-plain); }
@@ -99,7 +101,7 @@ pre.code-block code.code-highlighted { color: var(--tk-plain); }
     --tk-plain: #24292f; --tk-kw: #a626a4; --tk-type: #9a5b00; --tk-str: #3a7d34; --tk-num: #b5520b;
     --tk-com: #6e7781; --tk-fn: #2f62d6; --tk-op: #0b7a9e; --tk-anno: #c4373a; --code-label: #57606a;
   }
-  pre.code-block > .code-copy { display: none; }
+  pre.code-block > button { display: none; }
   pre.code-block { padding-top: 26px; }
   .tk-kw, .tk-type, .tk-str, .tk-num, .tk-com, .tk-fn, .tk-op, .tk-anno { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

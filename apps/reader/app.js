@@ -233,6 +233,7 @@ const tabBar = tabStrip(window.notecompleteTabs || null, {
       !tab.current && { label: "Switch to this tab", icon: "window", run: () => bridge.activate(tab.id) },
       here && { label: "Save", icon: "save", key: "Ctrl S", run: click("save") },
       here && { label: "Export", icon: "export", submenu: [
+        { label: "Print", icon: "print", run: click("printDoc") },
         { label: "PDF (every page)", icon: "pages", run: click("exportPdf") },
         { label: "NoteComplete project (.nfedit)…", icon: "save", run: click("exportProject") },
         { label: "Import, export and share…", icon: "export", run: click("exportOpen") },
@@ -4032,6 +4033,11 @@ document.addEventListener("keydown", (e) => {
     chat.toggle();
     return;
   }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+    e.preventDefault();
+    $("printDoc")?.click();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f" && !doc && textView.visible) {
     e.preventDefault();
     textFinder.toggle();
@@ -6737,14 +6743,16 @@ function documentControls() {
   if ($("textIntoNote")) $("textIntoNote").hidden = !(textView.hasDocument && textView.diagram);
   if ($("textOpenRStudio")) $("textOpenRStudio").hidden = !(textView.hasDocument && isRScriptName(docMember?.name || textView.key || textView.name));
   officeButton();
-  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
+  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
   $("exportOdt").querySelector("small").textContent = markdownOdtName ? "Editable Markdown and equations" : "PDF Move Tool text blocks or visual pages";
   const canStylePdf = open || textView.hasDocument || htmlView.hasDocument;
-  $("exportPdf").hidden = $("pdfWithMdOption").hidden = !open;
+  $("exportPdf").hidden = $("pdfWithMdOption").hidden = $("printPages").hidden = !open;
   $("exportMarkdownPdf").hidden = $("exportMarkdownPdf").disabled = $("pdfKeepSourceOption").hidden = !canStylePdf;
+  $("printMarkdown").hidden = $("printMarkdown").disabled = $("printUpToLineRow").hidden = !canStylePdf;
+  $("printDoc").disabled = !canStylePdf;
   $("exportPdfMenu").disabled = !canStylePdf;
   for (const id of ["native", "nativeMarkdown"]) {
     $(id).dataset.title ??= $(id).title;
@@ -6815,7 +6823,7 @@ function showGrabMenu(p, rect, el) {
   const menu = $("grabMenu");
   menu.hidden = false;
   menu.style.left = `${Math.max(8, Math.min(work.width - menu.offsetWidth - 8, box.left - work.left + rect[0] * k))}px`;
-  menu.style.top = `${Math.max(8, Math.min(work.height - 44, box.top - work.top + (rect[1] + rect[3]) * k + 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(work.height - menu.offsetHeight - 8, box.top - work.top + (rect[1] + rect[3]) * k + 8))}px`;
   $("grabZh").hidden = true;
   const asked = grabbed;
   find.wordsIn(p.index, rect).then((text) => { if (grabbed === asked && hasHan(text)) { $("grabZh").hidden = false; grabbed.text = text; } }).catch(() => {});
@@ -6825,16 +6833,39 @@ function clearGrab() {
   grabbed = null;
   $("grabMenu").hidden = true;
 }
-async function grabImage() {
-  const { page: index, rect: [x, y, w, h] } = grabbed;
-  const { canvas, scale } = await pageCanvas(index, 2200, { liftTape: true });
+async function grabCanvas({ page: index, rect: [x, y, w, h] }, screenshot = false) {
+  const [pw, ph] = panels[index].size;
+  const width = screenshot ? Math.max(1, Math.floor(Math.min(4096, 4096 * pw / ph, Math.sqrt(12000000 * pw / ph)))) : 2200;
+  const { canvas, scale } = await pageCanvas(index, width, { liftTape: !screenshot, exporting: screenshot });
   const crop = document.createElement("canvas");
   crop.width = Math.max(1, Math.round(w * scale));
   crop.height = Math.max(1, Math.round(h * scale));
   crop.getContext("2d").drawImage(canvas, x * scale, y * scale, crop.width, crop.height, 0, 0, crop.width, crop.height);
   canvas.width = canvas.height = 0;
-  return crop.toDataURL("image/jpeg", 0.88);
+  return crop;
 }
+async function grabImage() {
+  return (await grabCanvas(grabbed)).toDataURL("image/jpeg", 0.88);
+}
+$("grabCopyImage").onclick = async () => {
+  const target = grabbed;
+  if (!target) return;
+  try {
+    const png = async () => {
+      const canvas = await grabCanvas(target, true);
+      try {
+        return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error("Could not encode the screenshot.")), "image/png"));
+      } finally { canvas.width = canvas.height = 0; }
+    };
+    if (window.notecompleteClipboard?.writePng) {
+      await window.notecompleteClipboard.writePng(new Uint8Array(await (await png()).arrayBuffer()));
+    } else if (navigator.clipboard?.write && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
+    } else throw Error("Image clipboard access is unavailable in this browser.");
+    if (grabbed === target) clearGrab();
+    status("Screenshot copied to the clipboard.");
+  } catch (error) { status(error.message, true); }
+};
 async function findItemsInGrab(p, rect) {
   if (!p?.render || !p.el) return [];
   const [gx, gy, gw, gh] = rect;
@@ -6899,12 +6930,7 @@ async function selectGrab(targetGrab = grabbed) {
 
   try {
     status("Converting grab to editable selection…");
-    const { canvas, scale } = await pageCanvas(currentGrab.page, 2200, { liftTape: true });
-    const crop = document.createElement("canvas");
-    crop.width = Math.max(1, Math.round(gw * scale));
-    crop.height = Math.max(1, Math.round(gh * scale));
-    crop.getContext("2d").drawImage(canvas, gx * scale, gy * scale, crop.width, crop.height, 0, 0, crop.width, crop.height);
-    canvas.width = canvas.height = 0;
+    const crop = await grabCanvas(currentGrab);
     const dataUrl = crop.toDataURL("image/png");
     const base64 = dataUrl.split(",")[1];
 

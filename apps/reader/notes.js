@@ -1,3 +1,4 @@
+import { textFind } from './text-find.js';
 import { renderMarkdown } from './rich-text.js';
 import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
@@ -87,6 +88,17 @@ export function notesController({ call, jump, currentPage, store, status, editPr
   let shared = null;
   const panel = $('notesPanel');
   const mdEl = () => $('notesEditor').querySelector('.TinyMDE');
+  const finder = textFind({
+    bar: $('notesFindBar'), input: $('notesFindInput'), count: $('notesFindCount'),
+    prev: $('notesFindPrev'), next: $('notesFindNext'), close: $('notesFindClose'),
+    root: () => previewing ? $('notesRender') : mdEl(), toggleButton: null, markName: 'notes-find',
+  });
+  panel.addEventListener('keydown', event => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return;
+    event.preventDefault();
+    event.stopPropagation();
+    finder.open();
+  }, true);
   const zhNotes = zhButton(mdEl);
   const traceBtn = $('notesTraceBtn');
   const helpBtn = $('notesHelpBtn');
@@ -262,6 +274,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
   };
   $('notesPreview').onclick = () => {
     previewing = !previewing;
+    finder.refresh();
     $('notesPreview').setAttribute('aria-pressed', String(previewing));
     $('notesEditor').hidden = $('notesCommands').hidden = previewing;
     $('notesMarker').hidden = previewing || !core;
@@ -301,6 +314,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       else await mount().catch(error => status(error.message, true));
     },
     async close() {
+      finder.close();
       panel.hidden = true;
       if (saveTimer) await flush();
       unmount();

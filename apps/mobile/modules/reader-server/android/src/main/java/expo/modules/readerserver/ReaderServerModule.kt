@@ -1,5 +1,7 @@
 package expo.modules.readerserver
 
+import android.app.DownloadManager
+import android.os.Environment
 import android.app.Activity
 import android.content.Intent
 import android.content.res.AssetManager
@@ -135,6 +137,36 @@ class ReaderServerModule : Module() {
     }
   }
 
+  @Synchronized
+  private fun queueUpdate(tag: String): String {
+    require(Regex("""v?\d+\.\d+\.\d+(?:-[A-Za-z0-9._-]+)?""").matches(tag))
+    val context = requireNotNull(appContext.reactContext)
+    val manager = requireNotNull(context.getSystemService(DownloadManager::class.java))
+    val uri = Uri.parse("https://github.com/Emefedez/NoteComplete/releases/download/$tag/NoteComplete-android.apk")
+    manager.query(DownloadManager.Query())?.use { cursor ->
+      val source = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)
+      val status = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+      val id = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+      while (cursor.moveToNext()) {
+        if (cursor.getString(source) != uri.toString()) continue
+        when (cursor.getInt(status)) {
+          DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED, DownloadManager.STATUS_RUNNING -> return "queued"
+          DownloadManager.STATUS_SUCCESSFUL -> try {
+            manager.openDownloadedFile(cursor.getLong(id)).close()
+            return "ready"
+          } catch (_: FileNotFoundException) { }
+        }
+      }
+    }
+    val request = DownloadManager.Request(uri)
+      .setTitle("NoteComplete $tag")
+      .setMimeType("application/vnd.android.package-archive")
+      .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NoteComplete-$tag.apk")
+      .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+    manager.enqueue(request)
+    return "queued"
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ReaderServer")
     OnCreate { installStylusHoverHook() }
@@ -152,6 +184,7 @@ class ReaderServerModule : Module() {
       }
       "http://127.0.0.1:8768/"
     }
+    AsyncFunction("queueUpdate") { tag: String -> queueUpdate(tag) }
     AsyncFunction("describe") { uri: String ->
       val context = requireNotNull(appContext.reactContext)
       val parsed = Uri.parse(uri)

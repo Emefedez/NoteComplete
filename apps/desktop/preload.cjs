@@ -215,6 +215,7 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   readSibling: (file, relative) => ipcRenderer.invoke('files:read-sibling', file, relative),
   saveCopy: (file, options) => ipcRenderer.invoke('files:save-copy', file, options),
   renderHtmlPdf: html => ipcRenderer.invoke('files:render-html-pdf', html),
+  printHtml: html => ipcRenderer.invoke('files:print-html', html),
   renameOpened: (file, name) => ipcRenderer.invoke('files:rename-opened', file, name),
   trashOpened: (file) => ipcRenderer.invoke('files:trash-opened', file),
   downloadUrl: (url, onProgress, onCancel) => {
@@ -360,6 +361,7 @@ contextBridge.exposeInMainWorld('notecompleteUpdates', {
     ipcRenderer.on('update:progress', listener);
     return ipcRenderer.invoke('update:install').finally(() => ipcRenderer.removeListener('update:progress', listener));
   },
+  reveal: version => ipcRenderer.invoke('update:reveal', version),
   skip: version => ipcRenderer.invoke('update:skip', version),
   settings: () => ipcRenderer.invoke('update:settings'),
   setCheckOnOpen: on => ipcRenderer.invoke('update:check-on-open', on === true),
@@ -407,6 +409,9 @@ contextBridge.exposeInMainWorld('notecompleteCollab', {
   onOnlineEnded: callback => ipcRenderer.on('collab:online-ended', () => callback()),
   minimize: () => ipcRenderer.invoke('collab:minimize'),
   onEnded: callback => ipcRenderer.on('collab:ended', (_event, detail) => callback(detail)),
+});
+contextBridge.exposeInMainWorld('notecompleteCode', {
+  run: (language, source) => ipcRenderer.invoke('code:run', language, source),
 });
 contextBridge.exposeInMainWorld('notecompleteRBridge', {
   status: () => ipcRenderer.invoke('rbridge:status'),

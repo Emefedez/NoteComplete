@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newer, latestRelease, pickAsset, parseSums, updater } from './updater.js';
@@ -109,4 +109,64 @@ test('falls back to GitHub releases.atom and expanded_assets when api.github.com
   const found = await u.check({ manual: true });
   assert.equal(found.version, '1.3.0');
   assert.equal(found.install, 'appimage');
+});
+
+for (const [platform, arch, assetName] of [
+  ['win32', 'x64', 'NoteComplete-2.0.0-win-x64.exe'],
+  ['darwin', 'arm64', 'NoteComplete-2.0.0-mac-arm64.dmg'],
+]) {
+  test(`${platform} downloads only verified installers, cleans up failures and reuses a verified copy`, async t => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'nc-installer-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const downloads = path.join(dir, 'Downloads');
+    const payload = Buffer.from('new version');
+    const digest = createHash('sha256').update(payload).digest('hex');
+    const asset = { name: assetName, browser_download_url: 'asset' };
+    const release = { tag_name: 'v2.0.0', assets: [asset, { name: 'SHA256SUMS.txt', browser_download_url: 'sums' }] };
+    let checksum = 'a'.repeat(64), assetRequests = 0, interrupted = false;
+    const fetch = async url => {
+      if (url.includes('api.github.com')) return { ok: true, json: async () => [release] };
+      if (url === 'sums') return { ok: true, text: async () => `${checksum}  ${assetName}` };
+      assetRequests++;
+      return { ok: true, headers: new Map(), body: (async function* () {
+        yield payload;
+        if (interrupted) throw Error('disconnected');
+      })() };
+    };
+    const app = { getVersion: () => '1.0.0', getPath: key => { assert.equal(key, 'downloads'); return downloads; } };
+    const start = () => updater({ app, fetch, platform, arch, stateFile: path.join(dir, 'state.json') });
+    const u = start();
+    assert.equal((await u.check({ manual: true })).install, 'download');
+    assert.equal((await u.stable()).install, 'download');
+    await assert.rejects(u.install(), /checksum/);
+    assert.deepEqual(await readdir(downloads), []);
+    checksum = digest;
+    interrupted = true;
+    await assert.rejects(u.install(), /disconnected/);
+    assert.deepEqual(await readdir(downloads), []);
+    interrupted = false;
+    const [one, two] = await Promise.all([u.install(), u.install()]);
+    assert.deepEqual(one, two);
+    assert.equal(one.version, '2.0.0');
+    assert.equal(path.dirname(path.dirname(one.path)), downloads);
+    assert.equal(path.basename(one.path), assetName);
+    assert.deepEqual(await readFile(one.path), payload);
+    const restarted = start();
+    await restarted.check({ manual: true });
+    assert.deepEqual(await restarted.install(), one);
+    assert.equal(assetRequests, 3);
+    await writeFile(one.path, 'altered');
+    const fresh = await restarted.install();
+    assert.notEqual(fresh.path, one.path);
+    assert.deepEqual(await readFile(fresh.path), payload);
+    assert.equal(await readFile(one.path, 'utf8'), 'altered');
+  });
+}
+
+test('installer selection rejects mismatched architectures and path components', () => {
+  const release = { tag_name: 'v2.0.0', assets: [
+    { name: 'NoteComplete-2.0.0-win-arm64.exe' }, { name: '../NoteComplete-2.0.0-mac-x64.dmg' },
+  ] };
+  assert.equal(pickAsset(release, 'win32', 'x64'), null);
+  assert.equal(pickAsset(release, 'darwin', 'x64'), null);
 });

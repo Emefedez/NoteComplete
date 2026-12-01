@@ -85,6 +85,18 @@ test('an API key opens a public folder link and downloads without sign-in', asyn
   assert.equal(ui.opened[0].name,'Test.noteful');
   assert.equal(ui.client.connected,false);
 });
+test('opening a public folder keeps the signed-in session and supports Back', async t => {
+  const ui = setup(t);
+  await ui.drive.show();
+  ui.node('driveConnect').onclick(); ui.authorize(); await tick();
+  const token = ui.client.token;
+  ui.node('driveFolderLink').value = 'https://drive.google.com/drive/folders/publicFolder123';
+  await ui.node('driveUseFolder').onclick();
+  assert.ok(ui.calls.includes('open-folder:publicFolder123'));
+  assert.ok(ui.client.connected);
+  assert.equal(ui.client.token, token);
+  assert.equal(ui.node('driveBack').disabled, false);
+});
 test('the site key opens public links by default and a personal key overrides it', async t => {
   const ui=setup(t,{siteApiKey:'AIza-site'});
   assert.equal(ui.client.apiKey,'AIza-site');

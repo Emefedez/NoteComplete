@@ -11,9 +11,15 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
   };
   function show(result) {
     offer = result;
-    $('updateText').textContent = `Version ${result.version}`;
-    $('updateChip').title = `NoteComplete ${result.version} is available (this is ${result.current})`;
-    buttons(result.install === 'appimage' ? 'Update' : 'Download');
+    delete $('updateGo').dataset.restart;
+    const android = result.install === 'apk' && result.downloadState;
+    const ready = result.install === 'downloaded' || android === 'ready';
+    $('updateText').textContent = ready ? `Version ${result.version} downloaded`
+      : android ? `Downloading ${result.version} in Android Downloads…` : `Version ${result.version}`;
+    $('updateChip').title = ready ? `Open Downloads to install NoteComplete ${result.version}`
+      : result.error || `NoteComplete ${result.version} is available (this is ${result.current})`;
+    buttons(result.install === 'downloaded' ? 'Show installer' : android ? 'Open Downloads'
+      : result.install === 'appimage' ? 'Update' : 'Download');
     $('updateChip').hidden = false;
   }
   function offerRestart(version) {
@@ -37,6 +43,13 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
     if (!offer) return;
     if ($('updateGo').dataset.restart) return bridge.restart();
     if (offer.building) return branch?.open();
+    if (offer.install === 'downloaded' || (offer.install === 'apk' && offer.downloadState)) {
+      try {
+        if (offer.install === 'downloaded') await bridge.reveal(offer.version);
+        else await bridge.openDownloads();
+      } catch (error) { status(error.message, true); }
+      return;
+    }
     if (offer.install !== 'appimage') { await bridge.openPage(offer.page); return hide(); }
     buttons('', false, false);
     $('updateText').textContent = 'Downloading…';
@@ -59,7 +72,10 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
     try {
       const result = await bridge.check(manual);
       $('updateVersion').textContent = `This is version ${result.current}`;
-      if (result.version && (manual || !result.skipped)) show(result);
+      if (result.version && (manual || !result.skipped)) {
+        show(result);
+        if (manual && result.error) status(`Automatic download failed: ${result.error}`, true);
+      }
       else if (manual) status(result.error ? `Could not check for updates: ${result.error}` : `NoteComplete ${result.current} is the latest version.`, Boolean(result.error));
     } catch (error) { if (manual) status(`Could not check for updates: ${error.message}`, true); }
   }

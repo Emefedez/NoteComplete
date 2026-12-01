@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
-import { A4_UNITS, PAGINATE_AND_MEASURE_SCRIPT, renderHtmlToPdfWithTapes, tapeLinesFromNormalized } from './html-pdf.js';
+import { A4_UNITS, PAGINATE_AND_MEASURE_SCRIPT, printHtmlToPrinter, renderHtmlToPdfWithTapes, tapeLinesFromNormalized } from './html-pdf.js';
 
 test('tapeLinesFromNormalized scales normalized coordinates to Noteful A4 units and distinguishes colors', () => {
   const lines = tapeLinesFromNormalized([
@@ -55,4 +55,28 @@ test('renderHtmlToPdfWithTapes writes HTML to a temp file, measures tapes, print
   assert.equal(result.sizes.length, 2);
   assert.equal(result.tapes.length, 1);
   assert.equal(new TextDecoder().decode(result.pdf), '%PDF-1.4\n%%EOF\n');
+});
+
+test('printHtmlToPrinter writes HTML to a temp file, opens the print dialog and cleans up', async () => {
+  let destroyed = false;
+  let loadedUrl = '', loadedHtml = '', printed = 0;
+  class FakeWindow {
+    constructor() {
+      this.webContents = {
+        setWindowOpenHandler() {},
+        on() {},
+        async loadURL(url) { loadedUrl = url; loadedHtml = await readFile(new URL(url), 'utf8'); },
+        async print() { printed += 1; },
+      };
+    }
+    isDestroyed() { return destroyed; }
+    destroy() { destroyed = true; }
+  }
+  await printHtmlToPrinter({ BrowserWindow: FakeWindow, html: '<html><body>Hi</body></html>' });
+  assert.ok(destroyed);
+  assert.match(loadedUrl, /^file:.*notecomplete-print-.*\/print\.html$/);
+  assert.equal(loadedHtml, '<html><body>Hi</body></html>');
+  await assert.rejects(() => stat(new URL(loadedUrl)), { code: 'ENOENT' });
+  assert.equal(printed, 1);
+  await assert.rejects(() => printHtmlToPrinter({ BrowserWindow: null, html: 'x' }), /Desktop printer unavailable/);
 });

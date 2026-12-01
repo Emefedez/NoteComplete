@@ -30,7 +30,7 @@ export function findAll(chunks, query) {
   return out;
 }
 
-export function textFind({ bar, input, count, prev, next, close: closeButton, root, plainEditor }) {
+export function textFind({ bar, input, count, prev, next, close: closeButton, root, plainEditor = () => null, toggleButton = document.getElementById('textFindToggle'), markName = 'text-find' }) {
   let hits = [], current = 0, debounce = 0, watching = null;
   const highlights = typeof Highlight !== 'undefined' && globalThis.CSS?.highlights;
   function textNodes(host) {
@@ -38,7 +38,7 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
     while (walker.nextNode()) nodes.push(walker.currentNode);
     return nodes;
   }
-  function clearMarks() { if (highlights) { CSS.highlights.delete('text-find'); CSS.highlights.delete('text-find-current'); } }
+  function clearMarks() { if (highlights) { CSS.highlights.delete(markName); CSS.highlights.delete(markName + '-current'); } }
   function show() {
     count.textContent = !input.value.trim() ? '' : hits.length ? `${current + 1} of ${hits.length}` : 'No matches';
     prev.disabled = next.disabled = !hits.length;
@@ -60,7 +60,7 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
       if (highlights && hits.length) {
         const collection = new Highlight();
         for (const hit of hits) collection.add(hit);
-        CSS.highlights.set('text-find', collection);
+        CSS.highlights.set(markName, collection);
       }
     }
     current = keep ? Math.min(current, Math.max(0, hits.length - 1)) : 0;
@@ -77,7 +77,7 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
         area.scrollTop = Math.max(0, (line / Math.max(1, lines)) * area.scrollHeight - area.clientHeight / 3);
       }
     } else if (hit.getBoundingClientRect) {
-      if (highlights) CSS.highlights.set('text-find-current', new Highlight(hit));
+      if (highlights) CSS.highlights.set(markName + '-current', new Highlight(hit));
       if (scroll) {
         const scroller = hit.startContainer.parentElement?.closest('.text-doc, .notes-editor, .doc-editor') || root();
         const top = hit.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
@@ -100,14 +100,14 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
   }
   function open() {
     bar.hidden = false;
-    document.getElementById('textFindToggle')?.setAttribute('aria-expanded', 'true');
+    toggleButton?.setAttribute('aria-expanded', 'true');
     input.focus(); input.select();
     run();
     watch(true);
   }
   function close() {
     bar.hidden = true;
-    document.getElementById('textFindToggle')?.setAttribute('aria-expanded', 'false');
+    toggleButton?.setAttribute('aria-expanded', 'false');
     clearTimeout(debounce);
     watch(false);
     clearMarks();

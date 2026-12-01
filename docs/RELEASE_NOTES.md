@@ -1,4 +1,15 @@
-## What's new in 2.0.75
+## What's new in 2.0.77
+
+- **Native printing.** File → Print (Ctrl/Cmd+P), the tab menu, and the export dialog now open the system print dialog directly, in both modes: every page as shown for handwritten notes, or the Markdown and notes styled. The export dialog also accepts **Print up to line**, which trims the Markdown before the styled PDF or print is generated: the document stops at that line, and the notes print only when the whole document fits — leave it empty to print everything.
+- Markdown code blocks can run R, Python, C, C++, and Java using tools installed on the desktop. Results appear below the block.
+- The Markdown preview handles pasted piecewise formulas and inequalities. Ctrl/Cmd+F searches the side notes. Grab can copy a high-resolution PNG to the clipboard.
+- The AI can inspect pages and insert prefabs without an interactive approval prompt when it works through the built-in providers.
+- Mobile content fits within the safe area, and signed-in Drive users can open a public folder link without disconnecting.
+- Windows and macOS download the matching installer to Downloads and verify it against the release checksum. Open the installer to finish the update.
+- On Android 10 and newer, the installed app can queue the release APK in Downloads. Open the APK to confirm installation.
+- Apple Notes imports use less memory. Ink and rich text render with fewer allocations, mobile exports avoid parsing file contents twice, and toolbar dragging and pen hover do less work.
+
+## 2.0.75
 
 - **Restore last session.** NoteComplete remembers the documents that were open when you closed it, and the Home screen offers a **Restore last session** button with how many there are. One tap reopens them where you left them, including unsaved changes kept in autosave. Opening another document first dismisses the offer; the automatic update restore is unaffected.
 

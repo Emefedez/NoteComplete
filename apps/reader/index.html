@@ -2,7 +2,7 @@
 <html lang="en" spellcheck="false">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width,initial-scale=1,viewport-fit=cover"
+    content="width=device-width,initial-scale=1,viewport-fit=contain"
   />
   <meta name="theme-color" content="#f5f5f7" /><meta
     name="apple-mobile-web-app-capable"
@@ -41,6 +41,7 @@
           <div id="autosaveList" class="autosave-list" role="group" aria-label="Automatic saves of this note" hidden></div>
           <hr />
           <button id="exportOpen" data-icon="export" data-palette="Import, export and share…" title="Open from a folder, link, Google Drive or Dropbox, import files and study material, export and share notes and resources (PDF, images, .nfedit, .noteful, Anki, QR, live collab)">Import, export and share…</button>
+          <button id="printDoc" data-icon="print" disabled data-palette="Print…" title="Print the note in the system print dialog (pages as shown, or the Markdown styled)">Print…<kbd>Ctrl P</kbd></button>
         </div>
       </details>
       <details class="menu bar-menu" id="editMenu">
@@ -268,6 +269,9 @@
                   <label id="pdfWithMdOption" class="export-check pdf-option" title="Also save the document's Markdown and notes as a .md file beside the PDF"><input id="pdfWithMd" type="checkbox" /> Accompanying .md</label>
                   <button id="exportMarkdownPdf" disabled class="export-item" data-icon="text" data-palette="Export Markdown and notes as a styled PDF" title="Styled PDF of the Markdown document and notes" hidden><b>Styled PDF</b><small>Markdown and notes</small></button>
                   <label id="pdfKeepSourceOption" class="export-check pdf-option" title="Attach the original Markdown so it can be recovered later"><input id="keepMarkdownSource" type="checkbox" checked /> Keep Markdown source in PDF</label>
+                  <button id="printPages" disabled class="export-item" data-icon="print" data-palette="Print pages" title="Print every page as shown in the system print dialog"><b>Print pages</b><small>Every page, as shown</small></button>
+                  <button id="printMarkdown" disabled class="export-item" data-icon="print" data-palette="Print Markdown and notes" title="Print the Markdown and notes in the system print dialog" hidden><b>Print styled</b><small>Markdown and notes</small></button>
+                  <label id="printUpToLineRow" class="export-check pdf-option" title="Leave empty to print everything; otherwise the Markdown stops at this line (the notes print only if the whole document fits)"><span>Print up to line</span><input id="printUpToLine" type="number" min="1" step="1" inputmode="numeric" placeholder="all" aria-label="Print up to line" /></label>
                 </div>
                 <button id="exportOdt" disabled class="export-item" data-icon="text" data-palette="Convert to OpenOffice / OpenDocument (.odt)…" title="Transform this document into an editable OpenOffice / LibreOffice (.odt) file directly or by extracting PDF text blocks in place"><b>OpenOffice (.odt)…</b><small>PDF Move Tool text blocks or visual pages</small></button>
                 <button id="exportImage" disabled class="export-item has-caret" data-icon="image" aria-haspopup="menu" aria-expanded="false" data-palette="Export page as image…" title="This page as an image: choose the format"><b>Image</b><small>This page; choose the format</small><span class="caret"></span></button>
@@ -531,10 +535,10 @@
                       <p id="driveOrigin" class="muted"></p>
                       <label>Personal Google API key (optional, for public folder links)<input id="driveApiKey" type="text" autocomplete="off" placeholder="AIza…" /></label>
                     </details>
-                    <details id="driveLinkSetup" class="drive-setup"><summary>Use a public folder link</summary><label>Drive folder link or ID<input id="driveFolderLink" type="text" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…" /></label><button id="driveUseFolder" type="button" disabled>Open folder</button></details>
                   </div>
                 </div>
               </div>
+              <details id="driveLinkSetup" class="drive-setup"><summary>Open a public Drive folder</summary><label>Drive folder link or ID<input id="driveFolderLink" type="text" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…" /></label><button id="driveUseFolder" type="button" disabled>Open folder</button></details>
               <div id="driveBrowse" hidden>
                 <div class="drive-search">
                   <strong id="drivePath">Find your Noteful folder</strong>
@@ -1137,7 +1141,7 @@
         </div>
       </div>
       <div class="workspace">
-        <div id="grabMenu" class="grab-menu grab-icons" role="toolbar" aria-label="Grabbed region" hidden><button id="grabSelect" type="button" class="icon-button" data-icon="select" title="Select what is inside" aria-label="Select what is inside"></button><button id="grabCopy" type="button" class="icon-button" data-icon="copy" title="Copy text" aria-label="Copy text"></button><button id="grabZh" type="button" class="icon-button zh-grab" hidden title="Chinese here: translate, look up, stroke order, listen" aria-label="Chinese in this region">中</button><button id="grabAsk" type="button" class="icon-button primary" data-icon="spark" title="Ask AI" aria-label="Ask AI"></button><button id="grabAttach" type="button" class="icon-button" data-icon="attach" title="Add to chat" aria-label="Add to chat"></button><button id="grabFront" type="button" class="icon-button" data-icon="bringFront" title="Bring what is inside to the front" aria-label="Bring what is inside to the front"></button><button id="grabBack" type="button" class="icon-button" data-icon="sendBack" title="Send what is inside to the back" aria-label="Send what is inside to the back"></button><button id="grabErase" type="button" class="icon-button" data-icon="erase" title="Erase the ink in this region" aria-label="Erase the ink in this region"></button><button id="grabKeep" type="button" class="icon-button" data-icon="star" title="Keep for exercises: shown beside the canvas while filling in a figure" aria-label="Keep for exercises"></button><button id="grabCancel" type="button" class="icon-button" data-icon="close" title="Cancel" aria-label="Cancel"></button></div>
+        <div id="grabMenu" class="grab-menu grab-icons" role="toolbar" aria-label="Grabbed region" hidden><button id="grabSelect" type="button" class="icon-button" data-icon="select" title="Select what is inside" aria-label="Select what is inside"></button><button id="grabCopyImage" type="button" class="icon-button" data-icon="image" title="Copy region as PNG" aria-label="Copy region as PNG"></button><button id="grabCopy" type="button" class="icon-button" data-icon="copy" title="Copy text" aria-label="Copy text"></button><button id="grabZh" type="button" class="icon-button zh-grab" hidden title="Chinese here: translate, look up, stroke order, listen" aria-label="Chinese in this region">中</button><button id="grabAsk" type="button" class="icon-button primary" data-icon="spark" title="Ask AI" aria-label="Ask AI"></button><button id="grabAttach" type="button" class="icon-button" data-icon="attach" title="Add to chat" aria-label="Add to chat"></button><button id="grabFront" type="button" class="icon-button" data-icon="bringFront" title="Bring what is inside to the front" aria-label="Bring what is inside to the front"></button><button id="grabBack" type="button" class="icon-button" data-icon="sendBack" title="Send what is inside to the back" aria-label="Send what is inside to the back"></button><button id="grabErase" type="button" class="icon-button" data-icon="erase" title="Erase the ink in this region" aria-label="Erase the ink in this region"></button><button id="grabKeep" type="button" class="icon-button" data-icon="star" title="Keep for exercises: shown beside the canvas while filling in a figure" aria-label="Keep for exercises"></button><button id="grabCancel" type="button" class="icon-button" data-icon="close" title="Cancel" aria-label="Cancel"></button></div>
         <section id="audioBar" class="audio-panel side-panel" hidden aria-label="Audio and transcript">
           <div class="audio-head"><span class="audio-icon" data-icon="headphones"></span><h2 id="recordingTitle"></h2><a id="audioDownload" class="icon-button" title="Download this recording" aria-label="Download this recording" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg></a><button id="audioClose" type="button" class="icon-button" aria-label="Close" title="Close (A)">×</button></div>
           <div class="audio-pick">
@@ -1308,6 +1312,15 @@
               <button id="notesHelpBtn" type="button" class="icon-button" data-icon="help" aria-label="Notes cheat sheet" title="What the keys and Markdown do (?)"></button>
             </div>
             <button id="closeNotes" type="button" class="notes-close" aria-label="Close notes" title="Close notes (N)">×</button>
+          </div>
+          <div id="notesFindBar" class="find-bar" role="search" hidden>
+            <div class="find-row">
+              <input id="notesFindInput" type="search" aria-label="Find in notes" placeholder="Find in notes" autocomplete="off" />
+              <span id="notesFindCount" class="find-count" aria-live="polite"></span>
+              <button id="notesFindPrev" type="button" aria-label="Previous match" title="Previous match (Shift Enter)">↑</button>
+              <button id="notesFindNext" type="button" aria-label="Next match" title="Next match (Enter)">↓</button>
+              <button id="notesFindClose" type="button" aria-label="Close find" title="Close (Esc)">×</button>
+            </div>
           </div>
           <div id="notesCommands" class="notes-commands"></div>
           <div id="notesEditor" class="notes-editor"></div>

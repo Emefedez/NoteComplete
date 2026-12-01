@@ -1,3 +1,4 @@
+import { normalizeTex } from './math-tex.js';
 import { decorateCodeBlocks } from './code-highlight.js';
 import { htmlTablesToPipes, applyTableMerges } from './html-table.js';
 import { highlightElement, stripHighlights } from './md-highlight.js';
@@ -83,7 +84,7 @@ export function normalizeMarkdown(markdown, { links = true } = {}) {
     .replace(/(!?)\[([^\]]*)\]\(<([^>\n]+)>\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(((?:file:\/\/|\/|[A-Za-z]:[/\\])(?:[^()\n]|\([^()\n]*\))+?)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
-    .replace(/\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|\$\$([\s\S]+?)\$\$|\$(?!\$)\s*([^$\n]+?)\s*\$(?![$\d])/g, (whole, displayBracket, inlineParen, displayDollar, inlineDollar) => {
+    .replace(/(?<!\\)(\\{1,2})\[([\s\S]+?)\1\]|(?<!\\)(\\{1,2})\(([^\n]+?)\3\)|(?<!\\)\$\$([\s\S]+?)\$\$|(?<!\\)\$(?!\$)\s*((?:\\.|[^\\$\n])+?)\s*\$(?![$\d])/g, (whole, _bracket, displayBracket, _paren, inlineParen, displayDollar, inlineDollar) => {
       if (displayBracket != null) return `$$\n${displayBracket.trim().replace(/\n\s*\n/g, '\n')}\n$$`;
       if (inlineParen != null) return `$${inlineParen.trim()}$`;
       if (displayDollar != null) return `$$${displayDollar.replace(/\n\s*\n/g, '\n')}$$`;
@@ -176,7 +177,7 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   for (const span of maths) {
     const source = span.textContent;
     span.dataset.tex = source;
-    tex.render(source, span, { displayMode: span.classList.contains('math-display'), throwOnError: false, output: katexOutput });
+    tex.render(normalizeTex(source), span, { displayMode: span.classList.contains('math-display'), throwOnError: false, output: katexOutput });
   }
 }
 
@@ -189,7 +190,7 @@ const SYMBOLS = {
   Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Omega: 'Ω',
 };
 export function texToText(tex) {
-  return tex
+  return normalizeTex(tex)
     .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^}]*)\}/g, '$1')
     .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
     .replace(/\\([A-Za-z]+)/g, (whole, name) => SYMBOLS[name] ?? whole.slice(1))

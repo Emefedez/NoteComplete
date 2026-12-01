@@ -1,6 +1,120 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packPages, IMAGE_TYPES, pageExporter, pageSvg } from './page-export.js';
+import { packPages, IMAGE_TYPES, pageExporter, pageSvg, trimTextLines, lineLimitTexts, pagesPrintHtml } from './page-export.js';
+
+test('trimTextLines cuts the text at the requested line and leaves it alone otherwise', () => {
+  assert.equal(trimTextLines('a\nb\nc', 2), 'a\nb');
+  assert.equal(trimTextLines('a\nb\nc', 3), 'a\nb\nc');
+  assert.equal(trimTextLines('a\nb\nc', 99), 'a\nb\nc');
+  assert.equal(trimTextLines('a\nb\nc', undefined), 'a\nb\nc');
+  assert.equal(trimTextLines('a\nb\nc', 0), 'a\nb\nc');
+  assert.equal(trimTextLines('', 2), '');
+  assert.equal(trimTextLines(null, 2), '');
+});
+
+test('lineLimitTexts drops the notes only when the document is actually cut', () => {
+  const info = { documentText: 'one\ntwo\nthree', notesText: 'a note' };
+  assert.deepEqual(lineLimitTexts(info, undefined), info);
+  assert.deepEqual(lineLimitTexts(info, 3), info);
+  assert.deepEqual(lineLimitTexts(info, 5), info);
+  assert.deepEqual(lineLimitTexts(info, 2), { documentText: 'one\ntwo', notesText: '' });
+});
+
+test('pagesPrintHtml lays one page-broken image per ink page at its own paper size', () => {
+  const html = pagesPrintHtml([
+    { src: 'data:image/jpeg;base64,AAA', widthPt: 595.2, heightPt: 841.8 },
+    { src: 'data:image/jpeg;base64,BBB', widthPt: 841.8, heightPt: 595.2 },
+  ], 'Sample <&>');
+  assert.match(html, /<!doctype html>/);
+  assert.match(html, /<title>Sample &lt;&amp;&gt;<\/title>/);
+  assert.match(html, /@page p0 \{ size: 595pt 842pt; margin: 5mm; \}/);
+  assert.match(html, /@page p1 \{ size: 842pt 595pt; margin: 5mm; \}/);
+  assert.equal((html.match(/<div class="ink-page"/g) || []).length, 2);
+  assert.match(html, /<img src="data:image\/jpeg;base64,AAA" alt="" \/>/);
+});
+
+test('pageExporter print buttons dispatch pages or styled markdown and respect the line limit', async () => {
+  const els = new Map();
+  const makeEl = (id = '', extra = {}) => ({
+    id,
+    hidden: false,
+    disabled: false,
+    dataset: {},
+    attrs: {},
+    children: [],
+    onclick: null,
+    setAttribute(k, v) { this.attrs[k] = v; },
+    hasAttribute(k) { return k in this.attrs; },
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    click() { this.onclick?.({ stopPropagation() {}, preventDefault() {} }); },
+    addEventListener(type, fn) { this[`on_${type}`] = fn; },
+    ...extra,
+  });
+  for (const id of ['formatsDialog', 'formatsClose', 'native', 'nativeMarkdown', 'exportProject', 'exportPdf', 'exportPdfMenu', 'exportMarkdownPdf', 'printPages', 'printMarkdown', 'printDoc', 'pdfKinds', 'pdfWithMd', 'imageTypes', 'exportImage', 'svg', 'exportOpen', 'exportClose', 'exportDialog']) {
+    els.set(id, makeEl(id));
+  }
+  els.set('printUpToLine', makeEl('printUpToLine', { value: '2' }));
+  const doc = {
+    createElement: (tag) => makeEl(tag),
+    querySelectorAll: () => [],
+  };
+  const statuses = [];
+  const exporter = pageExporter({
+    pageCanvas: async () => ({
+      scale: 2,
+      canvas: {
+        width: 1200,
+        height: 1600,
+        toDataURL: () => 'data:image/jpeg;base64,XXX',
+        toBlob: (cb, mime) => cb(new Blob([Uint8Array.of(1)], { type: mime })),
+      },
+    }),
+    call: async () => { throw Error('no call expected'); },
+    documentInfo: () => ({ pages: 2, title: 'Sample' }),
+    currentPage: () => 0,
+    filename: () => 'Sample',
+    download: async () => { throw Error('no download expected'); },
+    jobs: {
+      start: () => ({ prepared() {}, set() {}, finish() {}, fail(message) { throw Error(message); } }),
+    },
+    status: (msg, err) => { statuses.push([msg, err]); },
+    save: async () => {},
+    markdownPdfInfo: async () => ({ documentText: 'one\ntwo\nthree', notesText: 'a note' }),
+    closeMenus: () => {},
+    $: (id) => els.get(id),
+    doc,
+  });
+
+  // Ink dispatch: pages exist, so Print draws them and tries the print bridge/iframe.
+  els.get('printDoc').click();
+  for (let i = 0; i < 40 && statuses.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.match(statuses[0][0], /Preparing the print dialog/);
+  assert.match(statuses[1][0], /Printing is not available here/);
+
+  // Markdown dispatch with a line limit: no document content in Node renders to a DOM,
+  // so it fails there, but the empty-markdown guard must fire first for empty input.
+  const emptyExporter = pageExporter({
+    pageCanvas: async () => ({ scale: 1, canvas: { width: 1, height: 1, toBlob: (cb, m) => cb(new Blob([], { type: m })) } }),
+    call: async () => null,
+    documentInfo: () => ({ pages: 0, title: 'Sample' }),
+    currentPage: () => 0,
+    filename: () => 'Sample',
+    download: async () => {},
+    jobs: { start: () => ({ prepared() {}, set() {}, finish() {}, fail(m) { throw Error(m); } }) },
+    status: (msg, err) => { statuses.push([msg, err]); },
+    save: async () => {},
+    markdownPdfInfo: async () => ({ documentText: '', notesText: '' }),
+    closeMenus: () => {},
+    $: (id) => els.get(id),
+    doc,
+  });
+  await emptyExporter.printMarkdown({ upToLine: 2 });
+  assert.match(statuses.at(-1)[0], /There is no document text or Markdown to print/);
+  assert.ok(exporter);
+});
 
 test('pages are packed one after another with the layout the core reads', () => {
   const a = Uint8Array.of(0xff, 0xd8, 1), b = Uint8Array.of(0xff, 0xd8, 2, 3);

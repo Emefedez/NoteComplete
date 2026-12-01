@@ -13,6 +13,45 @@ export const PAGINATE_AND_MEASURE_SCRIPT = `(() => {
   return { pageCount: pages.length, tapes };
 })()`;
 
+export async function printHtmlToPrinter({ BrowserWindow, html, timeoutMs = 25000 }) {
+  if (typeof BrowserWindow !== 'function') throw Error('Desktop printer unavailable.');
+  const win = new BrowserWindow({
+    // The native print dialog needs a visible parent window; keep it offscreen.
+    show: true,
+    x: -10000,
+    y: -10000,
+    width: 794,
+    height: 1123,
+    useContentSize: true,
+    backgroundColor: '#ffffff',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      javascript: true,
+    },
+  });
+  let timer, folder = '';
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error('Timed out preparing the print dialog.')), timeoutMs);
+  });
+  try {
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (event, targetUrl) => {
+      if (!/^(data:text\/html|file:|about:blank)/.test(String(targetUrl))) event.preventDefault();
+    });
+    folder = await mkdtemp(path.join(tmpdir(), 'notecomplete-print-'));
+    const file = path.join(folder, 'print.html');
+    await writeFile(file, String(html || ''), 'utf8');
+    await Promise.race([win.webContents.loadURL(pathToFileURL(file).href), timeout]);
+    await Promise.race([win.webContents.print(), timeout]);
+  } finally {
+    clearTimeout(timer);
+    if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {});
+    if (!win.isDestroyed()) win.destroy();
+  }
+}
+
 export async function renderHtmlToPdfWithTapes({ BrowserWindow, html, timeoutMs = 25000 }) {
   if (typeof BrowserWindow !== 'function') throw Error('Desktop PDF renderer unavailable.');
   const win = new BrowserWindow({

@@ -38,3 +38,27 @@ test('the latest version, skipped versions, the setting and errors', async () =>
   assert.match((await unknown.check(true)).error, /version/);
   assert.equal(newer('1.1.40', '1.1.40-beta.1'), true);
 });
+
+test('Android queues canonical APKs, respects skipped releases and offers manual fallback', async () => {
+  const asset = {name: 'NoteComplete-android.apk', browser_download_url: 'https://github.com/Emefedez/NoteComplete/releases/download/v1.1.40/NoteComplete-android.apk'};
+  const release = {...releases[1], assets: [asset]};
+  const queued = [];
+  let state = 'queued';
+  const bridge = androidUpdates({
+    app: {version: '1.1.39', canQueueUpdate: true}, storage: memory(), fetch: ok([release]),
+    queue: async tag => { queued.push(tag); return state; },
+  });
+  assert.equal((await bridge.check()).downloadState, 'queued');
+  await bridge.skip('1.1.40');
+  assert.equal((await bridge.check()).downloadState, undefined);
+  assert.deepEqual(queued, ['v1.1.40']);
+  state = 'ready';
+  assert.equal((await bridge.check(true)).downloadState, 'ready');
+  state = 'unavailable';
+  const fallback = await bridge.check(true);
+  assert.equal(fallback.downloadState, undefined);
+  assert.equal(fallback.page, asset.browser_download_url);
+  asset.browser_download_url += '?external=1';
+  await bridge.check(true);
+  assert.equal(queued.length, 3);
+});

@@ -4,7 +4,27 @@ export { REPOSITORY, parseVersion, newer, latestRelease };
 export const APK = 'NoteComplete-android.apk';
 
 const KEY = 'notecomplete-android-updates';
-export function androidUpdates({ app, fetch = globalThis.fetch, storage = globalThis.localStorage, open = (url) => location.assign(url) }) {
+let nextRequest = 0;
+function queueNative(tag) {
+  const id = ++nextRequest;
+  return new Promise((resolve) => {
+    const finish = (state) => {
+      clearTimeout(timer);
+      document.removeEventListener('message', receive);
+      resolve(state);
+    };
+    const receive = (event) => {
+      let reply;
+      try { reply = JSON.parse(event.data); } catch { return; }
+      if (reply?.type === 'notecomplete-update-result' && reply.id === id) finish(reply.state);
+    };
+    const timer = setTimeout(finish, 10000);
+    document.addEventListener('message', receive);
+    try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'notecomplete-update-queue', tag, id })); }
+    catch { finish(); }
+  });
+}
+export function androidUpdates({ app, fetch = globalThis.fetch, storage = globalThis.localStorage, queue = queueNative, open = (url) => location.assign(url) }) {
   const current = String(app?.version || '').replace(/^v/i, '');
   const read = () => { try { return { checkOnOpen: true, skipped: [], ...JSON.parse(storage.getItem(KEY) || '{}') }; } catch { return { checkOnOpen: true, skipped: [] }; } };
   const write = (change) => { try { storage.setItem(KEY, JSON.stringify({ ...read(), ...change })); } catch {   } };
@@ -29,8 +49,16 @@ export function androidUpdates({ app, fetch = globalThis.fetch, storage = global
       const version = release?.tag_name?.replace(/^v/i, '');
       if (!release || !newer(version, current)) return { current };
       const apk = (release.assets || []).find((a) => a.name === APK)?.browser_download_url;
-      return { current, version, page: apk || release.html_url, install: apk ? 'apk' : 'page', skipped: read().skipped.includes(version) };
+      const skipped = read().skipped.includes(version);
+      const offer = { current, version, page: apk || release.html_url, install: apk ? 'apk' : 'page', skipped };
+      const tag = release.tag_name;
+      if (app.canQueueUpdate && (manual || !skipped) && apk === `https://github.com/${REPOSITORY}/releases/download/${tag}/${APK}`) {
+        const state = await queue(tag).catch(() => undefined);
+        if (state === 'queued' || state === 'ready') offer.downloadState = state;
+      }
+      return offer;
     },
+    openDownloads() { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'notecomplete-update-downloads' })); },
     async openPage(url) { open(url); },
     async install() { throw new Error('Install from the downloaded APK'); },
     restart() {},

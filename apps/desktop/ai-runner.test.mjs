@@ -23,6 +23,19 @@ test('each provider gets minimal permissions and its own output format', () => {
   assert.throws(() => invocation('shell', { prompt: 'Q', images: [], dir: '/t' }));
 });
 
+test('Codex can inspect pages and insert prefabs without an interactive approval prompt', () => {
+  const call = invocation('codex', { prompt: 'Insert a table', images: [], dir: '/t', mcp: '/app/noteful' });
+  const config = call.args.flatMap((arg, index) => arg === '-c' ? [call.args[index + 1]] : []);
+  for (const tool of ['list_notes', 'note_outline', 'page_text', 'page_image', 'page_layout', 'search_note', 'read_notes', 'add_prefab']) {
+    assert.ok(config.includes(`mcp_servers.notecomplete.tools.${tool}.approval_mode="approve"`));
+  }
+  assert.equal(call.args[call.args.indexOf('--sandbox') + 1], 'read-only');
+  assert.ok(!config.some(entry => entry.includes('default_tools_approval_mode')));
+  assert.ok(!config.some(entry => entry.includes('drive_')));
+  const withoutMcp = invocation('codex', { prompt: 'Q', images: [], dir: '/t' });
+  assert.ok(!withoutMcp.args.includes('-c'));
+});
+
 test('runs a provider in a temporary folder, passes images and cleans up', async () => {
   const bin = await mkdtemp(path.join(tmpdir(), 'nc-fake-'));
   const fake = path.join(bin, 'claude');

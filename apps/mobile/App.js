@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View, Pressable, useColorScheme, Linking, Platform, PermissionsAndroid} from 'react-native';
-import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaProvider, SafeAreaView, initialWindowMetrics} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import Constants from 'expo-constants';
 import {requireNativeModule, requireOptionalNativeModule} from 'expo';
@@ -19,7 +19,7 @@ async function readIncoming(uri, bundled) {
  try{return await FileSystem.readAsStringAsync(`${FileSystem.cacheDirectory}incoming/${token}`,{encoding:FileSystem.EncodingType.Base64});}
  finally{files.release(token);}
 }
-const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canShareQr: !!files?.shareFile })};document.documentElement.classList.add('nc-native-app');true;`;
+const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile })};document.documentElement.classList.add('nc-native-app');true;`;
 export default function App() {
  const web = useRef(null), sharing = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
  const [notice, setNotice] = useState('');
@@ -47,6 +47,16 @@ export default function App() {
   try {
    if(!allowsNavigation(event.nativeEvent.url,uri)||event.nativeEvent.url==='about:blank')return;
    const message=JSON.parse(event.nativeEvent.data);
+   if(message.type==='notecomplete-update-downloads'){
+    await Linking.sendIntent('android.intent.action.VIEW_DOWNLOADS');
+    return;
+   }
+   if(message.type==='notecomplete-update-queue' && Number.isSafeInteger(message.id)){
+    let state;
+    try { state=await files.queueUpdate(message.tag); } catch { state='unavailable'; }
+    web.current?.postMessage(JSON.stringify({type:'notecomplete-update-result',id:message.id,state}));
+    return;
+   }
    if(message.type==='notecomplete-drive-cancel' || message.type==='notecomplete-drive-disconnect') {
     driveSession.current.generation++;
     if(message.type==='notecomplete-drive-disconnect' && Constants.appOwnership!=='expo' && !driveSession.current.busy) {
@@ -126,7 +136,7 @@ export default function App() {
    } finally { sharing.current = false; }
   } catch (e) { if (request) reply({id:request.id,error:e.message}); }
  }
- return <SafeAreaProvider><SafeAreaView style={[styles.root,{backgroundColor:background}]}>
+ return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView style={[styles.root,{backgroundColor:background}]}>
   <StatusBar style={dark ? 'light' : 'dark'}/>
   {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text><Pressable accessibilityRole="button" accessibilityLabel="Dismiss file error" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
   {error || configError ? <View style={styles.message}>
@@ -138,6 +148,7 @@ export default function App() {
    originWhitelist={[new URL(uri).origin]} onShouldStartLoadWithRequest={request=>{if(allowsNavigation(request.url,uri))return true;if(/^https?:\/\//.test(request.url))Linking.openURL(request.url).catch(()=>{});return false;}}
    onLoadStart={()=>{incoming.current.setReady(false);driveSession.current.generation++;}} onMessage={onMessage} onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError(`Could not open the reader (${event.nativeEvent.statusCode}).`)}
    startInLoadingState renderLoading={()=> <View style={[styles.loading,{backgroundColor:background}]}><ActivityIndicator size="large" color="#438ee3"/><Text style={[styles.description,{color:ink}]}>Preparing your workspace…</Text></View>}
+   automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never"
    allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grantIfSameHostElsePrompt" bounces={false} allowsBackForwardNavigationGestures={false}
    setSupportMultipleWindows={false} javaScriptEnabled domStorageEnabled textZoom={100}
    injectedJavaScriptBeforeContentLoaded={appInfo}
