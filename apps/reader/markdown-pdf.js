@@ -6,7 +6,7 @@ import { EXAM_PRINT_CSS } from './exam-html.js';
 export const MARKDOWN_PRINT_CSS = `
   /* Native paper flow: the exam paginator only knows exam blocks and clipped this content. */
   @page { size: 210mm 297mm; margin: 10mm 11mm; }
-  html, body { margin: 0; padding: 0; }
+  html, body { margin: 0; padding: 0; font-size: 11.5pt; line-height: 1.52; }
   .exam-flow { padding: 0; }
   h1, h2, h3, h4 { break-after: avoid; }
   p, li, blockquote { orphans: 2; widows: 2; }
@@ -15,7 +15,7 @@ export const MARKDOWN_PRINT_CSS = `
   tr, img, ruby { break-inside: avoid; }
   .md-doc { margin-bottom: 1em; }
   h1, h2, h3, h4 { line-height: 1.25; margin: .8em 0 .35em; }
-  h1 { font-size: 18pt; } h2 { font-size: 14pt; } h3 { font-size: 12pt; }
+  h1 { font-size: 20pt; } h2 { font-size: 15.5pt; } h3 { font-size: 13pt; } h4 { font-size: 11.5pt; }
   p, ul, ol, blockquote { margin: .4em 0; }
   a { color: inherit; text-decoration: underline; }
   pre { padding: 8px; border-radius: 5px; background: #f4f5f7; white-space: pre-wrap; overflow-wrap: anywhere; }

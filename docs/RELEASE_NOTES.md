@@ -1,3 +1,7 @@
+## What's new in 2.0.80
+
+- **Larger default PDF text size.** Markdown PDF exports now use a larger default body font size (`11.5pt`, `line-height: 1.52`) and scaled headings (`20pt` / `15.5pt` / `13pt` / `11.5pt`) for more comfortable reading and printing.
+
 ## What's new in 2.0.79
 
 - **Ultra PDF display quality.** Added an **Ultra** quality mode (4× resolution, 48 MP budget, full re-render on zoom) in **View → Display quality…** and **Setup wizard → Performance**, and fixed zoom sharpening when re-rendering on zoom or enlarging pages from narrower widths.
