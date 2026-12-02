@@ -6088,11 +6088,7 @@ async function openWeb(member) {
   dismissRestoreOffer();
   const entry = await library.rememberWeb(member.url, member.name);
   noteEntryKey = entry.key;
-  const host = linkTitle(member.url).split("/")[0], esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  if (!(await library.cover(entry.key))) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" width="240" height="320"><rect width="240" height="320" fill="#ffffff"/><g font-family="system-ui, sans-serif"><text x="22" y="150" font-size="13" font-weight="700" fill="#1d2433">${esc(member.name.slice(0, 30))}</text><text x="22" y="172" font-size="11" fill="#5b6478">${esc(host)}</text></g></svg>`;
-    await library.saveCover(entry.key, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`).catch(() => {   });
-  }
+  const host = linkTitle(member.url).split("/")[0];
   setDocMember(member);
   status(window.notecompleteFiles ? `Opened ${host}.` : "Web pages open inside the desktop app; here, use Open in browser.");
 }
@@ -8635,7 +8631,7 @@ $("importAnyFile").onchange = async () => {
       if (linkWrap) linkWrap.hidden = false;
       if (sqliteBtn) sqliteBtn.hidden = !bridge?.pickSqlite;
       if (linkInput) linkInput.value = url;
-      openModal(dlg);
+      dlg.showModal();
     }
     setBusy(true);
     setStatus("Opening shared Apple Note from iCloud (sign into iCloud once if prompted)…");
@@ -8675,7 +8671,7 @@ $("importAnyFile").onchange = async () => {
         bridge.detectMac().then((d) => { if (d?.available) macBtn.hidden = false; }).catch(() => {});
       }
     }
-    openModal(dlg);
+    dlg.showModal();
     if (linkWrap && !linkWrap.hidden) linkInput?.focus();
   };
   if (linkBtn) linkBtn.onclick = () => { void runImportLink(linkInput?.value, { autoOpen: true }); };

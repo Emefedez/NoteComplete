@@ -4137,6 +4137,26 @@ button.nav-arrow svg { width: 16px; height: 16px; }
 .bar-menu .menu-content .menu-export { gap: 4px; }
 .quiz-question-image { display: block; max-width: 100%; max-height: 240px; margin: 8px 0 0; border-radius: 6px; background: #fff; object-fit: contain; cursor: zoom-in; }
 
+.apple-notes-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.apple-notes-dialog h2 { margin-bottom: 14px; }
+.apple-notes-link { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--chrome); }
+.apple-notes-link label { font-size: 13px; font-weight: 600; }
+.apple-notes-link small { font-size: 12px; line-height: 1.4; }
+.apple-notes-link-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; }
+.apple-notes-link-row input { min-width: 0; min-height: var(--control); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-size: 13px; }
+.apple-notes-link-row button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control); padding: 4px 10px; }
+.apple-notes-link-row button svg { width: 15px; height: 15px; }
+.apple-notes-sources { margin: 14px 0 10px; }
+.apple-notes-sources h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.apple-notes-dialog .ocr-skip { margin: 0 0 12px; }
+.apple-notes-dialog .ocr-skip input { accent-color: var(--accent); }
+.apple-notes-dialog [role="status"]:empty { margin: 0; }
+.apple-notes-dialog > .ocr-actions { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 370px) {
+  .apple-notes-link-row { grid-template-columns: minmax(0, 1fr); }
+  .apple-notes-link-row button { justify-self: end; }
+}
+
 .export-dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); box-sizing: border-box; }
 .export-dialog[open] { height: min(680px, calc(100dvh - 32px)); display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
 .export-dialog .export-head { display: grid; gap: 10px; margin-bottom: 12px; flex: none; }
@@ -4161,22 +4181,22 @@ button.nav-arrow svg { width: 16px; height: 16px; }
 .export-dialog section { margin: 0 0 12px; padding: 10px 10px 8px; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--chrome); }
 .export-dialog .export-column > section:last-child { margin-bottom: 0; }
 .export-dialog h3 { display: flex; align-items: center; margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.export-dialog .export-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; min-height: 40px; margin: 2px 0; padding: 6px 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; }
-.export-dialog .export-item[data-icon] { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; row-gap: 1px; align-items: center; }
-.export-dialog .export-item[data-icon] > svg { grid-column: 1; grid-row: 1 / 3; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
-.export-dialog .export-item[data-icon] > b { grid-column: 2; grid-row: 1; }
-.export-dialog .export-item[data-icon] > small { grid-column: 2; grid-row: 2; }
-.export-dialog .export-item:hover:not(:disabled) > svg { color: var(--accent); }
-.export-dialog .export-item b { font-size: 13px; font-weight: 600; }
-.export-dialog .export-item small { font-size: 12px; color: var(--muted); }
-.export-dialog .export-item:hover:not(:disabled), .export-dialog .export-item:focus-visible { background: var(--accent-soft); }
-.export-dialog .export-item:disabled { opacity: .45; }
+:is(.export-dialog, .apple-notes-dialog) .export-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; min-height: 40px; margin: 2px 0; padding: 6px 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; }
+:is(.export-dialog, .apple-notes-dialog) .export-item[data-icon] { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; row-gap: 1px; align-items: center; }
+:is(.export-dialog, .apple-notes-dialog) .export-item[data-icon] > svg { grid-column: 1; grid-row: 1 / 3; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+:is(.export-dialog, .apple-notes-dialog) .export-item[data-icon] > b { grid-column: 2; grid-row: 1; }
+:is(.export-dialog, .apple-notes-dialog) .export-item[data-icon] > small { grid-column: 2; grid-row: 2; }
+:is(.export-dialog, .apple-notes-dialog) .export-item:hover:not(:disabled) > svg { color: var(--accent); }
+:is(.export-dialog, .apple-notes-dialog) .export-item b { font-size: 13px; font-weight: 600; }
+:is(.export-dialog, .apple-notes-dialog) .export-item small { font-size: 12px; color: var(--muted); }
+:is(.export-dialog, .apple-notes-dialog) .export-item:hover:not(:disabled), :is(.export-dialog, .apple-notes-dialog) .export-item:focus-visible { background: var(--accent-soft); }
+:is(.export-dialog, .apple-notes-dialog) .export-item:disabled { opacity: .45; }
 .export-dialog .export-item.has-caret .caret { position: absolute; right: 14px; top: 50%; }
 .export-dialog .export-item[data-icon].has-caret .caret { position: static; grid-column: 3; grid-row: 1 / 3; margin-left: 8px; }
 .export-dialog .export-item[data-num] { padding-right: 40px; }
 .export-dialog .export-item[data-num]::after { content: attr(data-num); position: absolute; right: 10px; top: 50%; transform: translateY(-50%); min-width: 18px; height: 20px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); color: var(--muted); font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
 .export-dialog .export-item[data-num]:is(:hover, :focus-visible):not(:disabled)::after { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
-.export-dialog .export-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+:is(.export-dialog, .apple-notes-dialog) .export-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .export-dialog .export-keys-hint { font-size: 11.5px; color: var(--muted); }
 .export-dialog .export-keys-hint kbd { padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); font: 600 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 @media (max-width: 520px) { .export-dialog .export-keys-hint { display: none; } }

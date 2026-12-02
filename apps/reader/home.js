@@ -6,7 +6,7 @@ import { noteFacts, matches, SIZES, PERIODS, SORTS, TYPES, compareNotes } from '
 import { migrator } from './migrate.js';
 import { entryTitle, entrySourceLabel, plainTitle } from './library.js';
 import { isTextName, isOfficeName, isMediaName, isImageName } from './text-types.js';
-import { fileCoverSvg, hasStaticFileCover, inkNoteCoverSvg } from './file-covers.js';
+import { fileCoverSvg, hasStaticFileCover, inkNoteCoverSvg, webCoverSvg } from './file-covers.js';
 import { localMember, webMember, starButton, folderLevel, formatChip } from './groups.js';
 import { hideDuplicates, setHideDuplicates } from './duplicate-copies.js';
 import { duplicatesDialog } from './duplicates.js';
@@ -402,7 +402,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
           cover.removeAttribute?.('src');
           cover.classList.add('missing');
         };
-        const staticCover = (entry.other || hasStaticFileCover(entry.name || '')) ? fileCoverSvg(entry.name || '') : null;
+        const staticCover = entry.source === 'web' ? webCoverSvg()
+          : (entry.other || hasStaticFileCover(entry.name || '')) ? fileCoverSvg(entry.name || '') : null;
         if (staticCover) {
           cover.classList.remove('missing');
           cover.src = staticCover;

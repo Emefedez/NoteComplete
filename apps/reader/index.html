@@ -2184,29 +2184,28 @@
   </div>
 </dialog>
 
-<dialog id="appleNotesDialog" class="ocr-dialog" aria-labelledby="appleNotesTitle">
+<dialog id="appleNotesDialog" class="ocr-dialog apple-notes-dialog" aria-labelledby="appleNotesTitle">
   <h2 id="appleNotesTitle" data-icon="note">Import Apple Notes</h2>
-  <p class="muted">Import your Apple Notes as editable NoteComplete Markdown notes, keeping headings, checklists, highlights, tables, links, and folder structure.</p>
-  <div id="appleNotesLinkWrap" style="display:grid;gap:6px;margin:10px 0 8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-box);background:var(--chrome);" hidden>
-    <label for="appleNotesLinkInput" style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;" data-icon="link">Import from shared iCloud link</label>
-    <div style="display:flex;gap:6px;align-items:center;">
-      <input id="appleNotesLinkInput" type="url" placeholder="https://www.icloud.com/notes/…" spellcheck="false" autocomplete="off" style="flex:1;min-width:0;" />
+  <div id="appleNotesLinkWrap" class="apple-notes-link" hidden>
+    <label for="appleNotesLinkInput">Shared iCloud link</label>
+    <div class="apple-notes-link-row">
+      <input id="appleNotesLinkInput" type="url" aria-describedby="appleNotesLinkHelp" placeholder="https://www.icloud.com/notes/…" spellcheck="false" autocomplete="off" />
       <button id="appleNotesFromLink" type="button" class="primary" data-icon="import">Import link</button>
     </div>
-    <small class="muted">Paste any “Share Note → Copy Link” URL from iPhone, iPad, or Mac. Sign into iCloud once if prompted.</small>
+    <small id="appleNotesLinkHelp" class="muted">Paste a link from Apple Notes and sign in to iCloud if prompted.</small>
   </div>
-  <div style="display:grid;gap:8px;margin:8px 0 12px;">
-    <button id="appleNotesFromMac" type="button" class="export-item" data-icon="note" hidden><b>Import from Apple Notes on this Mac</b><small>Reads ~/Library/Group Containers/group.com.apple.notes/NoteStore.sqlite (read-only copy)</small></button>
-    <button id="appleNotesFromSqlite" type="button" class="export-item" data-icon="folder" hidden><b>Import NoteStore.sqlite database…</b><small>Pick a NoteStore.sqlite copied from a Mac or iOS backup (works on Linux, Windows &amp; macOS)</small></button>
-    <button id="appleNotesFromArchive" type="button" class="export-item" data-icon="import"><b>Import .zip or exported files (.md, .html, .txt)…</b><small>Works with iCloud Data &amp; Privacy Takeout, Exporter.app, or macOS Export as Markdown</small></button>
+  <section class="apple-notes-sources" aria-labelledby="appleNotesSourcesTitle">
+    <h3 id="appleNotesSourcesTitle">Import from a file or device</h3>
+    <button id="appleNotesFromMac" type="button" class="export-item" data-icon="note" hidden><b>Apple Notes on this Mac</b><small>Import notes from the local Apple Notes library</small></button>
+    <button id="appleNotesFromSqlite" type="button" class="export-item" data-icon="folder" hidden><b>Apple Notes database</b><small>Choose a NoteStore.sqlite file</small></button>
+    <button id="appleNotesFromArchive" type="button" class="export-item" data-icon="import"><b>Exported notes</b><small>Choose a ZIP archive or Markdown, HTML, or text files</small></button>
     <input id="appleNotesFileInput" type="file" accept=".zip,.md,.markdown,.html,.htm,.txt" multiple hidden />
-    <label class="ocr-skip" style="margin:4px 0 0;"><input id="appleNotesKeepFolders" type="checkbox" checked /> Organize imported notes into matching NoteComplete folders</label>
-  </div>
-  <p id="appleNotesStatus" class="muted" style="min-height:1.4em;margin:4px 0 8px;"></p>
+  </section>
+  <label class="ocr-skip"><input id="appleNotesKeepFolders" type="checkbox" checked /> Keep the Apple Notes folder structure</label>
+  <p id="appleNotesStatus" class="muted" role="status"></p>
   <div class="ocr-actions">
-    <button id="appleNotesOpenFirst" type="button" class="primary" hidden>Open first note</button>
-    <span class="spacer"></span>
     <button id="appleNotesClose" type="button">Close</button>
+    <button id="appleNotesOpenFirst" type="button" class="primary" hidden>Open first note</button>
   </div>
 </dialog>
 

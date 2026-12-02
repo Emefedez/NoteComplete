@@ -53,6 +53,7 @@ const GLYPHS = {
     <rect x="116" y="58" width="88" height="88" rx="10" fill="${accent}" fill-opacity="0.10"/>
     <path d="M148 88l-14 14 14 14M172 88l14 14-14 14M164 82l-8 40" stroke-width="4.5"/>
   </g>`,
+  link: (accent) => `<g transform="translate(104 46) scale(4.67)" fill="none" stroke="${accent}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l4-4a5 5 0 0 0-7-7L12 5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-4 4a5 5 0 0 0 7 7L12 19"/></g>`,
   html: (accent) => `<text x="160" y="114" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="800" fill="${accent}" text-anchor="middle">&lt;HTML/&gt;</text>`,
   archive: (accent) => `<g fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="106" y="60" width="108" height="24" rx="5" fill="${accent}" fill-opacity="0.18"/>
@@ -87,6 +88,10 @@ function describeCover(name) {
 
 export function inkNoteCoverSvg(pill = 'RNOTE', sub = 'Rnote note') {
   return coverSvg({ glyph: 'ink', bg: '#fdf2f8', card: '#ffffff', stroke: '#fbcfe8', accent: '#db2777', pill, sub });
+}
+
+export function webCoverSvg() {
+  return coverSvg({ glyph: 'link', bg: '#f0f9ff', card: '#ffffff', stroke: '#bae6fd', accent: '#0284c7', pill: 'WEB', sub: 'Hyperlink' });
 }
 
 export function fileCoverSvg(name) {

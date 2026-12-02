@@ -1,3 +1,8 @@
+## What's new in 2.0.94
+
+- Fixed the Apple Notes import dialog opening from the Import menu and from shared iCloud links. The dialog now uses the standard import controls and adapts to narrow windows.
+- Saved hyperlinks display a generic SVG thumbnail in the library, including links saved before this update.
+
 ## What's new in 2.0.93
 
 - **Import Apple Notes directly from pasted iCloud hyperlinks (`https://www.icloud.com/notes/…`).**
