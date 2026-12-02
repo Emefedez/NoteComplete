@@ -57,11 +57,13 @@ test('renderHtmlToPdfWithTapes writes HTML to a temp file, measures tapes, print
   assert.equal(new TextDecoder().decode(result.pdf), '%PDF-1.4\n%%EOF\n');
 });
 
-test('printHtmlToPrinter writes HTML to a temp file, opens the print dialog and cleans up', async () => {
+test('printHtmlToPrinter maps a visible, parented window before opening the print dialog and cleans up', async () => {
   let destroyed = false;
-  let loadedUrl = '', loadedHtml = '', printed = 0;
+  let loadedUrl = '', loadedHtml = '', printed = 0, options = null;
+  const owner = { isDestroyed() { return false; } };
   class FakeWindow {
-    constructor() {
+    constructor(opts) {
+      options = opts;
       this.webContents = {
         setWindowOpenHandler() {},
         on() {},
@@ -70,10 +72,16 @@ test('printHtmlToPrinter writes HTML to a temp file, opens the print dialog and 
       };
     }
     isDestroyed() { return destroyed; }
+    isVisible() { return true; }
     destroy() { destroyed = true; }
   }
-  await printHtmlToPrinter({ BrowserWindow: FakeWindow, html: '<html><body>Hi</body></html>' });
+  await printHtmlToPrinter({ BrowserWindow: FakeWindow, html: '<html><body>Hi</body></html>', parent: owner });
   assert.ok(destroyed);
+  // A mapped native window with the requesting window as its transient parent is what
+  // keeps GTK/Wayland from cancelling — or CHECK-crashing on — the print dialog.
+  assert.equal(options.show, true);
+  assert.equal(options.parent, owner);
+  assert.match(options.title, /Print/);
   assert.match(loadedUrl, /^file:.*notecomplete-print-.*\/print\.html$/);
   assert.equal(loadedHtml, '<html><body>Hi</body></html>');
   await assert.rejects(() => stat(new URL(loadedUrl)), { code: 'ENOENT' });

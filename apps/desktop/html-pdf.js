@@ -13,12 +13,25 @@ export const PAGINATE_AND_MEASURE_SCRIPT = `(() => {
   return { pageCount: pages.length, tapes };
 })()`;
 
-export async function printHtmlToPrinter({ BrowserWindow, html, timeoutMs = 25000 }) {
+export async function printHtmlToPrinter({ BrowserWindow, html, parent: owner = null, timeoutMs = 25000 }) {
   if (typeof BrowserWindow !== 'function') throw Error('Desktop printer unavailable.');
+  // GTK/Wayland need a native transient parent for the print dialog. Prefer the window
+  // that requested printing; fall back to the focused/only window when called directly.
+  const parent = (owner && typeof owner.isDestroyed === 'function' && !owner.isDestroyed())
+    ? owner
+    : (typeof BrowserWindow.getFocusedWindow === 'function'
+      ? (BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows?.()[0] || undefined)
+      : undefined);
   const win = new BrowserWindow({
-    show: false,
-    width: 794,
-    height: 1123,
+    // Printing from a hidden window trips an Electron/GTK CHECK and crashes the app on
+    // Linux. A mapped window with a real parent keeps the OS dialog alive until the user
+    // finishes with it.
+    show: true,
+    parent,
+    width: 840,
+    height: 920,
+    autoHideMenuBar: true,
+    title: 'Print — NoteComplete',
     useContentSize: true,
     backgroundColor: '#ffffff',
     webPreferences: {
@@ -42,8 +55,16 @@ export async function printHtmlToPrinter({ BrowserWindow, html, timeoutMs = 2500
     await writeFile(file, String(html || ''), 'utf8');
     await Promise.race([win.webContents.loadURL(pathToFileURL(file).href), loadTimeout]);
     clearTimeout(timer);
-    // Electron's webContents.print(options, callback) uses a callback and returns undefined;
-    // wrap it in a Promise so the window stays alive while the user interacts with the OS print dialog.
+    // Wait for the compositor to map the window before invoking the native dialog;
+    // on Wayland an unmapped surface makes GTK close (or CHECK-crash on) print().
+    if (typeof win.isVisible === 'function' && !win.isVisible()) {
+      await new Promise((resolve) => {
+        const done = () => { clearTimeout(showTimer); resolve(); };
+        const showTimer = setTimeout(done, 500);
+        win.once?.('show', done);
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
     await new Promise((resolve, reject) => {
       const ret = win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
         if (!success && failureReason && !/^cancell?ed$/i.test(String(failureReason))) {

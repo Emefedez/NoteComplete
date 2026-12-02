@@ -1,3 +1,8 @@
+## What's new in 2.0.84
+
+- **Fixed a crash when opening the native Print dialog (Linux/Wayland).** Printing from a hidden BrowserWindow trips a GTK/Electron CHECK and kills the app; on older builds the dialog closed as soon as it opened. `printHtmlToPrinter` now opens a mapped, visible print window parented to the window that requested printing, waits for the compositor, and keeps the window alive until the system print dialog finishes.
+- **Full prefab coverage for Reduced color (ink-saver) mode.** Added chromatic color detection (so dark slate arrowheads stay crisp), inline `style="fill:..."` support (R plots & Mermaid), and tailored ink-saving rules across all prefabs: Flowchart/UML/Graph boxes & nodes (white + corner color dot), Bar/Histogram/States/Timeline/R-math regions (distinct hatch/dot patterns at full opacity), Sticky notes (white body + colored corner fold), Textual analysis (underlines), and Truth tables.
+
 ## What's new in 2.0.83
 
 - **Fixed native Print menu (`File → Print…` / `Ctrl+P`).** `printHtmlToPrinter` now properly awaits Electron's `webContents.print(options, callback)` callback instead of destroying the print window immediately before the OS print dialog appears.

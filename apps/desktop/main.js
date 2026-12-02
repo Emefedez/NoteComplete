@@ -681,7 +681,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('files:read-sibling', guarded((_event, file, relative) => files.readSibling(file, relative)));
   ipcMain.handle('files:save-copy', guarded((_event, file, options) => files.saveCopy(file, options)));
   ipcMain.handle('files:render-html-pdf', guarded((_event, html) => renderHtmlToPdfWithTapes({ BrowserWindow, html })));
-  ipcMain.handle('files:print-html', guarded((_event, html) => printHtmlToPrinter({ BrowserWindow, html })));
+  ipcMain.handle('files:print-html', guarded((event, html) => printHtmlToPrinter({
+    BrowserWindow, html, parent: BrowserWindow.fromWebContents(event.sender),
+  })));
   ipcMain.handle('files:write-opened', guarded((_event, file, bytes) => files.writeOpened(file, bytes)));
   ipcMain.handle('files:save', guarded(async (event, defaultName, bytes, filters) => {
     const chosen = await dialog.showSaveDialog(windowOf(event.sender), {
