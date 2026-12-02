@@ -83,6 +83,53 @@ ${css}
 </style></head><body>${pages}</body></html>`;
 }
 
+export function pagesPreviewHtml(images, title = '') {
+  const css = images.map((_, i) => `@page p${i} { size: ${Math.round(images[i].widthPt || 595)}pt ${Math.round(images[i].heightPt || 842)}pt; margin: 5mm; }`).join('\n');
+  const pages = images.map((img, i) => `<div class="nc-print-section ink-page" data-nc-section="${i}" style="page:p${i}"><span class="ink-page-num">Page ${i + 1}</span><img src="${escapeAttr(img.src)}" alt="Page ${i + 1}" /></div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeAttr(title || 'Document')}</title><style>
+@page { margin: 5mm; }
+html, body { margin: 0; padding: 0; }
+.ink-page { page-break-after: always; break-after: page; text-align: center; }
+.ink-page:last-child { page-break-after: auto; break-after: auto; }
+.ink-page img { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; }
+.ink-page-num { display: none; }
+${css}
+</style><style id="nc-preview-only">
+@media screen {
+  html {
+    background: #dde1e8; height: 100%; overflow-y: auto; overflow-x: hidden;
+    scrollbar-gutter: stable; scrollbar-width: thin;
+    scrollbar-color: rgba(100, 110, 130, 0.45) transparent;
+  }
+  html::-webkit-scrollbar { width: 10px; height: 10px; }
+  html::-webkit-scrollbar-track { background: transparent; }
+  html::-webkit-scrollbar-thumb { background: rgba(100, 110, 130, 0.42); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  body { padding: 18px 16px 36px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .nc-print-section.ink-page {
+    position: relative; width: min(210mm, calc(100% - 16px)); background: #fff;
+    border-radius: 4px; padding: 8px; box-sizing: border-box;
+    border: 2px solid transparent; cursor: pointer;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14), 0 10px 26px rgba(15, 23, 42, 0.14);
+    transition: opacity 120ms ease, border-color 120ms ease, filter 120ms ease;
+  }
+  .nc-print-section.ink-page:hover { border-color: rgba(36, 93, 196, 0.55); }
+  .nc-print-section.ink-page[data-excluded="true"] { opacity: .32; filter: grayscale(1); }
+  .nc-print-section.ink-page[data-excluded="true"]::after {
+    content: "Excluded"; position: absolute; top: 12px; right: 12px; padding: 2px 9px;
+    border-radius: 999px; background: #6b7280; color: #fff; font: 600 11px/1.6 system-ui, sans-serif;
+  }
+  .ink-page-num {
+    display: inline-block; position: absolute; top: 12px; left: 12px; padding: 1px 8px;
+    border-radius: 999px; background: rgba(15, 23, 42, 0.65); color: #fff;
+    font: 600 11px/1.6 system-ui, sans-serif;
+  }
+}
+@media print {
+  .nc-print-section[data-excluded="true"], .ink-page-num { display: none !important; }
+}
+</style></head><body>${pages}</body></html>`;
+}
+
 export function pageExporter({
   pageCanvas,
   call,
@@ -111,13 +158,17 @@ export function pageExporter({
     const widthPt = canvas.width / scale / UNITS_PER_POINT, heightPt = canvas.height / scale / UNITS_PER_POINT;
     return { canvas, widthPt, heightPt };
   }
-  async function pdf() {
+  async function pdf(pageIndices = null) {
     const { pages, title } = documentInfo();
     if (!pages) return;
+    const indices = Array.isArray(pageIndices) && pageIndices.length
+      ? pageIndices.filter((i) => i >= 0 && i < pages)
+      : Array.from({ length: pages }, (_, i) => i);
+    if (!indices.length) return status('No pages selected to export.', true);
     const name = filename();
     const withMd = Boolean($?.('pdfWithMd')?.checked);
     let stopped = false;
-    const job = jobs.start('PDF', { pages, batches: 1, kind: 'export', cancel: () => { stopped = true; } });
+    const job = jobs.start('PDF', { pages: indices.length, batches: 1, kind: 'export', cancel: () => { stopped = true; } });
     try {
       const companion = withMd
         ? Promise.resolve().then(markdownPdfInfo).then(
@@ -126,12 +177,12 @@ export function pageExporter({
           )
         : null;
       const drawn = [];
-      for (let i = 0; i < pages && !stopped; i++) {
-        const { canvas, widthPt, heightPt } = await draw(i);
+      for (let k = 0; k < indices.length && !stopped; k++) {
+        const { canvas, widthPt, heightPt } = await draw(indices[k]);
         const bytes = new Uint8Array(await (await blobOf(canvas, 'image/jpeg', 0.88)).arrayBuffer());
         drawn.push({ bytes, widthPx: canvas.width, heightPx: canvas.height, widthPt, heightPt });
         canvas.width = canvas.height = 0;
-        job.prepared(i + 1);
+        job.prepared(k + 1);
       }
       if (stopped) return job.fail('PDF export stopped.');
       job.set(0.95, 'binding the PDF');
@@ -151,7 +202,7 @@ export function pageExporter({
           } else suffix = '. No Markdown or notes to accompany it';
         } catch (error) { suffix = `. Accompanying .md failed: ${error.message}`; }
       }
-      job.finish(`PDF exported: ${pages} page${pages === 1 ? '' : 's'}${suffix}.`);
+      job.finish(`PDF exported: ${indices.length} page${indices.length === 1 ? '' : 's'}${suffix}.`);
     } catch (error) {
       job.fail(error.message);
     }
@@ -265,15 +316,51 @@ export function pageExporter({
     if (box) box.checked = include;
     applyPreviewState();
   }
+  function collectTrimmableBlocks(frameDoc) {
+    const all = [...(frameDoc?.querySelectorAll?.(
+      '.nc-print-section h1, .nc-print-section h2, .nc-print-section h3, .nc-print-section h4, .nc-print-section h5, .nc-print-section h6, ' +
+      '.nc-print-section p, .nc-print-section li, .nc-print-section tbody > tr, .nc-print-section pre, ' +
+      '.nc-print-section blockquote, .nc-print-section figure, .nc-print-section .math-display, .nc-print-section hr'
+    ) || [])];
+    // Keep only leaf trimmables so clicking a list item or blockquote doesn't double-match nested <p>.
+    const set = new Set(all);
+    return all.filter((el) => {
+      let p = el.parentElement;
+      while (p) {
+        if (set.has(p)) return false;
+        p = p.parentElement;
+      }
+      return true;
+    });
+  }
+  function updateTrimRangePreview(frameDoc) {
+    const blocks = collectTrimmableBlocks(frameDoc);
+    const anchor = preview?.trimAnchor;
+    const hover = preview?.trimHover;
+    const hasRange = preview?.blockMode && anchor != null && hover != null;
+    const lo = hasRange ? Math.min(anchor, hover) : -1;
+    const hi = hasRange ? Math.max(anchor, hover) : -1;
+    blocks.forEach((blk, idx) => {
+      if (preview?.blockMode && anchor === idx) blk.dataset.trimAnchor = 'true';
+      else delete blk.dataset.trimAnchor;
+      if (hasRange && idx >= lo && idx <= hi && idx !== anchor) blk.dataset.trimPreview = 'true';
+      else delete blk.dataset.trimPreview;
+    });
+  }
+  function setElTextPreservingIcon(el, text) {
+    if (!el) return;
+    const textNode = [...(el.childNodes || [])].find((n) => n.nodeType === 3);
+    if (textNode) textNode.nodeValue = text;
+    else el.textContent = text;
+  }
   function applyPreviewState() {
     const frame = $('printFrame');
     let frameDoc = null;
     try { frameDoc = frame?.contentDocument || null; } catch { /* cross-origin preview */ }
     if (frameDoc?.body) {
-      frameDoc.body.classList?.toggle?.('nc-block-mode', Boolean(preview?.blockMode));
+      frameDoc.body.classList?.toggle?.('nc-block-mode', Boolean(preview?.blockMode && preview?.kind !== 'pages'));
     }
     const sections = frameDoc?.querySelectorAll?.('.nc-print-section') || [];
-    let excludedBlocksCount = 0;
     for (const el of sections) {
       const key = el.dataset.ncSection;
       el.dataset.excluded = String(previewExcluded().has(key === 'notes' ? 'notes' : Number(key)));
@@ -285,47 +372,83 @@ export function pageExporter({
           setPreviewSection(i, !previewExcluded().has(i));
         });
       }
-      const blocks = el.querySelectorAll?.(':scope > p, :scope > table, :scope > figure, :scope > pre, :scope > blockquote, :scope > ul, :scope > ol, :scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > .math-display') || [];
-      blocks.forEach((blk, bi) => {
-        const bKey = `${key}:${bi}`;
+    }
+    let excludedBlocksCount = 0;
+    if (preview?.kind !== 'pages') {
+      const blocks = collectTrimmableBlocks(frameDoc);
+      blocks.forEach((blk, idx) => {
         blk.classList?.add?.('nc-print-block');
-        const isEx = Boolean(preview?.excludedBlocks?.has(bKey));
+        blk.dataset.trimIdx = String(idx);
+        const isEx = Boolean(preview?.excludedBlocks?.has(idx));
         blk.dataset.excluded = String(isEx);
         if (isEx) excludedBlocksCount += 1;
         if (!blk.dataset.ncBlockBound) {
           blk.dataset.ncBlockBound = '1';
+          blk.addEventListener?.('mouseenter', () => {
+            if (!preview?.blockMode || preview.trimAnchor == null) return;
+            preview.trimHover = idx;
+            updateTrimRangePreview(frameDoc);
+          });
           blk.addEventListener?.('click', (ev) => {
             if (!preview?.blockMode) return;
             ev.stopPropagation();
-            if (preview.excludedBlocks.has(bKey)) preview.excludedBlocks.delete(bKey);
-            else preview.excludedBlocks.add(bKey);
+            if (preview.trimAnchor == null) {
+              preview.trimAnchor = idx;
+              preview.trimHover = idx;
+            } else if (preview.trimAnchor === idx) {
+              if (preview.excludedBlocks.has(idx)) preview.excludedBlocks.delete(idx);
+              else preview.excludedBlocks.add(idx);
+              preview.trimAnchor = null;
+              preview.trimHover = null;
+            } else {
+              const lo = Math.min(preview.trimAnchor, idx);
+              const hi = Math.max(preview.trimAnchor, idx);
+              const shouldExclude = !preview.excludedBlocks.has(preview.trimAnchor);
+              for (let k = lo; k <= hi; k += 1) {
+                if (shouldExclude) preview.excludedBlocks.add(k);
+                else preview.excludedBlocks.delete(k);
+              }
+              preview.trimAnchor = null;
+              preview.trimHover = null;
+            }
             applyPreviewState();
           });
         }
       });
+      updateTrimRangePreview(frameDoc);
     }
-    const pageEst = markPageBreaks();
     const count = preview?.sections?.length || 0;
     const kept = Math.max(0, count - [...previewExcluded()].filter((i) => i !== 'notes').length);
+    const pageEst = preview?.kind === 'pages' ? kept : markPageBreaks();
     if ($('printSectionCount')) $('printSectionCount').textContent = `${kept} / ${count}`;
     const pagePill = $('printPagePill');
     if (pagePill) {
       pagePill.hidden = !pageEst;
-      if (pageEst) pagePill.textContent = `~${pageEst} page${pageEst === 1 ? '' : 's'}`;
+      if (pageEst) {
+        pagePill.textContent = preview?.kind === 'pages'
+          ? `${pageEst} page${pageEst === 1 ? '' : 's'}`
+          : `~${pageEst} page${pageEst === 1 ? '' : 's'}`;
+      }
     }
     const modeHint = $('printModeHint');
     if (modeHint) {
-      const textNode = [...(modeHint.childNodes || [])].find((n) => n.nodeType === 3);
-      const hintText = preview?.blockMode
-        ? 'Trim blocks active: click any paragraph, table, figure or block to omit it'
-        : 'Click any section on the sheet to exclude it';
-      if (textNode) textNode.nodeValue = hintText;
-      else modeHint.textContent = hintText;
+      let hintText = 'Click any section on the sheet to exclude it';
+      if (preview?.kind === 'pages') {
+        hintText = 'Click any page on the sheet (or uncheck on the left) to exclude it';
+      } else if (preview?.blockMode) {
+        hintText = preview.trimAnchor != null
+          ? 'Start selected — click the end line/block to take out everything between them (or click start again for just one)'
+          : 'Trim passes: click a start line/block, then an end line/block to take out everything between them';
+      }
+      setElTextPreservingIcon(modeHint, hintText);
     }
     if ($('printStatus')) {
       const parts = [];
-      if (pageEst) parts.push(`~${pageEst} page${pageEst === 1 ? '' : 's'}`);
-      if (preview?.excluded.size) parts.push(`${preview.excluded.size} section${preview.excluded.size === 1 ? '' : 's'} excluded`);
+      if (pageEst) parts.push(`${preview?.kind === 'pages' ? '' : '~'}${pageEst} page${pageEst === 1 ? '' : 's'}`);
+      if (preview?.excluded.size) {
+        const unit = preview?.kind === 'pages' ? 'page' : 'section';
+        parts.push(`${preview.excluded.size} ${unit}${preview.excluded.size === 1 ? '' : 's'} excluded`);
+      }
       if (excludedBlocksCount) parts.push(`${excludedBlocksCount} block${excludedBlocksCount === 1 ? '' : 's'} trimmed`);
       if (preview?.reduced) parts.push('Reduced color');
       $('printStatus').textContent = parts.join(' · ');
@@ -381,6 +504,9 @@ export function pageExporter({
     for (const el of clone.querySelectorAll?.('.nc-page-guide') || []) el.remove();
     for (const el of clone.querySelectorAll?.('[data-nc-bound]') || []) el.removeAttribute('data-nc-bound');
     for (const el of clone.querySelectorAll?.('[data-nc-block-bound]') || []) el.removeAttribute('data-nc-block-bound');
+    for (const el of clone.querySelectorAll?.('[data-trim-anchor]') || []) el.removeAttribute('data-trim-anchor');
+    for (const el of clone.querySelectorAll?.('[data-trim-preview]') || []) el.removeAttribute('data-trim-preview');
+    for (const el of clone.querySelectorAll?.('[data-trim-idx]') || []) el.removeAttribute('data-trim-idx');
     clone.querySelector?.('body')?.classList?.remove?.('nc-block-mode');
     return `<!doctype html>${clone.outerHTML}`;
   }
@@ -443,10 +569,41 @@ export function pageExporter({
   async function openPrintDialog() {
     const dialog = $?.('printDialog');
     if (!dialog?.showModal || busy()) return printDocument();
-    // For page-based documents (with pages), skip preview and go straight to print
-    const { pages } = documentInfo();
-    if (pages > 0) return printDocument();
+    const { pages, title } = documentInfo();
     try {
+      if (pages > 0) {
+        status('Preparing print preview…');
+        const images = [];
+        for (let i = 0; i < pages; i++) {
+          const { canvas, widthPt, heightPt } = await draw(i);
+          images.push({ src: canvas.toDataURL('image/jpeg', 0.88), widthPt, heightPt });
+          canvas.width = canvas.height = 0;
+        }
+        const sections = images.map((_, i) => ({ index: i, title: `Page ${i + 1}` }));
+        preview = {
+          kind: 'pages',
+          title: title || filename(),
+          images,
+          sections,
+          html: pagesPreviewHtml(images, title || filename()),
+          reducedHtml: null,
+          excluded: new Set(),
+          excludedBlocks: new Set(),
+          blockMode: false,
+          trimAnchor: null,
+          trimHover: null,
+          reduced: false,
+        };
+        if ($('printMdTools')) $('printMdTools').hidden = true;
+        if ($('printMdSep')) $('printMdSep').hidden = true;
+        if ($('printLineWrap')) $('printLineWrap').hidden = true;
+        setElTextPreservingIcon($('printSectionsTitle'), 'Pages');
+        if ($('printDocName')) $('printDocName').textContent = String(title || filename());
+        populateSectionList(sections, false);
+        renderPreview();
+        dialog.showModal();
+        return;
+      }
       const raw = await markdownPdfInfo();
       const upToLine = readUpToLine();
       const limited = { ...raw, ...lineLimitTexts(raw, upToLine) };
@@ -455,14 +612,21 @@ export function pageExporter({
       const renderHtml = raw?.toHtml || toHtml || ((text) => call('markdownHtml', { text }));
       const args = { ...limited, toHtml: renderHtml, imageUrl: raw?.imageUrl || imageUrl, keepSource: false, sections, previewCss: true };
       preview = {
+        kind: 'markdown',
         raw, sections, upToLine,
         html: await buildHtml({ ...args, reducedColor: false }),
         reducedHtml: await buildHtml({ ...args, reducedColor: true }),
         excluded: new Set(excludedSections),
         excludedBlocks: new Set(),
         blockMode: false,
+        trimAnchor: null,
+        trimHover: null,
         reduced: readReducedColor(),
       };
+      if ($('printMdTools')) $('printMdTools').hidden = false;
+      if ($('printMdSep')) $('printMdSep').hidden = false;
+      if ($('printLineWrap')) $('printLineWrap').hidden = false;
+      setElTextPreservingIcon($('printSectionsTitle'), 'Sections');
       if ($('printDocName')) $('printDocName').textContent = String(raw?.title || filename());
       if ($('printInkToggle')) $('printInkToggle').setAttribute('aria-pressed', String(preview.reduced));
       if ($('printBlockToggle')) $('printBlockToggle').setAttribute('aria-pressed', 'false');
@@ -546,9 +710,19 @@ export function pageExporter({
         if ($('printReducedColor')) $('printReducedColor').checked = preview.reduced;
         renderPreview();
       };
+      $('printDialog').addEventListener?.('cancel', (ev) => {
+        if (preview?.trimAnchor != null) {
+          ev.preventDefault();
+          preview.trimAnchor = null;
+          preview.trimHover = null;
+          applyPreviewState();
+        }
+      });
       if ($('printBlockToggle')) $('printBlockToggle').onclick = () => {
         if (!preview) return;
         preview.blockMode = !preview.blockMode;
+        preview.trimAnchor = null;
+        preview.trimHover = null;
         $('printBlockToggle').setAttribute('aria-pressed', String(preview.blockMode));
         applyPreviewState();
       };
@@ -563,6 +737,8 @@ export function pageExporter({
         if (!preview) return;
         preview.excluded.clear();
         preview.excludedBlocks?.clear();
+        preview.trimAnchor = null;
+        preview.trimHover = null;
         for (const row of $('printSectionList')?.querySelectorAll?.('[data-section]') || []) {
           row.dataset.excluded = 'false';
           const box = row.querySelector?.('input[type="checkbox"]');
@@ -572,6 +748,8 @@ export function pageExporter({
       };
       if ($('printNoneSections')) $('printNoneSections').onclick = () => {
         if (!preview) return;
+        preview.trimAnchor = null;
+        preview.trimHover = null;
         for (const row of $('printSectionList')?.querySelectorAll?.('[data-section]') || []) {
           const key = row.dataset.section === 'notes' ? 'notes' : Number(row.dataset.section);
           preview.excluded.add(key);
@@ -582,6 +760,12 @@ export function pageExporter({
         applyPreviewState();
       };
       if ($('printDialogPdf')) $('printDialogPdf').onclick = () => {
+        if (preview?.kind === 'pages') {
+          const keptIndices = preview.images.map((_, i) => i).filter((i) => !preview.excluded.has(i));
+          $('printDialog').close();
+          if (!keptIndices.length) return status('No pages selected to export.', true);
+          return pdf(keptIndices);
+        }
         if (preview) {
           excludedSections = new Set(preview.excluded);
           excludedForKey = `${preview.raw?.title || ''}::${(preview.raw?.documentText || '').length}`;
@@ -591,6 +775,15 @@ export function pageExporter({
         markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false, reducedColor: Boolean(preview?.reduced), html });
       };
       if ($('printDialogGo')) $('printDialogGo').onclick = () => {
+        if (preview?.kind === 'pages') {
+          const keptImages = preview.images.filter((_, i) => !preview.excluded.has(i));
+          $('printDialog').close();
+          if (!keptImages.length) return status('No pages selected to print.', true);
+          status('Opening the print dialog…');
+          const html = pagesPrintHtml(keptImages, preview.title);
+          import('./markdown-pdf.js').then((m) => m.printStyledHtml(html, { doc })).catch((e) => status(e.message, true));
+          return;
+        }
         if (preview) {
           excludedSections = new Set(preview.excluded);
           excludedForKey = `${preview.raw?.title || ''}::${(preview.raw?.documentText || '').length}`;

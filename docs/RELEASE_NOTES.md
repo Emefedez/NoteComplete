@@ -1,3 +1,9 @@
+## What's new in 2.0.92
+
+- **Fixed cut-off Sections sidebar in Print Preview.** Removed the inherited `.deck-picker` `max-height: 32dvh` cap so the left sidebar fills the full height of the dialog, with cleaner alignment, accent checkboxes, and non-wrapping line-range badges.
+- **Two-click range trimming (multi-pass).** In **Trim blocks** mode, click a start line/block (paragraph, heading, list item, table row, code block, figure) and then an end line/block to take out everything between them (inclusive), with live hover range preview so you can quickly do multiple passes. Click the same block twice to toggle a single block, or press `Esc` to cancel an active start anchor.
+- **Unified Print Preview for normal notebooks & no bare helper window.** Printing page-based notebooks now opens the full **Print Preview** dialog (with per-page checkboxes, click-to-exclude sheets, **Save PDF…**, and **Print…**), and the Electron native print helper window is now frameless and zero-opacity (`opacity: 0`, `skipTaskbar: true`) so clicking **Print…** opens only the OS print dialog without flashing a bare preview window behind it.
+
 ## What's new in 2.0.91
 
 - **Reworked Print Preview GUI & fixed right-side scrollbar.**

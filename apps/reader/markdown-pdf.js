@@ -84,12 +84,22 @@ export const PRINT_PREVIEW_CSS = `
       content: "Excluded"; position: absolute; top: 6px; right: 6mm; padding: 1px 7px;
       border-radius: 999px; background: #6b7280; color: #fff; font: 10px/1.6 system-ui, sans-serif;
     }
-    /* Block-trim mode: click individual paragraphs, tables, figures, code or lists to omit them. */
+    /* Block-trim mode: click a start block/row, then an end block/row to take out everything between them (inclusive). */
     body.nc-block-mode .nc-print-section { cursor: default; }
     body.nc-block-mode .nc-print-section:hover { background: none; border-color: transparent; }
-    body.nc-block-mode .nc-print-block { position: relative; border-radius: 4px; outline: 1px solid transparent; cursor: pointer; }
-    body.nc-block-mode .nc-print-block:hover { outline: 1.5px dashed #d92d20; background: #fef2f255; }
-    .nc-print-block[data-excluded="true"] { opacity: .28; filter: grayscale(1); text-decoration: line-through; outline: 1px dashed #9ca3af; }
+    body.nc-block-mode .nc-print-block { position: relative; border-radius: 4px; outline: 1px solid transparent; cursor: crosshair; transition: background-color 90ms ease, outline-color 90ms ease; }
+    body.nc-block-mode .nc-print-block:hover { outline: 1.5px dashed #dc2626; background: rgba(254, 226, 226, 0.42); }
+    body.nc-block-mode .nc-print-block[data-trim-anchor="true"] { outline: 2px solid #dc2626 !important; background: rgba(254, 202, 202, 0.58) !important; }
+    body.nc-block-mode .nc-print-block[data-trim-anchor="true"]::before {
+      content: "Start — click end"; position: absolute; top: -18px; left: 0; z-index: 4;
+      padding: 1px 7px; border-radius: 999px; background: #dc2626; color: #fff;
+      font: 600 10px/1.5 system-ui, sans-serif; white-space: nowrap; pointer-events: none;
+    }
+    body.nc-block-mode .nc-print-block[data-trim-preview="true"] {
+      background: rgba(254, 202, 202, 0.36) !important;
+      outline: 1.5px dashed #dc2626 !important;
+    }
+    .nc-print-block[data-excluded="true"] { opacity: .26; filter: grayscale(1); text-decoration: line-through; outline: 1px dashed #9ca3af; }
     /* Page edges: the sheet is continuous, so show where each A4 page ends. */
     .nc-page-guide { position: absolute; left: 0; right: 0; border-top: 1px dashed #c9ced8; pointer-events: none; }
     .nc-page-guide::after {
@@ -100,6 +110,7 @@ export const PRINT_PREVIEW_CSS = `
   @media print {
     .nc-print-section { border: 0 !important; background: none !important; opacity: 1 !important; filter: none !important; margin: 0 !important; padding: 0 !important; }
     .nc-print-section[data-excluded="true"], .nc-print-block[data-excluded="true"] { display: none !important; }
+    .nc-print-block::before, .nc-print-section::after { display: none !important; }
     .nc-page-guide { display: none !important; }
   }
 `;

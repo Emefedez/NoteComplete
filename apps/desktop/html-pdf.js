@@ -24,12 +24,17 @@ export async function printHtmlToPrinter({ BrowserWindow, html, parent: owner = 
       : undefined);
   const win = new BrowserWindow({
     // Printing from a hidden window trips an Electron/GTK CHECK and crashes the app on
-    // Linux. A mapped window with a real parent keeps the OS dialog alive until the user
-    // finishes with it.
+    // Linux. A mapped, zero-opacity frameless surface parented to the requesting window
+    // keeps GTK/Wayland happy without flashing a bare preview window behind the OS dialog.
     show: true,
     parent,
-    width: 840,
-    height: 920,
+    width: 320,
+    height: 120,
+    frame: false,
+    opacity: 0,
+    skipTaskbar: true,
+    focusable: false,
+    resizable: false,
     autoHideMenuBar: true,
     title: 'Print — NoteComplete',
     useContentSize: true,

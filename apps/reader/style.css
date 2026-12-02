@@ -2141,7 +2141,7 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
 .print-line-field input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 .print-body {
   display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  grid-template-columns: minmax(270px, 330px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   flex: 1;
@@ -2195,40 +2195,49 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
   gap: 2px;
   flex: 1;
   min-height: 0;
+  max-height: none;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
-.print-section-list li { display: block; }
+.print-section-list li { display: block; flex: none; }
 .print-section-list label {
   display: flex;
   gap: 8px;
-  align-items: center;
-  padding: 7px 9px;
+  align-items: flex-start;
+  padding: 7px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   cursor: pointer;
-  font-size: 13px;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.38;
   overflow-wrap: anywhere;
   transition: background-color 110ms ease, border-color 110ms ease, opacity 110ms ease;
 }
-.print-section-list li[data-level="2"] label { padding-left: 18px; }
-.print-section-list li[data-level="3"] label { padding-left: 28px; font-size: 12.5px; }
-.print-section-list li[data-level="4"] label { padding-left: 36px; font-size: 12px; }
+.print-section-list input[type="checkbox"] {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.print-section-list li[data-level="2"] label { padding-left: 20px; }
+.print-section-list li[data-level="3"] label { padding-left: 30px; font-size: 12px; }
+.print-section-list li[data-level="4"] label { padding-left: 38px; font-size: 11.5px; }
 .print-section-list label > span { flex: 1; min-width: 0; }
 .print-section-list label > small {
   flex: none;
-  font-size: 11px;
+  margin-top: 1px;
+  font-size: 10.5px;
   color: var(--muted);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .print-section-list label:hover {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 32%, transparent);
 }
-.print-section-list li[data-excluded="true"] label { opacity: .48; text-decoration: line-through; }
+.print-section-list li[data-excluded="true"] label { opacity: .45; text-decoration: line-through; }
 .print-preview-pane {
   display: flex;
   flex-direction: column;
