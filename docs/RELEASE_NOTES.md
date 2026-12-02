@@ -1,3 +1,10 @@
+## What's new in 2.0.79
+
+- **Ultra PDF display quality.** Added an **Ultra** quality mode (4× resolution, 48 MP budget, full re-render on zoom) in **View → Display quality…** and **Setup wizard → Performance**, and fixed zoom sharpening when re-rendering on zoom or enlarging pages from narrower widths.
+- **Flowchart prefab.** Added an editable **Flowchart** diagram built on the visual UML editor with colored step cards (multi-line body), decisions, and start/end pills.
+- **Tables, plots, and R figures.** Wide Markdown tables wrap inline code cleanly without clipping their right border, Exam plot legends sit clear of the y-axis, and long R figure titles wrap instead of clipping.
+- **Generation guide.** Added PDF/print pagination guidance to keep tables and cohesive sections intact on one page whenever they fit.
+
 ## What's new in 2.0.78
 
 - **R code blocks.** A final assignment now shows its value, and explicit output prints once.

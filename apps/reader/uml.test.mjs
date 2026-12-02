@@ -442,3 +442,18 @@ test('a class tells its name from each attribute and operation line', async () =
   assert.deepEqual(compartmentAt(e, [x + w / 2, op[1] + op[3] / 2]), { part: 'operations', list: 'operation', index: 0 });
   assert.equal(compartmentAt(e, [x - 5, y + 10]), null);
 });
+
+test('flowcharts: colored step cards with multiline body, decisions and terminals, no UML badge', () => {
+  const m = starterModel('flowchart');
+  assert.equal(m.badge, false);
+  assert.equal(umlName(m), 'Flowchart');
+  const tall = makeElement('flowCard', [0, 0], { name: 'Check traps', props: { body: 'Line 1\nLine 2\nLine 3\nLine 4\nLine 5', color: '#dc2626' } });
+  assert.ok(fitBounds(tall)[3] > tall.bounds[3], 'tall body grows card height');
+  const dec = makeElement('flowDecision', [240, 0], { name: 'Continuous?' });
+  const term = makeElement('flowTerminal', [420, 0], { name: 'Done', props: { color: '#059669' } });
+  m.elements.push(tall, dec, term);
+  const { svg } = renderUml(m);
+  assert.ok(!svg.includes('uml-badge'));
+  assert.ok(svg.includes('stroke="#2563eb"') && svg.includes('stroke="#dc2626"') && svg.includes('stroke="#059669"'));
+  assert.ok(svg.includes('Line 5') && svg.includes('Continuous?') && svg.includes('Done'));
+});

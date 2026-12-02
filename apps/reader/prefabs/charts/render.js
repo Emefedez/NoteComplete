@@ -392,9 +392,10 @@ function arrowHeadPoly(x1, y1, x2, y2, size = 7, color = '#0f172a') {
 }
 
 function renderPlotSvg(spec, { forMcp = false } = {}) {
+  const hasLegend = !spec.blank && (spec.functions || []).some((fn) => fn.label);
   const W = 540;
-  const H = 270;
-  const pad = { left: 48, right: 24, top: spec.title ? 30 : 18, bottom: 38 };
+  const H = hasLegend ? 288 : 270;
+  const pad = { left: 48, right: 24, top: (spec.title ? 30 : 18) + (hasLegend ? 18 : 0), bottom: 38 };
   const pw = W - pad.left - pad.right;
   const ph = H - pad.top - pad.bottom;
   const fs = forMcp ? 13 : 10.5;
@@ -518,17 +519,22 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
     const fill = pt.open ? '#ffffff' : escapeHtml(pt.color);
     els.push(`<circle cx="${px}" cy="${py}" r="4" fill="${fill}" stroke="${escapeHtml(pt.color)}" stroke-width="2"/>`);
     if (pt.label) {
-      els.push(`<text x="${(Number(px) + 6).toFixed(1)}" y="${(Number(py) - 6).toFixed(1)}" font-size="${fs - 0.5}" font-weight="600" fill="#0f172a">${escapeHtml(pt.label)}</text>`);
+      const rightEdge = Number(px) > pad.left + pw - 72;
+      const topEdge = Number(py) < pad.top + 16;
+      const tx = (Number(px) + (rightEdge ? -6 : 6)).toFixed(1);
+      const ty = (Number(py) + (topEdge ? 14 : -6)).toFixed(1);
+      const anchor = rightEdge ? ' text-anchor="end"' : '';
+      els.push(`<text x="${tx}" y="${ty}" font-size="${fs - 0.5}" font-weight="600"${anchor} fill="#0f172a">${escapeHtml(pt.label)}</text>`);
     }
   }
 
   if (legendItems.length) {
-    let lx = pad.left + 8;
-    const ly = pad.top + 12;
+    let lx = pad.left + 4;
+    const ly = spec.title ? 34 : 15;
     for (const item of legendItems.slice(0, 4)) {
       els.push(`<line x1="${lx}" y1="${ly - 3}" x2="${lx + 14}" y2="${ly - 3}" stroke="${escapeHtml(item.color)}" stroke-width="2.4"/>`);
       els.push(`<text x="${lx + 18}" y="${ly}" font-size="${fs - 1}" font-weight="600" fill="#0f172a">${escapeHtml(item.label)}</text>`);
-      lx += Math.min(130, 32 + item.label.length * 6.5);
+      lx += Math.min(160, 32 + item.label.length * 6.5);
     }
   }
 

@@ -1,10 +1,10 @@
-import { backgroundPlacement } from "./pdf-background.js";
+import { backgroundPlacement, rasterTarget } from "./pdf-background.js";
 
 export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
   const DETAIL_PAUSE_MS = 90, DETAIL_PAN_MS = 350, DETAIL_MARGIN = 0.15;
   let detailTimer = 0, detailDue = 0, detailBusy = false, detailAgain = false;
   const rasterWidthFor = (width, viewportWidth) =>
-    (app.zoomDetail ? Math.min(width, Math.max(1, viewportWidth ?? $("viewport").clientWidth)) : width);
+    (app.zoomDetail && !app.zoomRaster ? Math.min(width, Math.max(1, viewportWidth ?? $("viewport").clientWidth)) : width);
   const ZOOM_DETAIL_PAUSE_MS = 220;
   let zoomHoldUntil = 0;
   function scheduleDetail(pause = DETAIL_PAUSE_MS) {
@@ -59,8 +59,11 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const background = p.view?.pdf_background, render = p.render;
     if (!background || !render || p.loading || !p.pdfReady) return;
     const width = p.el.clientWidth;
-    if (width <= rasterWidthFor(width) * 1.05) return dropDetail(p);
     const place = backgroundPlacement(background, p.size);
+    const targetWidth = rasterWidthFor(width);
+    const renderedWidth = p.rasterWidth > 0 ? Math.min(p.rasterWidth, targetWidth) : targetWidth;
+    const capped = rasterTarget({ width: place.width, height: place.height }, renderedWidth * place.share, globalThis.devicePixelRatio || 1, app.displayQuality).capped;
+    if (width <= renderedWidth * 1.05 && !capped) return dropDetail(p);
     const r = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
     const kx = r.width / p.size[0], ky = r.height / p.size[1];
     const pdf = { left: r.left + place.x * kx, top: r.top + place.y * ky, width: place.width * kx, height: place.height * ky };

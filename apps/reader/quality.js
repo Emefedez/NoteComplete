@@ -2,11 +2,13 @@ export const presets = {
   performance: { scale: 1, megapixels: 4, contrast: 100, brightness: 100, preloadPages: 1, keptPages: 0 },
   balanced: { scale: 2, megapixels: 12, contrast: 100, brightness: 100, preloadPages: 2, keptPages: 0 },
   sharp: { scale: 3, megapixels: 20, contrast: 105, brightness: 100, preloadPages: 4, keptPages: 0 },
+  ultra: { scale: 4, megapixels: 48, contrast: 105, brightness: 100, preloadPages: 4, keptPages: 2 },
 };
+export const presetRasterOnZoom = (name) => name === "ultra";
 export function normalizeQuality(value = {}) {
   const limits = {
-    scale: [1, 3],
-    megapixels: [4, 24],
+    scale: [1, 4],
+    megapixels: [4, 48],
     contrast: [75, 150],
     brightness: [75, 125],
     preloadPages: [0, 20],
@@ -80,14 +82,20 @@ export function qualitySettings(onApply) {
       if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = false;
     };
   }
-  for (const button of dialog.querySelectorAll("[data-preset]")) button.onclick = () => fill(presets[button.dataset.preset]);
+  for (const button of dialog.querySelectorAll("[data-preset]")) button.onclick = () => {
+    const name = button.dataset.preset;
+    fill(presets[name]);
+    if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = presetRasterOnZoom(name);
+    if (name === "ultra" && form.elements.zoomDetail) form.elements.zoomDetail.checked = true;
+  };
   form.oninput = update;
   function save(next, nextDetail, nextRaster = rasterOnZoom) {
-    const rasterChanged = next.scale !== current.scale || next.megapixels !== current.megapixels || nextDetail !== detail;
+    const rasterOn = nextRaster === true;
+    const rasterChanged = next.scale !== current.scale || next.megapixels !== current.megapixels || nextDetail !== detail || rasterOn !== rasterOnZoom;
     const preloadChanged = next.preloadPages !== current.preloadPages || next.keptPages !== current.keptPages;
     current = next;
     detail = nextDetail;
-    rasterOnZoom = nextRaster === true;
+    rasterOnZoom = rasterOn;
     try {
       localStorage.setItem(storageKey, JSON.stringify(current));
       localStorage.setItem(detailKey, detail ? "1" : "0");

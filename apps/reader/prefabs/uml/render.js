@@ -21,6 +21,7 @@ export const name = (spec) => umlName(spec);
 export function prefabs() {
   return [
     { id: 'tree', group: 'diagram', label: 'Tree or node graph', hint: 'Nodes and arrows: trees, automata, graphs. Drag from a node to connect or grow it', icon: 'share', spec: starterModel('graph') },
+    { id: 'flowchart', group: 'diagram', label: 'Flowchart', hint: 'Colored step cards, decisions and arrows: opens the visual diagram editor', icon: 'share', spec: starterModel('flowchart') },
     ...Object.entries(DIAGRAMS).filter(([, d]) => !d.notUml).map(([diagram, d]) => ({
       id: `uml-${diagram}`,
       group: 'diagram',

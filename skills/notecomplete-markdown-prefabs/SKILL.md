@@ -10,7 +10,7 @@ Use this workflow when creating Markdown documents or inserting NoteComplete pre
 ## Creating a new Markdown document with prefabs (`create_markdown`)
 
 1. Draft clean Markdown with `<!-- PREFAB:key -->` placeholders where each visual figure belongs (e.g. `<!-- PREFAB:schedule -->`, `<!-- PREFAB:uml -->`).
-2. Build the `prefabs` JSON object mapping each `key` to its NoteComplete prefab spec (see `add_prefab`'s tool schema for exact spec shapes: `states`, `timeline`, `histogram`, `bar`, `plot`, `uml`, `truthtable`, `numberline`, `algorithms`, `r-math`, `textual-analysis`, `hanzi`, `stickynote`). For `r_figure` (`r-math`), pre-run the R plot with `Rscript` and attach `cache.svg` so the figure renders immediately instead of showing a placeholder preview.
+2. Build the `prefabs` JSON object mapping each `key` to its NoteComplete prefab spec (see `add_prefab`'s tool schema for exact spec shapes: `states`, `timeline`, `histogram`, `bar`, `plot`, `uml` — including `diagram: "flowchart"` with `flowCard`, `flowDecision`, `flowTerminal` — `truthtable`, `numberline`, `algorithms`, `r-math`, `textual-analysis`, `hanzi`, `stickynote`). For `r_figure` (`r-math`), pre-run the R plot with `Rscript` and attach `cache.svg` so the figure renders immediately instead of showing a placeholder preview.
 3. Call `create_markdown(title, markdown, prefabs)` once.
    - NoteComplete renders every prefab to an SVG data URI carrying `data-nc-prefab-spec`, so the user can **double-click any prefab in NoteComplete** (or right-click → **Edit prefab…** in Euro-Office) to edit it natively.
    - When adding prefabs to a notebook canvas (`target: "page"`), write to `.nfedit` (not `.noteful`, which flattens prefabs into static images).
@@ -28,3 +28,11 @@ Use this workflow when creating Markdown documents or inserting NoteComplete pre
   - `.pptx` / `.odp`: pass `page: N` to target a specific slide (defaults to the last slide).
 - **HTML (`.html`, `.htm`)**:
   - Embeds `<figure class="nc-prefab">` with the editable SVG data URI.
+
+## Pagination & layout guidelines (PDF / print)
+
+- **Do not split tables or sections across pages.** Keep every table and each cohesive section/exercise together on a single page whenever it fits:
+  - Apply `break-inside: avoid; page-break-inside: avoid;` to `table`, figures, callouts, and logical section/exercise blocks, and `break-after: avoid; page-break-after: avoid;` to headings (`h1`–`h4`).
+  - Start new major parts or long sections on a fresh page (`page-break-before: always`) rather than leaving a heading or the first two rows of a table stranded at the bottom of a page.
+  - Only let a table span pages if it is taller than a full page (with `thead { display: table-header-group; }` and `tr { break-inside: avoid; }`).
+- **Keep wide tables inside the page margins.** Set `width: 100%; max-width: 100%;` on `table` and `overflow-wrap: anywhere; word-break: break-word;` on `th code, td code` so long code expressions wrap cleanly and all four borders stay visible.

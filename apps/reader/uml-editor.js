@@ -1434,6 +1434,11 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
       inp.oninput = () => set(inp.value === '' ? null : Number(inp.value));
       return field(label, inp);
     }
+    if (kindOf === 'longText') {
+      const area = make('textarea', { rows: 3, value: obj[key] ?? '' });
+      area.oninput = () => set(area.value);
+      return field(label, area, true);
+    }
     if (kindOf && typeof kindOf === 'object' && kindOf.list) {
       const list = kindOf.list, def = LISTS[list];
       const area = make('textarea', { rows: Math.max(2, Math.min(10, (obj[key] || []).length + 1)), spellcheck: false, value: (obj[key] || []).map((r) => formatLine(list, r)).join('\n'), placeholder: `One per line, e.g. ${def.example}` });

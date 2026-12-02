@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { presets, presetOf } from './quality.js';
+import { presets, presetOf, presetRasterOnZoom } from './quality.js';
 import { LOCAL_ID, LOCAL_LABEL } from './local-ai.js';
 import { moduleButton, registerBuiltInModules, showsSettings } from './setup-modules.js';
 import { describe as describeAgentTool, AI_FORMAT_OPTIONS, readAiFormat, syncAiFormat, writeAiFormat } from './agents.js';
@@ -183,16 +183,26 @@ export function buildSteps(env) {
         const { quality } = s.quality.get();
         const suggested = suggestedPreset(env.mobile);
         const current = presetOf(quality);
+        const detailToggle = toggle({ get: () => s.quality.get().detail, set: (on) => s.quality.set(s.quality.get().quality, on, s.quality.get().rasterOnZoom) }, 'Fast zoom sharpening',
+          'Zoomed PDF pages sharpen sooner by drawing only what is on screen.');
+        const rasterToggle = toggle({ get: () => !!s.quality.get().rasterOnZoom, set: (on) => s.quality.set(s.quality.get().quality, s.quality.get().detail, on) }, 'Re-render PDF pages on zoom',
+          'Sharper at high zoom, but much slower. Off: the existing page image is scaled and only the visible part is sharpened.');
         body.append(choiceGrid([
           { value: 'performance', title: 'Performance', sub: 'Quickest pages, least memory', badge: suggested === 'performance' ? 'Suggested' : '' },
           { value: 'balanced', title: 'Balanced', sub: 'Sharp text at a normal cost', badge: suggested === 'balanced' ? 'Suggested' : '' },
           { value: 'sharp', title: 'Sharp', sub: 'Most detail, for big screens' },
-        ], current, (v) => s.quality.set(presets[v], s.quality.get().detail, s.quality.get().rasterOnZoom)));
+          { value: 'ultra', title: 'Ultra', sub: 'Always crisp on zoom, highest memory' },
+        ], current, (v) => {
+          const rasterOn = presetRasterOnZoom(v);
+          const detailOn = v === 'ultra' ? true : s.quality.get().detail;
+          s.quality.set(presets[v], detailOn, rasterOn);
+          const detailInput = detailToggle.querySelector('input');
+          const rasterInput = rasterToggle.querySelector('input');
+          if (detailInput) detailInput.checked = detailOn;
+          if (rasterInput) rasterInput.checked = rasterOn;
+        }, 2));
         if (!current) body.append(make('p', { className: 'wizard-hint', textContent: 'Now: your own settings from Display quality…. Picking a preset replaces them.' }));
-        body.append(toggle({ get: () => s.quality.get().detail, set: (on) => s.quality.set(s.quality.get().quality, on, s.quality.get().rasterOnZoom) }, 'Fast zoom sharpening',
-          'Zoomed PDF pages sharpen sooner by drawing only what is on screen.'));
-        body.append(toggle({ get: () => !!s.quality.get().rasterOnZoom, set: (on) => s.quality.set(s.quality.get().quality, s.quality.get().detail, on) }, 'Re-render PDF pages on zoom',
-          'Sharper at high zoom, but much slower. Off: the existing page image is scaled and only the visible part is sharpened.'));
+        body.append(detailToggle, rasterToggle);
       },
     },
     {

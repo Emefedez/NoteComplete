@@ -38,10 +38,12 @@ export function rasterTarget(original, cssWidth, pixelRatio = globalThis.deviceP
     maxPixels / Math.max(original.width, original.height),
     Math.sqrt((prefs?.megapixels ?? 12) * 1_000_000 / (original.width * original.height)),
   );
+  const width = Math.min(requestedWidth, Math.ceil(original.width * scale));
   return {
     scale,
-    width: Math.min(requestedWidth, Math.ceil(original.width * scale)),
+    width,
     height: Math.ceil(original.height * scale),
+    capped: width < requestedWidth * 0.95,
   };
 }
 

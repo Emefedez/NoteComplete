@@ -1506,6 +1506,7 @@ const { ZOOM_DETAIL_PAUSE_MS, dropDetail, pdfImage, rasterWidthFor, scheduleDeta
     get panels() { return panels; },
     get pinch() { return pinch; },
     get zoomDetail() { return zoomDetail; },
+    get zoomRaster() { return zoomRaster; },
   },
 });
 let tapeMode = "note";

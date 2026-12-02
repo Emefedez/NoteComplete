@@ -2612,7 +2612,8 @@ body.bar-compact .tab { height: 22px; }
 .notes-render pre { padding: 10px; border-radius: 8px; background: var(--chrome); overflow: auto; }
 .notes-render blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
 .notes-render table { border-collapse: collapse; }
-.notes-render th, .notes-render td { padding: 4px 8px; border: 1px solid var(--line); }
+.notes-render th, .notes-render td { padding: 4px 8px; border: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; }
+.notes-render th code, .notes-render td code { overflow-wrap: anywhere; word-break: break-word; }
 .notes-render .md-merged-table :is(th, td)[rowspan] { vertical-align: middle; }
 .notes-render .tf-wrap { margin: 1em 0; }
 .notes-render .tf-wrap > table { margin: 0; }
@@ -3620,7 +3621,7 @@ body.tools-hidden #toolbar .segmented, body.tools-hidden #toolOptions, body.tool
 .notes-render pre { white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; }
 .notes-render pre code { white-space: inherit; overflow-wrap: inherit; padding: 0; background: none; }
 .notes-render code { overflow-wrap: break-word; }
-.notes-render table { display: block; max-width: 100%; overflow-x: auto; }
+.notes-render table { display: block; width: fit-content; max-width: 100%; box-sizing: border-box; padding-right: 1px; overflow-x: auto; }
 @media screen {
   @supports (animation-timeline: scroll(self inline)) {
     .notes-render table {

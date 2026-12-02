@@ -21,8 +21,9 @@ export const MARKDOWN_PRINT_CSS = `
   pre { padding: 8px; border-radius: 5px; background: #f4f5f7; white-space: pre-wrap; overflow-wrap: anywhere; }
   code { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: .92em; }
   :not(pre) > code { padding: 1px 3px; border-radius: 3px; background: #f4f5f7; }
-  table { border-collapse: collapse; margin: .6em 0; }
-  th, td { border: 1px solid #aaa; padding: 4px 7px; text-align: left; }
+  table { width: 100%; max-width: 100%; border-collapse: collapse; margin: .6em 0; }
+  th, td { border: 1px solid #aaa; padding: 4px 7px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+  th code, td code { overflow-wrap: anywhere; word-break: break-word; }
   blockquote { padding-left: 10px; border-left: 3px solid #ccc; color: #555; }
   img { max-width: 100%; }
   ruby rt { font-size: .6em; }

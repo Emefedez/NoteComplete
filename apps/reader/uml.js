@@ -10,6 +10,7 @@ export const DIAGRAMS = {
   activity: { label: 'Activity diagram', elements: ['action', 'initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'objectNode', 'inputPin', 'outputPin', 'partition', 'region', 'note'], connectors: ['controlFlow', 'objectFlow', 'anchor'], vp: 'ActivityDiagram' },
   sequence: { label: 'Sequence diagram', elements: ['lifeline', 'actorLifeline', 'activation', 'fragment', 'note'], connectors: ['syncMessage', 'asyncMessage', 'replyMessage', 'createMessage', 'anchor'], vp: 'InteractionDiagram' },
   graph: { label: 'Node graph', notUml: true, elements: ['node', 'boxNode', 'note'], connectors: ['edge', 'line', 'anchor'], vp: null },
+  flowchart: { label: 'Flowchart', notUml: true, elements: ['flowCard', 'flowDecision', 'flowTerminal', 'note'], connectors: ['edge', 'line', 'anchor'], vp: null },
 };
 DIAGRAMS.full = {
   label: 'Full editor (every element)',
@@ -69,6 +70,9 @@ export const ELEMENTS = {
   fragment: { label: 'Combined fragment', shape: 'fragment', size: [300, 120], fields: { operator: 'operator', guard: 'text' }, vp: { element: 'CombinedFragment' }, xmi: { type: 'uml:CombinedFragment' } },
   node: { label: 'Node', shape: 'node', size: [48, 48], fields: { start: 'bool', accepting: 'bool' }, vp: { element: 'NCNode' }, xmi: { type: 'nc:Node' } },
   boxNode: { label: 'Box node', shape: 'rounded', size: [110, 44], fields: {}, vp: { element: 'NCBoxNode' }, xmi: { type: 'nc:BoxNode' } },
+  flowCard: { label: 'Step card', shape: 'card', size: [180, 74], fields: { body: 'longText' }, vp: { element: 'NCFlowCard' }, xmi: { type: 'nc:FlowCard' } },
+  flowDecision: { label: 'Decision', shape: 'flowDiamond', size: [130, 72], fields: {}, vp: { element: 'NCFlowDecision' }, xmi: { type: 'nc:FlowDecision' } },
+  flowTerminal: { label: 'Start / End', shape: 'pill', size: [140, 44], fields: {}, vp: { element: 'NCFlowTerminal' }, xmi: { type: 'nc:FlowTerminal' } },
   note: { label: 'Note', shape: 'note', size: [160, 70], fields: {}, longName: true, vp: { element: 'NOTE' }, xmi: { type: 'uml:Comment' } },
 };
 
@@ -345,6 +349,16 @@ export function starterModel(diagram = 'class') {
     const [r, a, b, c, d] = ['10', '5', '15', '3', '7'].map((name) => el('node', 0, 0, { name }));
     link('line', r, a); link('line', r, b); link('line', a, c); link('line', a, d);
     treeLayout(m);
+  } else if (diagram === 'flowchart') {
+    const s1 = el('flowCard', 20, 20, { name: '1. Input & Check', props: { body: 'Load data\nVerify types', color: '#2563eb' } });
+    const s2 = el('flowCard', 230, 20, { name: '2. Transform', props: { body: 'Clean values\nDerive variables', color: '#059669' } });
+    const s3 = el('flowCard', 440, 20, { name: '3. Choose Method', props: { body: 'Branch by case\nRun analysis', color: '#d97706' } });
+    const b1 = el('flowCard', 110, 140, { name: 'Option A', props: { body: '• Step one\n• Step two', color: '#64748b' } });
+    const b2 = el('flowCard', 360, 140, { name: 'Option B', props: { body: '• Alternate path\n• Verify result', color: '#dc2626' } });
+    link('edge', s1, s2);
+    link('edge', s2, s3);
+    link('edge', s3, b1);
+    link('edge', s3, b2);
   } else if (diagram === 'sequence') {
     const u = el('actorLifeline', 20, 20, { name: 'Member', bounds: [20, 20, 80, 260] });
     const a = el('lifeline', 160, 20, { name: ':Library', bounds: [160, 20, 120, 260] });
@@ -501,6 +515,18 @@ function fitRaw(e) {
   } else if (def?.shape === 'node') {
     const need = textWidth(e.name, FONT, nameStyleOf(e)) + 14;
     if (need > w) { w = need; h = Math.max(h, Math.min(need, h * 1.4)); }
+  } else if (def?.shape === 'card') {
+    const titleLs = wrap(e.name, w - 2 * PAD);
+    const bodyText = String(e.props?.body || '').trim();
+    const bodyLs = bodyText ? wrap(bodyText, w - 2 * PAD, FONT - 1.5) : [];
+    const needH = PAD + titleLs.length * LINE + (bodyLs.length ? 4 + bodyLs.length * (LINE - 2) : 0) + PAD;
+    h = Math.max(h, needH);
+  } else if (def?.shape === 'flowDiamond') {
+    const ls = wrap(e.name, Math.max(40, w * 0.62));
+    h = Math.max(h, ls.length * LINE + 26);
+  } else if (def?.shape === 'pill') {
+    const ls = wrap(e.name, w - 2 * PAD - 8);
+    h = Math.max(h, ls.length * LINE + 2 * PAD);
   } else if (def?.shape === 'ellipse' || def?.shape === 'rounded' || def?.shape === 'note' || def?.shape === 'box') {
     const tight = def.shape === 'rounded' || def.shape === 'box';
     const ls = wrap(e.name, w - (tight ? PAD : 2 * PAD) - (def.shape === 'ellipse' ? 20 : 0));
@@ -518,7 +544,7 @@ function clip(e, b, toward) {
     const t = 1 / Math.sqrt((dx * dx) / ((w / 2) ** 2) + (dy * dy) / ((h / 2) ** 2));
     return [cx + dx * t, cy + dy * t];
   }
-  if (shape === 'diamond') {
+  if (shape === 'diamond' || shape === 'flowDiamond') {
     const t = 1 / (Math.abs(dx) / (w / 2) + Math.abs(dy) / (h / 2));
     return [cx + dx * t, cy + dy * t];
   }
@@ -616,6 +642,33 @@ const SHAPES = {
   rounded(e, [x, y, w, h]) {
     const ls = wrap(e.name, w - PAD);
     return `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(Math.min(16, h / 2))}" fill="${FILL}" stroke="${INK}" stroke-width="1.3"/>` + lines(ls, x + w / 2, y + h / 2 - ((ls.length - 1) * LINE) / 2 + 4.5, styled({}, nameStyleOf(e)));
+  },
+  card(e, [x, y, w, h]) {
+    const titleLs = wrap(e.name, w - 2 * PAD);
+    const bodyText = String(e.props?.body || '').trim();
+    const bodyLs = bodyText ? wrap(bodyText, w - 2 * PAD, FONT - 1.5) : [];
+    const bodyStep = LINE - 2;
+    const totalH = titleLs.length * LINE + (bodyLs.length ? 4 + bodyLs.length * bodyStep : 0);
+    const startY = y + (h - totalH) / 2 + FONT - 1;
+    const titleColor = itemColor(e) || INK;
+    let out = `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="10" fill="${FILL}" stroke="${INK}" stroke-width="1.6"/>`;
+    out += lines(titleLs, x + w / 2, startY, styled({ weight: 'bold', fill: titleColor }, nameStyleOf(e)));
+    if (bodyLs.length) {
+      const by = startY + (titleLs.length - 1) * LINE + 4 + bodyStep;
+      out += bodyLs.map((s, i) => text(x + w / 2, by + i * bodyStep, s, { size: FONT - 1.5, fill: MUTED })).join('');
+    }
+    return out;
+  },
+  flowDiamond(e, [x, y, w, h]) {
+    const cx = x + w / 2, cy = y + h / 2;
+    const ls = wrap(e.name, Math.max(40, w * 0.62));
+    const titleColor = itemColor(e) || INK;
+    return `<path d="M${n(cx)} ${n(y)}L${n(x + w)} ${n(cy)}L${n(cx)} ${n(y + h)}L${n(x)} ${n(cy)}Z" fill="${FILL}" stroke="${INK}" stroke-width="1.5"/>` + lines(ls, cx, cy - ((ls.length - 1) * LINE) / 2 + 4, styled({ weight: 'bold', fill: titleColor }, nameStyleOf(e)));
+  },
+  pill(e, [x, y, w, h]) {
+    const ls = wrap(e.name, w - 2 * PAD - 8);
+    const titleColor = itemColor(e) || INK;
+    return `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(h / 2)}" fill="${FILL}" stroke="${INK}" stroke-width="1.6"/>` + lines(ls, x + w / 2, y + h / 2 - ((ls.length - 1) * LINE) / 2 + 4.5, styled({ weight: 'bold', fill: titleColor }, nameStyleOf(e)));
   },
   box(e, [x, y, w, h]) {
     const ls = wrap(e.name, w - PAD);
@@ -970,6 +1023,9 @@ export const SHAPE_ICONS = {
   diamond: 'M12 3l9 9-9 9-9-9Z',
   bar: 'M3 10.5h18v3H3z',
   rounded: 'M7 6h10a5 5 0 0 1 0 12H7A5 5 0 0 1 7 6Z',
+  card: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h7M7 16h9',
+  flowDiamond: 'M12 3l9 9-9 9-9-9ZM8.5 12h7',
+  pill: 'M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6Z',
   box: 'M4 7h16v10H4z',
   lane: 'M4 3h16v18H4zM4 7h16M12 3v18',
   lifeline: 'M6 3h12v6H6zM12 9v12',

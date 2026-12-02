@@ -56,13 +56,30 @@ export function normalize(raw = {}) {
   };
 }
 
+export function formatRTitle(title, width = 480) {
+  const t = String(title || '').trim();
+  const maxChars = Math.max(28, Math.floor((width - 90) / 7.5));
+  if (t.length <= maxChars) return { text: t, cex: 1.05, lines: 1 };
+  const words = t.split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (cur && cur.length + 1 + w.length > maxChars) { lines.push(cur); cur = w; }
+    else cur = cur ? `${cur} ${w}` : w;
+  }
+  if (cur) lines.push(cur);
+  return { text: lines.join('\n'), cex: lines.length > 2 ? 0.85 : 0.95, lines: lines.length };
+}
+
 export function buildPresetRCode(rawSpec) {
   const s = normalize(rawSpec);
   if (s.preset === 'custom') return s.rCode || 'plot(1:10, main = "Custom R Plot")';
   const p = s.params;
   const col = safeColor(p.color, '#245dc4');
-  const title = s.title || PRESET_LABELS[s.preset];
-  const basePar = 'par(mar = c(4.1, 4.2, 2.8, 1.2), family = "sans", bg = "#ffffff")';
+  const tf = formatRTitle(s.title || PRESET_LABELS[s.preset], s.width);
+  const title = tf.text;
+  const topMar = Math.min(4.8, 2.0 + tf.lines * 0.9);
+  const basePar = `par(mar = c(4.1, 4.2, ${topMar.toFixed(1)}, 1.2), cex.main = ${tf.cex}, family = "sans", bg = "#ffffff")`;
 
   if (s.preset === 'normal') {
     const mean = clamp(p.mean, -1e6, 1e6, 0);
@@ -327,12 +344,13 @@ export function sanitizeRPlotSvg(rawSvg) {
 function placeholderCard(s) {
   const w = s.width, h = s.height;
   const title = s.title || PRESET_LABELS[s.preset] || 'R Figure';
+  const titleSize = title.length > 48 ? 11 : title.length > 34 ? 12.5 : 14;
   const plot = presetPreview(s, [52, 44, w - 28, h - 58], safeColor(s.params?.color, '#245dc4'));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="sans-serif">
     <rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="8" fill="#ffffff" stroke="#dce0e5" stroke-width="1.5"/>
     <rect x="14" y="12" width="44" height="20" rx="5" fill="#eaf0fc"/>
     <text x="36" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#245dc4">R</text>
-    <text x="68" y="27" font-size="14" font-weight="600" fill="#242830">${escapeHtml(title)}</text>
+    <text x="68" y="27" font-size="${titleSize}" font-weight="600" fill="#242830">${escapeHtml(title)}</text>
     ${plot}
     <text x="${w / 2}" y="${h - 18}" text-anchor="middle" font-size="11" fill="#626b76">Preview · Run in R inside the editor for the exact plot</text>
   </svg>`;
