@@ -38,25 +38,40 @@ export const MARKDOWN_PRINT_CSS = `
 `;
 export const PRINT_CSS = `${EXAM_PRINT_CSS}\n${MARKDOWN_PRINT_CSS}`;
 
-// Screen-only styling for the print preview window: sections show a hover/selected
-// accent like the quiz and flashcard cards, and excluded ones fade to gray.
+// Screen-only styling for the print preview window: the document is shown as the
+// printed A4 sheet (same paper size, @page margins and type size) centred on a desk,
+// so it reads like the page that comes out. Sections keep the quiz/flashcard hover
+// and gray-out idiom, and dashed guides mark where pages break.
 export const PRINT_PREVIEW_CSS = `
   @media screen {
-    html, body { background: #f5f6f8; }
+    html { background: #e6e8ed; }
+    body {
+      position: relative; box-sizing: border-box;
+      width: 210mm; max-width: 100%; min-height: 297mm;
+      margin: 20px auto 36px; padding: 10mm 11mm; background: #fff;
+      box-shadow: 0 1px 2px #0000001f, 0 10px 30px #00000024;
+    }
     .nc-print-section {
-      position: relative; margin: 6px -10px; padding: 6px 10px; border-radius: 8px;
+      position: relative; margin: 6px -11mm; padding: 6px 11mm; border-radius: 6px;
       border: 1px solid transparent; cursor: pointer; scroll-margin-top: 12px;
     }
     .nc-print-section:hover { background: var(--accent-soft, #eaf0fc); border-color: color-mix(in srgb, var(--accent, #245dc4) 40%, transparent); }
-    .nc-print-section[data-excluded="true"] { opacity: .34; filter: grayscale(1); background: #00000012; }
+    .nc-print-section[data-excluded="true"] { opacity: .34; filter: grayscale(1); background: #00000010; }
     .nc-print-section[data-excluded="true"]::after {
-      content: "Excluded"; position: absolute; top: 6px; right: 10px; padding: 1px 7px;
+      content: "Excluded"; position: absolute; top: 6px; right: 11mm; padding: 1px 7px;
       border-radius: 999px; background: #6b7280; color: #fff; font: 10px/1.6 system-ui, sans-serif;
+    }
+    /* Page edges: the sheet is continuous, so show where each A4 page ends. */
+    .nc-page-guide { position: absolute; left: 0; right: 0; border-top: 1px dashed #c9ced8; pointer-events: none; }
+    .nc-page-guide::after {
+      content: "Page " attr(data-nc-page); position: absolute; right: 11mm; top: 3px;
+      font: 10px/1.4 system-ui, sans-serif; color: #9aa1ad; letter-spacing: .02em;
     }
   }
   @media print {
     .nc-print-section { border: 0 !important; background: none !important; opacity: 1 !important; filter: none !important; margin: 0 !important; padding: 0 !important; }
     .nc-print-section[data-excluded="true"] { display: none !important; }
+    .nc-page-guide { display: none !important; }
   }
 `;
 const KATEX_CSS_URL = new URL('./vendor/katex/katex.min.css', import.meta.url);

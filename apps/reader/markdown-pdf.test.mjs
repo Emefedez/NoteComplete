@@ -43,6 +43,11 @@ test('preview markup wraps each Markdown section and includes the preview styles
   assert.match(html, /<style id="nc-preview-only">/);
   assert.match(html, /Excluded/);
   assert.match(html, /background:\s*transparent\s*!important/);
+  // The preview must read like the printed sheet: A4 width, @page margins, page edges.
+  assert.match(html, /width:\s*210mm/);
+  assert.match(html, /min-height:\s*297mm/);
+  assert.match(html, /padding:\s*10mm 11mm/);
+  assert.match(html, /\.nc-page-guide/);
 });
 
 function makeEl(ownerDocument, tag = 'div') {

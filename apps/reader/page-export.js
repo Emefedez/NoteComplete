@@ -283,6 +283,28 @@ export function pageExporter({
       ? `${preview.excluded.size} section${preview.excluded.size === 1 ? '' : 's'} excluded`
       : '';
   }
+  // The preview shows one continuous sheet, so mark where A4 pages break
+  // (297mm paper minus the @page top/bottom margins). Screen only; stripped on print.
+  function markPageBreaks() {
+    const frame = $('printFrame');
+    let doc;
+    try { doc = frame?.contentDocument; } catch { return; }
+    const body = doc?.body;
+    const flow = doc?.querySelector?.('.exam-flow');
+    if (!body?.append || !flow?.getBoundingClientRect || !doc.createElement) return;
+    for (const old of body.querySelectorAll?.('.nc-page-guide') || []) old.remove();
+    const rect = flow.getBoundingClientRect();
+    const page = (277 * 96) / 25.4;
+    if (!(rect.height > page + 4)) return;
+    const top = rect.top - body.getBoundingClientRect().top;
+    for (let y = page; y < rect.height - 4; y += page) {
+      const guide = doc.createElement('div');
+      guide.className = 'nc-page-guide';
+      guide.style.top = `${top + y}px`;
+      guide.setAttribute?.('data-nc-page', String(Math.round(y / page) + 1));
+      body.append(guide);
+    }
+  }
   function renderPreview() {
     const frame = $('printFrame');
     if (!frame || !preview) return;
@@ -292,6 +314,7 @@ export function pageExporter({
     frame.onload = () => {
       try { frame.contentWindow.scrollTo(0, scroll); } catch { /* same-origin only */ }
       applyPreviewState();
+      markPageBreaks();
     };
     applyPreviewState();
   }
@@ -305,6 +328,7 @@ export function pageExporter({
     const clone = root.cloneNode(true);
     for (const el of clone.querySelectorAll?.('#nc-preview-only') || []) el.remove();
     for (const el of clone.querySelectorAll?.('[data-excluded="true"]') || []) el.remove();
+    for (const el of clone.querySelectorAll?.('.nc-page-guide') || []) el.remove();
     for (const el of clone.querySelectorAll?.('[data-nc-bound]') || []) el.removeAttribute('data-nc-bound');
     return `<!doctype html>${clone.outerHTML}`;
   }

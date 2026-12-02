@@ -2032,8 +2032,9 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
 .print-section-list label { display: flex; gap: 9px; align-items: center; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .print-section-list label:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .print-section-list li[data-excluded="true"] label { opacity: .5; text-decoration: line-through; }
-/* No radius on the iframe: it clips the document's own scrollbar and makes it look cut off. */
-.print-frame { width: 100%; height: 100%; border: 1px solid var(--line); background: #fff; }
+/* Block, borderless and full height: an inline iframe leaves a baseline gap, which
+   made it taller than the pane and clipped the end of the document's scrollbar. */
+.print-frame { display: block; width: 100%; height: 100%; border: 0; background: #e6e8ed; }
 @media (max-width: 760px) { .print-body { grid-template-columns: 1fr; } .print-sections { max-height: 30dvh; } }
 .deck-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .deck-head input { flex: 1; font-size: 16px !important; font-weight: 600; border-color: transparent !important; background: transparent !important; }
