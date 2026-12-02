@@ -12,6 +12,35 @@ export function sanitizeNoteFilename(title, fallback = 'Apple Note') {
   return /\.md$/i.test(base) ? base : `${base}.md`;
 }
 
+const ICLOUD_NOTES_URL_RE = /(?:https?:\/\/)?(?:www\.)?icloud\.com\/notes\/([A-Za-z0-9_-]{6,})(?:[/?#][^\s<>"']*)?/i;
+
+export function parseAppleNotesUrl(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  const m = text.match(ICLOUD_NOTES_URL_RE);
+  if (!m) return null;
+  const candidate = /^https?:\/\//i.test(m[0]) ? m[0] : `https://${m[0]}`;
+  let parsed;
+  try { parsed = new URL(candidate); } catch { return null; }
+  if (!/^(?:www\.)?icloud\.com$/i.test(parsed.hostname)) return null;
+  const shortGUID = (parsed.pathname.match(/^\/notes\/([A-Za-z0-9_-]{6,})/i) || [])[1] || '';
+  if (!shortGUID) return null;
+  let hintTitle = '';
+  if (parsed.hash && parsed.hash.length > 1) {
+    try { hintTitle = decodeURIComponent(parsed.hash.slice(1)).replace(/_/g, ' ').trim(); }
+    catch { hintTitle = parsed.hash.slice(1).replace(/_/g, ' ').trim(); }
+  }
+  return {
+    url: `https://www.icloud.com/notes/${shortGUID}${parsed.hash || ''}`,
+    shortGUID,
+    hintTitle,
+  };
+}
+
+export function isAppleNotesUrl(raw) {
+  return Boolean(parseAppleNotesUrl(raw));
+}
+
 
 function readVarint(buf, offset) {
   let result = 0;

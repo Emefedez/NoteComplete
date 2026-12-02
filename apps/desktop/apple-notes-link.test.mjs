@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
+import { parseAppleNotesUrl, isAppleNotesUrl, decodeAppleNoteProto } from '../reader/apple-notes-import.js';
+import { extractCloudKitNoteFromJson, importAppleNoteFromUrl } from './apple-notes-link.js';
+
+test('parseAppleNotesUrl extracts canonical URL, shortGUID, and decoded hash title', () => {
+  const a = parseAppleNotesUrl('https://www.icloud.com/notes/0aB1cD2eF3gH4iJ#Exam_Notes_2025');
+  assert.deepEqual(a, {
+    url: 'https://www.icloud.com/notes/0aB1cD2eF3gH4iJ#Exam_Notes_2025',
+    shortGUID: '0aB1cD2eF3gH4iJ',
+    hintTitle: 'Exam Notes 2025',
+  });
+  const b = parseAppleNotesUrl('Check out my note:\nicloud.com/notes/0987654321abcd#Gu%C3%ADa_ESTI');
+  assert.equal(b.shortGUID, '0987654321abcd');
+  assert.equal(b.hintTitle, 'Guía ESTI');
+  assert.equal(isAppleNotesUrl('https://example.com/notes/1234567'), false);
+  assert.equal(parseAppleNotesUrl(''), null);
+});
+
+test('extractCloudKitNoteFromJson decodes unencrypted gzipped Apple Note protobufs', () => {
+  // Minimal NoteStoreProto: field 2 (Document) -> field 3 (Note) -> field 2 (string text)
+  const noteText = Buffer.from('Hello from CloudKit\nSecond line', 'utf8');
+  const noteMsg = Buffer.concat([Buffer.from([0x12, noteText.length]), noteText]);
+  const docMsg = Buffer.concat([Buffer.from([0x1a, noteMsg.length]), noteMsg]);
+  const rootMsg = Buffer.concat([Buffer.from([0x12, docMsg.length]), docMsg]);
+  const gz = gzipSync(rootMsg).toString('base64');
+
+  const hit = extractCloudKitNoteFromJson({
+    results: [{
+      rootRecord: {
+        fields: {
+          Title: { value: Buffer.from('My Shared Note', 'utf8').toString('base64') },
+          TextData: { value: gz },
+        },
+      },
+    }],
+  }, decodeAppleNoteProto);
+
+  assert.ok(hit);
+  assert.equal(hit.title, 'My Shared Note');
+  assert.match(hit.markdown, /Hello from CloudKit/);
+  assert.match(hit.markdown, /Second line/);
+});
+
+test('importAppleNoteFromUrl extracts rendered DOM from iCloud Notes frame and cleans up', async () => {
+  let destroyed = false;
+  let loadedUrl = '';
+  let optsCaptured = null;
+
+  class FakeWindow {
+    constructor(opts) {
+      optsCaptured = opts;
+      this.handlers = {};
+      this.webContents = {
+        setWindowOpenHandler() {},
+        mainFrame: {
+          framesInSubtree: [{
+            async executeJavaScript() {
+              return {
+                title: 'Lecture 5',
+                html: '<h1>Lecture 5</h1><p>Key <strong>formula</strong> and <a href="https://example.com">link</a>.</p><ul><li><input type="checkbox" checked>Done item</li></ul>',
+                textLen: 48,
+                href: 'https://www.icloud.com/applications/notes2/current/en-us/index.html',
+              };
+            },
+          }],
+        },
+      };
+    }
+    on(ev, fn) { this.handlers[ev] = fn; }
+    async loadURL(u) { loadedUrl = u; }
+    isDestroyed() { return destroyed; }
+    destroy() { destroyed = true; }
+  }
+
+  const res = await importAppleNoteFromUrl({
+    BrowserWindow: FakeWindow,
+    url: 'https://www.icloud.com/notes/0aB1cD2eF3gH4iJ#Lecture_5',
+    pollIntervalMs: 10,
+    timeoutMs: 3000,
+  });
+
+  assert.ok(destroyed);
+  assert.equal(optsCaptured.webPreferences.partition, 'persist:icloud-notes');
+  assert.equal(loadedUrl, 'https://www.icloud.com/notes/0aB1cD2eF3gH4iJ#Lecture_5');
+  assert.equal(res.notes.length, 1);
+  assert.equal(res.notes[0].title, 'Lecture 5');
+  assert.match(res.notes[0].markdown, /# Lecture 5/);
+  assert.match(res.notes[0].markdown, /\*\*formula\*\*/);
+  assert.match(res.notes[0].markdown, /- \[x\] Done item/);
+});
+
+test('importAppleNoteFromUrl returns null cleanly when user closes the window', async () => {
+  class FakeWindow {
+    constructor() {
+      this.handlers = {};
+      this.webContents = {
+        setWindowOpenHandler() {},
+        mainFrame: { framesInSubtree: [] },
+      };
+    }
+    on(ev, fn) { this.handlers[ev] = fn; }
+    async loadURL() {
+      setTimeout(() => this.handlers.closed?.(), 15);
+    }
+    isDestroyed() { return true; }
+    destroy() {}
+  }
+
+  const res = await importAppleNoteFromUrl({
+    BrowserWindow: FakeWindow,
+    url: 'https://www.icloud.com/notes/0aB1cD2eF3gH4iJ',
+    pollIntervalMs: 10,
+    timeoutMs: 3000,
+  });
+  assert.equal(res, null);
+});
+
+test('importAppleNoteFromUrl rejects non-iCloud URLs', async () => {
+  await assert.rejects(
+    () => importAppleNoteFromUrl({ BrowserWindow: class {}, url: 'https://example.com/foo' }),
+    /valid Apple Notes link/i,
+  );
+});

@@ -1,0 +1,300 @@
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+async function loadImporter() {
+  const candidates = process.versions.electron
+    ? [path.resolve(HERE, 'reader/apple-notes-import.js'), path.resolve(HERE, '../reader/apple-notes-import.js')]
+    : [path.resolve(HERE, '../reader/apple-notes-import.js'), path.resolve(HERE, 'reader/apple-notes-import.js')];
+  for (const p of candidates) {
+    try {
+      return await import(pathToFileURL(p).href);
+    } catch { /* try next */ }
+  }
+  throw Error('Could not locate apple-notes-import.js decoder.');
+}
+
+/**
+ * Attempt to extract an unencrypted Apple Note protobuf from a CloudKit JSON response
+ * (e.g. records/resolve, records/lookup, records/changes).
+ */
+export function extractCloudKitNoteFromJson(payload, decodeAppleNoteProto, fallbackTitle = '') {
+  if (!payload || typeof payload !== 'object') return null;
+  const records = [];
+  if (Array.isArray(payload.records)) records.push(...payload.records);
+  if (Array.isArray(payload.results)) {
+    for (const r of payload.results) {
+      if (r?.rootRecord) records.push(r.rootRecord);
+      if (r?.record) records.push(r.record);
+      if (r?.fields) records.push(r);
+    }
+  }
+  for (const rec of records) {
+    const fields = rec?.fields;
+    if (!fields || typeof fields !== 'object') continue;
+    const rawB64 = fields.TextData?.value || fields.textData?.value;
+    if (typeof rawB64 !== 'string' || rawB64.length < 12) continue;
+    try {
+      const buf = Buffer.from(rawB64, 'base64');
+      const data = (buf[0] === 0x1f && buf[1] === 0x8b) ? gunzipSync(buf) : buf;
+      const decoded = decodeAppleNoteProto(data);
+      if (decoded?.markdown?.trim()) {
+        let title = decoded.title || fallbackTitle || 'Apple Note';
+        const titleField = fields.Title?.value || fields.title?.value;
+        if (typeof titleField === 'string' && titleField.trim()) {
+          const maybeUtf8 = /^[A-Za-z0-9+/=]{8,}$/.test(titleField)
+            ? Buffer.from(titleField, 'base64').toString('utf8').trim()
+            : titleField.trim();
+          if (maybeUtf8 && !/[\x00-\x08]/.test(maybeUtf8)) title = maybeUtf8;
+        }
+        return { title, markdown: decoded.markdown, folder: 'Apple Notes' };
+      }
+    } catch { /* ignore encrypted or non-protobuf payloads */ }
+  }
+  return null;
+}
+
+const FRAME_EXTRACT_SCRIPT = `(async () => {
+  try {
+    const href = String(location.href || '');
+    // Ignore Apple ID sign-in / auth frames.
+    if (/idmsa\\.apple\\.com|auth\\.apple\\.com/i.test(href)) return null;
+    if (document.querySelector('input[type="password"], #account_name_text_field, iframe[src*="idmsa.apple.com"]')) return null;
+
+    // Look for iCloud Notes rendered note editor / content container.
+    const selectors = [
+      '[contenteditable="true"]',
+      '[role="textbox"]',
+      '.note-editor',
+      '.notes-editor',
+      '.cw-editor',
+      '[data-testid*="note-editor"]',
+      '[data-testid*="editor"]',
+      'article',
+      'main',
+    ];
+    let best = null;
+    let bestLen = 0;
+    for (const sel of selectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        const text = (el.innerText || '').trim();
+        if (text.length < 2) continue;
+        // Skip tiny UI chrome like search boxes or sidebar lists.
+        if (el.closest('nav, aside, header, [role="navigation"], [role="listbox"], [role="tree"]')) continue;
+        if (text.length > bestLen) {
+          best = el;
+          bestLen = text.length;
+        }
+      }
+    }
+    if (!best || bestLen < 2) return null;
+
+    // Clone and inline any images so the imported Markdown keeps them offline.
+    const clone = best.cloneNode(true);
+    const origImgs = [...best.querySelectorAll('img')];
+    const cloneImgs = [...clone.querySelectorAll('img')];
+    for (let i = 0; i < Math.min(origImgs.length, cloneImgs.length); i++) {
+      const img = origImgs[i];
+      const out = cloneImgs[i];
+      const src = img.currentSrc || img.src || '';
+      if (!src || src.startsWith('data:')) continue;
+      try {
+        if (img.complete && img.naturalWidth > 0) {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          out.setAttribute('src', canvas.toDataURL('image/png'));
+        }
+      } catch { /* tainted cross-origin canvas; keep original src */ }
+    }
+    for (const bad of clone.querySelectorAll('script, style, button, [aria-hidden="true"]')) bad.remove();
+    const title = String(document.title || '').replace(/\\s*[-—|·]\\s*iCloud.*$/i, '').trim();
+    return {
+      title,
+      html: clone.innerHTML,
+      textLen: bestLen,
+      href,
+    };
+  } catch {
+    return null;
+  }
+})()`;
+
+/**
+ * Open an iCloud shared Apple Notes hyperlink in a persistent Electron window,
+ * letting the user sign into iCloud once if needed, and extract the note into
+ * native NoteComplete Markdown.
+ */
+export async function importAppleNoteFromUrl({
+  BrowserWindow,
+  url,
+  parent = null,
+  timeoutMs = 180000,
+  pollIntervalMs = 700,
+} = {}) {
+  if (typeof BrowserWindow !== 'function') {
+    throw Error('Importing Apple Notes links requires the desktop app.');
+  }
+  const importer = await loadImporter();
+  const parsed = importer.parseAppleNotesUrl(url);
+  if (!parsed) {
+    throw Error('Please paste a valid Apple Notes link (https://www.icloud.com/notes/…).');
+  }
+
+  const owner = (parent && typeof parent.isDestroyed === 'function' && !parent.isDestroyed())
+    ? parent
+    : (typeof BrowserWindow.getFocusedWindow === 'function'
+      ? (BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows?.()[0] || undefined)
+      : undefined);
+
+  const win = new BrowserWindow({
+    show: true,
+    parent: owner,
+    width: 960,
+    height: 740,
+    autoHideMenuBar: true,
+    title: 'Import Apple Note from iCloud — NoteComplete',
+    backgroundColor: '#ffffff',
+    webPreferences: {
+      partition: 'persist:icloud-notes',
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      javascript: true,
+    },
+  });
+
+  let closedByUser = false;
+  let resolved = false;
+  let pollTimer = null;
+  let timeoutTimer = null;
+  let lastHtml = '';
+  let stableHits = 0;
+
+  return await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+      try { win.webContents?.debugger?.detach?.(); } catch { /* ignore */ }
+      if (!win.isDestroyed()) win.destroy();
+    };
+    const finish = (result) => {
+      if (resolved) return;
+      resolved = true;
+      cleanup();
+      resolve(result);
+    };
+    const fail = (err) => {
+      if (resolved) return;
+      resolved = true;
+      cleanup();
+      reject(err);
+    };
+
+    win.on('closed', () => {
+      closedByUser = true;
+      if (!resolved) {
+        resolved = true;
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+        resolve(null);
+      }
+    });
+
+    win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+      if (/^https:\/\/(?:[a-z0-9-]+\.)*(?:icloud|apple)\.com\//i.test(String(targetUrl || ''))) {
+        win.loadURL(targetUrl).catch(() => {});
+      }
+      return { action: 'deny' };
+    });
+
+    // Layer 1: sniff CloudKit JSON responses for unencrypted Note protobufs.
+    try {
+      const dbg = win.webContents.debugger;
+      if (dbg && typeof dbg.attach === 'function') {
+        dbg.attach('1.3');
+        dbg.sendCommand('Network.enable').catch(() => {});
+        const pendingIds = new Set();
+        dbg.on('message', (_ev, method, params) => {
+          if (resolved) return;
+          if (method === 'Network.responseReceived') {
+            const respUrl = String(params?.response?.url || '');
+            const mime = String(params?.response?.mimeType || '');
+            if (/records\/(?:resolve|lookup|changes|query)/i.test(respUrl) && /json/i.test(mime)) {
+              pendingIds.add(params.requestId);
+            }
+          } else if (method === 'Network.loadingFinished' && pendingIds.has(params?.requestId)) {
+            pendingIds.delete(params.requestId);
+            dbg.sendCommand('Network.getResponseBody', { requestId: params.requestId })
+              .then((bodyObj) => {
+                if (resolved || !bodyObj?.body) return;
+                const raw = bodyObj.base64Encoded
+                  ? Buffer.from(bodyObj.body, 'base64').toString('utf8')
+                  : String(bodyObj.body);
+                const json = JSON.parse(raw);
+                const note = extractCloudKitNoteFromJson(json, importer.decodeAppleNoteProto, parsed.hintTitle);
+                if (note) {
+                  finish({ notes: [note], lockedCount: 0, sourceUrl: parsed.url });
+                }
+              })
+              .catch(() => {});
+          }
+        });
+      }
+    } catch { /* debugger optional; DOM extractor handles everything */ }
+
+    // Layer 2: poll all frames in the loaded iCloud Notes web app for rendered note DOM.
+    const pollFrames = async () => {
+      if (resolved || closedByUser || win.isDestroyed()) return;
+      const mainFrame = win.webContents?.mainFrame;
+      const frames = mainFrame?.framesInSubtree || (mainFrame ? [mainFrame] : []);
+      let best = null;
+      for (const frame of frames) {
+        if (!frame || typeof frame.executeJavaScript !== 'function') continue;
+        try {
+          const hit = await frame.executeJavaScript(FRAME_EXTRACT_SCRIPT, true);
+          if (hit?.html && (!best || hit.textLen > best.textLen)) best = hit;
+        } catch { /* frame navigating or disposed */ }
+      }
+      if (!best) {
+        stableHits = 0;
+        lastHtml = '';
+        return;
+      }
+      if (best.html === lastHtml) {
+        stableHits += 1;
+      } else {
+        lastHtml = best.html;
+        stableHits = 1;
+      }
+      // Wait for two consecutive identical polls (~700ms) so the full note finishes rendering.
+      if (stableHits >= 2) {
+        const converted = importer.appleNotesHtmlToMarkdown(best.html, parsed.hintTitle || best.title);
+        if (converted?.markdown?.trim()) {
+          finish({
+            notes: [{
+              title: parsed.hintTitle || converted.title || 'Apple Note',
+              folder: 'Apple Notes',
+              markdown: converted.markdown,
+            }],
+            lockedCount: 0,
+            sourceUrl: parsed.url,
+          });
+        }
+      }
+    };
+
+    pollTimer = setInterval(() => { void pollFrames(); }, pollIntervalMs);
+    timeoutTimer = setTimeout(() => {
+      fail(Error('Timed out waiting for the shared Apple Note to load from iCloud.'));
+    }, timeoutMs);
+
+    win.loadURL(parsed.url).catch((err) => {
+      if (!closedByUser) fail(err);
+    });
+  });
+}

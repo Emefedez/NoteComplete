@@ -6,6 +6,7 @@ import { desktopCredentials, desktopSignIn, refreshDesktopToken } from './google
 import { dropboxDesktopSignIn, refreshDropboxDesktopToken } from './dropbox-auth.js';
 import { createMoodleService, parseMobileTokenUrl } from './moodle-service.js';
 import { detectMacAppleNotesDb, readAppleNotesSqlite } from './apple-notes-db.js';
+import { importAppleNoteFromUrl } from './apple-notes-link.js';
 import { assetPath } from './asset-path.js';
 import { archiveDownload, downloadRegistry } from './archive-download.js';
 import { libraryFiles, withExtension } from './library-files.js';
@@ -1373,6 +1374,10 @@ app.whenReady().then(async () => {
     });
     if (chosen.canceled || !chosen.filePaths?.[0]) return null;
     return readAppleNotesSqlite(chosen.filePaths[0]);
+  }));
+  ipcMain.handle('apple-notes:import-link', guarded(async (event, url) => {
+    const win = windowOf(event.sender);
+    return importAppleNoteFromUrl({ BrowserWindow, url: String(url || ''), parent: win });
   }));
   started = true;
   sendBridge?.start();

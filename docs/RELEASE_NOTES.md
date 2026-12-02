@@ -1,3 +1,9 @@
+## What's new in 2.0.93
+
+- **Import Apple Notes directly from pasted iCloud hyperlinks (`https://www.icloud.com/notes/…`).**
+  - Paste any Apple Notes "Share Note → Copy Link" URL right inside **Import Apple Notes…**, inside **Open a link** / **New hyperlink** (shows an **Import as native note** button), or simply press **`Ctrl+V` / `Cmd+V`** on the Home screen to import it straight into an editable native NoteComplete Markdown note.
+  - Uses a persistent iCloud desktop session (`persist:icloud-notes`) so you sign into iCloud at most once, captures CloudKit protobufs or rendered iCloud Notes content (headings, checklists, formatting, links, tables, and inline images), and opens the native Markdown note automatically.
+
 ## What's new in 2.0.92
 
 - **Fixed cut-off Sections sidebar in Print Preview.** Removed the inherited `.deck-picker` `max-height: 32dvh` cap so the left sidebar fills the full height of the dialog, with cleaner alignment, accent checkboxes, and non-wrapping line-range badges.

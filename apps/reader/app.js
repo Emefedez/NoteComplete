@@ -6096,13 +6096,30 @@ async function openWeb(member) {
   setDocMember(member);
   status(window.notecompleteFiles ? `Opened ${host}.` : "Web pages open inside the desktop app; here, use Open in browser.");
 }
+const ICLOUD_NOTES_LINK_RE = /(?:https?:\/\/)?(?:www\.)?icloud\.com\/notes\/[A-Za-z0-9_-]{6,}/i;
+let importAppleNotesFromLink = null;
+function syncLinkAppleNoteButton(inputEl, btnEl) {
+  if (!btnEl) return;
+  const ok = Boolean(window.notecompleteAppleNotes?.importLink && ICLOUD_NOTES_LINK_RE.test(String(inputEl?.value || "")));
+  btnEl.hidden = !ok;
+}
 $("openLink").onclick = () => {
   $("linkUrl").value = "";
   $("linkError").hidden = true;
   $("linkAdd").disabled = !docMember;
+  syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
   $("linkDialog").showModal();
   $("linkUrl").focus();
 };
+$("linkUrl").oninput = () => syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
+if ($("linkImportAppleNote")) {
+  $("linkImportAppleNote").onclick = () => {
+    const raw = $("linkUrl").value.trim();
+    if (!raw || !importAppleNotesFromLink) return;
+    $("linkDialog").close();
+    void importAppleNotesFromLink(raw, { autoOpen: true });
+  };
+}
 function chosenLink() {
   const url = normalizeLink($("linkUrl").value);
   $("linkError").hidden = Boolean(url);
@@ -6115,12 +6132,21 @@ function openNewLinkDialog() {
   $("linkNewUrl").value = "";
   $("linkNewName").value = "";
   $("linkNewError").hidden = true;
+  syncLinkAppleNoteButton($("linkNewUrl"), $("linkNewImportAppleNote"));
   $("linkNewDialog").showModal();
   $("linkNewUrl").focus();
 }
 if ($("newHyperlink")) $("newHyperlink").onclick = () => { $("newNoteMenuDialog").close(); openNewLinkDialog(); };
 if ($("homeMenuHyperlink")) $("homeMenuHyperlink").onclick = () => { closeHomeFileMenu(); openNewLinkDialog(); };
 if ($("linkNewCancel")) $("linkNewCancel").onclick = () => $("linkNewDialog").close();
+if ($("linkNewImportAppleNote")) {
+  $("linkNewImportAppleNote").onclick = () => {
+    const raw = $("linkNewUrl").value.trim();
+    if (!raw || !importAppleNotesFromLink) return;
+    $("linkNewDialog").close();
+    void importAppleNotesFromLink(raw, { autoOpen: true });
+  };
+}
 function newLinkMember() {
   const url = normalizeLink($("linkNewUrl").value);
   $("linkNewError").hidden = Boolean(url);
@@ -6128,6 +6154,7 @@ function newLinkMember() {
 }
 if ($("linkNewUrl")) {
   $("linkNewUrl").oninput = () => {
+    syncLinkAppleNoteButton($("linkNewUrl"), $("linkNewImportAppleNote"));
     if ($("linkNewName").value.trim()) return;
     const url = normalizeLink($("linkNewUrl").value);
     if (url) $("linkNewName").value = linkTitle(url);
@@ -8521,6 +8548,9 @@ $("importAnyFile").onchange = async () => {
   const dlg = $("appleNotesDialog");
   const openBtn = $("importAppleNotes");
   if (!dlg || !openBtn) return;
+  const linkWrap = $("appleNotesLinkWrap");
+  const linkInput = $("appleNotesLinkInput");
+  const linkBtn = $("appleNotesFromLink");
   const macBtn = $("appleNotesFromMac");
   const sqliteBtn = $("appleNotesFromSqlite");
   const archiveBtn = $("appleNotesFromArchive");
@@ -8533,6 +8563,8 @@ $("importAnyFile").onchange = async () => {
 
   const setStatus = (t) => { if (stEl) stEl.textContent = t; };
   const setBusy = (on) => {
+    if (linkInput) linkInput.disabled = on;
+    if (linkBtn) linkBtn.disabled = on;
     if (macBtn) macBtn.disabled = on;
     if (sqliteBtn) sqliteBtn.disabled = on;
     if (archiveBtn) archiveBtn.disabled = on;
@@ -8585,6 +8617,48 @@ $("importAnyFile").onchange = async () => {
     if (openFirstBtn) openFirstBtn.hidden = !firstImported;
   }
 
+  async function runImportLink(rawUrl, { autoOpen = false } = {}) {
+    const bridge = window.notecompleteAppleNotes;
+    if (!bridge?.importLink) {
+      setStatus("Importing Apple Notes links requires the NoteComplete desktop app.");
+      return;
+    }
+    const url = String(rawUrl || linkInput?.value || "").trim();
+    if (!url) {
+      setStatus("Paste an Apple Notes link (https://www.icloud.com/notes/…) first.");
+      linkInput?.focus();
+      return;
+    }
+    if (!dlg.open) {
+      firstImported = null;
+      if (openFirstBtn) openFirstBtn.hidden = true;
+      if (linkWrap) linkWrap.hidden = false;
+      if (sqliteBtn) sqliteBtn.hidden = !bridge?.pickSqlite;
+      if (linkInput) linkInput.value = url;
+      openModal(dlg);
+    }
+    setBusy(true);
+    setStatus("Opening shared Apple Note from iCloud (sign into iCloud once if prompted)…");
+    try {
+      const res = await bridge.importLink(url);
+      if (!res) {
+        setStatus("Import canceled.");
+        return;
+      }
+      await saveImportedAppleNotes(res);
+      if (autoOpen && firstImported?.file) {
+        const target = firstImported;
+        dlg.close();
+        void openFile(target.file, { entry: target.entry });
+      }
+    } catch (e) {
+      setStatus(e?.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  importAppleNotesFromLink = runImportLink;
+
   openBtn.onclick = async () => {
     closeMenus();
     if ($("exportDialog")?.open) $("exportDialog").close();
@@ -8592,6 +8666,8 @@ $("importAnyFile").onchange = async () => {
     if (openFirstBtn) openFirstBtn.hidden = true;
     setStatus("");
     const bridge = window.notecompleteAppleNotes;
+    if (linkWrap) linkWrap.hidden = !bridge?.importLink;
+    if (linkInput) linkInput.value = "";
     if (sqliteBtn) sqliteBtn.hidden = !bridge?.pickSqlite;
     if (macBtn) {
       macBtn.hidden = true;
@@ -8600,7 +8676,25 @@ $("importAnyFile").onchange = async () => {
       }
     }
     openModal(dlg);
+    if (linkWrap && !linkWrap.hidden) linkInput?.focus();
   };
+  if (linkBtn) linkBtn.onclick = () => { void runImportLink(linkInput?.value, { autoOpen: true }); };
+  if (linkInput) {
+    linkInput.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); void runImportLink(linkInput.value, { autoOpen: true }); }
+    };
+  }
+  document.addEventListener("paste", (e) => {
+    if (!window.notecompleteAppleNotes?.importLink) return;
+    if (!document.body.classList.contains("on-home")) return;
+    if (document.querySelector("dialog[open]")) return;
+    const active = document.activeElement;
+    if (active && (/^(INPUT|TEXTAREA)$/.test(active.tagName) || active.isContentEditable)) return;
+    const text = e.clipboardData?.getData?.("text/plain") || "";
+    if (!ICLOUD_NOTES_LINK_RE.test(text)) return;
+    e.preventDefault();
+    void runImportLink(text, { autoOpen: true });
+  });
   if (closeBtn) closeBtn.onclick = () => dlg.close();
   if (openFirstBtn) {
     openFirstBtn.onclick = () => {

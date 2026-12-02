@@ -245,7 +245,7 @@
               <section aria-labelledby="exportImportHead">
                 <h3 id="exportImportHead">Import</h3>
                 <button id="importAny" class="export-item" data-icon="import"><b>Import…</b><small>Study material, quizzes (Markdown), flashcard decks, notes or any document</small></button>
-                <button id="importAppleNotes" type="button" class="export-item" data-icon="note" data-palette="Import Apple Notes…" title="Import notes from Apple Notes (NoteStore.sqlite, macOS Apple Notes, iCloud Takeout .zip, Exporter.app, or HTML/Markdown exports)"><b>Import Apple Notes…</b><small>NoteStore.sqlite, macOS Notes, iCloud .zip, or Markdown/HTML</small></button>
+                <button id="importAppleNotes" type="button" class="export-item" data-icon="note" data-palette="Import Apple Notes…" title="Import notes from Apple Notes (pasted iCloud share link, NoteStore.sqlite, macOS Apple Notes, iCloud Takeout .zip, Exporter.app, or HTML/Markdown exports)"><b>Import Apple Notes…</b><small>iCloud share link, NoteStore.sqlite, macOS Notes, or .zip</small></button>
                 <button id="hubReceive" type="button" class="export-item" data-icon="qr" data-palette="Receive notes or study material…" title="Scan a QR code, connect with a P2P / Wi-Fi code, or import a file: notes, quizzes and flashcards are recognised on their own"><b>Receive notes or study…</b><small>QR, P2P, Wi-Fi PIN or file from another NoteComplete</small></button>
               </section>
             </div>
@@ -1395,7 +1395,7 @@
   <p class="muted">A web page, such as a course's Notion page, opens here like a document and stays in Recent. Sign-ins made in these pages are kept apart from NoteComplete.</p>
   <label class="ocr-languages">Link<input id="linkUrl" type="url" placeholder="https://…notion.site/…" spellcheck="false" autocomplete="off" /></label>
   <p id="linkError" class="muted link-error" hidden>Type a web address (https://…).</p>
-  <div class="ocr-actions"><button id="linkCancel" type="button">Cancel</button><button id="linkAdd" type="button" title="List the link with the open document, to jump between them" disabled>Add to this group</button><button id="linkOpen" type="button" class="primary">Open</button></div>
+  <div class="ocr-actions"><button id="linkCancel" type="button">Cancel</button><button id="linkImportAppleNote" type="button" data-icon="note" hidden title="Import this shared Apple Note as a native editable Markdown note">Import as native note</button><button id="linkAdd" type="button" title="List the link with the open document, to jump between them" disabled>Add to this group</button><button id="linkOpen" type="button" class="primary">Open</button></div>
 </dialog>
 
 <dialog id="linkNewDialog" class="ocr-dialog" aria-labelledby="linkNewTitle">
@@ -1404,7 +1404,7 @@
   <label class="ocr-languages">Address<input id="linkNewUrl" type="url" placeholder="https://example.com/page" spellcheck="false" autocomplete="off" /></label>
   <label class="ocr-languages">Name<input id="linkNewName" type="text" placeholder="Shown in Recent (optional)" spellcheck="false" autocomplete="off" /></label>
   <p id="linkNewError" class="muted link-error" hidden>Type a web address (https://…).</p>
-  <div class="ocr-actions"><button id="linkNewCancel" type="button">Cancel</button><button id="linkNewSave" type="button">Save link</button><button id="linkNewOpen" type="button" class="primary">Save &amp; open</button></div>
+  <div class="ocr-actions"><button id="linkNewCancel" type="button">Cancel</button><button id="linkNewImportAppleNote" type="button" data-icon="note" hidden title="Import this shared Apple Note as a native editable Markdown note">Import as native note</button><button id="linkNewSave" type="button">Save link</button><button id="linkNewOpen" type="button" class="primary">Save &amp; open</button></div>
 </dialog>
 
 <dialog id="installDialog" class="ocr-dialog" aria-labelledby="installTitle">
@@ -2185,9 +2185,17 @@
 </dialog>
 
 <dialog id="appleNotesDialog" class="ocr-dialog" aria-labelledby="appleNotesTitle">
-  <h2 id="appleNotesTitle">Import Apple Notes</h2>
+  <h2 id="appleNotesTitle" data-icon="note">Import Apple Notes</h2>
   <p class="muted">Import your Apple Notes as editable NoteComplete Markdown notes, keeping headings, checklists, highlights, tables, links, and folder structure.</p>
-  <div style="display:grid;gap:8px;margin:10px 0 12px;">
+  <div id="appleNotesLinkWrap" style="display:grid;gap:6px;margin:10px 0 8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-box);background:var(--chrome);" hidden>
+    <label for="appleNotesLinkInput" style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;" data-icon="link">Import from shared iCloud link</label>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <input id="appleNotesLinkInput" type="url" placeholder="https://www.icloud.com/notes/…" spellcheck="false" autocomplete="off" style="flex:1;min-width:0;" />
+      <button id="appleNotesFromLink" type="button" class="primary" data-icon="import">Import link</button>
+    </div>
+    <small class="muted">Paste any “Share Note → Copy Link” URL from iPhone, iPad, or Mac. Sign into iCloud once if prompted.</small>
+  </div>
+  <div style="display:grid;gap:8px;margin:8px 0 12px;">
     <button id="appleNotesFromMac" type="button" class="export-item" data-icon="note" hidden><b>Import from Apple Notes on this Mac</b><small>Reads ~/Library/Group Containers/group.com.apple.notes/NoteStore.sqlite (read-only copy)</small></button>
     <button id="appleNotesFromSqlite" type="button" class="export-item" data-icon="folder" hidden><b>Import NoteStore.sqlite database…</b><small>Pick a NoteStore.sqlite copied from a Mac or iOS backup (works on Linux, Windows &amp; macOS)</small></button>
     <button id="appleNotesFromArchive" type="button" class="export-item" data-icon="import"><b>Import .zip or exported files (.md, .html, .txt)…</b><small>Works with iCloud Data &amp; Privacy Takeout, Exporter.app, or macOS Export as Markdown</small></button>

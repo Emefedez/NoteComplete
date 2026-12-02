@@ -262,6 +262,7 @@ contextBridge.exposeInMainWorld('notecompleteAppleNotes', {
   detectMac: () => ipcRenderer.invoke('apple-notes:detect-mac'),
   importMac: () => ipcRenderer.invoke('apple-notes:import-mac'),
   pickSqlite: () => ipcRenderer.invoke('apple-notes:pick-sqlite'),
+  importLink: url => ipcRenderer.invoke('apple-notes:import-link', url),
 });
 contextBridge.exposeInMainWorld('notecompleteWindows', {
   zoom: step => ipcRenderer.invoke('ui:zoom', step),
