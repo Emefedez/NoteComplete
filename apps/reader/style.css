@@ -2018,7 +2018,8 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
 .deck-dialog::backdrop { background: #0006; }
 
 /* Print preview: a resizable window-like dialog with a section list beside a scrollable page. */
-.print-dialog.deck-dialog { width: min(1180px, calc(100vw - 24px)); height: min(92dvh, 920px); display: flex; flex-direction: column; overflow: hidden; }
+/* Keep the closed dialog display:none: an author display:flex would override the UA rule and leave the panel on screen. */
+.print-dialog.deck-dialog { width: min(1180px, calc(100vw - 24px)); height: min(92dvh, 920px); overflow: hidden; }
 .print-dialog[open] { display: flex; flex-direction: column; }
 .print-dialog .print-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .print-scope { display: flex; gap: 6px; }

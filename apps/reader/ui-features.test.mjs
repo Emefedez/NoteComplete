@@ -326,6 +326,14 @@ test('app.js dismisses the restore offer after a manual open and words manual re
   assert.match(styleCss, /\.restore-last\s*\{/);
 });
 
+test('the print preview dialog stays hidden until it is opened', () => {
+  // An author `display:flex` on a closed <dialog> overrides the UA display:none,
+  // leaving the print panel on every screen (including Home) and uncloseable.
+  assert.doesNotMatch(styleCss, /\.print-dialog\.deck-dialog\s*\{[^}]*\bdisplay\s*:/);
+  assert.match(styleCss, /\.print-dialog\[open\]\s*\{[^}]*display:\s*flex/);
+  assert.match(indexHtml, /id="printDialog"[^>]*class="deck-dialog print-dialog"/);
+});
+
 test('app.js wires native print and the printable document controls', () => {
   assert.match(appJs, /\$\("printDoc"\)\?\.click\(\)/);
   assert.match(appJs, /e\.key\.toLowerCase\(\) === "p"\) \{\s*e\.preventDefault\(\);/);

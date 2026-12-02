@@ -1,3 +1,7 @@
+## What's new in 2.0.87
+
+- **Fixed the print preview panel showing on every screen.** An unconditional `display:flex` rule kept the closed print `<dialog>` visible over Home and the document view, and its Close button could not hide it. The panel is now shown only while open, so every window closes normally again.
+
 ## What's new in 2.0.86
 
 - **Print now opens a real preview window.** File → Print… / Ctrl+P opens a large, scrollable **Print preview** with a section list beside the rendered document. Uncheck a section in the list — or click a section in the preview — to gray it out and leave it out of the print. **Reduced color** re-renders the preview immediately, and the **Print…** button lives in the preview window, styled like the flashcard and quiz dialogs.
