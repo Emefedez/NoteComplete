@@ -2186,6 +2186,12 @@
 
 <dialog id="appleNotesDialog" class="ocr-dialog apple-notes-dialog" aria-labelledby="appleNotesTitle">
   <h2 id="appleNotesTitle" data-icon="note">Import Apple Notes</h2>
+  <label class="ocr-languages">Save as
+    <select id="appleNotesFormat">
+      <option value="markdown">Markdown with images (.md)</option>
+      <option value="pdf">PDF (.pdf)</option>
+    </select>
+  </label>
   <div id="appleNotesLinkWrap" class="apple-notes-link" hidden>
     <label for="appleNotesLinkInput">Shared iCloud link</label>
     <div class="apple-notes-link-row">

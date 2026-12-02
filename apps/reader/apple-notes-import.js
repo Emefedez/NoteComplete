@@ -478,7 +478,7 @@ export function appleNotesHtmlToMarkdown(html, fallbackTitle = '') {
 
   const firstHeading = markdown.match(/^#{1,3}\s+(.+)$/m)?.[1]?.trim() || '';
   const firstLine = (markdown.split('\n').find((l) => l.trim()) || '').replace(/^#+\s*/, '').trim();
-  const title = htmlTitle || firstHeading || firstLine || fallbackTitle || 'Apple Note';
+  const title = htmlTitle || firstHeading || (firstLine.startsWith('![') ? '' : firstLine) || fallbackTitle || 'Apple Note';
   return { title, markdown };
 }
 

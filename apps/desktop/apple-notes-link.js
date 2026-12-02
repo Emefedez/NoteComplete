@@ -40,7 +40,7 @@ export function extractCloudKitNoteFromJson(payload, decodeAppleNoteProto, fallb
       const buf = Buffer.from(rawB64, 'base64');
       const data = (buf[0] === 0x1f && buf[1] === 0x8b) ? gunzipSync(buf) : buf;
       const decoded = decodeAppleNoteProto(data);
-      if (decoded?.markdown?.trim()) {
+      if (decoded?.markdown?.trim() && !decoded.markdown.includes('[Attachment:')) {
         let title = decoded.title || fallbackTitle || 'Apple Note';
         const titleField = fields.Title?.value || fields.title?.value;
         if (typeof titleField === 'string' && titleField.trim()) {
@@ -61,11 +61,12 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
     const href = String(location.href || '');
     const page = new URL(href);
     if (page.protocol !== 'https:' || !/^(?:www\\.)?icloud\\.com$/i.test(page.hostname)) return null;
-    if (!/^\\/(?:notes(?:\\/|$)|applications\\/notes2?\\/)/i.test(page.pathname)) return null;
+    if (!/^\\/(?:notes(?:\\/|$)|applications\\/notes[0-9]*\\/)/i.test(page.pathname)) return null;
     if (document.querySelector('input[type="password"], #account_name_text_field, iframe[src*="idmsa.apple.com"]')) return null;
 
     // The invitation page has a main/article too. Only inspect the Notes editor.
     const selectors = [
+      '.notes-editor-view',
       '.note-editor',
       '.notes-editor',
       '.cw-editor',
@@ -77,7 +78,7 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
     for (const sel of selectors) {
       for (const el of document.querySelectorAll(sel)) {
         const text = (el.innerText || '').trim();
-        if (!text && !el.querySelector('img')) continue;
+        if (!text && !el.querySelector('img, canvas')) continue;
         // Skip tiny UI chrome like search boxes or sidebar lists.
         if (el.closest('nav, aside, header, dialog, [role="dialog"], [role="search"], [role="navigation"], [role="listbox"], [role="tree"]')) continue;
         if (!best || text.length > bestLen) {
@@ -96,7 +97,11 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
       const img = origImgs[i];
       const out = cloneImgs[i];
       const src = img.currentSrc || img.src || '';
-      if (!src || src.startsWith('data:')) continue;
+      if (!src || !img.complete || !img.naturalWidth) return null;
+      if (src.startsWith('data:')) {
+        out.setAttribute('src', src);
+        continue;
+      }
       try {
         if (img.complete && img.naturalWidth > 0) {
           const canvas = document.createElement('canvas');
@@ -106,7 +111,27 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
           ctx.drawImage(img, 0, 0);
           out.setAttribute('src', canvas.toDataURL('image/png'));
         }
-      } catch { /* tainted cross-origin canvas; keep original src */ }
+      } catch {
+        const response = await fetch(src);
+        if (!response.ok) return null;
+        const blob = await response.blob();
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        out.setAttribute('src', data);
+      }
+    }
+    const canvases = [...best.querySelectorAll('canvas')];
+    const copies = [...clone.querySelectorAll('canvas')];
+    for (let i = 0; i < canvases.length; i++) {
+      if (!canvases[i].width || !canvases[i].height) continue;
+      const image = document.createElement('img');
+      image.src = canvases[i].toDataURL('image/png');
+      image.alt = 'Handwriting';
+      copies[i].replaceWith(image);
     }
     for (const bad of clone.querySelectorAll('script, style, button, [aria-hidden="true"]')) bad.remove();
     const title = String(document.title || '').replace(/\\s*[-—|·]\\s*iCloud.*$/i, '').trim();

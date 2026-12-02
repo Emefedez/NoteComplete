@@ -1,3 +1,7 @@
+## What's new in 2.0.96
+
+- Choose Markdown with embedded images or PDF when importing Apple Notes. Shared links now recognize the iCloud Notes 3 editor.
+
 ## What's new in 2.0.95
 
 - The Apple Notes importer waits for the note editor after an iCloud invitation, so the invitation page no longer becomes the imported note.

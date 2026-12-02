@@ -8559,6 +8559,7 @@ $("importAnyFile").onchange = async () => {
 
   const setStatus = (t) => { if (stEl) stEl.textContent = t; };
   const setBusy = (on) => {
+    $("appleNotesFormat").disabled = on;
     if (linkInput) linkInput.disabled = on;
     if (linkBtn) linkBtn.disabled = on;
     if (macBtn) macBtn.disabled = on;
@@ -8592,11 +8593,19 @@ $("importAnyFile").onchange = async () => {
       const n = notes[i];
       setStatus(`Importing ${i + 1} / ${notes.length}: ${n.title}…`);
       const fileName = sanitizeNoteFilename(n.title, `Apple Note ${i + 1}`);
-      const mdFile = new File([n.markdown || ""], fileName, { type: "text/markdown" });
-      const entry = await library.rememberImported(mdFile, { origin: `Apple Notes · ${n.folder || "Notes"}` }).catch(() => null);
+      let file;
+      if ($("appleNotesFormat").value === "pdf") {
+        const { markdownPdfHtml, renderMarkdownPdf } = await import("./markdown-pdf.js");
+        const html = await markdownPdfHtml({ title: n.title, documentText: n.markdown, toHtml: text => call("markdownHtml", { text }) });
+        const bytes = await renderMarkdownPdf(html, n.title, { call });
+        file = new File([bytes], fileName.replace(/\.md$/i, ".pdf"), { type: "application/pdf" });
+      } else {
+        file = new File([n.markdown], fileName, { type: "text/markdown" });
+      }
+      const entry = await library.rememberImported(file, { origin: `Apple Notes · ${n.folder || "Notes"}` });
       if (entry) {
         savedCount++;
-        if (!firstImported) firstImported = { file: mdFile, entry };
+        if (!firstImported) firstImported = { file, entry };
         if (keepFolders && groups?.create && groups?.move) {
           const grp = await ensureGroup(n.folder || "Apple Notes");
           folderNames.add(grp.name);
@@ -8632,6 +8641,8 @@ $("importAnyFile").onchange = async () => {
       if (sqliteBtn) sqliteBtn.hidden = !bridge?.pickSqlite;
       if (linkInput) linkInput.value = url;
       dlg.showModal();
+      linkBtn?.focus();
+      return;
     }
     setBusy(true);
     setStatus("In the iCloud window, accept the invitation, sign in if prompted, and open the shared note.");

@@ -28,6 +28,7 @@ export const MARKDOWN_PRINT_CSS = `
   th code, td code { overflow-wrap: anywhere; word-break: break-word; }
   blockquote { padding-left: 10px; border-left: 3px solid #ccc; color: #555; }
   img { max-width: 100%; }
+  .md-doc img { max-height: 245mm; object-fit: contain; }
   ruby rt { font-size: .6em; }
   /* The same three marks as style.css (md-highlight.js sets --hl / --hl-strong). */
   mark.md-hl { background: color-mix(in srgb, var(--hl, #fff169) 78%, transparent); border-radius: 3px; padding: 0 1px; -webkit-box-decoration-break: clone; }

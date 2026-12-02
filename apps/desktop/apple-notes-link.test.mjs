@@ -76,14 +76,14 @@ test('importAppleNoteFromUrl waits past the invitation page and imports the rend
               return runInNewContext(script, {
                 URL,
                 location: { href: notesOpen
-                  ? 'https://www.icloud.com/applications/notes2/current/en-us/index.html'
+                  ? 'https://www.icloud.com/applications/notes3/current/en-us/index.html'
                   : 'https://www.icloud.com/notes/0aB1cD2eF3gH4iJ' },
                 document: {
                   title: 'Lecture 5',
                   querySelector: () => null,
                   querySelectorAll(selector) {
                     if (selector === 'main') return [invitation];
-                    if (selector === '.note-editor' && notesOpen) return [editor];
+                    if (selector === '.notes-editor-view' && notesOpen) return [editor];
                     return [];
                   },
                 },
