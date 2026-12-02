@@ -205,13 +205,13 @@ export function pageExporter({
       job.fail(error.message);
     }
   }
-  async function printMarkdown({ upToLine = undefined, reducedColor = readReducedColor() } = {}) {
+  async function printMarkdown({ upToLine = undefined, reducedColor = readReducedColor(), html = null } = {}) {
     try {
       const raw = applySectionFilter(await markdownPdfInfo());
       const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
-      if (!info.documentText?.trim() && !info.notesText?.trim()) return status('There is no document text or Markdown to print.', true);
+      if (!html && !info.documentText?.trim() && !info.notesText?.trim()) return status('There is no document text or Markdown to print.', true);
       const buildHtml = markdownPdfHtml || (await import('./markdown-pdf.js')).markdownPdfHtml;
-      const html = await buildHtml({
+      html ||= await buildHtml({
         ...info,
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
         imageUrl: info.imageUrl || imageUrl,
@@ -295,6 +295,19 @@ export function pageExporter({
     };
     applyPreviewState();
   }
+  // Print exactly what the user sees: take the preview document, drop preview-only
+  // styling and the sections they excluded, and hand that HTML to the printer.
+  function previewHtml() {
+    const frame = $('printFrame');
+    let root;
+    try { root = frame?.contentDocument?.documentElement; } catch { return null; }
+    if (!root?.cloneNode) return null;
+    const clone = root.cloneNode(true);
+    for (const el of clone.querySelectorAll?.('#nc-preview-only') || []) el.remove();
+    for (const el of clone.querySelectorAll?.('[data-excluded="true"]') || []) el.remove();
+    for (const el of clone.querySelectorAll?.('[data-nc-bound]') || []) el.removeAttribute('data-nc-bound');
+    return `<!doctype html>${clone.outerHTML}`;
+  }
   async function openPrintDialog() {
     const dialog = $?.('printDialog');
     if (!dialog?.showModal || busy()) return printDocument();
@@ -311,7 +324,6 @@ export function pageExporter({
         excluded: new Set(excludedSections), reduced: readReducedColor(),
       };
       if ($('printDocName')) $('printDocName').textContent = String(raw?.title || filename());
-      if ($('printUpTo')) $('printUpTo').value = $('printUpToLine')?.value || '';
       if ($('printInkToggle')) $('printInkToggle').setAttribute('aria-pressed', String(preview.reduced));
       const list = $('printSectionList');
       if (list) {
@@ -327,9 +339,7 @@ export function pageExporter({
           box.onchange = () => setPreviewSection(sec.index, box.checked);
           const text = doc.createElement('span');
           text.textContent = sec.title;
-          const lines = doc.createElement('small');
-          lines.textContent = `L${sec.startLine}–${sec.endLine}`;
-          label.append(box, text, lines);
+          label.append(box, text);
           li.append(label);
           list.append(li);
         }
@@ -420,13 +430,6 @@ export function pageExporter({
       for (const id of ['printDialogCancel', 'printDialogClose']) {
         if ($(id)) $(id).onclick = () => $('printDialog').close();
       }
-      for (const id of ['printDialogStyled', 'printDialogPages']) {
-        if ($(id)) $(id).onchange = () => {
-          if ($('printStatus')) $('printStatus').textContent = $('printDialogPages')?.checked
-            ? 'Pages as shown print from the note; the preview shows the styled Markdown.'
-            : (preview?.excluded.size ? `${preview.excluded.size} section${preview.excluded.size === 1 ? '' : 's'} excluded` : '');
-        };
-      }
       if ($('printInkToggle')) $('printInkToggle').onclick = () => {
         if (!preview) return;
         preview.reduced = !preview.reduced;
@@ -444,17 +447,13 @@ export function pageExporter({
         applyPreviewState();
       };
       if ($('printDialogGo')) $('printDialogGo').onclick = () => {
-        const pages = Boolean($('printDialogPages')?.checked);
-        const value = Number($('printUpTo')?.value);
-        const upToLine = value >= 1 ? Math.floor(value) : undefined;
         if (preview) {
           excludedSections = new Set(preview.excluded);
           excludedForKey = `${preview.raw?.title || ''}::${(preview.raw?.documentText || '').length}`;
         }
-        const reducedColor = Boolean(preview?.reduced);
+        const html = previewHtml();
         $('printDialog').close();
-        if (pages) printInk();
-        else printMarkdown({ upToLine, reducedColor });
+        printMarkdown({ reducedColor: Boolean(preview?.reduced), html });
       };
     }
     if ($('printSelectParts') && $('printPartsDialog') && doc) {

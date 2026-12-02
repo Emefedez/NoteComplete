@@ -137,7 +137,7 @@ test('File → Print opens a scrollable preview with section toggles, ink-saver 
     ...extra,
   });
   const els = new Map();
-  for (const id of ['printDoc', 'printDialog', 'printDialogStyled', 'printDialogPages', 'printUpTo',
+  for (const id of ['printDoc', 'printDialog',
     'printDialogGo', 'printDialogCancel', 'printDialogClose', 'printInkToggle', 'printAllSections',
     'printDocName', 'printSectionCount', 'printSectionList', 'printFrame', 'printStatus']) els.set(id, makeEl(id));
   const statuses = [];

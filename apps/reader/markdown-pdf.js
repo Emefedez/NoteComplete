@@ -15,7 +15,8 @@ export const MARKDOWN_PRINT_CSS = `
   thead { display: table-header-group; }
   tr, img, ruby { break-inside: avoid; }
   .md-doc { margin-bottom: 1em; }
-  h1, h2, h3, h4 { line-height: 1.25; margin: .8em 0 .35em; }
+  /* Markdown headings are plain text, not exam section bars: keep the preview the same as the printout. */
+  h1, h2, h3, h4 { line-height: 1.25; margin: .8em 0 .35em; background: transparent !important; color: inherit !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
   h1 { font-size: 20pt; } h2 { font-size: 15.5pt; } h3 { font-size: 13pt; } h4 { font-size: 11.5pt; }
   p, ul, ol, blockquote { margin: .4em 0; }
   a { color: inherit; text-decoration: underline; }
@@ -143,8 +144,10 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
       ? `<meta name="notecomplete:markdown" content="${base64(bytes.buffer)}" data-bytes="${bytes.byteLength}">`
       : '<meta name="notecomplete:markdown" content="" data-skipped="too-large">';
   }
-  const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}${previewCss ? `\n${PRINT_PREVIEW_CSS}` : ''}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}</style></head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
+  const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
+  // Keep preview-only styling in its own element so printing the preview can drop it.
+  const previewStyle = previewCss ? `<style id="nc-preview-only">${PRINT_PREVIEW_CSS}</style>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}</style>${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
 export function printViaIframe(html, doc = typeof document !== 'undefined' ? document : null) {

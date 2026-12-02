@@ -1,3 +1,8 @@
+## What's new in 2.0.88
+
+- **Print preview now matches the printed page.** Print sends the document you see in the preview — with the excluded sections removed and preview-only styling dropped — so titles no longer show a dark exam-style bar in the preview that the printout doesn't have. Markdown headings are plain in both.
+- **A cleaner, larger print window.** The preview uses nearly the whole screen, the section sidebar is wider with plain section names, the document scrollbar is no longer clipped, and the line-limit field and the meaningless Markdown/pages choice are gone. Pick exactly the segments you want; pages-as-shown printing stays under PDF/Print options.
+
 ## What's new in 2.0.87
 
 - **Fixed the print preview panel showing on every screen.** An unconditional `display:flex` rule kept the closed print `<dialog>` visible over Home and the document view, and its Close button could not hide it. The panel is now shown only while open, so every window closes normally again.

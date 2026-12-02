@@ -2065,13 +2065,9 @@
     <button id="printDialogClose" type="button" class="icon-button" aria-label="Close preview">×</button>
   </div>
   <div class="print-toolbar">
-    <div class="print-scope" role="group" aria-label="What to print">
-      <label><input id="printDialogStyled" type="radio" name="printWhat" checked /> Markdown &amp; notes</label>
-      <label><input id="printDialogPages" type="radio" name="printWhat" /> Pages as shown</label>
-    </div>
+    <span class="muted print-hint">Select the parts of the Markdown and notes to print.</span>
     <button id="printInkToggle" type="button" aria-pressed="false" title="Reduced color (ink-saver): re-render the preview with ink-saving fills">Reduced color</button>
     <button id="printAllSections" type="button">Include all</button>
-    <label id="printUpToRow">Up to line <input id="printUpTo" type="number" min="1" step="1" placeholder="all" aria-label="Print up to line" /></label>
   </div>
   <div class="print-body">
     <div class="print-sections">

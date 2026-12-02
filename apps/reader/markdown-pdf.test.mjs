@@ -40,7 +40,9 @@ test('preview markup wraps each Markdown section and includes the preview styles
   assert.match(html, /class="md-doc nc-print-section" data-nc-section="0"/);
   assert.match(html, /class="md-doc nc-print-section" data-nc-section="1"/);
   assert.match(html, /data-nc-section="notes"/);
+  assert.match(html, /<style id="nc-preview-only">/);
   assert.match(html, /Excluded/);
+  assert.match(html, /background:\s*transparent\s*!important/);
 });
 
 function makeEl(ownerDocument, tag = 'div') {
