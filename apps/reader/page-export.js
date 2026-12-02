@@ -157,12 +157,21 @@ export function pageExporter({
   }
   let excludedSections = new Set();
   let excludedForKey = '';
+  function updatePartsSummary(total) {
+    const text = excludedSections.size
+      ? `${Math.max(0, total - excludedSections.size)} of ${total} sections selected`
+      : 'All sections included';
+    for (const id of ['printPartsSummary', 'printDialogPartsSummary']) {
+      const el = $?.(id);
+      if (el) el.textContent = text;
+    }
+  }
   function syncExcludedKey(raw) {
     const key = `${raw?.title || ''}::${(raw?.documentText || '').length}`;
     if (key !== excludedForKey) {
       excludedForKey = key;
       excludedSections = new Set();
-      if ($?.('printPartsSummary')) $('printPartsSummary').textContent = 'All sections included';
+      updatePartsSummary(0);
     }
   }
   function applySectionFilter(raw) {
@@ -234,6 +243,19 @@ export function pageExporter({
     if (documentInfo().pages) return printInk();
     return printMarkdown({ upToLine: readUpToLine() });
   }
+  // File → Print / Ctrl+P: offer the print options before opening the system dialog,
+  // so section trimming, the line limit and ink-saver mode are reachable here too.
+  function openPrintDialog() {
+    const dialog = $?.('printDialog');
+    if (!dialog?.showModal || busy()) return printDocument();
+    if ($('printDialogStyled')) $('printDialogStyled').checked = true;
+    if ($('printDialogPages')) $('printDialogPages').checked = false;
+    if ($('printDialogReduced')) $('printDialogReduced').checked = readReducedColor();
+    if ($('printDialogUpTo')) $('printDialogUpTo').value = $('printUpToLine')?.value || '';
+    const summary = $('printDialogPartsSummary');
+    if (summary) summary.textContent = $('printPartsSummary')?.textContent || 'All sections included';
+    dialog.showModal();
+  }
   function readUpToLine() {
     const value = Number($?.('printUpToLine')?.value);
     return value >= 1 ? Math.floor(value) : undefined;
@@ -294,16 +316,21 @@ export function pageExporter({
     };
     if ($('printPages')) $('printPages').onclick = () => { closeMenus(); if (!busy()) printInk(); };
     if ($('printMarkdown')) $('printMarkdown').onclick = () => { closeMenus(); if (!busy()) printMarkdown({ upToLine: readUpToLine() }); };
-    if ($('printDoc')) $('printDoc').onclick = () => { closeMenus(); if (!busy()) printDocument(); };
-    if ($('printSelectParts') && $('printPartsDialog') && doc) {
-      const updateSummary = (total) => {
-        if (!$('printPartsSummary')) return;
-        const kept = Math.max(0, total - excludedSections.size);
-        $('printPartsSummary').textContent = excludedSections.size
-          ? `${kept} of ${total} sections selected`
-          : 'All sections included';
+    if ($('printDoc')) $('printDoc').onclick = () => { closeMenus(); if (!busy()) openPrintDialog(); };
+    if ($('printDialog')) {
+      if ($('printDialogCancel')) $('printDialogCancel').onclick = () => $('printDialog')?.close();
+      if ($('printDialogGo')) $('printDialogGo').onclick = () => {
+        const pages = Boolean($('printDialogPages')?.checked);
+        const reducedColor = Boolean($('printDialogReduced')?.checked);
+        const value = Number($('printDialogUpTo')?.value);
+        const upToLine = value >= 1 ? Math.floor(value) : undefined;
+        $('printDialog')?.close();
+        if (pages) printInk();
+        else printMarkdown({ upToLine, reducedColor });
       };
-      $('printSelectParts').onclick = async (e) => {
+    }
+    if (($('printSelectParts') || $('printDialogParts')) && $('printPartsDialog') && doc) {
+      const openPartsSelector = async (e) => {
         e.stopPropagation();
         const raw = await markdownPdfInfo();
         syncExcludedKey(raw);
@@ -334,15 +361,17 @@ export function pageExporter({
               if (cb.checked) excludedSections.delete(sec.index);
               else excludedSections.add(sec.index);
               syncRow();
-              updateSummary(sections.length);
+              updatePartsSummary(sections.length);
             };
             row.append(cb, span);
             list.append(row);
           }
         }
-        updateSummary(sections.length);
+        updatePartsSummary(sections.length);
         $('printPartsDialog').showModal();
       };
+      if ($('printSelectParts')) $('printSelectParts').onclick = openPartsSelector;
+      if ($('printDialogParts')) $('printDialogParts').onclick = openPartsSelector;
       if ($('printPartsAll')) $('printPartsAll').onclick = () => {
         for (const cb of $('printPartsList')?.querySelectorAll('input[type="checkbox"]') || []) {
           if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change')); }
@@ -395,5 +424,5 @@ export function pageExporter({
     });
   }
 
-  return { pdf, markdownPdf, printInk, printMarkdown, printDocument, image, svg, exportRequest, exportRequested };
+  return { pdf, markdownPdf, printInk, printMarkdown, printDocument, openPrintDialog, image, svg, exportRequest, exportRequested };
 }

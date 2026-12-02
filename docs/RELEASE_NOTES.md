@@ -1,3 +1,8 @@
+## What's new in 2.0.85
+
+- **Print now has its own options dialog.** File → Print… / Ctrl+P opens a **Print** dialog first, so you can print the pages as shown or the Markdown and notes styled, set **Print up to line**, choose which Markdown sections to include with **Choose parts to print…**, and turn on **Reduced color (ink-saver)** before the system print dialog opens.
+- **Canceling the system print dialog no longer shows an error.** Electron reports a dismissed dialog as “Print job canceled”; that is now treated as a normal outcome instead of an `Error invoking remote method 'files:print-html'`.
+
 ## What's new in 2.0.84
 
 - **Fixed a crash when opening the native Print dialog (Linux/Wayland).** Printing from a hidden BrowserWindow trips a GTK/Electron CHECK and kills the app; on older builds the dialog closed as soon as it opened. `printHtmlToPrinter` now opens a mapped, visible print window parented to the window that requested printing, waits for the compositor, and keeps the window alive until the system print dialog finishes.

@@ -67,7 +67,10 @@ export async function printHtmlToPrinter({ BrowserWindow, html, parent: owner = 
     await new Promise((resolve) => setTimeout(resolve, 80));
     await new Promise((resolve, reject) => {
       const ret = win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
-        if (!success && failureReason && !/^cancell?ed$/i.test(String(failureReason))) {
+        // Electron reports a dismissed dialog as "Print job canceled", not just "canceled".
+        // A user closing the dialog is a normal outcome, never an error to show in the app.
+        const cancelled = /cancel/i.test(String(failureReason || ''));
+        if (!success && failureReason && !cancelled) {
           reject(Error(String(failureReason)));
         } else {
           resolve();

@@ -88,3 +88,18 @@ test('printHtmlToPrinter maps a visible, parented window before opening the prin
   assert.equal(printed, 1);
   await assert.rejects(() => printHtmlToPrinter({ BrowserWindow: null, html: 'x' }), /Desktop printer unavailable/);
 });
+
+test('printHtmlToPrinter treats a dismissed system dialog as a normal outcome, not an error', async () => {
+  class FakeWindow {
+    constructor() {
+      this.webContents = {
+        setWindowOpenHandler() {},
+        on() {},
+        async loadURL() {},
+        print(_opts, cb) { setTimeout(() => cb(false, 'Print job canceled'), 1); },
+      };
+    }
+    isDestroyed() { return true; }
+  }
+  await printHtmlToPrinter({ BrowserWindow: FakeWindow, html: '<html></html>' });
+});

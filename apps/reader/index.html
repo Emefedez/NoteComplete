@@ -2057,6 +2057,18 @@
     <button id="printPartsDone" type="button" class="primary">Apply</button>
   </div>
 </dialog>
+<dialog id="printDialog" class="ocr-dialog formats-dialog" aria-labelledby="printTitle">
+  <h2 id="printTitle" style="margin:0 0 8px">Print</h2>
+  <p class="muted" style="margin:0 0 10px">Choose what to print, then the system print dialog opens.</p>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <label><input id="printDialogStyled" type="radio" name="printWhat" checked /> Markdown and notes (styled)</label>
+    <label><input id="printDialogPages" type="radio" name="printWhat" /> Pages as shown</label>
+    <label id="printDialogReducedRow" class="export-check" title="Keep photos in color and save ink on fills and highlights"><input id="printDialogReduced" type="checkbox" /> Reduced color (ink-saver)</label>
+    <label id="printDialogUpToRow" style="display:flex;align-items:center;gap:8px">Print up to line <input id="printDialogUpTo" type="number" min="1" step="1" placeholder="all" aria-label="Print up to line" /></label>
+    <button id="printDialogParts" type="button" title="Uncheck Markdown sections to omit them from styled printing">Choose parts to print… <small id="printDialogPartsSummary">All sections included</small></button>
+  </div>
+  <div class="ocr-actions"><button id="printDialogCancel" type="button">Cancel</button><span class="spacer"></span><button id="printDialogGo" type="button" class="primary">Print…</button></div>
+</dialog>
 <dialog id="formatsDialog" class="ocr-dialog formats-dialog" aria-labelledby="formatsTitle">
   <h2 id="formatsTitle">File formats</h2>
   <p>A note is saved in one of two formats. Export makes other files from it.</p>

@@ -116,6 +116,64 @@ test('pageExporter print buttons dispatch pages or styled markdown and respect t
   assert.ok(exporter);
 });
 
+test('File → Print opens options first and dispatches the chosen print mode', async () => {
+  const makeEl = (id = '', extra = {}) => ({
+    id, hidden: false, disabled: false, dataset: {}, attrs: {}, children: [],
+    onclick: null,
+    setAttribute(k, v) { this.attrs[k] = v; },
+    hasAttribute(k) { return k in this.attrs; },
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    click() { this.onclick?.({ stopPropagation() {}, preventDefault() {} }); },
+    addEventListener() {},
+    ...extra,
+  });
+  const makeExporter = (pages) => {
+    const els = new Map();
+    for (const id of ['printDoc', 'printDialog', 'printDialogStyled', 'printDialogPages',
+      'printDialogReduced', 'printDialogUpTo', 'printDialogGo', 'printDialogCancel',
+      'printDialogParts', 'printDialogPartsSummary', 'printPartsDialog', 'printPartsList']) els.set(id, makeEl(id));
+    const statuses = [];
+    const exporter = pageExporter({
+      pageCanvas: async () => ({ scale: 1, canvas: { width: 1, height: 1, toDataURL: () => 'x', toBlob: (cb, mime) => cb(new Blob([], { type: mime })) } }),
+      call: async () => null,
+      documentInfo: () => ({ pages, title: 'Sample' }),
+      currentPage: () => 0,
+      filename: () => 'Sample',
+      download: async () => {},
+      jobs: { start: () => ({ prepared() {}, set() {}, finish() {}, fail() {} }) },
+      status: (msg, err) => statuses.push([msg, err]),
+      save: async () => {},
+      markdownPdfInfo: async () => ({ documentText: '', notesText: '' }),
+      closeMenus: () => {},
+      $: (id) => els.get(id),
+      doc: { createElement: (tag) => makeEl(tag), querySelectorAll: () => [] },
+    });
+    return { els, statuses, exporter };
+  };
+
+  // Styled mode (the default) reaches printMarkdown with the dialog's options.
+  const styled = makeExporter(0);
+  styled.els.get('printDoc').click();
+  assert.equal(styled.els.get('printDialog').open, true);
+  styled.els.get('printDialogReduced').checked = true;
+  styled.els.get('printDialogUpTo').value = '3';
+  styled.els.get('printDialogGo').click();
+  assert.equal(styled.els.get('printDialog').open, false);
+  for (let i = 0; i < 40 && !styled.statuses.length; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.match(styled.statuses.at(-1)[0], /no document text or Markdown to print/);
+
+  // Pages mode reaches printInk instead.
+  const pages = makeExporter(1);
+  pages.els.get('printDoc').click();
+  pages.els.get('printDialogPages').checked = true;
+  pages.els.get('printDialogGo').click();
+  for (let i = 0; i < 40 && pages.statuses.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.match(pages.statuses[0][0], /Preparing the print dialog/);
+});
+
 test('pages are packed one after another with the layout the core reads', () => {
   const a = Uint8Array.of(0xff, 0xd8, 1), b = Uint8Array.of(0xff, 0xd8, 2, 3);
   const { data, layout } = packPages([
