@@ -1,3 +1,7 @@
+## What's new in 2.0.90
+
+- **Complete Print Preview menu.** Added **Trim blocks** mode (click individual paragraphs, tables, code blocks, lists, or figures in the preview to cross them out without removing the whole section), **Up to line** live trimming right inside the preview toolbar, **Exclude all**, **Save PDF…** directly from the preview (exporting the exact trimmed/ink-saver view), live `~N pages` page-break recalculation, and direct printing for page-based documents.
+
 ## What's new in 2.0.89\n\n- **Print preview looks like the printed page.** The document now renders as a centered A4 sheet with the same paper size, margins and type size as the printout, plus dashed page-break guides showing where each A4 page ends. Titles and Markdown headings match between preview and print, so nothing is surprised by a dark exam-style bar that never prints.\n- **Preview no longer clips its scrollbar.** The iframe sits full-height with no border radius or gap, so the right scrollbar runs the whole edge of the pane.\n\n## What's new in 2.0.88
 
 - **Print preview now matches the printed page.** Print sends the document you see in the preview — with the excluded sections removed and preview-only styling dropped — so titles no longer show a dark exam-style bar in the preview that the printout doesn't have. Markdown headings are plain in both.

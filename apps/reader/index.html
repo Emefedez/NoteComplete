@@ -2065,9 +2065,12 @@
     <button id="printDialogClose" type="button" class="icon-button" aria-label="Close preview">×</button>
   </div>
   <div class="print-toolbar">
-    <span class="muted print-hint">Select the parts of the Markdown and notes to print.</span>
-    <button id="printInkToggle" type="button" aria-pressed="false" title="Reduced color (ink-saver): re-render the preview with ink-saving fills">Reduced color</button>
+    <span class="muted print-hint">Click sections (or switch to Trim blocks) to exclude parts from print/PDF.</span>
+    <button id="printInkToggle" type="button" aria-pressed="false" title="Reduced color (ink-saver): keeps photos in color, turns highlight fills into underlines, flowchart boxes into corner color dots, and chart fills into patterns">Reduced color</button>
+    <button id="printBlockToggle" type="button" aria-pressed="false" title="Toggle block-level trimming: click individual paragraphs, tables, code blocks or figures to cross them out">Trim blocks</button>
+    <label class="muted" style="display:inline-flex;align-items:center;gap:4px;font-size:12px" title="Optional: stop the Markdown at this line number">Up to line<input id="printPreviewLine" type="number" min="1" step="1" inputmode="numeric" placeholder="all" style="width:56px" aria-label="Print up to line" /></label>
     <button id="printAllSections" type="button">Include all</button>
+    <button id="printNoneSections" type="button">Exclude all</button>
   </div>
   <div class="print-body">
     <div class="print-sections">
@@ -2076,7 +2079,7 @@
     </div>
     <iframe id="printFrame" class="print-frame" title="Print preview" sandbox="allow-same-origin"></iframe>
   </div>
-  <div class="ocr-actions"><span id="printStatus" class="muted"></span><span class="spacer"></span><button id="printDialogCancel" type="button">Cancel</button><button id="printDialogGo" type="button" class="primary">Print…</button></div>
+  <div class="ocr-actions"><span id="printStatus" class="muted"></span><span class="spacer"></span><button id="printDialogCancel" type="button">Cancel</button><button id="printDialogPdf" type="button">Save PDF…</button><button id="printDialogGo" type="button" class="primary">Print…</button></div>
 </dialog>
 <dialog id="formatsDialog" class="ocr-dialog formats-dialog" aria-labelledby="formatsTitle">
   <h2 id="formatsTitle">File formats</h2>
