@@ -1,3 +1,8 @@
+## What's new in 2.0.81
+
+- **Reload from disk.** Added **File → Reload from disk** (also in the command palette) to re-read the active file from disk in both the Markdown/text editor and the normal document/notebook editor, preserving page or scroll position.
+- **Command palette shortcut.** Changed the command palette shortcut from `Ctrl/Cmd+K` to **`Ctrl/Cmd+Shift+P`**.
+
 ## What's new in 2.0.80
 
 - **Larger default PDF text size.** Markdown PDF exports now use a larger default body font size (`11.5pt`, `line-height: 1.52`) and scaled headings (`20pt` / `15.5pt` / `13pt` / `11.5pt`) for more comfortable reading and printing.

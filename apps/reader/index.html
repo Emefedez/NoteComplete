@@ -31,6 +31,7 @@
           <button data-proxy="homeButton" data-icon="home">Home</button>
           <button id="open" data-icon="open" disabled>Open…<kbd>Ctrl O</kbd></button>
           <button id="showInFolder" data-icon="folder" hidden disabled data-palette="Show in folder" title="Open the folder containing the current file on your computer">Show in folder</button>
+          <button id="reloadFromDisk" data-icon="restart" hidden disabled data-palette="Reload from disk" title="Reload the current document from disk to pick up external changes">Reload from disk</button>
           <hr />
           <button id="newTab" data-icon="plus" hidden>New tab<kbd>Ctrl T</kbd></button>
           <button id="newNoteOpen" data-icon="note" data-palette="New note…" title="Create a blank note or infinite canvas, Markdown note, prefab-first note, handwritten note from Markdown, or AI-generated note">New note…<kbd>Ctrl N</kbd></button>
@@ -188,7 +189,7 @@
       <details class="menu bar-menu" id="helpMenu">
         <summary role="menuitem">Help</summary>
         <div class="menu-content" role="menu">
-          <button data-proxy="paletteOpen" data-icon="search">Search commands<kbd>Ctrl K</kbd></button>
+          <button data-proxy="paletteOpen" data-icon="search">Search commands<kbd>Ctrl Shift P</kbd></button>
           <button id="shortcutsOpen" data-icon="keyboard">Keyboard shortcuts…</button>
           <button id="setupWizardOpen" data-icon="settings" data-palette="Setup wizard… (look, performance, writing, AI, modules)" title="The first-run setup again: theme, performance, pen, AI and optional modules (Math &amp; R, Office, Chinese, AI tools)">Setup wizard…</button>
           <hr />
@@ -364,7 +365,7 @@
     <div id="globalAudioBar" class="global-audio-bar" role="region" aria-label="MP3 audio player" hidden></div>
     <div id="barEndActions" class="bar-end-actions">
       <button id="chatToggle" class="bar-ai" data-icon="spark" title="Ask AI about this page (Ctrl J)" disabled><span>Ask AI</span></button>
-      <button id="paletteOpen" class="palette-trigger" data-icon="search" aria-keyshortcuts="Control+K Meta+K"><span>Commands</span><kbd>Ctrl K</kbd></button>
+      <button id="paletteOpen" class="palette-trigger" data-icon="search" aria-keyshortcuts="Control+Shift+P Meta+Shift+P"><span>Commands</span><kbd>Ctrl Shift P</kbd></button>
     </div>
     <div hidden>
       <input
