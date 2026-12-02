@@ -2017,25 +2017,290 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
 .deck-dialog { width: min(800px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); border: 1px solid var(--line); border-radius: var(--radius-box); padding: 18px 20px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-dialog); }
 .deck-dialog::backdrop { background: #0006; }
 
-/* Print preview: a resizable window-like dialog with a section list beside a scrollable page. */
+/* Print preview: a resizable window-like dialog with a section list beside a scrollable A4 sheet. */
 /* Keep the closed dialog display:none: an author display:flex would override the UA rule and leave the panel on screen. */
-.print-dialog.deck-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-width: none; max-height: none; overflow: hidden; padding: 10px 14px; }
+.print-dialog.deck-dialog {
+  width: min(1420px, calc(100vw - 24px));
+  height: calc(100dvh - 24px);
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  padding: 14px 16px 12px;
+  gap: 10px;
+}
 .print-dialog[open] { display: flex; flex-direction: column; }
-.print-dialog .print-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.print-hint { flex: 1; font-size: 13px; }
-.print-toolbar button[aria-pressed="true"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-.print-body { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
-.print-sections { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--chrome); }
-.print-sections-head { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.print-section-list { list-style: none; margin: 0; padding: 6px; gap: 3px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.print-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+}
+.print-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.print-head-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.print-head-title h2 > svg { width: 18px; height: 18px; margin-right: 0; color: var(--accent); flex: none; }
+.print-doc-badge {
+  display: inline-block;
+  max-width: 42ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.print-doc-badge:empty { display: none; }
+.print-head-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.print-page-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.print-dialog .print-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--chrome);
+  flex: none;
+}
+.print-tool-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.print-tool-sep { width: 1px; height: 20px; background: var(--line); flex: none; }
+.print-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.print-btn > svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.print-btn:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.print-btn:hover > svg { color: var(--accent); }
+.print-toolbar .print-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface);
+  border-color: var(--accent);
+}
+.print-toolbar .print-btn[aria-pressed="true"] > svg { color: currentColor; }
+.print-line-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 6px 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.print-line-field > svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.print-line-field input {
+  width: 58px;
+  min-height: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--chrome);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: center;
+}
+.print-line-field input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+.print-body {
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.print-sections {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--chrome);
+}
+.print-sections-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12.5px;
+  flex: none;
+}
+.print-sections-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.print-sections-title > svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.print-count-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.print-section-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
 .print-section-list li { display: block; }
-.print-section-list label { display: flex; gap: 9px; align-items: center; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
-.print-section-list label:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
-.print-section-list li[data-excluded="true"] label { opacity: .5; text-decoration: line-through; }
-/* Block, borderless and full height: an inline iframe leaves a baseline gap, which
-   made it taller than the pane and clipped the end of the document's scrollbar. */
-.print-frame { display: block; width: 100%; height: 100%; border: 0; background: #e6e8ed; }
-@media (max-width: 760px) { .print-body { grid-template-columns: 1fr; } .print-sections { max-height: 30dvh; } }
+.print-section-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  transition: background-color 110ms ease, border-color 110ms ease, opacity 110ms ease;
+}
+.print-section-list li[data-level="2"] label { padding-left: 18px; }
+.print-section-list li[data-level="3"] label { padding-left: 28px; font-size: 12.5px; }
+.print-section-list li[data-level="4"] label { padding-left: 36px; font-size: 12px; }
+.print-section-list label > span { flex: 1; min-width: 0; }
+.print-section-list label > small {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.print-section-list label:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.print-section-list li[data-excluded="true"] label { opacity: .48; text-decoration: line-through; }
+.print-preview-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--chrome);
+}
+.print-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+}
+.print-preview-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.print-preview-mode > svg { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.print-paper-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+/* Absolute-inset iframe inside a flex-1 overflow-hidden box prevents Chromium grid/baseline
+   sizing bugs that previously broke and clipped the right-side scrollbar. */
+.print-frame-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #dde1e8;
+}
+.print-frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #dde1e8;
+}
+.print-footer {
+  flex: none;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.print-status { font-size: 12.5px; }
+@media (max-width: 820px) {
+  .print-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, 28dvh) minmax(0, 1fr); }
+  .print-tool-sep { display: none; }
+}
 .deck-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .deck-head input { flex: 1; font-size: 16px !important; font-weight: 600; border-color: transparent !important; background: transparent !important; }
 .deck-head input:focus { border-color: var(--line) !important; background: var(--surface) !important; }

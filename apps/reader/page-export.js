@@ -308,11 +308,26 @@ export function pageExporter({
     const count = preview?.sections?.length || 0;
     const kept = Math.max(0, count - [...previewExcluded()].filter((i) => i !== 'notes').length);
     if ($('printSectionCount')) $('printSectionCount').textContent = `${kept} / ${count}`;
+    const pagePill = $('printPagePill');
+    if (pagePill) {
+      pagePill.hidden = !pageEst;
+      if (pageEst) pagePill.textContent = `~${pageEst} page${pageEst === 1 ? '' : 's'}`;
+    }
+    const modeHint = $('printModeHint');
+    if (modeHint) {
+      const textNode = [...(modeHint.childNodes || [])].find((n) => n.nodeType === 3);
+      const hintText = preview?.blockMode
+        ? 'Trim blocks active: click any paragraph, table, figure or block to omit it'
+        : 'Click any section on the sheet to exclude it';
+      if (textNode) textNode.nodeValue = hintText;
+      else modeHint.textContent = hintText;
+    }
     if ($('printStatus')) {
       const parts = [];
       if (pageEst) parts.push(`~${pageEst} page${pageEst === 1 ? '' : 's'}`);
       if (preview?.excluded.size) parts.push(`${preview.excluded.size} section${preview.excluded.size === 1 ? '' : 's'} excluded`);
       if (excludedBlocksCount) parts.push(`${excludedBlocksCount} block${excludedBlocksCount === 1 ? '' : 's'} trimmed`);
+      if (preview?.reduced) parts.push('Reduced color');
       $('printStatus').textContent = parts.join(' · ');
     }
   }
@@ -369,6 +384,47 @@ export function pageExporter({
     clone.querySelector?.('body')?.classList?.remove?.('nc-block-mode');
     return `<!doctype html>${clone.outerHTML}`;
   }
+  function populateSectionList(sections, hasNotes) {
+    const list = $('printSectionList');
+    if (!list) return;
+    list.replaceChildren();
+    for (const sec of sections) {
+      const li = doc.createElement('li');
+      li.dataset.section = String(sec.index);
+      if (sec.level) li.dataset.level = String(Math.min(4, Math.max(1, sec.level)));
+      li.dataset.excluded = String(preview.excluded.has(sec.index));
+      const label = doc.createElement('label');
+      const box = doc.createElement('input');
+      box.type = 'checkbox';
+      box.checked = !preview.excluded.has(sec.index);
+      box.onchange = () => setPreviewSection(sec.index, box.checked);
+      const text = doc.createElement('span');
+      text.textContent = sec.title;
+      label.append(box, text);
+      if (sec.startLine && sec.endLine) {
+        const range = doc.createElement('small');
+        range.textContent = `L${sec.startLine}–${sec.endLine}`;
+        label.append(range);
+      }
+      li.append(label);
+      list.append(li);
+    }
+    if (hasNotes) {
+      const li = doc.createElement('li');
+      li.dataset.section = 'notes';
+      li.dataset.excluded = String(preview.excluded.has('notes'));
+      const label = doc.createElement('label');
+      const box = doc.createElement('input');
+      box.type = 'checkbox';
+      box.checked = !preview.excluded.has('notes');
+      box.onchange = () => setPreviewSection('notes', box.checked);
+      const span = doc.createElement('span');
+      span.textContent = 'Notes';
+      label.append(box, span);
+      li.append(label);
+      list.append(li);
+    }
+  }
   async function rebuildPreviewForLine(upToLine) {
     if (!preview) return;
     const raw = preview.raw;
@@ -381,6 +437,7 @@ export function pageExporter({
     preview.upToLine = upToLine;
     preview.html = await buildHtml({ ...args, reducedColor: false });
     preview.reducedHtml = await buildHtml({ ...args, reducedColor: true });
+    populateSectionList(sections, Boolean(limited?.notesText));
     renderPreview();
   }
   async function openPrintDialog() {
@@ -410,40 +467,7 @@ export function pageExporter({
       if ($('printInkToggle')) $('printInkToggle').setAttribute('aria-pressed', String(preview.reduced));
       if ($('printBlockToggle')) $('printBlockToggle').setAttribute('aria-pressed', 'false');
       if ($('printPreviewLine')) $('printPreviewLine').value = upToLine ? String(upToLine) : '';
-      const list = $('printSectionList');
-      if (list) {
-        list.replaceChildren();
-        for (const sec of sections) {
-          const li = doc.createElement('li');
-          li.dataset.section = String(sec.index);
-          li.dataset.excluded = String(preview.excluded.has(sec.index));
-          const label = doc.createElement('label');
-          const box = doc.createElement('input');
-          box.type = 'checkbox';
-          box.checked = !preview.excluded.has(sec.index);
-          box.onchange = () => setPreviewSection(sec.index, box.checked);
-          const text = doc.createElement('span');
-          text.textContent = sec.title;
-          label.append(box, text);
-          li.append(label);
-          list.append(li);
-        }
-        if (raw?.notesText) {
-          const li = doc.createElement('li');
-          li.dataset.section = 'notes';
-          li.dataset.excluded = String(preview.excluded.has('notes'));
-          const label = doc.createElement('label');
-          const box = doc.createElement('input');
-          box.type = 'checkbox';
-          box.checked = !preview.excluded.has('notes');
-          box.onchange = () => setPreviewSection('notes', box.checked);
-          const span = doc.createElement('span');
-          span.textContent = 'Notes';
-          label.append(box, span);
-          li.append(label);
-          list.append(li);
-        }
-      }
+      populateSectionList(sections, Boolean(limited?.notesText));
       renderPreview();
       dialog.showModal();
     } catch (error) {

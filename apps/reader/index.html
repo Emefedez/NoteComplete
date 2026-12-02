@@ -2058,28 +2058,57 @@
   </div>
 </dialog>
 <dialog id="printDialog" class="deck-dialog print-dialog" aria-labelledby="printTitle">
-  <div class="deck-head">
-    <h2 id="printTitle" style="margin:0">Print preview</h2>
-    <span id="printDocName" class="muted"></span>
-    <span class="spacer"></span>
-    <button id="printDialogClose" type="button" class="icon-button" aria-label="Close preview">×</button>
+  <div class="print-head">
+    <div class="print-head-title">
+      <h2 id="printTitle" data-icon="print">Print preview</h2>
+      <span id="printDocName" class="print-doc-badge"></span>
+    </div>
+    <div class="print-head-right">
+      <span id="printPagePill" class="print-page-pill" hidden></span>
+      <button id="printDialogClose" type="button" class="icon-button" data-icon="close" aria-label="Close preview" title="Close preview"></button>
+    </div>
   </div>
-  <div class="print-toolbar">
-    <span class="muted print-hint">Click sections (or switch to Trim blocks) to exclude parts from print/PDF.</span>
-    <button id="printInkToggle" type="button" aria-pressed="false" title="Reduced color (ink-saver): keeps photos in color, turns highlight fills into underlines, flowchart boxes into corner color dots, and chart fills into patterns">Reduced color</button>
-    <button id="printBlockToggle" type="button" aria-pressed="false" title="Toggle block-level trimming: click individual paragraphs, tables, code blocks or figures to cross them out">Trim blocks</button>
-    <label class="muted" style="display:inline-flex;align-items:center;gap:4px;font-size:12px" title="Optional: stop the Markdown at this line number">Up to line<input id="printPreviewLine" type="number" min="1" step="1" inputmode="numeric" placeholder="all" style="width:56px" aria-label="Print up to line" /></label>
-    <button id="printAllSections" type="button">Include all</button>
-    <button id="printNoneSections" type="button">Exclude all</button>
+  <div class="print-toolbar" role="toolbar" aria-label="Print options">
+    <div class="print-tool-group">
+      <button id="printInkToggle" type="button" class="print-btn" data-icon="invertPage" aria-pressed="false" title="Reduced color (ink-saver): keeps photos in color, turns highlight fills into underlines, flowchart boxes into corner color dots, and chart fills into patterns">Reduced color</button>
+      <button id="printBlockToggle" type="button" class="print-btn" data-icon="scissors" aria-pressed="false" title="Toggle block-level trimming: click individual paragraphs, tables, code blocks or figures to cross them out">Trim blocks</button>
+    </div>
+    <span class="print-tool-sep" aria-hidden="true"></span>
+    <label class="print-line-field" data-icon="hash" title="Optional: stop the Markdown at this line number">
+      <span>Up to line</span>
+      <input id="printPreviewLine" type="number" min="1" step="1" inputmode="numeric" placeholder="all" aria-label="Print up to line" />
+    </label>
+    <span class="spacer"></span>
+    <div class="print-tool-group">
+      <button id="printAllSections" type="button" class="print-btn" data-icon="doubleCheck" title="Include all sections and clear trimmed blocks">Include all</button>
+      <button id="printNoneSections" type="button" class="print-btn" data-icon="eyeOff" title="Exclude all sections">Exclude all</button>
+    </div>
   </div>
   <div class="print-body">
-    <div class="print-sections">
-      <div class="print-sections-head"><b>Sections</b><span id="printSectionCount" class="muted"></span></div>
+    <aside class="print-sections" aria-label="Document sections">
+      <div class="print-sections-head">
+        <span class="print-sections-title" data-icon="pages">Sections</span>
+        <span id="printSectionCount" class="print-count-pill"></span>
+      </div>
       <ul id="printSectionList" class="print-section-list deck-picker"></ul>
-    </div>
-    <iframe id="printFrame" class="print-frame" title="Print preview" sandbox="allow-same-origin"></iframe>
+    </aside>
+    <section class="print-preview-pane" aria-label="Page preview">
+      <div class="print-preview-bar">
+        <span id="printModeHint" class="print-preview-mode" data-icon="select">Click any section on the sheet to exclude it</span>
+        <span class="print-paper-tag">A4 · 210 × 297 mm</span>
+      </div>
+      <div class="print-frame-wrap">
+        <iframe id="printFrame" class="print-frame" title="Print preview" sandbox="allow-same-origin"></iframe>
+      </div>
+    </section>
   </div>
-  <div class="ocr-actions"><span id="printStatus" class="muted"></span><span class="spacer"></span><button id="printDialogCancel" type="button">Cancel</button><button id="printDialogPdf" type="button">Save PDF…</button><button id="printDialogGo" type="button" class="primary">Print…</button></div>
+  <div class="ocr-actions print-footer">
+    <span id="printStatus" class="print-status muted"></span>
+    <span class="spacer"></span>
+    <button id="printDialogCancel" type="button" data-icon="close">Cancel</button>
+    <button id="printDialogPdf" type="button" data-icon="export">Save PDF…</button>
+    <button id="printDialogGo" type="button" class="primary" data-icon="print">Print…</button>
+  </div>
 </dialog>
 <dialog id="formatsDialog" class="ocr-dialog formats-dialog" aria-labelledby="formatsTitle">
   <h2 id="formatsTitle">File formats</h2>

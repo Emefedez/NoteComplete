@@ -44,21 +44,44 @@ export const PRINT_CSS = `${EXAM_PRINT_CSS}\n${MARKDOWN_PRINT_CSS}`;
 // and gray-out idiom, and dashed guides mark where pages break.
 export const PRINT_PREVIEW_CSS = `
   @media screen {
-    html { background: #e6e8ed; }
+    html {
+      background: #dde1e8;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(100, 110, 130, 0.45) transparent;
+    }
+    html::-webkit-scrollbar { width: 10px; height: 10px; }
+    html::-webkit-scrollbar-track { background: transparent; }
+    html::-webkit-scrollbar-thumb {
+      background: rgba(100, 110, 130, 0.42);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    html::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 110, 130, 0.7);
+      background-clip: padding-box;
+    }
     body {
       position: relative; box-sizing: border-box;
-      width: 210mm; max-width: 100%; min-height: 297mm;
-      margin: 20px auto 36px; padding: 10mm 11mm; background: #fff;
-      box-shadow: 0 1px 2px #0000001f, 0 10px 30px #00000024;
+      width: min(210mm, calc(100% - 32px)); min-height: 297mm;
+      margin: 18px auto 36px; padding: 10mm 11mm; background: #fff;
+      border-radius: 3px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14), 0 10px 28px rgba(15, 23, 42, 0.16);
+      overflow-x: hidden;
     }
     .nc-print-section {
-      position: relative; margin: 6px -11mm; padding: 6px 11mm; border-radius: 6px;
-      border: 1px solid transparent; cursor: pointer; scroll-margin-top: 12px;
+      position: relative; margin: 4px -6mm; padding: 6px 6mm; border-radius: 6px;
+      border: 1px solid transparent; cursor: pointer; scroll-margin-top: 14px;
+      transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
     }
     .nc-print-section:hover { background: var(--accent-soft, #eaf0fc); border-color: color-mix(in srgb, var(--accent, #245dc4) 40%, transparent); }
     .nc-print-section[data-excluded="true"] { opacity: .34; filter: grayscale(1); background: #00000010; }
     .nc-print-section[data-excluded="true"]::after {
-      content: "Excluded"; position: absolute; top: 6px; right: 11mm; padding: 1px 7px;
+      content: "Excluded"; position: absolute; top: 6px; right: 6mm; padding: 1px 7px;
       border-radius: 999px; background: #6b7280; color: #fff; font: 10px/1.6 system-ui, sans-serif;
     }
     /* Block-trim mode: click individual paragraphs, tables, figures, code or lists to omit them. */

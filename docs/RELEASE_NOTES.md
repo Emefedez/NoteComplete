@@ -1,3 +1,10 @@
+## What's new in 2.0.91
+
+- **Reworked Print Preview GUI & fixed right-side scrollbar.**
+  - Added NoteComplete SVG icons (`data-icon`) across the entire Print Preview dialog: header (`print`, `close`), toolbar (`invertPage` Reduced color, `scissors` Trim blocks, `hash` Up to line, `doubleCheck` Include all, `eyeOff` Exclude all), sections sidebar (`pages`), preview bar (`select`), and footer actions (`close` Cancel, `export` Save PDF…, `print` Print…).
+  - Fixed the broken right-side scrollbar by wrapping `<iframe id="printFrame">` in an absolute-inset flex container inside a bordered preview pane (`grid-template-rows: minmax(0, 1fr)`), constraining the A4 sheet width cleanly (`min(210mm, calc(100% - 32px))`), removing negative horizontal overflow, and styling a clean thin scrollbar.
+  - Added heading-level indentation and line-range badges (`L1–42`) in the Sections sidebar, live `~N pages` badge in the header, dynamic mode hint bar (`A4 · 210 × 297 mm`), and live sidebar refresh when filtering with **Up to line**.
+
 ## What's new in 2.0.90
 
 - **Complete Print Preview menu.** Added **Trim blocks** mode (click individual paragraphs, tables, code blocks, lists, or figures in the preview to cross them out without removing the whole section), **Up to line** live trimming right inside the preview toolbar, **Exclude all**, **Save PDF…** directly from the preview (exporting the exact trimmed/ink-saver view), live `~N pages` page-break recalculation, and direct printing for page-based documents.
