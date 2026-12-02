@@ -8634,7 +8634,7 @@ $("importAnyFile").onchange = async () => {
       dlg.showModal();
     }
     setBusy(true);
-    setStatus("Opening shared Apple Note from iCloud (sign into iCloud once if prompted)…");
+    setStatus("In the iCloud window, accept the invitation, sign in if prompted, and open the shared note.");
     try {
       const res = await bridge.importLink(url);
       if (!res) {

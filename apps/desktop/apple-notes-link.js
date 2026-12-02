@@ -59,37 +59,34 @@ export function extractCloudKitNoteFromJson(payload, decodeAppleNoteProto, fallb
 const FRAME_EXTRACT_SCRIPT = `(async () => {
   try {
     const href = String(location.href || '');
-    // Ignore Apple ID sign-in / auth frames.
-    if (/idmsa\\.apple\\.com|auth\\.apple\\.com/i.test(href)) return null;
+    const page = new URL(href);
+    if (page.protocol !== 'https:' || !/^(?:www\\.)?icloud\\.com$/i.test(page.hostname)) return null;
+    if (!/^\\/(?:notes(?:\\/|$)|applications\\/notes2?\\/)/i.test(page.pathname)) return null;
     if (document.querySelector('input[type="password"], #account_name_text_field, iframe[src*="idmsa.apple.com"]')) return null;
 
-    // Look for iCloud Notes rendered note editor / content container.
+    // The invitation page has a main/article too. Only inspect the Notes editor.
     const selectors = [
-      '[contenteditable="true"]',
-      '[role="textbox"]',
       '.note-editor',
       '.notes-editor',
       '.cw-editor',
       '[data-testid*="note-editor"]',
-      '[data-testid*="editor"]',
-      'article',
-      'main',
+      '[contenteditable="true"]',
     ];
     let best = null;
     let bestLen = 0;
     for (const sel of selectors) {
       for (const el of document.querySelectorAll(sel)) {
         const text = (el.innerText || '').trim();
-        if (text.length < 2) continue;
+        if (!text && !el.querySelector('img')) continue;
         // Skip tiny UI chrome like search boxes or sidebar lists.
-        if (el.closest('nav, aside, header, [role="navigation"], [role="listbox"], [role="tree"]')) continue;
-        if (text.length > bestLen) {
+        if (el.closest('nav, aside, header, dialog, [role="dialog"], [role="search"], [role="navigation"], [role="listbox"], [role="tree"]')) continue;
+        if (!best || text.length > bestLen) {
           best = el;
           bestLen = text.length;
         }
       }
     }
-    if (!best || bestLen < 2) return null;
+    if (!best) return null;
 
     // Clone and inline any images so the imported Markdown keeps them offline.
     const clone = best.cloneNode(true);
@@ -290,7 +287,7 @@ export async function importAppleNoteFromUrl({
 
     pollTimer = setInterval(() => { void pollFrames(); }, pollIntervalMs);
     timeoutTimer = setTimeout(() => {
-      fail(Error('Timed out waiting for the shared Apple Note to load from iCloud.'));
+      fail(Error('The shared note did not open in time. Try again, then accept the invitation, sign in if prompted, and open the note in iCloud.'));
     }, timeoutMs);
 
     win.loadURL(parsed.url).catch((err) => {

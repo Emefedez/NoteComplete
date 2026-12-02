@@ -1,3 +1,7 @@
+## What's new in 2.0.95
+
+- The Apple Notes importer waits for the note editor after an iCloud invitation, so the invitation page no longer becomes the imported note.
+
 ## What's new in 2.0.94
 
 - Fixed the Apple Notes import dialog opening from the Import menu and from shared iCloud links. The dialog now uses the standard import controls and adapts to narrow windows.

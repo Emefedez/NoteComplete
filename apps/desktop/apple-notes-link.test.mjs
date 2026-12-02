@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
+import { runInNewContext } from 'node:vm';
 import { parseAppleNotesUrl, isAppleNotesUrl, decodeAppleNoteProto } from '../reader/apple-notes-import.js';
 import { extractCloudKitNoteFromJson, importAppleNoteFromUrl } from './apple-notes-link.js';
 
@@ -43,10 +44,23 @@ test('extractCloudKitNoteFromJson decodes unencrypted gzipped Apple Note protobu
   assert.match(hit.markdown, /Second line/);
 });
 
-test('importAppleNoteFromUrl extracts rendered DOM from iCloud Notes frame and cleans up', async () => {
+test('importAppleNoteFromUrl waits past the invitation page and imports the rendered editor', async () => {
   let destroyed = false;
   let loadedUrl = '';
   let optsCaptured = null;
+  let polls = 0;
+  const invitation = {
+    innerText: 'Shared via iCloud. Accept Invitation. Sign in to your Apple Account.',
+    innerHTML: '<h2>Shared via iCloud</h2><p>Accept Invitation</p>',
+    closest: () => null,
+    querySelectorAll: () => [],
+    cloneNode() { return this; },
+  };
+  const editor = {
+    ...invitation,
+    innerText: 'Lecture 5. Key formula and link. Done item.',
+    innerHTML: '<h1>Lecture 5</h1><p>Key <strong>formula</strong> and <a href="https://example.com">link</a>.</p><ul><li><input type="checkbox" checked>Done item</li></ul>',
+  };
 
   class FakeWindow {
     constructor(opts) {
@@ -56,13 +70,24 @@ test('importAppleNoteFromUrl extracts rendered DOM from iCloud Notes frame and c
         setWindowOpenHandler() {},
         mainFrame: {
           framesInSubtree: [{
-            async executeJavaScript() {
-              return {
-                title: 'Lecture 5',
-                html: '<h1>Lecture 5</h1><p>Key <strong>formula</strong> and <a href="https://example.com">link</a>.</p><ul><li><input type="checkbox" checked>Done item</li></ul>',
-                textLen: 48,
-                href: 'https://www.icloud.com/applications/notes2/current/en-us/index.html',
-              };
+            async executeJavaScript(script) {
+              // Keep the invitation visible for longer than the stability check.
+              const notesOpen = ++polls >= 4;
+              return runInNewContext(script, {
+                URL,
+                location: { href: notesOpen
+                  ? 'https://www.icloud.com/applications/notes2/current/en-us/index.html'
+                  : 'https://www.icloud.com/notes/0aB1cD2eF3gH4iJ' },
+                document: {
+                  title: 'Lecture 5',
+                  querySelector: () => null,
+                  querySelectorAll(selector) {
+                    if (selector === 'main') return [invitation];
+                    if (selector === '.note-editor' && notesOpen) return [editor];
+                    return [];
+                  },
+                },
+              });
             },
           }],
         },
@@ -87,6 +112,7 @@ test('importAppleNoteFromUrl extracts rendered DOM from iCloud Notes frame and c
   assert.equal(res.notes.length, 1);
   assert.equal(res.notes[0].title, 'Lecture 5');
   assert.match(res.notes[0].markdown, /# Lecture 5/);
+  assert.doesNotMatch(res.notes[0].markdown, /Shared via iCloud|Accept Invitation/);
   assert.match(res.notes[0].markdown, /\*\*formula\*\*/);
   assert.match(res.notes[0].markdown, /- \[x\] Done item/);
 });
