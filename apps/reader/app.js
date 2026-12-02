@@ -6802,6 +6802,8 @@ function documentControls() {
   $("exportPdf").hidden = $("pdfWithMdOption").hidden = $("printPages").hidden = !open;
   $("exportMarkdownPdf").hidden = $("exportMarkdownPdf").disabled = $("pdfKeepSourceOption").hidden = !canStylePdf;
   $("printMarkdown").hidden = $("printMarkdown").disabled = $("printUpToLineRow").hidden = !canStylePdf;
+  if ($("printReducedColorRow")) $("printReducedColorRow").hidden = !canStylePdf;
+  if ($("printSelectParts")) $("printSelectParts").hidden = !canStylePdf;
   $("printDoc").disabled = !canStylePdf;
   $("exportPdfMenu").disabled = !canStylePdf;
   for (const id of ["native", "nativeMarkdown"]) {

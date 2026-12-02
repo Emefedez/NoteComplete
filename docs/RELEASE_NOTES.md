@@ -1,3 +1,9 @@
+## What's new in 2.0.83
+
+- **Fixed native Print menu (`File → Print…` / `Ctrl+P`).** `printHtmlToPrinter` now properly awaits Electron's `webContents.print(options, callback)` callback instead of destroying the print window immediately before the OS print dialog appears.
+- **Choose parts to print (trimmed Markdown).** Added **Choose parts to print…** under PDF/Print options so you can uncheck/cross out individual Markdown sections before printing or exporting Styled PDF (in addition to *Print up to line*).
+- **Reduced color (ink-saver) mode.** Added a **Reduced color (ink-saver)** checkbox for Print styled & Styled PDF: keeps raster photos/screenshots in full color, converts solid highlight bars to colored underlines, removes heavy table/code/quote background fills, replaces colored flowchart/diagram box fills with white cards + a small colored dot in the corner, and replaces filled chart/plot regions with distinct hatching/dot patterns.
+
 ## What's new in 2.0.82
 
 - **Fixed Markdown → ODT export (Euro-Office / LibreOffice).** Tables now declare explicit table width (`17cm`), per-column widths (`style:column-width` + `style:rel-column-width`), `table:name`, `<table:table-header-rows>`, and `TableRow` keep-together so Euro-Office/ONLYOFFICE no longer collapses tables into hundreds of blank vertical pages. Also rasterizes local/blob SVGs to PNG and clamps formula frame heights.

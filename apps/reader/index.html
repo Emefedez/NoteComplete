@@ -272,6 +272,8 @@
                   <label id="pdfKeepSourceOption" class="export-check pdf-option" title="Attach the original Markdown so it can be recovered later"><input id="keepMarkdownSource" type="checkbox" checked /> Keep Markdown source in PDF</label>
                   <button id="printPages" disabled class="export-item" data-icon="print" data-palette="Print pages" title="Print every page as shown in the system print dialog"><b>Print pages</b><small>Every page, as shown</small></button>
                   <button id="printMarkdown" disabled class="export-item" data-icon="print" data-palette="Print Markdown and notes" title="Print the Markdown and notes in the system print dialog" hidden><b>Print styled</b><small>Markdown and notes</small></button>
+                  <label id="printReducedColorRow" class="export-check pdf-option" hidden title="Ink-saver mode: keeps photos in color, turns highlight fills into underlines, flowchart boxes into corner color dots, and chart fills into patterns"><input id="printReducedColor" type="checkbox" /> Reduced color (ink-saver)</label>
+                  <button id="printSelectParts" type="button" class="export-item" data-icon="highlight" hidden title="Select which Markdown sections to include or cross out before printing or exporting Styled PDF"><b>Choose parts to print…</b><small id="printPartsSummary">All sections included</small></button>
                   <label id="printUpToLineRow" class="export-check pdf-option" title="Leave empty to print everything; otherwise the Markdown stops at this line (the notes print only if the whole document fits)"><span>Print up to line</span><input id="printUpToLine" type="number" min="1" step="1" inputmode="numeric" placeholder="all" aria-label="Print up to line" /></label>
                 </div>
                 <button id="exportOdt" disabled class="export-item" data-icon="text" data-palette="Convert to OpenOffice / OpenDocument (.odt)…" title="Transform this document into an editable OpenOffice / LibreOffice (.odt) file directly or by extracting PDF text blocks in place"><b>OpenOffice (.odt)…</b><small>PDF Move Tool text blocks or visual pages</small></button>
@@ -2040,6 +2042,21 @@
   <div class="ocr-actions"><button id="autosavesClear" type="button" class="danger">Delete all</button><span class="spacer"></span><button id="autosavesClose" type="button" class="primary">Close</button></div>
 </dialog>
 
+<dialog id="printPartsDialog" class="ocr-dialog formats-dialog" aria-labelledby="printPartsTitle">
+  <div class="dialog-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h2 id="printPartsTitle" style="margin:0">Choose parts to print</h2>
+    <button id="printPartsClose" type="button" class="icon-button" aria-label="Close">×</button>
+  </div>
+  <p class="muted" style="margin:0 0 8px">Uncheck any section to cross it out and omit it from Print styled and Styled PDF.</p>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <button id="printPartsAll" type="button">Include all</button>
+    <button id="printPartsNone" type="button">Exclude all</button>
+  </div>
+  <div id="printPartsList" style="max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:4px"></div>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+    <button id="printPartsDone" type="button" class="primary">Apply</button>
+  </div>
+</dialog>
 <dialog id="formatsDialog" class="ocr-dialog formats-dialog" aria-labelledby="formatsTitle">
   <h2 id="formatsTitle">File formats</h2>
   <p>A note is saved in one of two formats. Export makes other files from it.</p>

@@ -1,6 +1,8 @@
 import { UNITS_PER_POINT } from './insert-pages.js';
 import { icon } from './icons.js';
 
+import { splitMarkdownSections, filterMarkdownSections } from './print-reduced-color.js';
+
 export const IMAGE_TYPES = [
   { id: 'jpeg', label: 'JPEG', mime: 'image/jpeg', ext: 'jpg', quality: 0.88, hint: 'small, photos and scans' },
   { id: 'webp', label: 'WebP', mime: 'image/webp', ext: 'webp', quality: 0.85, hint: 'smallest' },
@@ -153,10 +155,28 @@ export function pageExporter({
       job.fail(error.message);
     }
   }
-  async function markdownPdf({ keepSource = true, upToLine = undefined } = {}) {
+  let excludedSections = new Set();
+  let excludedForKey = '';
+  function syncExcludedKey(raw) {
+    const key = `${raw?.title || ''}::${(raw?.documentText || '').length}`;
+    if (key !== excludedForKey) {
+      excludedForKey = key;
+      excludedSections = new Set();
+      if ($?.('printPartsSummary')) $('printPartsSummary').textContent = 'All sections included';
+    }
+  }
+  function applySectionFilter(raw) {
+    syncExcludedKey(raw);
+    if (!excludedSections.size || !raw?.documentText) return raw;
+    return { ...raw, documentText: filterMarkdownSections(raw.documentText, [...excludedSections]) };
+  }
+  function readReducedColor() {
+    return Boolean($?.('printReducedColor')?.checked);
+  }
+  async function markdownPdf({ keepSource = true, upToLine = undefined, reducedColor = readReducedColor() } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
     try {
-      const raw = await markdownPdfInfo();
+      const raw = applySectionFilter(await markdownPdfInfo());
       const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
       if (!info.documentText?.trim() && !info.notesText?.trim()) return job.fail('There is no document text or Markdown to export.');
       const name = String(info.title || filename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'Document';
@@ -165,6 +185,7 @@ export function pageExporter({
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
         imageUrl: info.imageUrl || imageUrl,
         keepSource,
+        reducedColor,
       }));
       job.set(0.6, 'rendering the PDF');
       const bytes = await import('./markdown-pdf.js').then((m) => m.renderMarkdownPdf(html, info.title, { call, keepSource }));
@@ -174,9 +195,9 @@ export function pageExporter({
       job.fail(error.message);
     }
   }
-  async function printMarkdown({ upToLine = undefined } = {}) {
+  async function printMarkdown({ upToLine = undefined, reducedColor = readReducedColor() } = {}) {
     try {
-      const raw = await markdownPdfInfo();
+      const raw = applySectionFilter(await markdownPdfInfo());
       const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
       if (!info.documentText?.trim() && !info.notesText?.trim()) return status('There is no document text or Markdown to print.', true);
       const html = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
@@ -184,6 +205,7 @@ export function pageExporter({
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
         imageUrl: info.imageUrl || imageUrl,
         keepSource: false,
+        reducedColor,
       }));
       status('Opening the print dialog…');
       await import('./markdown-pdf.js').then((m) => m.printStyledHtml(html, { doc }));
@@ -273,6 +295,67 @@ export function pageExporter({
     if ($('printPages')) $('printPages').onclick = () => { closeMenus(); if (!busy()) printInk(); };
     if ($('printMarkdown')) $('printMarkdown').onclick = () => { closeMenus(); if (!busy()) printMarkdown({ upToLine: readUpToLine() }); };
     if ($('printDoc')) $('printDoc').onclick = () => { closeMenus(); if (!busy()) printDocument(); };
+    if ($('printSelectParts') && $('printPartsDialog') && doc) {
+      const updateSummary = (total) => {
+        if (!$('printPartsSummary')) return;
+        const kept = Math.max(0, total - excludedSections.size);
+        $('printPartsSummary').textContent = excludedSections.size
+          ? `${kept} of ${total} sections selected`
+          : 'All sections included';
+      };
+      $('printSelectParts').onclick = async (e) => {
+        e.stopPropagation();
+        const raw = await markdownPdfInfo();
+        syncExcludedKey(raw);
+        const sections = splitMarkdownSections(raw?.documentText || '');
+        const list = $('printPartsList');
+        if (!list) return;
+        list.replaceChildren();
+        if (!sections.length) {
+          const p = doc.createElement('p');
+          p.className = 'muted';
+          p.textContent = 'No Markdown sections found in this document.';
+          list.append(p);
+        } else {
+          for (const sec of sections) {
+            const row = doc.createElement('label');
+            row.style.cssText = `display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer;padding-left:${8 + Math.max(0, sec.level - 1) * 14}px`;
+            const cb = doc.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = !excludedSections.has(sec.index);
+            const span = doc.createElement('span');
+            span.textContent = `${sec.title} (L${sec.startLine}–${sec.endLine})`;
+            const syncRow = () => {
+              span.style.textDecoration = cb.checked ? '' : 'line-through';
+              span.style.opacity = cb.checked ? '1' : '0.45';
+            };
+            syncRow();
+            cb.onchange = () => {
+              if (cb.checked) excludedSections.delete(sec.index);
+              else excludedSections.add(sec.index);
+              syncRow();
+              updateSummary(sections.length);
+            };
+            row.append(cb, span);
+            list.append(row);
+          }
+        }
+        updateSummary(sections.length);
+        $('printPartsDialog').showModal();
+      };
+      if ($('printPartsAll')) $('printPartsAll').onclick = () => {
+        for (const cb of $('printPartsList')?.querySelectorAll('input[type="checkbox"]') || []) {
+          if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change')); }
+        }
+      };
+      if ($('printPartsNone')) $('printPartsNone').onclick = () => {
+        for (const cb of $('printPartsList')?.querySelectorAll('input[type="checkbox"]') || []) {
+          if (cb.checked) { cb.checked = false; cb.dispatchEvent(new Event('change')); }
+        }
+      };
+      if ($('printPartsClose')) $('printPartsClose').onclick = () => $('printPartsDialog')?.close();
+      if ($('printPartsDone')) $('printPartsDone').onclick = () => $('printPartsDialog')?.close();
+    }
     if ($('imageTypes') && doc) {
       $('imageTypes').replaceChildren(...IMAGE_TYPES.map((t) => {
         const b = doc.createElement('button');
@@ -307,7 +390,7 @@ export function pageExporter({
     $('exportDialog')?.addEventListener?.('close', closeMenus);
     $('exportDialog')?.addEventListener?.('click', (e) => {
       const b = e.target?.closest?.('button');
-      if (!b || b.id === 'exportImage' || b.id === 'exportPdfMenu' || b.id === 'exportClose' || b.hasAttribute?.('data-format-help') || b.hasAttribute?.('data-export-tab') || b.getAttribute?.('role') === 'tab') return;
+      if (!b || b.id === 'exportImage' || b.id === 'exportPdfMenu' || b.id === 'exportClose' || b.id === 'printSelectParts' || b.hasAttribute?.('data-format-help') || b.hasAttribute?.('data-export-tab') || b.getAttribute?.('role') === 'tab') return;
       setTimeout(() => $('exportDialog')?.close(), 0);
     });
   }

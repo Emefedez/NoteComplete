@@ -2,6 +2,7 @@ import { renderMarkdown } from './rich-text.js';
 import { rubyElement } from './chinese/ruby.js';
 import { renderExamPdfAndTapes } from './exam-pdf.js';
 import { EXAM_PRINT_CSS } from './exam-html.js';
+import { REDUCED_COLOR_PRINT_CSS, applyReducedColorToDom } from './print-reduced-color.js';
 
 export const MARKDOWN_PRINT_CSS = `
   /* Native paper flow: the exam paginator only knows exam blocks and clipped this content. */
@@ -76,7 +77,7 @@ async function inlineBlobs(root) {
   }
 }
 
-export async function markdownPdfHtml({ title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, doc = typeof document !== 'undefined' ? document : null }) {
+export async function markdownPdfHtml({ title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, doc = typeof document !== 'undefined' ? document : null }) {
   if (!toHtml) throw Error('Markdown rendering is not available.');
   const holder = doc.createElement('div');
   const documentEl = doc.createElement('div'), notesEl = doc.createElement('div');
@@ -89,6 +90,7 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
     if (/\p{Script=Han}/u.test(text)) await rubyElement(host).catch(() => {});
   }
   await inlineBlobs(holder);
+  if (reducedColor) applyReducedColorToDom(holder);
   const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
   let sourceMeta = '';
   if (keepSource) {
@@ -98,7 +100,8 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
       ? `<meta name="notecomplete:markdown" content="${base64(bytes.buffer)}" data-bytes="${bytes.byteLength}">`
       : '<meta name="notecomplete:markdown" content="" data-skipped="too-large">';
   }
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${await fullPrintCss()}</style></head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
+  const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}</style></head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
 export function printViaIframe(html, doc = typeof document !== 'undefined' ? document : null) {

@@ -66,7 +66,7 @@ test('printHtmlToPrinter writes HTML to a temp file, opens the print dialog and 
         setWindowOpenHandler() {},
         on() {},
         async loadURL(url) { loadedUrl = url; loadedHtml = await readFile(new URL(url), 'utf8'); },
-        async print() { printed += 1; },
+        print(_opts, cb) { printed += 1; if (typeof cb === 'function') setTimeout(() => cb(true, ''), 5); },
       };
     }
     isDestroyed() { return destroyed; }

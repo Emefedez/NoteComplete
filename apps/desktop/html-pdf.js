@@ -16,10 +16,7 @@ export const PAGINATE_AND_MEASURE_SCRIPT = `(() => {
 export async function printHtmlToPrinter({ BrowserWindow, html, timeoutMs = 25000 }) {
   if (typeof BrowserWindow !== 'function') throw Error('Desktop printer unavailable.');
   const win = new BrowserWindow({
-    // The native print dialog needs a visible parent window; keep it offscreen.
-    show: true,
-    x: -10000,
-    y: -10000,
+    show: false,
     width: 794,
     height: 1123,
     useContentSize: true,
@@ -32,7 +29,7 @@ export async function printHtmlToPrinter({ BrowserWindow, html, timeoutMs = 2500
     },
   });
   let timer, folder = '';
-  const timeout = new Promise((_, reject) => {
+  const loadTimeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Error('Timed out preparing the print dialog.')), timeoutMs);
   });
   try {
@@ -43,8 +40,20 @@ export async function printHtmlToPrinter({ BrowserWindow, html, timeoutMs = 2500
     folder = await mkdtemp(path.join(tmpdir(), 'notecomplete-print-'));
     const file = path.join(folder, 'print.html');
     await writeFile(file, String(html || ''), 'utf8');
-    await Promise.race([win.webContents.loadURL(pathToFileURL(file).href), timeout]);
-    await Promise.race([win.webContents.print(), timeout]);
+    await Promise.race([win.webContents.loadURL(pathToFileURL(file).href), loadTimeout]);
+    clearTimeout(timer);
+    // Electron's webContents.print(options, callback) uses a callback and returns undefined;
+    // wrap it in a Promise so the window stays alive while the user interacts with the OS print dialog.
+    await new Promise((resolve, reject) => {
+      const ret = win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
+        if (!success && failureReason && !/^cancell?ed$/i.test(String(failureReason))) {
+          reject(Error(String(failureReason)));
+        } else {
+          resolve();
+        }
+      });
+      if (ret && typeof ret.then === 'function') ret.then(resolve, reject);
+    });
   } finally {
     clearTimeout(timer);
     if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {});
