@@ -177,7 +177,8 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   for (const span of maths) {
     const source = span.textContent;
     span.dataset.tex = source;
-    tex.render(normalizeTex(source), span, { displayMode: span.classList.contains('math-display'), throwOnError: false, output: katexOutput });
+    const displayMode = span.classList.contains('math-display');
+    tex.render(normalizeTex(source, displayMode), span, { displayMode, throwOnError: false, output: katexOutput });
   }
 }
 

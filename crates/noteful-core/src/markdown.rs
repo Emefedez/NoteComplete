@@ -45,13 +45,64 @@ fn relative(url: &str) -> bool {
             .is_none_or(|colon| url[..colon].contains(['/', '?', '#']))
 }
 
+fn separate_quoted_tables(src: &str, options: Options) -> std::borrow::Cow<'_, str> {
+    if !src.contains('>') || !src.contains("\n|") {
+        return src.into();
+    }
+    let mut repaired = String::new();
+    let mut copied = 0;
+    for (event, range) in Parser::new_ext(src, options).into_offset_iter() {
+        if !matches!(event, Event::SoftBreak | Event::HardBreak) {
+            continue;
+        }
+        let rest = &src[range.end..];
+        if !rest.starts_with('|')
+            || !src[..range.start]
+                .lines()
+                .next_back()
+                .is_some_and(|line| line.trim_start().starts_with('>'))
+        {
+            continue;
+        }
+        let mut lines = rest.lines();
+        let header = lines.next().unwrap();
+        let Some(divider) = lines.next() else {
+            continue;
+        };
+        let candidate = format!("{header}\n{divider}");
+        if matches!(
+            Parser::new_ext(&candidate, options).next(),
+            Some(Event::Start(Tag::Table(_)))
+        ) {
+            repaired.push_str(&src[copied..range.end]);
+            repaired.push('\n');
+            copied = range.end;
+        }
+    }
+    if repaired.is_empty() {
+        src.into()
+    } else {
+        repaired.push_str(&src[copied..]);
+        repaired.into()
+    }
+}
+
 pub fn markdown_html(src: &str) -> String {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_MATH;
+    let source = separate_quoted_tables(src, options);
+    let src = source.as_ref();
     let safe = |event| match event {
+        Event::InlineHtml(raw)
+            if ["<br>", "<br/>", "<br />"]
+                .iter()
+                .any(|tag| raw.eq_ignore_ascii_case(tag)) =>
+        {
+            Event::HardBreak
+        }
         Event::Html(raw) | Event::InlineHtml(raw) => match page_marker(&raw) {
             Some(n) => Event::Html(
                 format!("<div class=\"md-page\" data-page=\"{n}\">Page {n}</div>\n").into(),
@@ -649,6 +700,17 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unquoted_table_after_callout() {
+        let table = "> [!note] Fórmulas\n| Concepto | En R |\n| :--- | :--- |\n| $x$<br>$y$ | `f(x)$value` |";
+        let html = markdown_html(table);
+        assert!(html.contains("</blockquote>\n<table>"), "{html}");
+        assert_eq!(html.matches("<th ").count(), 2);
+        assert!(html.contains("<br />"));
+        assert!(html.contains("<code>f(x)$value</code>"));
+        assert!(!markdown_html(&format!("~~~md\n{table}\n~~~")).contains("<table>"));
+    }
+
     #[test]
     fn markers_render_export_and_stay_safe() {
         let src = "Intro\n<!-- page 2 -->\n## Sector\n**bold** <script>x</script> [a](javascript:alert(1)) ![i](file:///etc/passwd)\n<!-- page 10 -->\n- [x] done\n";

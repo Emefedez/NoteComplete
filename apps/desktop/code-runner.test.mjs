@@ -22,3 +22,10 @@ test('rejects empty or unsupported blocks before running anything', async () => 
   await assert.rejects(runCode('python', ' '), /nonempty/);
   await assert.rejects(runCode('toString', 'test'), /Unsupported/);
 });
+
+test('R shows a final assignment and prints explicit output once', async t => {
+  if (spawnSync('Rscript', ['--version']).error) return t.skip('Rscript unavailable');
+  const bridge = createRBridge({ discoveryFile: '' });
+  assert.equal(await runCode('r', 'y <- 6\nanswer <- y * 7', bridge), '[1] 42');
+  assert.equal(await runCode('r', 'print(42)', bridge), '[1] 42');
+});

@@ -6229,7 +6229,7 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 .moodle-mcp-card { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); }
 .moodle-mcp-card pre { margin: 0; padding: 8px; border-radius: var(--radius); background: var(--surface); font-size: 11px; overflow: auto; }
 
-.home-global-search { display: grid; gap: 8px; margin-bottom: 12px; }
+.home-global-search { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 1240px; margin: 0 auto 12px; }
 .home-global-search-row {
   display: flex;
   align-items: center;
@@ -6241,9 +6241,10 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 }
 .home-global-search-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .home-global-search-icon { display: inline-flex; color: var(--muted); flex: none; }
+.home-global-search-icon svg { width: 16px; height: 16px; }
 .home-global-search-row input[type="search"] {
   flex: 1;
-  min-width: 140px;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: var(--ink);

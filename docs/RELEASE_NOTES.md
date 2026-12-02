@@ -1,3 +1,10 @@
+## What's new in 2.0.78
+
+- **R code blocks.** A final assignment now shows its value, and explicit output prints once.
+- **Display math.** Pasted plain-language sentences in display formulas render as text instead of failing.
+- **Markdown tables.** Tables placed right after a callout render as tables again.
+- Home search keeps a single-column layout with a compact icon.
+
 ## What's new in 2.0.77
 
 - **Native printing.** File → Print (Ctrl/Cmd+P), the tab menu, and the export dialog now open the system print dialog directly, in both modes: every page as shown for handwritten notes, or the Markdown and notes styled. The export dialog also accepts **Print up to line**, which trims the Markdown before the styled PDF or print is generated: the document stops at that line, and the notes print only when the whole document fits — leave it empty to print everything.

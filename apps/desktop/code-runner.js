@@ -33,7 +33,20 @@ async function execute(commands, args, cwd) {
 export async function runCode(language, source, rBridge) {
   if (typeof source !== 'string' || !source.trim() || source.length > 400000) throw Error('Choose a nonempty code block under 400,001 characters.');
   if (language === 'r') {
-    const result = await rBridge.evalCode({ rCode: source });
+    const rCode = `local({
+  expressions <- parse(text = ${JSON.stringify(source)})
+  scope <- parent.frame()
+  for (i in seq_along(expressions)) {
+    expr <- expressions[[i]]
+    result <- withVisible(eval(expr, scope))
+    if (result$visible || (i == length(expressions) && is.call(expr) &&
+        is.symbol(expr[[1L]]) && as.character(expr[[1L]]) %in% c("<-", "=", "<<-"))) {
+      print(result$value)
+    }
+  }
+  invisible(NULL)
+})`;
+    const result = await rBridge.evalCode({ rCode });
     return [result.stdout, ...(result.warnings || [])].filter(Boolean).join('\n');
   }
   if (!Object.hasOwn(tools, language)) throw Error('Unsupported code language.');

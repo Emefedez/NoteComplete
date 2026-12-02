@@ -1,4 +1,8 @@
-export function normalizeTex(source) {
+export function normalizeTex(source, display = false) {
+  const sentence = source.trim();
+  if (display && /^\p{Lu}\p{L}+(?:[ ,;:]+\p{L}+){2,}[.!?]$/u.test(sentence)) {
+    return `\\text{${sentence}}`;
+  }
   const doubledEnvironment = /(?<!\\)\\\\begin\{/.test(source);
   const inEnvironment = /(?<!\\)\\begin\{/.test(source);
   if (doubledEnvironment || !inEnvironment) {
