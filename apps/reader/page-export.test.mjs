@@ -116,62 +116,75 @@ test('pageExporter print buttons dispatch pages or styled markdown and respect t
   assert.ok(exporter);
 });
 
-test('File → Print opens options first and dispatches the chosen print mode', async () => {
+test('File → Print opens a scrollable preview with section toggles, ink-saver re-render and a Print button', async () => {
   const makeEl = (id = '', extra = {}) => ({
     id, hidden: false, disabled: false, dataset: {}, attrs: {}, children: [],
     onclick: null,
     setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
     hasAttribute(k) { return k in this.attrs; },
     append(...nodes) { this.children.push(...nodes); },
     replaceChildren(...nodes) { this.children = nodes; },
+    querySelectorAll() { return this.children.filter((c) => c.dataset?.section !== undefined); },
+    querySelector(sel) {
+      const key = String(sel).match(/data-section="([^"]+)"/)?.[1];
+      return key === undefined ? undefined : this.children.find((c) => c.dataset?.section === key);
+    },
     showModal() { this.open = true; },
     close() { this.open = false; },
     click() { this.onclick?.({ stopPropagation() {}, preventDefault() {} }); },
     addEventListener() {},
     ...extra,
   });
-  const makeExporter = (pages) => {
-    const els = new Map();
-    for (const id of ['printDoc', 'printDialog', 'printDialogStyled', 'printDialogPages',
-      'printDialogReduced', 'printDialogUpTo', 'printDialogGo', 'printDialogCancel',
-      'printDialogParts', 'printDialogPartsSummary', 'printPartsDialog', 'printPartsList']) els.set(id, makeEl(id));
-    const statuses = [];
-    const exporter = pageExporter({
-      pageCanvas: async () => ({ scale: 1, canvas: { width: 1, height: 1, toDataURL: () => 'x', toBlob: (cb, mime) => cb(new Blob([], { type: mime })) } }),
-      call: async () => null,
-      documentInfo: () => ({ pages, title: 'Sample' }),
-      currentPage: () => 0,
-      filename: () => 'Sample',
-      download: async () => {},
-      jobs: { start: () => ({ prepared() {}, set() {}, finish() {}, fail() {} }) },
-      status: (msg, err) => statuses.push([msg, err]),
-      save: async () => {},
-      markdownPdfInfo: async () => ({ documentText: '', notesText: '' }),
-      closeMenus: () => {},
-      $: (id) => els.get(id),
-      doc: { createElement: (tag) => makeEl(tag), querySelectorAll: () => [] },
-    });
-    return { els, statuses, exporter };
-  };
+  const els = new Map();
+  for (const id of ['printDoc', 'printDialog', 'printDialogStyled', 'printDialogPages', 'printUpTo',
+    'printDialogGo', 'printDialogCancel', 'printDialogClose', 'printInkToggle', 'printAllSections',
+    'printDocName', 'printSectionCount', 'printSectionList', 'printFrame', 'printStatus']) els.set(id, makeEl(id));
+  const statuses = [];
+  const built = [];
+  const exporter = pageExporter({
+    pageCanvas: async () => ({ scale: 1, canvas: { width: 1, height: 1, toDataURL: () => 'x', toBlob: (cb, mime) => cb(new Blob([], { type: mime })) } }),
+    call: async () => null,
+    documentInfo: () => ({ pages: 0, title: 'Sample' }),
+    currentPage: () => 0,
+    filename: () => 'Sample',
+    download: async () => {},
+    jobs: { start: () => ({ prepared() {}, set() {}, finish() {}, fail() {} }) },
+    status: (msg, err) => statuses.push([msg, err]),
+    save: async () => {},
+    markdownPdfInfo: async () => ({ title: 'Sample', documentText: '# One\na\n# Two\nb', notesText: 'note', toHtml: async (t) => `<p>${t}</p>` }),
+    markdownPdfHtml: async (opts) => { built.push(opts); return `<html>${opts.reducedColor ? 'reduced' : 'full'}</html>`; },
+    closeMenus: () => {},
+    $: (id) => els.get(id),
+    doc: { createElement: (tag) => makeEl(tag), querySelectorAll: () => [] },
+  });
 
-  // Styled mode (the default) reaches printMarkdown with the dialog's options.
-  const styled = makeExporter(0);
-  styled.els.get('printDoc').click();
-  assert.equal(styled.els.get('printDialog').open, true);
-  styled.els.get('printDialogReduced').checked = true;
-  styled.els.get('printDialogUpTo').value = '3';
-  styled.els.get('printDialogGo').click();
-  assert.equal(styled.els.get('printDialog').open, false);
-  for (let i = 0; i < 40 && !styled.statuses.length; i++) await new Promise((r) => setTimeout(r, 25));
-  assert.match(styled.statuses.at(-1)[0], /no document text or Markdown to print/);
+  els.get('printDoc').click();
+  for (let i = 0; i < 40 && !els.get('printDialog').open; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.equal(els.get('printDialog').open, true);
+  assert.match(els.get('printFrame').srcdoc, /full/);
+  assert.equal(els.get('printSectionList').children.length, 3); // two sections + notes
+  assert.equal(els.get('printSectionCount').textContent, '2 / 2');
+  assert.equal(els.get('printDocName').textContent, 'Sample');
 
-  // Pages mode reaches printInk instead.
-  const pages = makeExporter(1);
-  pages.els.get('printDoc').click();
-  pages.els.get('printDialogPages').checked = true;
-  pages.els.get('printDialogGo').click();
-  for (let i = 0; i < 40 && pages.statuses.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
-  assert.match(pages.statuses[0][0], /Preparing the print dialog/);
+  // Unchecking a section grays it out and updates the summary.
+  const box = els.get('printSectionList').children[0].children[0].children[0];
+  box.checked = false;
+  box.onchange();
+  assert.equal(els.get('printSectionList').children[0].dataset.excluded, 'true');
+  assert.match(els.get('printStatus').textContent, /1 section excluded/);
+
+  // Reduced color re-renders the preview instead of just changing a label.
+  els.get('printInkToggle').click();
+  assert.match(els.get('printFrame').srcdoc, /reduced/);
+  assert.equal(els.get('printInkToggle').getAttribute('aria-pressed'), 'true');
+
+  // Print uses the styled path with the chosen reduced-color setting.
+  els.get('printDialogGo').click();
+  assert.equal(els.get('printDialog').open, false);
+  for (let i = 0; i < 40 && !statuses.length; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.equal(built.at(-1).reducedColor, true);
+  assert.doesNotMatch(statuses[0][0], /Preparing the print dialog/);
 });
 
 test('pages are packed one after another with the layout the core reads', () => {

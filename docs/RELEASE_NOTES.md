@@ -1,3 +1,7 @@
+## What's new in 2.0.86
+
+- **Print now opens a real preview window.** File → Print… / Ctrl+P opens a large, scrollable **Print preview** with a section list beside the rendered document. Uncheck a section in the list — or click a section in the preview — to gray it out and leave it out of the print. **Reduced color** re-renders the preview immediately, and the **Print…** button lives in the preview window, styled like the flashcard and quiz dialogs.
+
 ## What's new in 2.0.85
 
 - **Print now has its own options dialog.** File → Print… / Ctrl+P opens a **Print** dialog first, so you can print the pages as shown or the Markdown and notes styled, set **Print up to line**, choose which Markdown sections to include with **Choose parts to print…**, and turn on **Reduced color (ink-saver)** before the system print dialog opens.

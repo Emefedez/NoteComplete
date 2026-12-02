@@ -97,6 +97,7 @@ export function pageExporter({
   jobs,
   status,
   markdownPdfInfo = () => ({ title: '', documentText: '', notesText: '' }),
+  markdownPdfHtml = null,
   toHtml = null,
   imageUrl = null,
   save = () => {},
@@ -161,7 +162,7 @@ export function pageExporter({
     const text = excludedSections.size
       ? `${Math.max(0, total - excludedSections.size)} of ${total} sections selected`
       : 'All sections included';
-    for (const id of ['printPartsSummary', 'printDialogPartsSummary']) {
+    for (const id of ['printPartsSummary']) {
       const el = $?.(id);
       if (el) el.textContent = text;
     }
@@ -209,13 +210,14 @@ export function pageExporter({
       const raw = applySectionFilter(await markdownPdfInfo());
       const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
       if (!info.documentText?.trim() && !info.notesText?.trim()) return status('There is no document text or Markdown to print.', true);
-      const html = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
+      const buildHtml = markdownPdfHtml || (await import('./markdown-pdf.js')).markdownPdfHtml;
+      const html = await buildHtml({
         ...info,
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
         imageUrl: info.imageUrl || imageUrl,
         keepSource: false,
         reducedColor,
-      }));
+      });
       status('Opening the print dialog…');
       await import('./markdown-pdf.js').then((m) => m.printStyledHtml(html, { doc }));
     } catch (error) {
@@ -243,18 +245,115 @@ export function pageExporter({
     if (documentInfo().pages) return printInk();
     return printMarkdown({ upToLine: readUpToLine() });
   }
-  // File → Print / Ctrl+P: offer the print options before opening the system dialog,
-  // so section trimming, the line limit and ink-saver mode are reachable here too.
-  function openPrintDialog() {
+  // File → Print / Ctrl+P: a proper preview window. Sections can be unchecked or clicked
+  // in the preview to gray them out, reduced color re-renders it, and Print lives here.
+  let preview = null;
+  function previewExcluded() {
+    return preview?.excluded || excludedSections;
+  }
+  function setPreviewSection(index, include) {
+    if (!preview) return;
+    if (include) preview.excluded.delete(index);
+    else preview.excluded.add(index);
+    const row = $('printSectionList')?.querySelector?.(`[data-section="${index}"]`);
+    if (row) row.dataset.excluded = String(!include);
+    const box = row?.querySelector?.('input[type="checkbox"]');
+    if (box) box.checked = include;
+    applyPreviewState();
+  }
+  function applyPreviewState() {
+    const frame = $('printFrame');
+    let sections = [];
+    try { sections = frame?.contentDocument?.querySelectorAll?.('.nc-print-section') || []; } catch { /* cross-origin preview */ }
+    for (const el of sections) {
+      const key = el.dataset.ncSection;
+      el.dataset.excluded = String(previewExcluded().has(key === 'notes' ? 'notes' : Number(key)));
+      if (!el.dataset.ncBound) {
+        el.dataset.ncBound = '1';
+        el.addEventListener?.('click', () => {
+          const i = el.dataset.ncSection === 'notes' ? 'notes' : Number(el.dataset.ncSection);
+          setPreviewSection(i, !previewExcluded().has(i));
+        });
+      }
+    }
+    const count = preview?.sections?.length || 0;
+    const kept = Math.max(0, count - [...previewExcluded()].filter((i) => i !== 'notes').length);
+    if ($('printSectionCount')) $('printSectionCount').textContent = `${kept} / ${count}`;
+    if ($('printStatus')) $('printStatus').textContent = preview?.excluded.size
+      ? `${preview.excluded.size} section${preview.excluded.size === 1 ? '' : 's'} excluded`
+      : '';
+  }
+  function renderPreview() {
+    const frame = $('printFrame');
+    if (!frame || !preview) return;
+    let scroll = 0;
+    try { scroll = frame.contentWindow?.scrollY || 0; } catch { /* cross-origin preview */ }
+    frame.srcdoc = preview.reduced ? preview.reducedHtml : preview.html;
+    frame.onload = () => {
+      try { frame.contentWindow.scrollTo(0, scroll); } catch { /* same-origin only */ }
+      applyPreviewState();
+    };
+    applyPreviewState();
+  }
+  async function openPrintDialog() {
     const dialog = $?.('printDialog');
     if (!dialog?.showModal || busy()) return printDocument();
-    if ($('printDialogStyled')) $('printDialogStyled').checked = true;
-    if ($('printDialogPages')) $('printDialogPages').checked = false;
-    if ($('printDialogReduced')) $('printDialogReduced').checked = readReducedColor();
-    if ($('printDialogUpTo')) $('printDialogUpTo').value = $('printUpToLine')?.value || '';
-    const summary = $('printDialogPartsSummary');
-    if (summary) summary.textContent = $('printPartsSummary')?.textContent || 'All sections included';
-    dialog.showModal();
+    try {
+      const raw = await markdownPdfInfo();
+      const sections = splitMarkdownSections(raw?.documentText || '');
+      const buildHtml = markdownPdfHtml || (await import('./markdown-pdf.js')).markdownPdfHtml;
+      const renderHtml = raw?.toHtml || toHtml || ((text) => call('markdownHtml', { text }));
+      const args = { ...raw, toHtml: renderHtml, imageUrl: raw?.imageUrl || imageUrl, keepSource: false, sections, previewCss: true };
+      preview = {
+        raw, sections,
+        html: await buildHtml({ ...args, reducedColor: false }),
+        reducedHtml: await buildHtml({ ...args, reducedColor: true }),
+        excluded: new Set(excludedSections), reduced: readReducedColor(),
+      };
+      if ($('printDocName')) $('printDocName').textContent = String(raw?.title || filename());
+      if ($('printUpTo')) $('printUpTo').value = $('printUpToLine')?.value || '';
+      if ($('printInkToggle')) $('printInkToggle').setAttribute('aria-pressed', String(preview.reduced));
+      const list = $('printSectionList');
+      if (list) {
+        list.replaceChildren();
+        for (const sec of sections) {
+          const li = doc.createElement('li');
+          li.dataset.section = String(sec.index);
+          li.dataset.excluded = String(preview.excluded.has(sec.index));
+          const label = doc.createElement('label');
+          const box = doc.createElement('input');
+          box.type = 'checkbox';
+          box.checked = !preview.excluded.has(sec.index);
+          box.onchange = () => setPreviewSection(sec.index, box.checked);
+          const text = doc.createElement('span');
+          text.textContent = sec.title;
+          const lines = doc.createElement('small');
+          lines.textContent = `L${sec.startLine}–${sec.endLine}`;
+          label.append(box, text, lines);
+          li.append(label);
+          list.append(li);
+        }
+        if (raw?.notesText) {
+          const li = doc.createElement('li');
+          li.dataset.section = 'notes';
+          li.dataset.excluded = String(preview.excluded.has('notes'));
+          const label = doc.createElement('label');
+          const box = doc.createElement('input');
+          box.type = 'checkbox';
+          box.checked = !preview.excluded.has('notes');
+          box.onchange = () => setPreviewSection('notes', box.checked);
+          const span = doc.createElement('span');
+          span.textContent = 'Notes';
+          label.append(box, span);
+          li.append(label);
+          list.append(li);
+        }
+      }
+      renderPreview();
+      dialog.showModal();
+    } catch (error) {
+      status(error.message, true);
+    }
   }
   function readUpToLine() {
     const value = Number($?.('printUpToLine')?.value);
@@ -318,18 +417,47 @@ export function pageExporter({
     if ($('printMarkdown')) $('printMarkdown').onclick = () => { closeMenus(); if (!busy()) printMarkdown({ upToLine: readUpToLine() }); };
     if ($('printDoc')) $('printDoc').onclick = () => { closeMenus(); if (!busy()) openPrintDialog(); };
     if ($('printDialog')) {
-      if ($('printDialogCancel')) $('printDialogCancel').onclick = () => $('printDialog')?.close();
+      for (const id of ['printDialogCancel', 'printDialogClose']) {
+        if ($(id)) $(id).onclick = () => $('printDialog').close();
+      }
+      for (const id of ['printDialogStyled', 'printDialogPages']) {
+        if ($(id)) $(id).onchange = () => {
+          if ($('printStatus')) $('printStatus').textContent = $('printDialogPages')?.checked
+            ? 'Pages as shown print from the note; the preview shows the styled Markdown.'
+            : (preview?.excluded.size ? `${preview.excluded.size} section${preview.excluded.size === 1 ? '' : 's'} excluded` : '');
+        };
+      }
+      if ($('printInkToggle')) $('printInkToggle').onclick = () => {
+        if (!preview) return;
+        preview.reduced = !preview.reduced;
+        $('printInkToggle').setAttribute('aria-pressed', String(preview.reduced));
+        renderPreview();
+      };
+      if ($('printAllSections')) $('printAllSections').onclick = () => {
+        if (!preview) return;
+        preview.excluded.clear();
+        for (const row of $('printSectionList')?.querySelectorAll?.('[data-section]') || []) {
+          row.dataset.excluded = 'false';
+          const box = row.querySelector?.('input[type="checkbox"]');
+          if (box) box.checked = true;
+        }
+        applyPreviewState();
+      };
       if ($('printDialogGo')) $('printDialogGo').onclick = () => {
         const pages = Boolean($('printDialogPages')?.checked);
-        const reducedColor = Boolean($('printDialogReduced')?.checked);
-        const value = Number($('printDialogUpTo')?.value);
+        const value = Number($('printUpTo')?.value);
         const upToLine = value >= 1 ? Math.floor(value) : undefined;
-        $('printDialog')?.close();
+        if (preview) {
+          excludedSections = new Set(preview.excluded);
+          excludedForKey = `${preview.raw?.title || ''}::${(preview.raw?.documentText || '').length}`;
+        }
+        const reducedColor = Boolean(preview?.reduced);
+        $('printDialog').close();
         if (pages) printInk();
         else printMarkdown({ upToLine, reducedColor });
       };
     }
-    if (($('printSelectParts') || $('printDialogParts')) && $('printPartsDialog') && doc) {
+    if ($('printSelectParts') && $('printPartsDialog') && doc) {
       const openPartsSelector = async (e) => {
         e.stopPropagation();
         const raw = await markdownPdfInfo();
@@ -371,7 +499,6 @@ export function pageExporter({
         $('printPartsDialog').showModal();
       };
       if ($('printSelectParts')) $('printSelectParts').onclick = openPartsSelector;
-      if ($('printDialogParts')) $('printDialogParts').onclick = openPartsSelector;
       if ($('printPartsAll')) $('printPartsAll').onclick = () => {
         for (const cb of $('printPartsList')?.querySelectorAll('input[type="checkbox"]') || []) {
           if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change')); }

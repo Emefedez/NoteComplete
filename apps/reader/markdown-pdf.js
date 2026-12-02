@@ -36,6 +36,28 @@ export const MARKDOWN_PRINT_CSS = `
   .md-page { border-bottom: 1px solid #ddd; color: #666; font-size: 9pt; }
 `;
 export const PRINT_CSS = `${EXAM_PRINT_CSS}\n${MARKDOWN_PRINT_CSS}`;
+
+// Screen-only styling for the print preview window: sections show a hover/selected
+// accent like the quiz and flashcard cards, and excluded ones fade to gray.
+export const PRINT_PREVIEW_CSS = `
+  @media screen {
+    html, body { background: #f5f6f8; }
+    .nc-print-section {
+      position: relative; margin: 6px -10px; padding: 6px 10px; border-radius: 8px;
+      border: 1px solid transparent; cursor: pointer; scroll-margin-top: 12px;
+    }
+    .nc-print-section:hover { background: var(--accent-soft, #eaf0fc); border-color: color-mix(in srgb, var(--accent, #245dc4) 40%, transparent); }
+    .nc-print-section[data-excluded="true"] { opacity: .34; filter: grayscale(1); background: #00000012; }
+    .nc-print-section[data-excluded="true"]::after {
+      content: "Excluded"; position: absolute; top: 6px; right: 10px; padding: 1px 7px;
+      border-radius: 999px; background: #6b7280; color: #fff; font: 10px/1.6 system-ui, sans-serif;
+    }
+  }
+  @media print {
+    .nc-print-section { border: 0 !important; background: none !important; opacity: 1 !important; filter: none !important; margin: 0 !important; padding: 0 !important; }
+    .nc-print-section[data-excluded="true"] { display: none !important; }
+  }
+`;
 const KATEX_CSS_URL = new URL('./vendor/katex/katex.min.css', import.meta.url);
 export const base64 = (buffer) => {
   const bytes = new Uint8Array(buffer);
@@ -77,17 +99,38 @@ async function inlineBlobs(root) {
   }
 }
 
-export async function markdownPdfHtml({ title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, doc = typeof document !== 'undefined' ? document : null }) {
+export async function markdownPdfHtml({ title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, sections = null, previewCss = false, doc = typeof document !== 'undefined' ? document : null }) {
   if (!toHtml) throw Error('Markdown rendering is not available.');
   const holder = doc.createElement('div');
-  const documentEl = doc.createElement('div'), notesEl = doc.createElement('div');
-  documentEl.className = 'md-doc';
-  notesEl.className = 'md-doc';
-  holder.append(documentEl, notesEl);
-  for (const [host, text, own] of [[documentEl, documentText, true], [notesEl, notesText, false]]) {
-    if (!text) continue;
+  const render = async (host, text, own) => {
+    if (!text) return;
     await renderMarkdown(host, text, toHtml, { document: own, imageUrl, katexOutput: 'html' });
     if (/\p{Script=Han}/u.test(text)) await rubyElement(host).catch(() => {});
+  };
+  if (sections?.length) {
+    // Each heading section gets its own wrapper so the preview can select it,
+    // gray it out, and omit it from the printed page independently.
+    for (const sec of sections) {
+      const host = doc.createElement('section');
+      host.className = 'md-doc nc-print-section';
+      host.dataset.ncSection = String(sec.index);
+      await render(host, sec.text, true);
+      holder.append(host);
+    }
+    if (notesText) {
+      const notes = doc.createElement('section');
+      notes.className = 'md-doc nc-print-section';
+      notes.dataset.ncSection = 'notes';
+      await render(notes, notesText, false);
+      holder.append(notes);
+    }
+  } else {
+    const documentEl = doc.createElement('div'), notesEl = doc.createElement('div');
+    documentEl.className = 'md-doc';
+    notesEl.className = 'md-doc';
+    holder.append(documentEl, notesEl);
+    await render(documentEl, documentText, true);
+    await render(notesEl, notesText, false);
   }
   await inlineBlobs(holder);
   if (reducedColor) applyReducedColorToDom(holder);
@@ -100,7 +143,7 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
       ? `<meta name="notecomplete:markdown" content="${base64(bytes.buffer)}" data-bytes="${bytes.byteLength}">`
       : '<meta name="notecomplete:markdown" content="" data-skipped="too-large">';
   }
-  const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
+  const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}${previewCss ? `\n${PRINT_PREVIEW_CSS}` : ''}`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}</style></head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 

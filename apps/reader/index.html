@@ -2057,17 +2057,30 @@
     <button id="printPartsDone" type="button" class="primary">Apply</button>
   </div>
 </dialog>
-<dialog id="printDialog" class="ocr-dialog formats-dialog" aria-labelledby="printTitle">
-  <h2 id="printTitle" style="margin:0 0 8px">Print</h2>
-  <p class="muted" style="margin:0 0 10px">Choose what to print, then the system print dialog opens.</p>
-  <div style="display:flex;flex-direction:column;gap:8px">
-    <label><input id="printDialogStyled" type="radio" name="printWhat" checked /> Markdown and notes (styled)</label>
-    <label><input id="printDialogPages" type="radio" name="printWhat" /> Pages as shown</label>
-    <label id="printDialogReducedRow" class="export-check" title="Keep photos in color and save ink on fills and highlights"><input id="printDialogReduced" type="checkbox" /> Reduced color (ink-saver)</label>
-    <label id="printDialogUpToRow" style="display:flex;align-items:center;gap:8px">Print up to line <input id="printDialogUpTo" type="number" min="1" step="1" placeholder="all" aria-label="Print up to line" /></label>
-    <button id="printDialogParts" type="button" title="Uncheck Markdown sections to omit them from styled printing">Choose parts to print… <small id="printDialogPartsSummary">All sections included</small></button>
+<dialog id="printDialog" class="deck-dialog print-dialog" aria-labelledby="printTitle">
+  <div class="deck-head">
+    <h2 id="printTitle" style="margin:0">Print preview</h2>
+    <span id="printDocName" class="muted"></span>
+    <span class="spacer"></span>
+    <button id="printDialogClose" type="button" class="icon-button" aria-label="Close preview">×</button>
   </div>
-  <div class="ocr-actions"><button id="printDialogCancel" type="button">Cancel</button><span class="spacer"></span><button id="printDialogGo" type="button" class="primary">Print…</button></div>
+  <div class="print-toolbar">
+    <div class="print-scope" role="group" aria-label="What to print">
+      <label><input id="printDialogStyled" type="radio" name="printWhat" checked /> Markdown &amp; notes</label>
+      <label><input id="printDialogPages" type="radio" name="printWhat" /> Pages as shown</label>
+    </div>
+    <button id="printInkToggle" type="button" aria-pressed="false" title="Reduced color (ink-saver): re-render the preview with ink-saving fills">Reduced color</button>
+    <button id="printAllSections" type="button">Include all</button>
+    <label id="printUpToRow">Up to line <input id="printUpTo" type="number" min="1" step="1" placeholder="all" aria-label="Print up to line" /></label>
+  </div>
+  <div class="print-body">
+    <div class="print-sections">
+      <div class="print-sections-head"><b>Sections</b><span id="printSectionCount" class="muted"></span></div>
+      <ul id="printSectionList" class="print-section-list deck-picker"></ul>
+    </div>
+    <iframe id="printFrame" class="print-frame" title="Print preview" sandbox="allow-same-origin"></iframe>
+  </div>
+  <div class="ocr-actions"><span id="printStatus" class="muted"></span><span class="spacer"></span><button id="printDialogCancel" type="button">Cancel</button><button id="printDialogGo" type="button" class="primary">Print…</button></div>
 </dialog>
 <dialog id="formatsDialog" class="ocr-dialog formats-dialog" aria-labelledby="formatsTitle">
   <h2 id="formatsTitle">File formats</h2>
