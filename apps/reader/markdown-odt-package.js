@@ -65,7 +65,8 @@ const graphicStyles = [
 ];
 const cell = 'fo:border="0.015cm solid #c8cdd3" fo:padding="0.12cm"';
 const tableStyles = [
-  style('Table', 'table', props('table', 'table:align="margins" fo:margin-top="0.2cm" fo:margin-bottom="0.25cm"')),
+  style('Table', 'table', props('table', 'style:width="17cm" table:align="margins" fo:margin-top="0.2cm" fo:margin-bottom="0.25cm"')),
+  style('TableRow', 'table-row', props('table-row', 'style:keep-together="always"')),
   style('Cell', 'table-cell', props('table-cell', cell)),
   style('HeaderCell', 'table-cell', props('table-cell', `${cell} fo:background-color="#edf0f3"`)),
 ];

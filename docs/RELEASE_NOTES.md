@@ -1,3 +1,7 @@
+## What's new in 2.0.82
+
+- **Fixed Markdown → ODT export (Euro-Office / LibreOffice).** Tables now declare explicit table width (`17cm`), per-column widths (`style:column-width` + `style:rel-column-width`), `table:name`, `<table:table-header-rows>`, and `TableRow` keep-together so Euro-Office/ONLYOFFICE no longer collapses tables into hundreds of blank vertical pages. Also rasterizes local/blob SVGs to PNG and clamps formula frame heights.
+
 ## What's new in 2.0.81
 
 - **Reload from disk.** Added **File → Reload from disk** (also in the command palette) to re-read the active file from disk in both the Markdown/text editor and the normal document/notebook editor, preserving page or scroll position.

@@ -33,7 +33,7 @@ function writerMathMl(math, serializer) {
 
 async function pictureFrom(img, name) {
   const src = img.getAttribute('src') || '';
-  if (!/^(?:blob:|data:image\/|https:)/i.test(src)) return null;
+  if (!/^(?:blob:|data:image\/|https:|notecomplete:|file:)/i.test(src)) return null;
   let blob, dimensions, description;
   if (/^data:image\/svg\+xml[;,]/i.test(src)) {
     dimensions = svgUriSize(src);
@@ -47,6 +47,13 @@ async function pictureFrom(img, name) {
     const response = await fetch(src);
     if (!response.ok) return null;
     blob = await response.blob();
+    if (blob.type.split(';')[0] === 'image/svg+xml') {
+      const svgText = await blob.text();
+      const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
+      dimensions = svgUriSize(dataUri);
+      const png = await svgUriToPng(dataUri, { scale: 1.5 });
+      if (png) blob = await (await fetch(png)).blob();
+    }
   }
   const mime = blob.type.split(';')[0];
   const extension = imageExtensions[mime];
@@ -66,13 +73,15 @@ async function pictureFrom(img, name) {
   return { name: `Pictures/${name}.${extension}`, mime, bytes: new Uint8Array(await blob.arrayBuffer()), width: width * scale, height: height * scale, description };
 }
 
-function tableXml(node, flow) {
+function tableXml(node, flow, nextTableIndex, colStyleFor) {
   const rows = [...node.rows];
   const occupied = [];
   let columns = 0;
   const bodies = rows.map((row, y) => {
     const active = occupied.slice();
     let x = 0, cells = '';
+    const isHeaderRow = row.parentElement?.tagName === 'THEAD'
+      || (y === 0 && row.cells.length > 0 && [...row.cells].every((c) => c.tagName === 'TH'));
     for (const cell of row.cells) {
       while (active[x] > y) {
         cells += '<table:covered-table-cell/>';
@@ -81,7 +90,7 @@ function tableXml(node, flow) {
       const cols = Math.max(1, cell.colSpan), lines = Math.max(1, Math.min(cell.rowSpan || rows.length - y, rows.length - y));
       const header = cell.tagName === 'TH';
       const span = (cols > 1 ? ` table:number-columns-spanned="${cols}"` : '') + (lines > 1 ? ` table:number-rows-spanned="${lines}"` : '');
-      cells += `<table:table-cell table:style-name="${header ? 'HeaderCell' : 'Cell'}"${span} office:value-type="string">${flow(cell.childNodes, header ? 'TableHeader' : 'TableBody') || paragraph('')}</table:table-cell>`;
+      cells += `<table:table-cell table:style-name="${header ? 'HeaderCell' : 'Cell'}"${span} office:value-type="string">${flow(cell.childNodes, header ? 'TableHeader' : 'TableBody') || paragraph('', header ? 'TableHeader' : 'TableBody')}</table:table-cell>`;
       for (let i = 0; i < cols; i++) occupied[x + i] = y + lines;
       cells += '<table:covered-table-cell/>'.repeat(cols - 1);
       x += cols;
@@ -91,11 +100,22 @@ function tableXml(node, flow) {
       x++;
     }
     columns = Math.max(columns, x);
-    return { cells, x };
+    return { cells, x, isHeaderRow };
   });
   if (!columns) return '';
-  const rowXml = bodies.map(({ cells, x }) => `<table:table-row>${cells}${'<table:table-cell/>'.repeat(columns - x)}</table:table-row>`).join('');
-  return `<table:table table:style-name="Table"><table:table-column table:number-columns-repeated="${columns}"/>${rowXml}</table:table>`;
+  const colStyle = colStyleFor(columns);
+  const toRowXml = ({ cells, x }) =>
+    `<table:table-row table:style-name="TableRow">${cells}${'<table:table-cell table:style-name="Cell"><text:p text:style-name="TableBody"/></table:table-cell>'.repeat(columns - x)}</table:table-row>`;
+  const headerRows = [];
+  let bodyStart = 0;
+  while (bodyStart < bodies.length && bodies[bodyStart].isHeaderRow) {
+    headerRows.push(toRowXml(bodies[bodyStart]));
+    bodyStart++;
+  }
+  const bodyRows = bodies.slice(bodyStart).map(toRowXml);
+  const theadXml = headerRows.length ? `<table:table-header-rows>${headerRows.join('')}</table:table-header-rows>` : '';
+  const colDefs = `<table:table-column table:style-name="${colStyle}" table:number-columns-repeated="${columns}"/>`;
+  return `<table:table table:name="Table${nextTableIndex()}" table:style-name="Table">${colDefs}${theadXml}${bodyRows.join('')}</table:table>`;
 }
 
 export async function markdownOdt({ title, documentText, notesText = '', toHtml, imageUrl = null, doc = document }) {
@@ -110,6 +130,7 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
   const mathNodes = [...content.querySelectorAll('.math'), ...notes.querySelectorAll('.math')].flatMap(node => {
     const math = node.querySelector('math')?.cloneNode(true);
     if (!math) return [];
+    math.style.display = 'inline-block';
     math.style.width = 'max-content';
     host.append(math);
     return [[node, math]];
@@ -122,7 +143,7 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
     for (const [i, [node, math]] of mathNodes.entries()) {
       const { width, height } = sizes[i];
       const name = `Formula-${formulas.length + 1}`;
-      formulaByNode.set(node, frame('Formula', Math.min(450, Math.max(11, width * 0.75 + 4)), Math.max(13, height * 0.75 + 3), embed('object', `./${name}`)));
+      formulaByNode.set(node, frame('Formula', Math.min(450, Math.max(11, width * 0.75 + 4)), Math.min(200, Math.max(13, height * 0.75 + 3)), embed('object', `./${name}`)));
       formulas.push({ name, mathMl: writerMathMl(math, serializer) });
     }
   }
@@ -138,6 +159,21 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
   }
 
   const markStyles = new Map();
+  const tableColStyles = new Map();
+  let tableCount = 0;
+  const nextTableIndex = () => ++tableCount;
+  function colStyleFor(columns) {
+    const key = Math.max(1, columns);
+    if (!tableColStyles.has(key)) {
+      const cm = (17 / key).toFixed(3);
+      const rel = Math.max(1, Math.round(65535 / key));
+      tableColStyles.set(key, {
+        name: `TableCol${key}`,
+        xml: `<style:style style:name="TableCol${key}" style:family="table-column"><style:table-column-properties style:column-width="${cm}cm" style:rel-column-width="${rel}*"/></style:style>`,
+      });
+    }
+    return tableColStyles.get(key).name;
+  }
   function markStyle(tag) {
     const { colour, strong, underline, text } = highlightStyle(tag);
     const properties = underline
@@ -179,7 +215,7 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
       }).join('');
       return `<text:list text:style-name="${node.tagName === 'OL' ? 'Number' : 'Bullet'}">${items}</text:list>`;
     }
-    if (node.tagName === 'TABLE') return tableXml(node, flow);
+    if (node.tagName === 'TABLE') return tableXml(node, flow, nextTableIndex, colStyleFor);
     if (node.tagName === 'HR') return paragraph('', 'Rule');
     if (node.tagName === 'PRE') {
       const code = node.querySelector('code') || node;
@@ -204,7 +240,8 @@ export async function markdownOdt({ title, documentText, notesText = '', toHtml,
 
   const notesXml = flow(notes.childNodes);
   const bodyXml = flow(content.childNodes) + (notesXml ? '<text:h text:style-name="Heading1" text:outline-level="1">Notes</text:h>' + notesXml : '');
-  const automaticStyles = [...markStyles].map(([properties, name]) =>
-    `<style:style style:name="${name}" style:family="text"><style:text-properties ${properties}/></style:style>`).join('');
+  const automaticStyles = [...tableColStyles.values()].map((entry) => entry.xml).join('')
+    + [...markStyles].map(([properties, name]) =>
+      `<style:style style:name="${name}" style:family="text"><style:text-properties ${properties}/></style:style>`).join('');
   return buildMarkdownOdt({ title, bodyXml, pictures, formulas, automaticStyles });
 }
