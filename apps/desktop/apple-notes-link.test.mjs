@@ -149,3 +149,45 @@ test('importAppleNoteFromUrl rejects non-iCloud URLs', async () => {
     /valid Apple Notes link/i,
   );
 });
+
+test('notes3 waits for every drawing and replaces placeholders in document order', async () => {
+  const frames = new Map();
+  const controller = {
+    note: {
+      Title: 'Drawings',
+      TopoTextString: 'First\n\uFFFC\nSecond\n\uFFFC',
+      getOrderedAttachmentInfo: () => [{ attachmentIdentifier: 'a' }, { attachmentIdentifier: 'b' }],
+    },
+    textController: { frames },
+  };
+  let polls = 0;
+  const frame = {
+    executeJavaScript(script) {
+      polls++;
+      for (const id of polls < 4 ? ['b'] : ['b', 'a']) {
+        frames.set(id, { currentContent: { attachment: { id }, image: { naturalWidth: 3, naturalHeight: 4, id } } });
+      }
+      return runInNewContext(script, {
+        URL, location: { href: 'https://www.icloud.com/applications/notes3/current/en-us/index.html' },
+        document: {
+          querySelector: sel => sel === '.notes-note-editor-view-controller' ? { view: { viewController: controller } } : null,
+          createElement() {
+            let id;
+            return { getContext: () => ({ drawImage: img => { id = img.id; } }), toDataURL: () => 'data:image/png;base64,' + id };
+          },
+        },
+      });
+    },
+  };
+  class Window {
+    webContents = { setWindowOpenHandler() {}, mainFrame: { framesInSubtree: [frame] } };
+    on() {}
+    async loadURL() {}
+    isDestroyed() { return false; }
+    destroy() {}
+  }
+  const result = await importAppleNoteFromUrl({ BrowserWindow: Window, url: 'https://www.icloud.com/notes/0123456789', pollIntervalMs: 5, timeoutMs: 1000 });
+  assert.equal(result.notes[0].title, 'Drawings');
+  assert.match(result.notes[0].markdown, /First[\s\S]*base64,a\)[\s\S]*Second[\s\S]*base64,b\)/);
+  assert.ok(!result.notes[0].markdown.includes('\uFFFC'));
+});

@@ -1,3 +1,7 @@
+## What's new in 2.0.97
+
+- Shared Apple Notes with drawings and photos now wait for their images and embed them in document order in Markdown and PDF imports.
+
 ## What's new in 2.0.96
 
 - Choose Markdown with embedded images or PDF when importing Apple Notes. Shared links now recognize the iCloud Notes 3 editor.

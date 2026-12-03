@@ -40,7 +40,7 @@ export function extractCloudKitNoteFromJson(payload, decodeAppleNoteProto, fallb
       const buf = Buffer.from(rawB64, 'base64');
       const data = (buf[0] === 0x1f && buf[1] === 0x8b) ? gunzipSync(buf) : buf;
       const decoded = decodeAppleNoteProto(data);
-      if (decoded?.markdown?.trim() && !decoded.markdown.includes('[Attachment:')) {
+      if (decoded?.markdown?.trim() && !decoded.markdown.includes('[Attachment:') && !decoded.markdown.includes('\uFFFC') && !decoded.hasAttachments) {
         let title = decoded.title || fallbackTitle || 'Apple Note';
         const titleField = fields.Title?.value || fields.title?.value;
         if (typeof titleField === 'string' && titleField.trim()) {
@@ -56,6 +56,44 @@ export function extractCloudKitNoteFromJson(payload, decodeAppleNoteProto, fallb
   return null;
 }
 
+// Runs inside the notes3 frame, where the editor owns the decoded attachment images.
+function readEditorAttachments(controller) {
+  const note = controller?.note;
+  if (!note?.TopoTextString) return undefined;
+  const text = note.TopoTextString.toString();
+  const slots = text.split('\uFFFC');
+  if (slots.length === 1) return undefined;
+
+  const ordered = note.getOrderedAttachmentInfo?.();
+  const frames = controller.textController?.frames;
+  if (!frames || ordered?.length !== slots.length - 1) return null;
+  const images = new Map();
+  for (const frame of frames.values()) {
+    const content = frame.currentContent;
+    if (content?.attachment?.id && content.image?.naturalWidth) {
+      images.set(content.attachment.id, content);
+    }
+  }
+  if (!ordered.every(item => images.has(item.attachmentIdentifier))) return null;
+
+  const parts = [slots[0]];
+  for (const [index, item] of ordered.entries()) {
+    const content = images.get(item.attachmentIdentifier);
+    const img = content.image;
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if ((content.isDrawing || content.isSketch) && matchMedia('(prefers-color-scheme: dark)').matches) {
+      ctx.fillStyle = '#1c1c1e';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(img, 0, 0);
+    parts.push('\n\n![Attachment ' + (index + 1) + '](' + canvas.toDataURL('image/png') + ')\n\n', slots[index + 1]);
+  }
+  return { title: note.Title || 'Apple Note', markdown: parts.join('').trim(), textLen: text.length };
+}
+
 const FRAME_EXTRACT_SCRIPT = `(async () => {
   try {
     const href = String(location.href || '');
@@ -63,6 +101,10 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
     if (page.protocol !== 'https:' || !/^(?:www\\.)?icloud\\.com$/i.test(page.hostname)) return null;
     if (!/^\\/(?:notes(?:\\/|$)|applications\\/notes[0-9]*\\/)/i.test(page.pathname)) return null;
     if (document.querySelector('input[type="password"], #account_name_text_field, iframe[src*="idmsa.apple.com"]')) return null;
+
+    const controller = document.querySelector('.notes-note-editor-view-controller')?.view?.viewController;
+    const attachmentNote = (${readEditorAttachments.toString()})(controller);
+    if (attachmentNote !== undefined) return attachmentNote;
 
     // The invitation page has a main/article too. Only inspect the Notes editor.
     const selectors = [
@@ -78,6 +120,7 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
     for (const sel of selectors) {
       for (const el of document.querySelectorAll(sel)) {
         const text = (el.innerText || '').trim();
+        if (text.includes('\uFFFC')) continue;
         if (!text && !el.querySelector('img, canvas')) continue;
         // Skip tiny UI chrome like search boxes or sidebar lists.
         if (el.closest('nav, aside, header, dialog, [role="dialog"], [role="search"], [role="navigation"], [role="listbox"], [role="tree"]')) continue;
@@ -279,6 +322,10 @@ export async function importAppleNoteFromUrl({
         if (!frame || typeof frame.executeJavaScript !== 'function') continue;
         try {
           const hit = await frame.executeJavaScript(FRAME_EXTRACT_SCRIPT, true);
+          if (hit?.markdown) {
+            finish({ notes: [{ title: hit.title, markdown: hit.markdown, folder: 'Apple Notes' }], lockedCount: 0, sourceUrl: parsed.url });
+            return;
+          }
           if (hit?.html && (!best || hit.textLen > best.textLen)) best = hit;
         } catch { /* frame navigating or disposed */ }
       }
@@ -296,7 +343,7 @@ export async function importAppleNoteFromUrl({
       // Wait for two consecutive identical polls (~700ms) so the full note finishes rendering.
       if (stableHits >= 2) {
         const converted = importer.appleNotesHtmlToMarkdown(best.html, parsed.hintTitle || best.title);
-        if (converted?.markdown?.trim()) {
+        if (converted?.markdown?.trim() && !converted.markdown.includes('\uFFFC')) {
           finish({
             notes: [{
               title: parsed.hintTitle || converted.title || 'Apple Note',

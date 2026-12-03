@@ -341,11 +341,12 @@ export function decodeAppleNoteProto(bytes, { attachments = {} } = {}) {
     else if (f.fieldNum === 5 && f.wireType === 2) runs.push(decodeAttributeRun(f.value));
   }
 
+  const hasAttachments = noteText.includes('\uFFFC');
   const plainText = noteText.replace(/\uFFFC/g, '').trim();
   if (!noteText) return { title: '', markdown: '', plainText: '' };
   if (!runs.length) {
     const firstLine = plainText.split('\n').find((l) => l.trim()) || '';
-    return { title: firstLine.trim(), markdown: plainText, plainText };
+    return { title: firstLine.trim(), markdown: plainText, plainText, hasAttachments };
   }
 
   const lines = [{ style: null, parts: [] }];
@@ -397,7 +398,7 @@ export function decodeAppleNoteProto(bytes, { attachments = {} } = {}) {
 
   const markdown = mdLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const title = (plainText.split('\n').find((l) => l.trim()) || '').trim();
-  return { title, markdown, plainText };
+  return { title, markdown, plainText, hasAttachments };
 }
 
 
