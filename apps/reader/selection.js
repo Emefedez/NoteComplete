@@ -144,10 +144,13 @@ export class SelectionController {
   const angle=(item.base_rotation+item.adjustment.rotation)*Math.PI/180;
   const top=[(points[0][0]+points[1][0])/2,(points[0][1]+points[1][1])/2],rotate=[top[0]+Math.sin(angle)*30*unit,top[1]-Math.cos(angle)*30*unit];
   overlay.append(svg('line',{x1:top[0],y1:top[1],x2:rotate[0],y2:rotate[1],stroke:'#1683ed','stroke-width':unit}));
-  for(const [i,at] of [...points,rotate].entries()){
-   const handle=svg('circle',{cx:at[0],cy:at[1],r:8*unit,fill:i===4?'#1683ed':'white',stroke:'#1683ed','stroke-width':1.5*unit,tabindex:0,role:'button','data-selection-handle':i,'aria-label':i===4?'Rotate item':'Corner '+(i+1)});
-   handle.style.pointerEvents='all';handle.style.cursor=i===4?'grab':['nwse-resize','nesw-resize','nwse-resize','nesw-resize'][i];
-   handle.onkeydown=event=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta||!this.editable())return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1;const a=i===4?{...clone(item.adjustment),rotation:item.adjustment.rotation+(delta[0]||delta[1])*step}:resizeAdjustment(item,i,[at[0]+delta[0]*step,at[1]+delta[1]*step]);this.commit(a);};
+  const edges=[0,1,2,3].map(k=>[(points[k][0]+points[(k+1)%4][0])/2,(points[k][1]+points[(k+1)%4][1])/2]);
+  const labels=['Corner 1','Corner 2','Corner 3','Corner 4','Rotate item','Top edge','Right edge','Bottom edge','Left edge'];
+  const cursors=['nwse-resize','nesw-resize','nwse-resize','nesw-resize','grab','ns-resize','ew-resize','ns-resize','ew-resize'];
+  for(const [i,at] of [...points,rotate,...edges].entries()){
+   const handle=svg('circle',{cx:at[0],cy:at[1],r:(i>=5?6.5:8)*unit,fill:i===4?'#1683ed':'white',stroke:'#1683ed','stroke-width':1.5*unit,tabindex:0,role:'button','data-selection-handle':i,'aria-label':labels[i]});
+   handle.style.pointerEvents='all';handle.style.cursor=cursors[i];
+   handle.onkeydown=event=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta||!this.editable())return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1;const a=i===4?{...clone(item.adjustment),rotation:item.adjustment.rotation+(delta[0]||delta[1])*step}:resizeAdjustment(item,i,[at[0]+delta[0]*step,at[1]+delta[1]*step],!event.shiftKey);this.commit(a);};
    overlay.append(handle);
   }
   if(this.menu){
@@ -177,7 +180,7 @@ export class SelectionController {
   const corner=handle&&/^[0-3]$/.test(handle.dataset.selectionHandle)?Number(handle.dataset.selectionHandle):null;
   if(event.altKey&&corner!==null&&this.item?.kind==='image'&&this.item.page===p.index){event.preventDefault();p.el.setPointerCapture(event.pointerId);this.startCrop({handle:corner,event});return true;}
   event.preventDefault();p.el.setPointerCapture(event.pointerId);
-  const at=this.coords(event,p),g={id:event.pointerId,p,start:at,current:at,startClient:[event.clientX,event.clientY],currentClient:[event.clientX,event.clientY],ended:false,mode:handle?handle.dataset.selectionHandle==='move'?'move':Number(handle.dataset.selectionHandle):'pick'};this.active=g;
+  const at=this.coords(event,p),g={id:event.pointerId,p,start:at,current:at,startClient:[event.clientX,event.clientY],currentClient:[event.clientX,event.clientY],ended:false,free:!event.shiftKey,mode:handle?handle.dataset.selectionHandle==='move'?'move':Number(handle.dataset.selectionHandle):'pick'};this.active=g;
   if(handle&&this.item?.page===p.index){g.item=clone(this.item);g.mode=handle.dataset.selectionHandle==='move'?'move':Number(handle.dataset.selectionHandle);this.begin(g);}
   else{
    const token=++this.token;
@@ -218,7 +221,7 @@ export class SelectionController {
   }
   this.preview(g);
  }
- move(event){const g=this.active;if(!g||g.id!==event.pointerId)return false;g.free=event.shiftKey;g.currentClient=[event.clientX,event.clientY];g.current=this.coords(event,g.p);if(g.item&&!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;if(this.active===g)this.preview(g);});return true;}
+ move(event){const g=this.active;if(!g||g.id!==event.pointerId)return false;g.free=!event.shiftKey;g.currentClient=[event.clientX,event.clientY];g.current=this.coords(event,g.p);if(g.item&&!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;if(this.active===g)this.preview(g);});return true;}
  adjustment(g){
   const a=clone(g.item.adjustment);
   if(g.mode==='move'){a.translation=[a.translation[0]+g.current[0]-g.start[0],a.translation[1]+g.current[1]-g.start[1]];return a;}
@@ -247,7 +250,7 @@ export class SelectionController {
   const cs=corners(g.item,a);const polygon=this.overlay?.querySelector('polygon');if(polygon)polygon.setAttribute('points',cs.map(p=>p.join(',')).join(' '));
   this.overlay?.querySelectorAll('circle,line').forEach(el=>el.style.visibility='hidden');
  }
- up(event){const g=this.active;if(!g||g.id!==event.pointerId)return false;g.free=event.shiftKey;g.currentClient=[event.clientX,event.clientY];g.current=this.coords(event,g.p);g.ended=true;if(g.item)this.finish(g);return true;}
+ up(event){const g=this.active;if(!g||g.id!==event.pointerId)return false;g.free=!event.shiftKey;g.currentClient=[event.clientX,event.clientY];g.current=this.coords(event,g.p);g.ended=true;if(g.item)this.finish(g);return true;}
  finish(g){
   this.active=null;cancelAnimationFrame(this.frame);this.frame=0;
   if(g.p.el.hasPointerCapture(g.id))g.p.el.releasePointerCapture(g.id);

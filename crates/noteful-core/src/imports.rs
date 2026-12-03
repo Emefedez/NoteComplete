@@ -88,9 +88,9 @@ impl TextBox {
     fn valid(&self) -> bool {
         !self.text.trim().is_empty()
             && font_ok(&self.font)
-            && self.text.len() <= 20_000
+            && self.text.len() <= 200_000
             && (self.spans.is_empty()
-                || self.spans.len() <= 4_000
+                || self.spans.len() <= 20_000
                     && self.spans.iter().all(|s| {
                         s.len > 0
                             && s.font.as_deref().is_none_or(font_ok)

@@ -1,3 +1,9 @@
+// Text tool: a text box typed in place. Its layout matches the core's text
+// rendering (first baseline 8 + size, line advance size + max(8, size/5 + 8),
+// 5 units of left padding), so the box does not jump when it is committed.
+// A format bar sits on the box while typing, and on a selected text box with
+// Select: font, size, bold, italic and colour apply at once. The last style
+// used is the one new boxes start with.
 import { mathSize, previewMath } from "./math-boxes.js";
 import { matrix as itemMatrix, point as mapPoint } from "./selection-geometry.js";
 import { mathKeypad } from "./math-keypad.js";
@@ -23,11 +29,15 @@ export const FONT_STACKS = {
   Noteworthy: `Noteworthy, 'Comic Neue', 'Comic Sans MS', cursive, ${CJK_SANS}`,
   "Comic Sans MS": `'Comic Sans MS', 'Comic Sans', 'Comic Neue', cursive, ${CJK_SANS}`,
 };
+// Text sizes the core takes (imports.rs TextBox::valid), and how the size field shows one.
 export const clampSize = (n) => Math.min(4000, Math.max(0.5, n));
 export const sizeText = (n) => String(Math.round(n * 100) / 100);
 export const textAdvance = (size) => size + Math.max(8, size * 0.2 + 8);
+// From one baseline to the next: the box's own line height (text from a PDF), else the usual.
 export const lineAdvance = (style) => (style.lineHeight > 0 ? style.lineHeight : textAdvance(style.size));
+// Any font: the five built in by their stacks, others (imported, from a PDF) by name first.
 export const cssFont = (style, size = style.size) => `${style.italic ? "italic " : ""}${style.bold ? 700 : 400} ${size}px ${FONT_STACKS[style.font] || (style.font ? fontStack(style.font) : FONT_STACKS.Helvetica)}`;
+// What the font menu calls a font: a PDF's font by its own name.
 export const fontLabel = (font) => (pdfFontHash(font) ? `${font.replace(/ pdf[0-9a-f]{8}$/, "")} (PDF)` : font);
 
 export function textBoxSize(text, style, measure = null) {
@@ -37,8 +47,15 @@ export function textBoxSize(text, style, measure = null) {
     return (line) => context.measureText(line).width;
   })();
   const lines = text.split("\n");
+  // With a line height the last line needs its size and descent below its baseline, not a
+  // whole advance. Loop instead of Math.max(...lines) so large text boxes never overflow the stack.
   const height = style.lineHeight > 0 ? 8 + style.size * 1.3 + (lines.length - 1) * style.lineHeight : 8 + lines.length * textAdvance(style.size);
-  return [Math.ceil(Math.max(...lines.map((l) => widthOf(l))) + 12), Math.ceil(height)];
+  let maxW = 0;
+  for (const l of lines) {
+    const lw = widthOf(l);
+    if (lw > maxW) maxW = lw;
+  }
+  return [Math.ceil(maxW + 12), Math.ceil(height)];
 }
 
 export function wrapText(text, style, width, measure = null) {
@@ -51,15 +68,19 @@ export function wrapText(text, style, width, measure = null) {
     const out = [];
     let current = "";
     for (const word of line.split(" ")) {
+      // Chinese has no spaces: a word may also break between its characters (wrapPieces).
       wrapPieces(word).forEach((piece, i) => {
         const next = !current ? piece : i ? current + piece : `${current} ${piece}`;
         if (current && widthOf(next) > width) { out.push(current); current = piece; }
         else current = next;
       });
     }
-    return [...out, current].join("\n");
+    out.push(current);
+    return out.join("\n");
   }).join("\n");
 }
+// CJK characters, kana and full-width punctuation; a line may break before or after one, except
+// before closing punctuation and after opening punctuation (basic kinsoku).
 const CJK = /[\u2e80-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]|[\ud840-\ud87f][\udc00-\udfff]/u;
 const NO_START = "，。、．,.!?！？：；:;）)」』》〉】〕｝’”…‥・ー々〜%％";
 const NO_END = "（(「『《〈【〔｛‘“";
@@ -71,24 +92,33 @@ export function wrapPieces(word) {
     if (piece && (CJK.test(c) || CJK.test(before)) && !NO_START.includes(c) && !NO_END.includes(before)) { pieces.push(piece); piece = ""; }
     piece += c;
   });
-  return piece ? [...pieces, piece] : pieces.length ? pieces : [""];
+  if (piece) pieces.push(piece);
+  return pieces.length ? pieces : [""];
 }
 
 export const hexColor = (rgba) => "#" + rgba.slice(0, 3).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
 export const rgbaOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).concat(1);
 
+// `math`: the text is LaTeX, typeset by KaTeX (math-boxes.js); sent only when set.
+// `line_height`: the box's own spacing (text from a PDF), sent only when it has one.
+// `spans`: parts in their own style (rich-spans.js), sent only when they cover the text.
 export const textPayload = (value, style, spans = []) => {
   const parts = spansFor(value, spans);
   return { text: value, font_size: style.size, rgba: style.rgba, bold: style.bold, italic: style.italic, font: style.font, ...(style.math ? { math: true } : {}), ...(style.lineHeight > 0 ? { line_height: style.lineHeight } : {}), ...(parts.length ? { spans: parts } : {}) };
 };
+// The fields a span can override that changed for the whole box (the format bar).
 export const changedKeys = (before, after) => ["bold", "italic", "font", "rgba"].filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k]));
 export const boxText = (existing) => existing.runs.map((r) => r.text).join("").replaceAll("​", "");
 
+// A typed text box's drawn copy, hidden while the box over it shows its text instead.
 export function hideText(p, id, hidden = true) {
   const item = id != null && p.render?.querySelector(`[data-item="${id}"]`);
   if (item) hidden ? item.setAttribute("visibility", "hidden") : item.removeAttribute("visibility");
 }
 
+// Finished strokes (this reader's, or another person's live line) stay in the page's
+// overlay the same way: a redraw for any other reason, or one with only the edits the
+// engine has answered so far, left them gone until a later render had them.
 export function holdInk(p, ...els) {
   for (const el of els) {
     el.classList.add("pending-ink");
@@ -99,6 +129,7 @@ export function holdInk(p, ...els) {
   return hold;
 }
 
+// The edit was refused, or the note changed: the box goes, and the text it covered shows.
 export function letGo(hold) {
   if (!hold || hold.revision !== Infinity) return;
   hold.p.held = hold.p.held.filter((h) => h !== hold);
@@ -106,6 +137,8 @@ export function letGo(hold) {
   if (!hold.ink) hideText(hold.p, hold.item, false);
 }
 
+// After a render of the page at `version` (strokes, `ink`, or text boxes): those whose edit
+// it has go; the others stay, strokes in the new overlay and boxes over the page.
 export function keepHeld(p, version, ink) {
   p.held = (p.held || []).filter((h) => {
     if (!!h.ink !== ink) return true;
@@ -133,15 +166,19 @@ export function textBoxController({
   toolOptions = () => {},
   insertCompound = async () => {},
   onTrace = null,
+  // The open note's id: its text boxes share one Chinese input mode (docs/CHINESE-INPUT.md §5.1).
   noteKey = () => "",
   $ = (id) => document.getElementById(id),
   doc = document,
 }) {
   let textDefaults = { font: "Helvetica", size: 16, bold: false, italic: false, rgba: [0.12, 0.14, 0.16, 1] };
-  try { textDefaults = { ...textDefaults, ...JSON.parse(localStorage.getItem("notecomplete-text-style") || "{}") }; } catch {   }
+  try { textDefaults = { ...textDefaults, ...JSON.parse(localStorage.getItem("notecomplete-text-style") || "{}") }; } catch { /* Optional. */ }
   const styleOf = (run) => run ? { font: run.font_family || "Helvetica", size: run.font_size, bold: run.bold, italic: run.italic, rgba: run.rgba, ...(run.line_height > 0 ? { lineHeight: run.line_height } : {}) } : { ...textDefaults };
+  // A typed box's style, with its math flag (kept by the box, not by its runs).
+  // A typed box's style (the one most of its characters have) and the parts in another.
   const boxStyleOf = (existing) => ({ ...(existing ? fromRuns(existing.runs, styleOf).base : styleOf(null)), ...(existing?.math ? { math: true } : {}) });
   const boxSpansOf = (existing) => (existing ? fromRuns(existing.runs, styleOf).spans : []);
+  // The size a box needs: typeset math is measured, other text from its lines.
   const boxSize = (value, style) => (style.math ? mathSize(value, style).catch(() => textBoxSize(value, style)) : Promise.resolve(textBoxSize(value, style)));
 
   for (const color of swatches) {
@@ -155,10 +192,12 @@ export function textBoxController({
     $("textSwatches")?.append(b);
   }
   const textFormatBar = $("textFormat");
+  // Which box the bar formats: the one being typed, or a selected one.
   let textFormatTarget = null;
   let textEditor = null;
   const zhKey = () => `note-${noteKey() || "none"}`;
   const currentZhMode = () => textEditor?.ime?.mode || noteMode(fieldMode(zhKey())) || "off";
+  // 中: Chinese input for the box being typed (click cycles the mode; right-click: the mode menu).
   const zhToggle = zhButton(() => textEditor?.area, { doc });
   zhToggle.id = "zhModeToggle";
   const zhSubOptions = $("zhTextSubOptions");
@@ -175,6 +214,7 @@ export function textBoxController({
     zhToggle.textContent = "中";
     zhToggle.setAttribute("aria-pressed", String(isZh));
     zhToggle.dataset.zhMode = mode;
+    // 拼 stays for a box with Chinese in it (to read it), 笔 only while typing Chinese.
     if (zhSubOptions) zhSubOptions.hidden = !isZh && !/\p{Script=Han}/u.test(textEditor?.area?.value || "");
     if ($("zhTraceToggle")) $("zhTraceToggle").hidden = !isZh;
   }
@@ -212,6 +252,9 @@ export function textBoxController({
     syncZhSubOptions();
   }
 
+  // `box`: the element being typed in (its size follows the text), else the selected box's
+  // bounds in page units. The bar never covers it: above it, else below it, else (no room
+  // either way in the window) in the tool bar's settings row for as long as it would.
   let placing = null;
   function showTextFormat(p, bounds, style, apply, box = null) {
     textFormatTarget = { p, style, apply };
@@ -229,6 +272,8 @@ export function textBoxController({
       bar.hidden = false;
       toolOptions();
     };
+    // Docked (View → Text format bar in the tool bar): in the tool bar's settings row, never a
+    // bar of its own over the page.
     if (textFormatDocked()) return dock();
     const { p, bounds, box } = at;
     const page = p.el.getBoundingClientRect();
@@ -244,6 +289,9 @@ export function textBoxController({
     bar.hidden = false;
     if (wasDocked) toolOptions();
     const view = $("viewport").getBoundingClientRect(), gapAbove = 24, gapBelow = 10;
+    // Across first: kept inside the window (a box near its right edge, or a phone, moves the
+    // bar left; it wraps onto a second row when even that is not enough, style.css). Its
+    // height is measured where it will be, since wrapping changes it.
     bar.style.top = `${r.top - page.top}px`;
     bar.style.left = `${r.left - page.left}px`;
     const width = bar.getBoundingClientRect().width;
@@ -270,7 +318,8 @@ export function textBoxController({
   function setTextFormatDocked(on) {
     doc.body.classList.toggle("text-format-docked", on);
     $("textFormatDock").setAttribute("aria-checked", String(on));
-    try { localStorage.setItem("notecomplete-text-format-docked", on ? "1" : "0"); } catch {   }
+    try { localStorage.setItem("notecomplete-text-format-docked", on ? "1" : "0"); } catch { /* Optional. */ }
+    // A bar showing now moves to its new place.
     const t = textFormatTarget;
     if (t) {
       hideTextFormat();
@@ -278,7 +327,7 @@ export function textBoxController({
       else syncFormat();
     }
   }
-  try { setTextFormatDocked(localStorage.getItem("notecomplete-text-format-docked") === "1"); } catch {   }
+  try { setTextFormatDocked(localStorage.getItem("notecomplete-text-format-docked") === "1"); } catch { /* Optional. */ }
   $("textFormatDock").onclick = () => {
     setTextFormatDocked(!textFormatDocked());
     status(textFormatDocked() ? "Text format in the tool bar's settings row." : "Text format in a bar over the text box.");
@@ -288,20 +337,26 @@ export function textBoxController({
     const t = textFormatTarget;
     if (!t) return;
     Object.assign(t.style, change);
+    // Math and a PDF's line spacing are the box's own: new boxes start as plain text, with
+    // the usual spacing, and in the last font that is not one PDF's subset.
     const { math: _math, lineHeight: _lineHeight, ...defaults } = t.style;
     if (pdfFontHash(defaults.font)) defaults.font = textDefaults.font;
     textDefaults = defaults;
-    try { localStorage.setItem("notecomplete-text-style", JSON.stringify(textDefaults)); } catch {   }
+    try { localStorage.setItem("notecomplete-text-style", JSON.stringify(textDefaults)); } catch { /* Optional. */ }
     syncTextFormatControls(t.style);
     t.apply(t.style);
   }
 
+  // Buttons keep the typing focus; the dropdowns hand it back after a choice.
+  // A press anywhere on the bar keeps the box open while focus moves to it.
   let textFormatPressed = 0;
   textFormatBar.addEventListener("pointerdown", () => { textFormatPressed = Date.now(); }, true);
   for (const el of textFormatBar.querySelectorAll("button")) el.addEventListener("pointerdown", (e) => e.preventDefault());
   $("textBold").onclick = () => changeTextStyle({ bold: !textFormatTarget?.style.bold });
   $("textItalic").onclick = () => changeTextStyle({ italic: !textFormatTarget?.style.italic });
   $("textMath").onclick = () => changeTextStyle({ math: !textFormatTarget?.style.math });
+  // The font menu: the five built in, the fonts imported on this device, a box's own font
+  // (from a PDF, or imported elsewhere), and Import font… at the end.
   const IMPORT = "__import__";
   function fontOption(font, label = fontLabel(font)) {
     const select = $("textFont");
@@ -313,7 +368,7 @@ export function textBoxController({
   if ($("textFont")) {
     const choose = new Option("Import font…", IMPORT);
     $("textFont").add(choose);
-    loadImportedFonts().then((families) => families.forEach((f) => fontOption(f))).catch(() => {   });
+    loadImportedFonts().then((families) => families.forEach((f) => fontOption(f))).catch(() => { /* No storage. */ });
   }
   let lastFont = "Helvetica";
   $("textFont").onfocus = () => { lastFont = $("textFont").value; };
@@ -336,6 +391,8 @@ export function textBoxController({
     };
     input.click();
   };
+  // The size: typed (any number above 0; Enter or leaving the field applies it), or a step
+  // with the arrows inside the field or ↑ ↓ in it: 1 at a time, half a unit under 2.
   const typedSize = () => {
     const n = Number(String($("textSize").value).replace(",", ".").trim());
     if (Number.isFinite(n) && n > 0) changeTextStyle({ size: clampSize(n) });
@@ -361,6 +418,8 @@ export function textBoxController({
     if (e.key === "Escape" && textEditor) { e.preventDefault(); textEditor.area.focus(); }
   });
 
+  // With Select: the bar follows a selected typed text box and restyles it at once.
+  // With Text: the bar is docked in tool options so defaults and Chinese/ruby toggles are ready.
   function syncFormat({ quiet = false } = {}) {
     if (textEditor) return;
     const panels = getPanels();
@@ -370,6 +429,7 @@ export function textBoxController({
       const style = boxStyleOf(existing);
       return showTextFormat(p, existing.bounds, style, async (next) => {
         const value = boxText(existing), [w, h] = await boxSize(value, next);
+        // A change from the bar is for the whole box: parts give up what changed.
         const spans = withoutKeys(boxSpansOf(existing), changedKeys(style, next));
         action("editText", { page: p.index, itemId: existing.id, text: textPayload(value, next, spans), width: w, height: h });
       });
@@ -388,8 +448,11 @@ export function textBoxController({
     hideTextFormat(quiet);
   }
 
+  // The math keypad: shown while a math box (∑) is typed; its Graph key draws the box's function.
   const mathKeys = mathKeypad({ onGraph: (value) => graphFromBox(value), onLayout: () => keepTextVisible(), status: (text) => status(text) });
 
+  // Phones and tablets open the on-screen keyboard only for a focus made during a tap, and the
+  // box opens after an await: a hidden field takes the focus at the tap and hands it on.
   let keyboardPrimer = null;
   function primeKeyboard() {
     if (!keyboardPrimer) {
@@ -406,10 +469,13 @@ export function textBoxController({
     keyboardPrimer.remove();
   }
 
+  // A tap with Text (finger or stylus, pointerUp): finish the open box, or start one there.
   async function typeAt(p, at) {
     if (textEditor) return commit();
     return open(p, at);
   }
+  // Keys typed while the box was opening went to the primer: typed again in the box, through
+  // its Chinese input ("Ni" typed at once after the click is pinyin, not a lost or stray "N").
   function handOn(area) {
     const typed = keyboardPrimer?.isConnected ? keyboardPrimer.value : "";
     if (keyboardPrimer) keyboardPrimer.value = "";
@@ -423,12 +489,16 @@ export function textBoxController({
     }
   }
 
+  // The on-screen keyboard covers the bottom of the screen (the visual viewport shrinks): the
+  // box being typed scrolls above it, with room added below the pages to scroll that far.
   function keepTextVisible() {
     const vv = typeof window !== "undefined" ? window.visualViewport : null;
     if (!textEditor || !vv) return;
+    // The on-screen keyboard, or the math keypad over the bottom of the window.
     const keypad = mathKeys.open ? Math.max(0, innerHeight - mathKeys.top) : 0;
     const covered = Math.max(0, Math.round(innerHeight - vv.offsetTop - vv.height), Math.round(keypad));
     $("pages").style.marginBottom = covered ? `${covered}px` : "";
+    // Up by what is hidden, but never past the box's top (and the format bar above it).
     const box = (textEditor.field || textEditor.area).getBoundingClientRect(), bottom = Math.min(vv.offsetTop + vv.height, mathKeys.open ? mathKeys.top : Infinity) - 16;
     const by = Math.min(box.bottom - bottom, box.top - vv.offsetTop - 56);
     if (by > 0) $("viewport").scrollTop += by;
@@ -438,6 +508,9 @@ export function textBoxController({
   }
   if (typeof window !== "undefined") window.visualViewport?.addEventListener("resize", keepTextVisible);
 
+  // `after`: called once the box is finished or thrown away (a double-click's way back).
+  // A box opens after an await (what is under the pointer): a hidden field takes the keys and,
+  // on phones, the on-screen keyboard meanwhile (primeKeyboard).
   async function open(p, at, known = null, options = {}) {
     if (textEditor) return commit();
     primeKeyboard();
@@ -447,6 +520,7 @@ export function textBoxController({
     const currentDoc = getDoc(), activeLayer = getActiveLayer();
     if (!currentDoc || isEditing() || isBusy() || !p.view) return;
     const layer = currentDoc.layers.find((l) => l.id === activeLayer);
+    // A click on a typed text box edits it; elsewhere it starts a new one.
     let existing = known;
     let pickedItem = null;
     if (!existing) try {
@@ -456,33 +530,41 @@ export function textBoxController({
         if (!existing) return status("Text from Noteful cannot be edited here yet; move it with Select.", true);
         pickedItem = item;
       }
-    } catch {   }
+    } catch { /* Nothing under the pointer. */ }
     if (existing && !pickedItem) try {
       pickedItem = await call("selection", { page: p.index, itemId: existing.id });
-    } catch {   }
+    } catch { /* As typed. */ }
     const baseAdj = pickedItem?.adjustment ? structuredClone(pickedItem.adjustment) : { translation: [0, 0], scale: [1, 1], rotation: 0 };
     if (existing && pickedItem?.adjustment && pickedItem?.bounds) try {
+      // Where it is now: moved/scaled/rotated since it was typed, its bounds are where it was typed.
       const [mx, my] = mapPoint(itemMatrix(pickedItem), [pickedItem.bounds[0], pickedItem.bounds[1]]);
       existing = { ...existing, bounds: [mx, my, existing.bounds[2], existing.bounds[3]] };
-    } catch {   }
+    } catch { /* As typed. */ }
     if (!existing && (!layer?.visible || layer.locked)) return status("Select a visible, unlocked layer.", true);
     const style = existing ? boxStyleOf(existing) : styleOf(null);
     let [bx, by] = existing ? existing.bounds : [x - 5, y - 8 - style.size * 0.8];
     const origBx = bx, origBy = by;
     const area = doc.createElement("textarea");
     area.className = "text-editor";
-    area.wrap = "off";
+    area.wrap = "soft";
     area.placeholder = "Type text…";
     area.value = existing ? boxText(existing) : "";
     area.setAttribute("aria-label", "Text box");
     const fit = () => {
-      const s = p.el.clientWidth / p.size[0], [w, h] = textBoxSize(area.value || " ", style);
+      const s = p.el.clientWidth / p.size[0], raw = area.value || " ";
       const minW = area.value ? Math.max(56, Math.ceil(style.size * 1.5)) : Math.max(112, Math.ceil(style.size * 5.6));
+      const maxW = Math.max(minW, p.size[0] - bx - 8);
+      const [rawW, rawH] = textBoxSize(raw, style);
+      let boxW = Math.max(rawW, minW), boxH = rawH;
+      if (!style.math && boxW > maxW) {
+        boxW = maxW;
+        [, boxH] = textBoxSize(wrapText(raw, style, Math.max(24, maxW - 12)), style);
+      }
       const lightInk = isLightInk(style.rgba);
       area.classList.toggle("light-ink", lightInk);
       Object.assign(area.style, {
         left: `${(bx / p.size[0]) * 100}%`, top: `${(by / p.size[1]) * 100}%`,
-        width: `${Math.max(w, minW) * s}px`, height: `${h * s}px`,
+        width: `${boxW * s}px`, height: `${boxH * s}px`,
         font: `${cssFont(style, style.size * s).replace(/px /, `px/${lineAdvance(style) * s}px `)}`,
         padding: `${Math.max(0, 8 + 0.2 * style.size - (lineAdvance(style) - style.size) / 2) * s}px 0 0 ${5 * s}px`,
         color: `rgba(${style.rgba.slice(0, 3).map((c) => Math.round(c * 255)).join(",")},${style.rgba[3]})`,
@@ -505,6 +587,7 @@ export function textBoxController({
       }
     };
     const reposition = () => { fit(); placeDiscard(); placeRuby(); placeMath(); placeTextFormat(); };
+    // The ⋮⋮ grip at the top-left corner lets the box be dragged into place while typing.
     const drag = Object.assign(doc.createElement("button"), { type: "button", className: "text-drag", textContent: "⋮⋮", title: "Drag to move text box" });
     drag.setAttribute("aria-label", "Move text box");
     drag.addEventListener("pointerdown", (down) => {
@@ -529,6 +612,8 @@ export function textBoxController({
       globalThis.addEventListener("pointerup", done);
       globalThis.addEventListener("pointercancel", done);
     });
+    // Also allow moving the box without switching to Select if the user holds left click in the
+    // box and drags outside its bounds without selecting any text.
     area.addEventListener("pointerdown", (down) => {
       if (down.button !== 0 || down.pointerType !== "mouse") return;
       const startX = down.clientX, startY = down.clientY, startBx = bx, startBy = by;
@@ -564,6 +649,7 @@ export function textBoxController({
       globalThis.addEventListener("pointerup", done, true);
       globalThis.addEventListener("pointercancel", done, true);
     });
+    // The × at the box's top-right corner discards the typing.
     const discard = Object.assign(doc.createElement("button"), { type: "button", className: "text-discard", textContent: "×", title: "Discard (Shift + Esc)" });
     discard.setAttribute("aria-label", "Discard this text");
     discard.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -572,6 +658,7 @@ export function textBoxController({
       Object.assign(drag.style, { left: area.style.left, top: area.style.top });
       Object.assign(discard.style, { left: `calc(${area.style.left} + ${area.style.width})`, top: area.style.top });
     };
+    // Live Pinyin-on-top preview under plain-text boxes whenever Pinyin over characters is on.
     const rubyPreview = Object.assign(doc.createElement("div"), { className: "text-ruby-preview", hidden: true });
     rubyPreview.setAttribute("aria-hidden", "true");
     let lastRubyText = "";
@@ -590,8 +677,12 @@ export function textBoxController({
     };
     const onRubyChange = () => { if (textEditor?.area === area) { showRuby(); placeTextFormat(); } };
     globalThis.addEventListener?.("zh-ruby-refresh", onRubyChange);
+    // Math (the ∑ button): the formula typeset live under the box while its LaTeX is typed.
     const mathPreview = Object.assign(doc.createElement("div"), { className: "math-preview" });
     mathPreview.setAttribute("aria-hidden", "true");
+    // A box that is one formula is edited in a math field (math-field.js) over the text box:
+    // tap any part to change it, arrows through its structure. The text box keeps its LaTeX.
+    // Words mixed with $…$ stay as LaTeX text, with the typeset preview under the box.
     let field = null, fieldLoading = false;
     const placeField = () => {
       if (!field) return;
@@ -619,6 +710,8 @@ export function textBoxController({
       }).then((mf) => {
         if (textEditor?.area !== area || !style.math || area.value.includes("$")) return;
         field = textEditor.field = mf;
+        // Esc and Ctrl+Enter finish the box before the field sees them; other keys go to the
+        // field, and stop there (no tool or study shortcuts while a formula is typed).
         mf.addEventListener("keydown", (e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) close(); else commit(); }
           else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); commit(); }
@@ -633,6 +726,7 @@ export function textBoxController({
         mounted(mf);
         placeField();
         mathKeys.attach(mf);
+        // MathLive takes the focus only once it is mounted (the hidden text box has lost it).
         focusField(mf);
         keepTextVisible();
       }).catch(() => status("The formula editor could not load: type the LaTeX instead.", true)).finally(() => { fieldLoading = false; });
@@ -657,10 +751,12 @@ export function textBoxController({
     selection.clear();
     textEditor = { p, area, drag, discard, rubyPreview, mathPreview, existing, baseAdj, style, initial: { ...style }, spans: boxSpansOf(existing), initialText: area.value, bx, by, origBx, origBy, layer: activeLayer, fit: refit, after, cleanup: () => globalThis.removeEventListener?.("zh-ruby-refresh", onRubyChange) };
     showTextFormat(p, [bx, by, 0, 0], style, () => { refit(); area.focus(); }, area);
+    // Chinese input (its keys come first, in the capture phase: Esc with pinyin typed only clears it).
     textEditor.ime = attachIme(area, { kind: "pagebox", getMode: () => noteMode(fieldMode(zhKey())), setMode: (m) => { setFieldMode(zhKey(), m); setNoteMode(m); syncZhSubOptions(); placeTextFormat(); } });
     textEditor.ime.addButton(zhToggle);
     syncZhSubOptions();
     area.addEventListener("keydown", (e) => {
+      // A system input method composing: its Esc and Enter are its own.
       if (e.isComposing || e.keyCode === 229) return e.stopPropagation();
       if (e.key === "Tab") {
         e.preventDefault();
@@ -680,8 +776,11 @@ export function textBoxController({
       } else if (e.key === "Escape") { e.preventDefault(); if (e.shiftKey) close(); else commit(); }
       else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { commit(); return; }
+      // Typing stays in the box: no tool or study shortcuts while editing.
       e.stopPropagation();
     });
+    // Leaving the box finishes it, unless the focus went to its format bar (or came back,
+    // as when the page is redrawn under it: renderPage).
     area.addEventListener("blur", () => setTimeout(() => {
       if (textEditor?.area !== area || doc.activeElement === area || (textEditor.field && doc.activeElement === textEditor.field) || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000 || Date.now() - imeMenuPressedAt() < 1000) return;
       commit();
@@ -714,8 +813,13 @@ export function textBoxController({
     t.field?.remove();
   }
 
+  // Finished text stays on screen as typed, in the box without its frame, until a render of
+  // its page with the edit is in place (renderPage): removing the box at once left the text
+  // gone while the edit was saved and the page redrawn. action() sets `revision` once the
+  // edit is in the note, or lets the box go if it never gets there.
   function holdText() {
     const t = endText();
+    // A formula stays as typeset in its field until the page shows it.
     if (t.field) {
       t.area.remove();
       t.field.readOnly = true;
@@ -737,40 +841,55 @@ export function textBoxController({
   async function commit() {
     const t = textEditor;
     if (!t) return;
-    const value = t.area.value.replace(/\s+$/, "");
-    const spans = remapSpans(t.initialText, value, withoutKeys(t.spans, changedKeys(t.initial, t.style)));
-    const text = textPayload(value, t.style, spans);
-    const same = t.existing && value === boxText(t.existing) && JSON.stringify(t.style) === JSON.stringify(t.initial);
+    const rawValue = t.area.value.replace(/\s+$/, "");
+    const same = t.existing && rawValue === boxText(t.existing) && JSON.stringify(t.style) === JSON.stringify(t.initial);
     const dx = t.existing ? t.bx - t.origBx : 0, dy = t.existing ? t.by - t.origBy : 0;
     const moved = t.existing && (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25);
-    if ((same && !moved) || (!t.existing && !value.trim())) return close();
+    if ((same && !moved) || (!t.existing && !rawValue.trim())) return close();
+    let value = rawValue;
+    if (!t.style.math && !t.spans?.length && value && !same) {
+      const minW = Math.max(56, Math.ceil(t.style.size * 1.5));
+      const maxW = Math.max(minW, t.p.size[0] - t.bx - 8);
+      if (textBoxSize(value, t.style)[0] > maxW) value = wrapText(value, t.style, Math.max(24, maxW - 12));
+    }
+    // Parts keep their style through the typing; a style changed from the bar is the box's.
+    const spans = remapSpans(t.initialText, value, withoutKeys(t.spans, changedKeys(t.initial, t.style)));
+    const text = textPayload(value, t.style, spans);
     const hold = holdText();
-    if (t.existing && !value.trim()) return action("remove", { page: t.p.index, itemId: t.existing.id }, hold);
-    if (t.existing) {
-      const adj = {
-        ...(t.baseAdj || { translation: [0, 0], scale: [1, 1], rotation: 0 }),
-        translation: [(t.baseAdj?.translation?.[0] || 0) + dx, (t.baseAdj?.translation?.[1] || 0) + dy],
-      };
-      if (same && moved) {
+    try {
+      if (t.existing && !value.trim()) return await action("remove", { page: t.p.index, itemId: t.existing.id }, hold);
+      if (t.existing) {
+        const adj = {
+          ...(t.baseAdj || { translation: [0, 0], scale: [1, 1], rotation: 0 }),
+          translation: [(t.baseAdj?.translation?.[0] || 0) + dx, (t.baseAdj?.translation?.[1] || 0) + dy],
+        };
+        if (same && moved) {
+          if (patch) {
+            try { await patch({ page: t.p.index, id: t.existing.id }, adj); } finally { letGo(hold); }
+            return;
+          }
+          return await action("adjust", { page: t.p.index, itemId: t.existing.id, adjustment: adj }, hold);
+        }
+        const [w, h] = await boxSize(value || " ", t.style);
+        if (!moved) return await action("editText", { page: t.p.index, itemId: t.existing.id, text, width: w, height: h }, hold);
+        await action("editText", { page: t.p.index, itemId: t.existing.id, text, width: w, height: h });
         if (patch) {
-          try { await patch({ page: t.p.index, id: t.existing.id }, adj); } finally { letGo(hold); }
+          try { await patch({ page: t.p.index, id: t.existing.id }, { ...adj, joined: true }); } finally { letGo(hold); }
           return;
         }
-        return action("adjust", { page: t.p.index, itemId: t.existing.id, adjustment: adj }, hold);
+        return await action("adjust", { page: t.p.index, itemId: t.existing.id, adjustment: { ...adj, joined: true } }, hold);
       }
       const [w, h] = await boxSize(value || " ", t.style);
-      if (!moved) return action("editText", { page: t.p.index, itemId: t.existing.id, text, width: w, height: h }, hold);
-      await action("editText", { page: t.p.index, itemId: t.existing.id, text, width: w, height: h });
-      if (patch) {
-        try { await patch({ page: t.p.index, id: t.existing.id }, { ...adj, joined: true }); } finally { letGo(hold); }
-        return;
-      }
-      return action("adjust", { page: t.p.index, itemId: t.existing.id, adjustment: { ...adj, joined: true } }, hold);
+      await action("image", { page: t.p.index, image: { base64: "", mime: "", bounds: [t.bx, t.by, w, h], layer: t.layer, text } }, hold);
+    } catch (err) {
+      letGo(hold);
+      hideText(t.p, t.existing?.id, false);
+      throw err;
     }
-    const [w, h] = await boxSize(value || " ", t.style);
-    await action("image", { page: t.p.index, image: { base64: "", mime: "", bounds: [t.bx, t.by, w, h], layer: t.layer, text } }, hold);
   }
 
+  // The keypad's graph key in a text box: the graph editor with the box's function; the graph
+  // goes under the box, which is kept.
   async function graphFromBox(value) {
     const t = textEditor;
     if (!t) return;
@@ -780,6 +899,8 @@ export function textBoxController({
     await insertCompound(p, "graph", at, { functions: tex ? [tex] : [] });
   }
 
+  // Chat answers onto the page: a text box with the answer's text, wrapped to the
+  // page, near the top of what is in view; selected so it can be dragged.
   async function answerToTextBox(text) {
     const currentDoc = getDoc(), page = getPage(), activeLayer = getActiveLayer(), panels = getPanels();
     const p = panels[page], layer = currentDoc?.layers.find((l) => l.id === activeLayer);
@@ -795,12 +916,14 @@ export function textBoxController({
     status("Answer added as a text box: drag it into place, double-click to edit.");
   }
 
+  // Text pasted onto a page (from another app): a text box at `at` in the last style used,
+  // wrapped to a readable width, kept inside the page and selected so it can be dragged.
   async function placeText(p, at, text) {
     const currentDoc = getDoc(), activeLayer = getActiveLayer();
     const layer = currentDoc?.layers.find((l) => l.id === activeLayer);
     if (!currentDoc || !p?.view || !text.trim() || isEditing() || isBusy()) return;
     if (!layer?.visible || layer.locked) return status("Select a visible, unlocked layer first.", true);
-    const style = { ...textDefaults }, wrapped = wrapText(text.slice(0, 20000), style, p.size[0] * 0.6 - 12);
+    const style = { ...textDefaults }, wrapped = wrapText(text.slice(0, 60000), style, p.size[0] * 0.6 - 12);
     const [w, h] = textBoxSize(wrapped, style);
     const x = Math.min(Math.max(0, at[0] - 5), Math.max(0, p.size[0] - w)), y = Math.min(Math.max(0, at[1] - 8 - style.size * 0.8), Math.max(0, p.size[1] - h));
     await action("image", { page: p.index, image: { base64: "", mime: "", bounds: [x, y, w, h], layer: activeLayer, text: textPayload(wrapped, style) } });
@@ -809,6 +932,7 @@ export function textBoxController({
     status("Pasted as a text box: drag it into place, double-click to edit.");
   }
 
+  // Math Mode formula onto a page: a math-enabled text box near the top of what is in view.
   async function placeMath(p, tex) {
     const currentDoc = getDoc(), activeLayer = getActiveLayer();
     const layer = currentDoc?.layers.find((l) => l.id === activeLayer);
@@ -831,6 +955,8 @@ export function textBoxController({
     return textEditor?.p === p && (doc.activeElement === textEditor.area || (textEditor.field && doc.activeElement === textEditor.field));
   }
 
+  // Typed text is not lost to a redraw (another screen's edit, a zoom): finished text
+  // waiting for its own render stays, and so does the box being typed in.
   function restoreOnRender(p, shows, typing) {
     keepHeld(p, shows, false);
     if (textEditor?.p === p) {
@@ -842,6 +968,10 @@ export function textBoxController({
     if (textFormatTarget?.p === p && !textFormatDocked()) p.el.append(textFormatBar);
   }
 
+  // A typed box's text replaced (Chinese conversion, chinese/zh-menu.js), its style and its
+  // styled parts kept; one undo brings it back.
+  // The box being typed under client (x, y): its text, the UTF-16 index of the character there
+  // (lines as typed, no wrapping) and how to put other text in a range. Null elsewhere.
   let measureContext = null;
   function typedAt(clientX, clientY) {
     const area = textEditor?.area;

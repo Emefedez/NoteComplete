@@ -193,6 +193,12 @@ test('textBoxController opens, formats, commits and discards a text box', async 
   assert.equal(actions[0].args.image.text.bold, true);
 });
 
+test('textBoxSize handles very large text boxes without stack overflow', () => {
+  const big = Array.from({ length: 75000 }, (_, i) => `line ${i}`).join('\n');
+  const [w, h] = textBoxSize(big, { size: 16 }, (line) => line.length * 8);
+  assert.ok(w > 0 && h > 0);
+});
+
 test('Chinese wraps between characters, never before closing punctuation', async () => {
   const { wrapText, wrapPieces } = await import('./text-box.js');
   assert.deepEqual(wrapPieces('我不知道。'), ['我', '不', '知', '道。']);

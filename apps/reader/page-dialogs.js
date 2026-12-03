@@ -1,5 +1,6 @@
 import { PRESETS, SPACE, UNITS_PER_POINT, blankSize, insertAt, pdfPages, unitsToMm } from "./insert-pages.js";
 import { backgroundPlacement, openPdf } from "./pdf-background.js";
+import { prepareDocument } from "./media-import.js";
 import { packPages } from "./page-export.js";
 import { buildPageBackgroundChanges, bytesToBase64, formatBytes, parsePageSelection, shouldSuggestCompact, usedPdfPageIndices } from "./page-background.js";
 import { refreshSelects } from "./select.js";
@@ -11,20 +12,33 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
   $("insertPreset").onchange = () => {
     $("insertCustom").hidden = $("insertPreset").value !== "custom";
   };
-  function openInsert(pdf) {
-    insertPdfSource = pdf;
-    $("insertTitle").textContent = pdf ? "Insert PDF pages" : "Insert blank pages";
-    $("insertSource").textContent = pdf ? `${pdf.name}: ${pdf.sizes.length} ${pdf.sizes.length === 1 ? "page" : "pages"}. The PDF keeps its scale; extra space is blank paper beside it.` : "New pages use white paper.";
-    $("insertBlankOptions").hidden = !!pdf;
-    $("insertPdfOptions").hidden = !pdf;
+  function openInsert(source) {
+    insertPdfSource = source;
+    const isPdf = source?.kind === "pdf";
+    const isProject = source?.kind === "project";
+    const isImage = source?.kind === "image";
+    const count = isPdf ? source.sizes.length : isProject ? source.pageCount : 1;
+    $("insertTitle").textContent = isProject ? "Extend with note pages" : isImage ? "Extend with image page" : isPdf ? "Extend with PDF pages" : "Insert blank pages";
+    $("insertSource").textContent = isProject
+      ? `${source.name}: ${count} ${count === 1 ? "page" : "pages"} (converted to .nfedit).`
+      : isImage
+      ? `${source.name}: 1 page.`
+      : isPdf
+      ? `${source.name}: ${count} ${count === 1 ? "page" : "pages"}. The PDF keeps its scale; extra space is blank paper beside it.`
+      : "New pages use white paper.";
+    $("insertBlankOptions").hidden = !!source;
+    $("insertPdfOptions").hidden = !isPdf && !isProject;
+    const spaceRow = $("insertSpace")?.closest("label");
+    if (spaceRow) spaceRow.hidden = !isPdf;
+    $("insertWhere").value = source ? "end" : "after";
     const [w, h] = app.panels[app.page].size.map(unitsToMm);
     $("insertWidth").value = Math.round(w);
     $("insertHeight").value = Math.round(h);
     $("insertCustom").hidden = $("insertPreset").value !== "custom";
-    if (pdf) {
-      $("insertFrom").max = $("insertTo").max = pdf.sizes.length;
+    if (isPdf || isProject) {
+      $("insertFrom").max = $("insertTo").max = count;
       $("insertFrom").value = 1;
-      $("insertTo").value = pdf.sizes.length;
+      $("insertTo").value = count;
     }
     $("insertStatus").textContent = "";
     $("insertDialog").showModal();
@@ -36,21 +50,58 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     event.target.value = "";
     if (!file || !app.doc) return;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const pdf = await openPdf(bytes.slice());
-      const sizes = [];
-      try {
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const p = await pdf.getPage(i), viewport = p.getViewport({ scale: 1 });
-          sizes.push([viewport.width, viewport.height]);
-          p.cleanup();
+      status(`Preparing ${file.name}…`);
+      const prepared = await prepareDocument(file);
+      if (prepared.kind === "pdf") {
+        openInsert({ kind: "pdf", name: file.name, bytes: new Uint8Array(prepared.bytes), sizes: prepared.sizes });
+      } else if (prepared.kind === "image") {
+        openInsert({ kind: "image", name: file.name, sizes: prepared.sizes, image: prepared.image });
+      } else if (prepared.kind === "text" || prepared.kind === "html") {
+        status("Segmenting and converting to PDF…");
+        const { markdownPdfHtml, renderMarkdownPdf } = await import("./markdown-pdf.js");
+        let html;
+        if (prepared.kind === "html") {
+          html = prepared.text;
+        } else {
+          const imageMap = new Map((prepared.images || []).map((img) => [img.name, img.blob]));
+          const imageUrl = imageMap.size
+            ? async (src) => {
+                const name = String(src || "").split("/").pop();
+                const blob = imageMap.get(name);
+                return blob ? URL.createObjectURL(blob) : null;
+              }
+            : null;
+          html = await markdownPdfHtml({
+            title: prepared.title,
+            documentText: prepared.text,
+            toHtml: (text) => call("markdownHtml", { text }),
+            imageUrl,
+            keepSource: true,
+          });
         }
-      } finally {
-        await pdf.loadingTask.destroy();
+        const pdfBytes = await renderMarkdownPdf(html, prepared.title, { call, keepSource: prepared.kind === "text" });
+        const sizes = await readPdfSizes(pdfBytes);
+        if (!sizes.length) throw Error("Converted PDF has no pages.");
+        openInsert({ kind: "pdf", name: `${prepared.title}.pdf`, bytes: pdfBytes, sizes });
+      } else if (["note", "project", "notecomplete", "notebook"].includes(prepared.kind)) {
+        status(`Converting ${file.name} to .nfedit…`);
+        const projectBytes = await call("convertToProject", {
+          ...prepared,
+          project: prepared.kind === "project",
+          notecomplete: prepared.kind === "notecomplete",
+          notebook: prepared.kind === "notebook",
+          name: file.name,
+        });
+        const bytes = projectBytes instanceof Uint8Array ? projectBytes : new Uint8Array(projectBytes);
+        const summary = await call("extractNoteSummary", { bytes, maxPages: 0 });
+        if (!summary?.pages) throw Error(`${file.name} has no pages.`);
+        openInsert({ kind: "project", name: file.name, bytes, pageCount: summary.pages });
+      } else {
+        throw Error(`Unsupported format for extending a notebook: ${file.name}`);
       }
-      openInsert({ name: file.name, bytes, sizes });
+      status("");
     } catch (error) {
-      status(`Could not read that PDF: ${error.message}`, true);
+      status(`Could not import ${file.name}: ${error.message}`, true);
     }
   };
   async function noteUnitsPerPoint() {
@@ -71,17 +122,28 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
   $("insertConfirm").onclick = async () => {
     if (!app.doc || busy()) return;
     const at = insertAt($("insertWhere").value, app.page, app.doc.pages);
+    if (insertPdfSource?.kind === "project") {
+      const count = insertPdfSource.pageCount;
+      const from = Math.max(1, Math.min(count, Number($("insertFrom").value) || 1)) - 1;
+      const to = Math.max(from + 1, Math.min(count, Number($("insertTo").value) || count)) - 1;
+      $("insertDialog").close();
+      await action("insertProjectPages", { at, bytes: insertPdfSource.bytes, from, to, focus: at });
+      return;
+    }
+    if (insertPdfSource?.kind === "image") {
+      $("insertDialog").close();
+      await action("insertPages", { at, pages: [{ size: insertPdfSource.sizes[0] }], focus: at });
+      await action("image", { page: at, image: { ...insertPdfSource.image, layer: app.activeLayer ?? 0 } });
+      return;
+    }
     let pages, pdf;
-    if (insertPdfSource) {
+    if (insertPdfSource?.kind === "pdf") {
       const count = insertPdfSource.sizes.length;
       const from = Math.max(1, Math.min(count, Number($("insertFrom").value) || 1)) - 1;
       const to = Math.max(from + 1, Math.min(count, Number($("insertTo").value) || count)) - 1;
       const id = "pdf-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
       pages = pdfPages(id, insertPdfSource.sizes, from, to, $("insertSpace").value, await noteUnitsPerPoint());
-      let binary = "";
-      for (let i = 0; i < insertPdfSource.bytes.length; i += 0x8000)
-        binary += String.fromCharCode(...insertPdfSource.bytes.subarray(i, i + 0x8000));
-      pdf = { id, base64: btoa(binary) };
+      pdf = { id, base64: bytesToBase64(insertPdfSource.bytes) };
     } else {
       const size = blankSize($("insertPreset").value, app.panels[app.page].size, [Number($("insertWidth").value), Number($("insertHeight").value)]);
       if (size.some((v) => !(v >= 10))) {

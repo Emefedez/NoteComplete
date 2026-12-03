@@ -442,6 +442,323 @@ impl Editor {
         }
         None
     }
+    /// Words of handwriting written from Markdown on `slot`, if any.
+    fn slot_words(&self, slot: usize) -> Vec<InkWord> {
+        if slot < self.original_pages() {
+            self.base_words.get(&slot).cloned().unwrap_or_default()
+        } else {
+            self.inserted_words
+                .get(slot - self.original_pages())
+                .cloned()
+                .unwrap_or_default()
+        }
+    }
+    /// Insert pages (and their PDFs, ink, images, text boxes and layers) from `other`
+    /// at display position `at`. Returns the number of pages inserted.
+    pub fn insert_note_pages(
+        &mut self,
+        at: usize,
+        other: &Editor,
+        from: Option<usize>,
+        to: Option<usize>,
+    ) -> Result<usize> {
+        let order = other.page_order();
+        if order.is_empty() {
+            return Err(Error::new(0, "Imported note has no pages"));
+        }
+        if at > self.page_order().len() {
+            return Err(Error::new(0, "Invalid page insertion"));
+        }
+        let start = from.unwrap_or(0).min(order.len() - 1);
+        let end = to
+            .unwrap_or(order.len() - 1)
+            .min(order.len() - 1)
+            .max(start);
+        let slice = &order[start..=end];
+
+        // Map source PDF resource IDs to either an existing matching PDF in `self` or a fresh ID.
+        let mut pdf_map: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
+        let mut new_pdfs: Vec<NewPdf> = Vec::new();
+        let mut next_pdf_n = 1usize;
+        let mut pages: Vec<NewPage> = Vec::with_capacity(slice.len());
+        let mut extra_bgs: Vec<(usize, [f64; 2], PdfPlacement)> = Vec::new();
+
+        for (idx, &src_slot) in slice.iter().enumerate() {
+            let (size, bg) = other.page_geometry(src_slot)?;
+            let mut placement = None;
+            if let Some(b) = bg {
+                let target_id = if let Some(mapped) = pdf_map.get(&b.resource_id) {
+                    mapped.clone()
+                } else {
+                    let bytes = other.pdf_bytes(&b.resource_id)?;
+                    let id = if let Some(existing) = self.find_matching_pdf(bytes) {
+                        existing
+                    } else {
+                        let mut cand = format!("ext-pdf-{next_pdf_n}");
+                        while self.has_pdf(&cand) || new_pdfs.iter().any(|p| p.id == cand) {
+                            next_pdf_n += 1;
+                            cand = format!("ext-pdf-{next_pdf_n}");
+                        }
+                        next_pdf_n += 1;
+                        new_pdfs.push(NewPdf {
+                            id: cand.clone(),
+                            base64: STANDARD.encode(bytes),
+                        });
+                        cand
+                    };
+                    pdf_map.insert(b.resource_id.clone(), id.clone());
+                    id
+                };
+                let p = PdfPlacement {
+                    resource: target_id.clone(),
+                    page_index: b.page_index,
+                    rect: Some(b.rect),
+                };
+                // Edit::InsertPages carries at most one NewPdf; any additional PDFs are attached
+                // right after via SetPageBackground.
+                if new_pdfs.len() <= 1 || new_pdfs[0].id == target_id || self.has_pdf(&target_id) {
+                    placement = Some(p);
+                } else {
+                    extra_bgs.push((idx, size, p));
+                }
+            }
+            pages.push(NewPage {
+                size,
+                pdf: placement,
+                words: other.slot_words(src_slot),
+            });
+        }
+
+        let first_pdf = if new_pdfs.is_empty() {
+            None
+        } else {
+            Some(new_pdfs.remove(0))
+        };
+        self.insert_pages(at, pages, first_pdf)?;
+
+        // Attach any additional PDF resources (2nd+ distinct new PDF in `other`).
+        for extra_pdf in new_pdfs {
+            let bg_pages: Vec<PageBackground> = extra_bgs
+                .iter()
+                .filter(|(_, _, p)| p.resource == extra_pdf.id)
+                .map(|(idx, size, p)| PageBackground {
+                    page: self.slot(at + *idx).unwrap_or(0),
+                    size: *size,
+                    pdf: Some(p.clone()),
+                })
+                .collect();
+            if !bg_pages.is_empty() {
+                self.commit(Edit::SetPageBackground {
+                    pages: bg_pages,
+                    pdf: Some(extra_pdf),
+                })?;
+            }
+        }
+
+        // Copy missing visible, unlocked layers from `other` so items keep their layer structure.
+        let other_layers = other.layers();
+        for layer in &other_layers {
+            if layer.visible && !layer.locked && !self.layers().iter().any(|l| l.id == layer.id) {
+                let _ = self.set_layer(layer.clone());
+            }
+        }
+        let fallback_layer = self
+            .layers()
+            .iter()
+            .find(|l| l.visible && !l.locked)
+            .map(|l| l.id)
+            .unwrap_or(0);
+        let resolve_layer = |editor: &Editor, id: u32| -> u32 {
+            if editor
+                .layers()
+                .iter()
+                .any(|l| l.id == id && l.visible && !l.locked)
+            {
+                id
+            } else {
+                fallback_layer
+            }
+        };
+
+        // Copy ink, images and text boxes for each inserted page.
+        for (idx, &src_slot) in slice.iter().enumerate() {
+            let dst_slot = self.slot(at + idx)?;
+            let deleted = other.deleted(src_slot);
+            let mut adjustments = std::collections::HashMap::new();
+            for edit in &other.history[..other.cursor] {
+                if let Edit::Adjust {
+                    page,
+                    id,
+                    adjustment,
+                    ..
+                } = edit
+                {
+                    if *page == src_slot {
+                        adjustments.insert(id.as_str(), adjustment.clone());
+                    }
+                }
+            }
+
+            let src_page = other.page(src_slot)?;
+            let mut lines_to_add: Vec<crate::editor::Line> = Vec::new();
+            let mut images_to_add: Vec<crate::Image> = Vec::new();
+
+            for item in &src_page.items {
+                if deleted.contains(item.id.as_str()) {
+                    continue;
+                }
+                let layer = resolve_layer(self, item.layer);
+                let adj = adjustments.get(item.id.as_str());
+                if let Some(stroke) = &item.stroke {
+                    let width = (stroke.radius * 2.).clamp(0.25, 200.);
+                    for (pts, _) in stroke.visible_runs() {
+                        if pts.is_empty() {
+                            continue;
+                        }
+                        for chunk in pts.chunks(8192) {
+                            let mut line = crate::editor::Line {
+                                points: chunk.to_vec(),
+                                width,
+                                rgba: stroke.style.rgba,
+                                tool: stroke.style.tool,
+                                layer,
+                                square: false,
+                                shape: None,
+                                pressure: None,
+                                under: stroke.style.tool == 1,
+                                joined: false,
+                                part: None,
+                            };
+                            if let Some(a) = adj {
+                                line = crate::manipulation::adjusted_line(&line, a);
+                            }
+                            lines_to_add.push(line);
+                        }
+                    }
+                } else if let Some(rt) = &item.text {
+                    let text: String = rt
+                        .runs
+                        .iter()
+                        .map(|r| r.text.as_str())
+                        .collect::<String>()
+                        .replace('\u{200b}', "");
+                    if !text.trim().is_empty() {
+                        let first = rt.runs.iter().find(|r| !r.text.is_empty());
+                        let mut bounds = item.bounds;
+                        if let Some(a) = adj {
+                            bounds = adjusted_bounds(bounds, a);
+                        }
+                        if bounds[2] > 0. && bounds[3] > 0. {
+                            let tb = crate::TextBox {
+                                text,
+                                font: first
+                                    .map(|r| r.font_family.clone())
+                                    .filter(|f| !f.is_empty())
+                                    .unwrap_or_else(|| "Helvetica".to_owned()),
+                                font_size: first.map_or(16., |r| r.font_size.clamp(0.5, 4000.)),
+                                rgba: first.map_or([0., 0., 0., 1.], |r| r.rgba),
+                                bold: first.is_some_and(|r| r.bold),
+                                italic: first.is_some_and(|r| r.italic),
+                                underline: first.is_some_and(|r| r.underline > 0),
+                                strikethrough: first.is_some_and(|r| r.strikethrough > 0),
+                                align: first.map_or(0, |r| r.alignment.min(2)),
+                                math: false,
+                                line_height: first
+                                    .and_then(|r| (r.line_height > 0.).then_some(r.line_height)),
+                                spans: Vec::new(),
+                            };
+                            images_to_add.push(crate::Image {
+                                base64: String::new(),
+                                mime: String::new(),
+                                bounds,
+                                layer,
+                                joined: false,
+                                under: false,
+                                text: Some(tb),
+                                part: None,
+                            });
+                        }
+                    }
+                } else if let Some((mime, base64)) = extract_data_image(&item.svg) {
+                    let mut bounds = item.bounds;
+                    if let Some(a) = adj {
+                        bounds = adjusted_bounds(bounds, a);
+                    }
+                    if bounds[2] > 0. && bounds[3] > 0. {
+                        images_to_add.push(crate::Image {
+                            base64,
+                            mime,
+                            bounds,
+                            layer,
+                            joined: false,
+                            under: false,
+                            text: None,
+                            part: None,
+                        });
+                    }
+                }
+            }
+
+            for (id, line) in other.additions(src_slot) {
+                if deleted.contains(id.as_str()) {
+                    continue;
+                }
+                let mut cloned = line.clone();
+                cloned.layer = resolve_layer(self, cloned.layer);
+                if let Some(a) = adjustments.get(id.as_str()) {
+                    cloned = crate::manipulation::adjusted_line(&cloned, a);
+                }
+                lines_to_add.push(cloned);
+            }
+            if !lines_to_add.is_empty() {
+                self.add_lines(dst_slot, lines_to_add)?;
+            }
+
+            for (id, img) in other.images(src_slot) {
+                if deleted.contains(id.as_str()) {
+                    continue;
+                }
+                let mut cloned = img.clone();
+                cloned.layer = resolve_layer(self, cloned.layer);
+                if let Some(a) = adjustments.get(id.as_str()) {
+                    cloned.bounds = adjusted_bounds(cloned.bounds, a);
+                }
+                images_to_add.push(cloned);
+            }
+            for img in images_to_add {
+                let _ = self.add_image(dst_slot, img);
+            }
+        }
+
+        Ok(slice.len())
+    }
+}
+
+fn adjusted_bounds(bounds: [f64; 4], adj: &crate::Adjustment) -> [f64; 4] {
+    let [x, y, w, h] = bounds;
+    let nw = (w * adj.scale[0].abs()).max(1.);
+    let nh = (h * adj.scale[1].abs()).max(1.);
+    let cx = x + w / 2. + adj.translation[0];
+    let cy = y + h / 2. + adj.translation[1];
+    [cx - nw / 2., cy - nh / 2., nw, nh]
+}
+
+fn extract_data_image(svg: &str) -> Option<(String, String)> {
+    let marker = "href=\"data:";
+    let start = svg.find(marker)? + marker.len();
+    let rest = &svg[start..];
+    let end = rest.find('"')?;
+    let data_url = &rest[..end];
+    let (mime, b64) = data_url.split_once(";base64,")?;
+    if matches!(
+        mime,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+    ) {
+        Some((mime.to_owned(), b64.to_owned()))
+    } else {
+        None
+    }
 }
 
 pub(crate) fn inserted_page_id(slot: usize, source_len: usize) -> String {
@@ -495,5 +812,54 @@ mod tests {
         }
         assert_eq!(order_between("b", Some("a")), None);
         assert_eq!(order_between("ab", Some("ab!")), None);
+    }
+    #[test]
+    fn insert_note_pages_at_start_and_end_preserves_content_and_pdfs() {
+        let mut base = crate::Editor::create_document("Base", &[[600., 800.]], b"").unwrap();
+        let pdf = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF";
+        let mut ext =
+            crate::Editor::create_document("Ext", &[[500., 700.], [500., 700.]], pdf).unwrap();
+        ext.add_line(
+            0,
+            crate::editor::Line {
+                points: vec![[10., 10.], [50., 50.]],
+                width: 2.,
+                rgba: [0., 0., 0., 1.],
+                tool: 0,
+                layer: 0,
+                square: false,
+                shape: None,
+                pressure: None,
+                under: false,
+                joined: false,
+                part: None,
+            },
+        )
+        .unwrap();
+        let archived = ext.save_project_archive().unwrap();
+        let reopened = crate::Editor::open_project_bytes(&archived).unwrap();
+
+        let added_end = base.insert_note_pages(1, &reopened, None, None).unwrap();
+        assert_eq!(added_end, 2);
+        assert_eq!(base.page_order().len(), 3);
+
+        let added_start = base
+            .insert_note_pages(0, &reopened, Some(0), Some(0))
+            .unwrap();
+        assert_eq!(added_start, 1);
+        assert_eq!(base.page_order().len(), 4);
+        assert_eq!(
+            base.page_geometry(base.slot(0).unwrap()).unwrap().0,
+            [500., 700.]
+        );
+        assert_eq!(
+            base.page_geometry(base.slot(1).unwrap()).unwrap().0,
+            [600., 800.]
+        );
+        assert!(base
+            .page_geometry(base.slot(0).unwrap())
+            .unwrap()
+            .1
+            .is_some());
     }
 }

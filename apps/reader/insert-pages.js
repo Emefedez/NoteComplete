@@ -39,5 +39,5 @@ export function pdfPages(resource, sizesInPoints, from, to, space, unitsPerPoint
 }
 
 export function insertAt(where, current, count) {
-  return where === 'before' ? current : where === 'end' ? count : current + 1;
+  return where === 'start' ? 0 : where === 'before' ? current : where === 'end' ? count : current + 1;
 }

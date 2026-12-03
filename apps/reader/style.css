@@ -2623,7 +2623,7 @@ body.touch-pointer .text-layer tspan { pointer-events: none !important; }
 .sheet[data-tool="lock"] { cursor: pointer; }
 
 .keyboard-primer { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
-.text-editor, .text-placeholder { position: absolute; z-index: 6; box-sizing: border-box; margin: 0; border: 1.5px dashed var(--accent); border-radius: 4px; background: color-mix(in srgb, #fff 92%, transparent); resize: none; overflow: hidden; white-space: pre; outline: none; }
+.text-editor, .text-placeholder { position: absolute; z-index: 6; box-sizing: border-box; margin: 0; border: 1.5px dashed var(--accent); border-radius: 4px; background: color-mix(in srgb, #fff 92%, transparent); resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; outline: none; }
 .text-editor:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 .text-editor::placeholder { color: #6e7781; opacity: .75; }
 .text-editor.light-ink { background: color-mix(in srgb, #1c2026 92%, transparent); }

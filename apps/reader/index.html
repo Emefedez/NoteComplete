@@ -67,6 +67,7 @@
           <button data-proxy-tool="pdfedit" data-icon="pdfedit" role="menuitemradio">Edit PDF: its text and objects<kbd>E</kbd></button>
           <hr />
           <button data-proxy="importImage" data-icon="image">Insert image…<kbd>Shift I</kbd></button>
+          <button id="insertNoteLink" data-icon="link" data-palette="Link to another note…" title="Insert a portable NoteComplete link to another document in your library (resolves wherever NoteComplete stores it)">Link to note…</button>
           <button id="insertGraph" data-icon="graph" data-palette="Insert prefab (graph, table, UML diagram, histogram, CPU chart…)" title="Ready-made figures, as exams draw them: a function graph, histogram, bar chart, process states, CPU timeline, tree, table or UML diagram. They stay editable: right-click one, hold it, or tap its ⋯">Insert prefab…<kbd>Shift X</kbd></button>
           <button id="insertTable" data-icon="table" data-palette="Insert table" title="Rows and columns of typed cells; select it later to edit it, add rows or columns">Insert table<kbd>Shift Y</kbd></button>
           <button id="insertUml" data-icon="uml" hidden data-palette="Insert UML diagram (use case, class, state machine, activity, sequence)" title="A UML diagram drawn in the diagram editor, as in Visual Paradigm; it imports and exports Visual Paradigm XML and XMI. It stays editable: right-click it, hold it, or tap its ⋯">Insert UML diagram…</button>
@@ -155,7 +156,7 @@
           <button id="movePageDown" data-icon="arrowDown" disabled>Move page down</button>
           <hr />
           <button id="insertBlank" data-icon="plus" disabled>Insert blank page…<kbd>Shift B</kbd></button>
-          <button id="insertPdf" data-icon="note" disabled>Insert PDF pages…</button>
+          <button id="insertPdf" data-icon="note" disabled data-palette="Extend notebook with PDF, Markdown, .nfedit, .noteful, .goodnotes…" title="Insert pages from a PDF, Markdown (converted to PDF), .nfedit, .noteful, .goodnotes, .ntb, Office doc or image at the beginning, end, or around the current page">Extend with PDF / file…</button>
           <button id="insertHandwritten" data-icon="draw" disabled data-palette="Insert handwritten pages from Markdown…" title="Write Markdown as real handwriting ink on new pages">Insert handwritten pages…</button>
           <hr />
           <button id="resizePage" data-icon="fit" disabled>Page size…</button>
@@ -245,6 +246,7 @@
               <section aria-labelledby="exportImportHead">
                 <h3 id="exportImportHead">Import</h3>
                 <button id="importAny" class="export-item" data-icon="import"><b>Import…</b><small>Study material, quizzes (Markdown), flashcard decks, notes or any document</small></button>
+                <button id="extendNotebook" disabled class="export-item" data-icon="note" data-palette="Extend open notebook with PDF, Markdown or note…"><b>Extend open notebook…</b><small>Add PDF, Markdown (as PDF), .nfedit, .noteful, .goodnotes… at the beginning or end</small></button>
                 <button id="importAppleNotes" type="button" class="export-item" data-icon="note" data-palette="Import Apple Notes…" title="Import notes from Apple Notes (pasted iCloud share link, NoteStore.sqlite, macOS Apple Notes, iCloud Takeout .zip, Exporter.app, or HTML/Markdown exports)"><b>Import Apple Notes…</b><small>iCloud share link, NoteStore.sqlite, macOS Notes, or .zip</small></button>
                 <button id="hubReceive" type="button" class="export-item" data-icon="qr" data-palette="Receive notes or study material…" title="Scan a QR code, connect with a P2P / Wi-Fi code, or import a file: notes, quizzes and flashcards are recognised on their own"><b>Receive notes or study…</b><small>QR, P2P, Wi-Fi PIN or file from another NoteComplete</small></button>
               </section>
@@ -381,7 +383,7 @@
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,image/svg+xml,.heic,.heif,.svg"
         multiple
         hidden
-      /><input id="pdfPagesFile" type="file" accept=".pdf,application/pdf" hidden
+      /><input id="pdfPagesFile" type="file" accept=".pdf,.md,.markdown,.nfedit,.noteful,.goodnotes,.ntb,.notepart,.notecomplete,.notecomp,.docx,.docm,.dotx,.odt,.fodt,.pptx,.pptm,.ppt,.odp,.txt,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,application/pdf,text/markdown,text/plain,text/html,image/*" hidden
       /><input id="pdfBgFile" type="file" accept=".pdf,application/pdf" hidden
       /><input id="deckFile" type="file" accept=".json,application/json" hidden />
     </div>
@@ -1585,10 +1587,19 @@
   </div>
 </dialog>
 
+<dialog id="noteLinkDialog" class="ocr-dialog" aria-labelledby="noteLinkTitle">
+  <h2 id="noteLinkTitle">Link to note</h2>
+  <p class="muted">Choose a document from NoteComplete’s library. The link resolves through NoteComplete, without hardcoded paths.</p>
+  <label class="ocr-languages">Document<select id="noteLinkSelect" data-native></select></label>
+  <label class="ocr-languages">Page (optional)<input id="noteLinkPage" type="number" min="1" placeholder="1" /></label>
+  <p id="noteLinkStatus" class="muted" role="status" aria-live="polite"></p>
+  <div class="ocr-actions"><button id="noteLinkCancel" type="button">Cancel</button><button id="noteLinkCopy" type="button">Copy link</button><button id="noteLinkConfirm" type="button" class="primary">Insert link</button></div>
+</dialog>
+
 <dialog id="insertDialog" class="ocr-dialog" aria-labelledby="insertTitle">
   <h2 id="insertTitle">Insert pages</h2>
   <p id="insertSource" class="muted"></p>
-  <label class="ocr-languages">Position<select id="insertWhere" data-native><option value="after">After the current page</option><option value="before">Before the current page</option><option value="end">At the end</option></select></label>
+  <label class="ocr-languages">Position<select id="insertWhere" data-native><option value="start">At the beginning</option><option value="after">After the current page</option><option value="before">Before the current page</option><option value="end">At the end</option></select></label>
   <div id="insertBlankOptions">
     <label class="ocr-languages">Size<select id="insertPreset" data-native></select></label>
     <div id="insertCustom" class="insert-custom" hidden><label>Width <input id="insertWidth" type="number" min="20" max="5000" step="1" /> mm</label><label>Height <input id="insertHeight" type="number" min="20" max="5000" step="1" /> mm</label></div>

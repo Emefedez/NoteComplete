@@ -8,20 +8,31 @@ test('transform and inverse preserve points and incremental preview matches fina
  close(point(inverse(before),point(before,[22,35])),[22,35]);
  close(point(multiply(after,inverse(before)),point(before,[22,35])),point(after,[22,35]));
 });
-test('resizing a rotated object keeps its opposite corner fixed without accumulating transforms',()=>{
+test('resizing a rotated object is free by default, keeping its opposite corner fixed',()=>{
  const old=corners(item),moving=[old[2][0]+30,old[2][1]+50];
- const a=resizeAdjustment(item,2,moving,true),next=corners(item,a);
+ const a=resizeAdjustment(item,2,moving),next=corners(item,a);
  close(next[0],old[0]);close(next[2],moving);
  assert.deepEqual(item.adjustment.scale,[1.4,.8]);
 });
-test('resizing keeps proportions by default, the opposite corner fixed',()=>{
+test('resizing with free=false (Shift) keeps proportions, the opposite corner fixed',()=>{
  const old=corners(item),moving=[old[2][0]+30,old[2][1]+50];
- const a=resizeAdjustment(item,2,moving),next=corners(item,a);
+ const a=resizeAdjustment(item,2,moving,false),next=corners(item,a);
  close(next[0],old[0]);
  assert.ok(Math.abs(a.scale[0]/a.scale[1]-1.4/.8)<1e-9,'same proportions');
  assert.ok(a.scale[0]>1.4,'grows toward the pointer');
- const tiny=resizeAdjustment(item,2,old[0]);
+ const tiny=resizeAdjustment(item,2,old[0],false);
  assert.ok(Math.abs(tiny.scale[0]/tiny.scale[1]-1.4/.8)<1e-9,'same proportions even when clamped small');
+});
+test('edge handles resize one axis and keep the opposite edge fixed',()=>{
+ const old=corners(item),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ const rightMid=mid(old[1],old[2]),leftMid=mid(old[3],old[0]);
+ const aE=resizeAdjustment(item,6,[rightMid[0]+20,rightMid[1]+10]),cE=corners(item,aE);
+ close(mid(cE[3],cE[0]),leftMid);
+ assert.ok(Math.abs(aE.scale[1]-item.adjustment.scale[1])<1e-9,'height unchanged on right edge');
+ const topMid=mid(old[0],old[1]),botMid=mid(old[2],old[3]);
+ const aS=resizeAdjustment(item,7,[botMid[0]+5,botMid[1]+25]),cS=corners(item,aS);
+ close(mid(cS[0],cS[1]),topMid);
+ assert.ok(Math.abs(aS.scale[0]-item.adjustment.scale[0])<1e-9,'width unchanged on bottom edge');
 });
 test('the region eraser reaches every point of the region and barely past it',()=>{
  for(const rect of [[10,20,300,40],[0,0,50,700],[5,5,3,2],[100,100,800,600]]){

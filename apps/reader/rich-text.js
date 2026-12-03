@@ -26,6 +26,7 @@ function encodeLocalAiHref(filePath, page = 0) {
 export function resolveAiLink(label = '', url = '') {
   const raw = String(url || '').trim(), text = String(label || '').trim();
   if (/^(https?:|mailto:)/i.test(raw)) return { href: raw, external: true };
+  if (/^notecomplete:/i.test(raw)) return { href: raw, notecomplete: true };
   if (/^data:image\//i.test(raw)) return { href: '#ai-image', image: raw };
   if (/^#ai-local:/i.test(raw)) {
     const rest = raw.slice('#ai-local:'.length);
@@ -143,10 +144,16 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   highlightElement(inert);
   element.replaceChildren(...inert.childNodes);
   for (const a of element.querySelectorAll('a')) {
-    const resolved = own ? (/^(https?:|mailto:)/i.test(a.getAttribute('href') || '') ? { external: true } : null) : resolveAiLink(a.textContent, a.getAttribute('href') || '');
+    const rawHref = a.getAttribute('href') || '';
+    const resolved = own
+      ? (/^(https?:|mailto:)/i.test(rawHref) ? { external: true } : /^notecomplete:/i.test(rawHref) ? { href: rawHref, notecomplete: true } : null)
+      : resolveAiLink(a.textContent, rawHref);
     if (resolved?.external) {
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
+    } else if (resolved?.notecomplete) {
+      a.setAttribute('href', resolved.href);
+      a.title ||= 'Open in NoteComplete';
     } else if (resolved?.localFile) {
       a.setAttribute('href', resolved.href);
       a.dataset.localFile = resolved.localFile;

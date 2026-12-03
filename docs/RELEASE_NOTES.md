@@ -1,3 +1,10 @@
+## What's new in 2.1.0
+
+- Extend open notebooks at the beginning or end with PDFs, Markdown (segmented to PDF), `.nfedit`, `.noteful`, `.goodnotes`, `.ntb`, `.rnote`, Office documents, or images.
+- Text boxes now wrap lines automatically at the page edge and handle very large text without stack overflows or losing content.
+- Selection resize handles now appear on edges as well as corners, with free scaling by default (hold `Shift` to keep proportions).
+- Added portable `notecomplete:open?...` document links (`Edit → Link to note…`) resolved through NoteComplete's library without hardcoded paths, plus system clipboard **Paste here** in the page right-click menu.
+
 ## What's new in 2.0.99
 
 - Upscaled Apple Notes images in PDF exports use edge sharpening to improve the readability of handwriting.

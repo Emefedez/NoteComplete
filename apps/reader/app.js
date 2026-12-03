@@ -534,12 +534,56 @@ $("status").addEventListener("pointerenter", () => clearTimeout(statusTimer));
 $("status").addEventListener("pointerleave", () => {
   if ($("status").classList.contains("show")) statusTimer = setTimeout(() => $("status").classList.remove("show", "copied"), 1500);
 });
+// Resolve and open a portable NoteComplete document link (`notecomplete:open?key=...&name=...&page=...`)
+// through NoteComplete's own library, without hardcoded filesystem paths.
+async function openNotecompleteLink(href) {
+  try {
+    const raw = href.slice("notecomplete:".length);
+    const [pathAndQuery, hash = ""] = raw.split("#");
+    const [, query = ""] = pathAndQuery.split("?");
+    const params = new URLSearchParams(query);
+    const key = params.get("key") || "";
+    const name = params.get("name") || "";
+    const pageParam = Number(params.get("page") || 0);
+    const hashMatch = hash.match(/^(?:page[=-]?|p|L)?(\d+)\b/i);
+    const targetPage = pageParam > 0 ? pageParam : (hashMatch && Number(hashMatch[1]) > 0 ? Number(hashMatch[1]) : 0);
+
+    if (doc && ((key && (key === noteEntryKey || key === docMember?.key)) || (name && (name === activeFileName || name === doc.title)))) {
+      if (targetPage > 0) jump(Math.min(doc.pages, targetPage) - 1);
+      return;
+    }
+    if (busy() || !canReplace()) return;
+
+    let entry = key ? await library.store.get("entries", key).catch(() => null) : null;
+    if (!entry && (key || name)) {
+      const recent = await library.recent(500).catch(() => []);
+      const lower = name.toLowerCase();
+      entry = (key && recent.find((e) => e.key === key))
+        || (name && recent.find((e) => e.name === name || entryTitle(e) === name))
+        || (lower && recent.find((e) => (e.name || "").toLowerCase() === lower || entryTitle(e).toLowerCase() === lower))
+        || null;
+    }
+    if (!entry) return status(`Document not found in NoteComplete: ${name || key || "unknown"}`, true);
+    const file = await library.open(entry);
+    if (!file) return status(`Could not open stored document: ${entry.name || name}`, true);
+    await load(file);
+    noteEntryKey = entry.key || "";
+    activeCoverKeyOverride = entry.key || "";
+    notePath = await library.pathOf(entry).catch(() => "");
+    setDocMember({ key: entry.key, name: entry.name, source: entry.source || "imported", ...(notePath ? { path: notePath } : {}) });
+    if (doc && targetPage > 0) jump(Math.min(doc.pages, targetPage) - 1);
+  } catch (err) {
+    status(err?.message || "Could not open NoteComplete link.", true);
+  }
+}
+
 document.addEventListener("click", async (event) => {
   const link = event.target.closest?.("a.ink-link, a[href^='notecomplete:']");
   const href = link?.getAttribute("href") || "";
   if (href.startsWith("notecomplete:")) {
     event.preventDefault();
     if (href === "notecomplete:install") installApp();
+    else if (href.startsWith("notecomplete:open")) await openNotecompleteLink(href);
     return;
   }
   if (/^file:\/\//i.test(href)) {
@@ -6816,7 +6860,7 @@ function documentControls() {
   if ($("textIntoNote")) $("textIntoNote").hidden = !(textView.hasDocument && textView.diagram);
   if ($("textOpenRStudio")) $("textOpenRStudio").hidden = !(textView.hasDocument && isRScriptName(docMember?.name || textView.key || textView.name));
   officeButton();
-  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
+  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
@@ -6834,7 +6878,7 @@ function documentControls() {
     $(id).disabled ||= !!doc?.canvas;
     $(id).title = doc?.canvas ? "An infinite canvas cannot be a .noteful file; export it as NoteComplete (.nfedit)" : $(id).dataset.title;
   }
-  for (const id of ["insertPdf", "insertHandwritten", "studyExpandAi", "changePageBg", "pagesChangeBg"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
+  for (const id of ["insertPdf", "extendNotebook", "insertHandwritten", "studyExpandAi", "changePageBg", "pagesChangeBg"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
   const insertLabel = [...$("insertBlank").childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
   if (insertLabel) insertLabel.textContent = doc?.canvas ? "Insert canvas" : "Insert blank page…";
   for (const id of ["studyCards", "studyQuiz", "studyCheck", "studyResume", "studyRetake", "studyExportQuiz", "exportStudy", "chatOpen", "chatToggle"])
@@ -7534,6 +7578,7 @@ const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
   currentClip,
   editCompound,
   editTextItem,
+  importImages,
   insertCompound,
   insertPrefab,
   insertShapeAt,
@@ -7541,10 +7586,12 @@ const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
   pageCanvas,
   palettes,
   pasteClip,
+  pasteFromPicture,
   pasteUmlIntoPage,
   patchItem,
   pickColor,
   pickWhole,
+  pictureClip,
   point,
   quick,
   removeItem,
@@ -8535,6 +8582,73 @@ $("studyPackFile").onchange = () => {
   if (file) openImportedFile(file);
 };
 $("importAny").onclick = () => { closeMenus(); $("importAnyFile").click(); };
+if ($("extendNotebook")) $("extendNotebook").onclick = () => {
+  if (!doc || doc.canvas) return;
+  closeMenus();
+  if ($("exportDialog")?.open) $("exportDialog").close();
+  $("pdfPagesFile")?.click();
+};
+(() => {
+  const dlg = $("noteLinkDialog"), openBtn = $("insertNoteLink");
+  if (!dlg || !openBtn) return;
+  const sel = $("noteLinkSelect"), pageInput = $("noteLinkPage"), st = $("noteLinkStatus");
+  let entries = [];
+  let activeTextarea = null;
+  const buildHref = () => {
+    const entry = entries[Number(sel.value)];
+    if (!entry) return null;
+    const params = new URLSearchParams();
+    if (entry.key) params.set("key", entry.key);
+    if (entry.name) params.set("name", entry.name);
+    const pg = Math.max(0, Math.floor(Number(pageInput.value) || 0));
+    if (pg > 0) params.set("page", String(pg));
+    return { title: entryTitle(entry) || entry.name || "Note", href: `notecomplete:open?${params.toString()}` };
+  };
+  openBtn.onclick = async () => {
+    closeMenus();
+    activeTextarea = document.activeElement?.tagName === "TEXTAREA" ? document.activeElement : null;
+    entries = (await library.recent(200).catch(() => [])).filter((e) => e.source !== "web" && e.source !== "archive");
+    sel.replaceChildren();
+    if (!entries.length) {
+      sel.add(new Option("No stored documents in library", ""));
+      st.textContent = "Open or import a document first so it appears in NoteComplete’s library.";
+    } else {
+      entries.forEach((e, i) => sel.add(new Option(`${entryTitle(e) || e.name}${e.name && entryTitle(e) !== e.name ? ` (${e.name})` : ""}`, String(i))));
+      st.textContent = "";
+    }
+    pageInput.value = "";
+    dlg.showModal();
+  };
+  $("noteLinkCancel").onclick = () => dlg.close();
+  $("noteLinkCopy").onclick = async () => {
+    const link = buildHref();
+    if (!link) return;
+    await navigator.clipboard?.writeText?.(link.href).catch(() => {});
+    dlg.close();
+    status(`Copied NoteComplete link to "${link.title}".`);
+  };
+  $("noteLinkConfirm").onclick = async () => {
+    const link = buildHref();
+    if (!link) return;
+    dlg.close();
+    const md = `[${link.title}](${link.href})`;
+    if (activeTextarea && activeTextarea.isConnected) {
+      const start = activeTextarea.selectionStart ?? activeTextarea.value.length;
+      const end = activeTextarea.selectionEnd ?? start;
+      activeTextarea.setRangeText(md, start, end, "end");
+      activeTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+      activeTextarea.focus();
+      status(`Inserted link to "${link.title}".`);
+      return;
+    }
+    if (doc && !doc.canvas && panels[page]?.view) {
+      await textBox.placeText(panels[page], [60, 80], md);
+      return;
+    }
+    await navigator.clipboard?.writeText?.(md).catch(() => {});
+    status(`Copied Markdown link to "${link.title}".`);
+  };
+})();
 $("importAnyFile").onchange = async () => {
   const [file] = $("importAnyFile").files;
   $("importAnyFile").value = "";
