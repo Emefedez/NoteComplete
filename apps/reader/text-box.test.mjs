@@ -136,7 +136,7 @@ test('textBoxController opens, formats, commits and discards a text box', async 
   });
 
   const els = new Map();
-  for (const id of ['textSize', 'textSwatches', 'textFormat', 'toolOptions', 'viewport', 'textFont', 'textBold', 'textItalic', 'textMath', 'textColor', 'textFormatDock', 'pages']) {
+  for (const id of ['textSize', 'textSwatches', 'textFormat', 'toolOptions', 'viewport', 'textFont', 'textWrap', 'textBold', 'textItalic', 'textMath', 'textColor', 'textFormatDock', 'pages']) {
     els.set(id, makeEl(id));
   }
   const fakeDoc = {
@@ -191,6 +191,37 @@ test('textBoxController opens, formats, commits and discards a text box', async 
   assert.equal(actions[0].op, 'image');
   assert.equal(actions[0].args.image.text.text, 'Hello note');
   assert.equal(actions[0].args.image.text.bold, true);
+  await controller.open(p, [100, 120]);
+  const editor = p.el.children.findLast(c => c.className === 'text-editor');
+  const handle = p.el.children.findLast(c => c.className === 'text-width-handle');
+  const initialWidth = editor.style.width;
+  const font = editor.style.font;
+  editor.value = 'Texto con un párrafo largo para comprobar el ajuste.\nSegundo párrafo.';
+  editor.oninput();
+  assert.equal(editor.style.width, initialWidth);
+  assert.equal(editor.style.font, font);
+  handle.onkeydown({key: 'ArrowRight', shiftKey: true, preventDefault() {}, stopPropagation() {}});
+  const wider = parseFloat(initialWidth) + 10;
+  assert.equal(parseFloat(editor.style.width), wider);
+  els.get('textWrap').onclick();
+  assert.equal(editor.wrap, 'off');
+  assert.ok(parseFloat(editor.style.width) > wider);
+  els.get('textWrap').onclick();
+  assert.equal(parseFloat(editor.style.width), wider);
+  await controller.commit();
+  const saved = actions.at(-1).args.image;
+  assert.equal(saved.bounds[2], wider);
+  assert.equal(saved.text.layout.source, editor.value);
+  assert.ok(saved.text.text.split('\n').length > 2);
+  await controller.open(p, [100, 120], { id: 'test', bounds: saved.bounds, layout: saved.text.layout,
+    runs: [{text: saved.text.text, font_size: 16, rgba: [0,0,0,1]}] });
+  const reopened = p.el.children.findLast(c => c.className === 'text-editor');
+  assert.equal(reopened.value, editor.value);
+  els.get('textWrap').onclick();
+  await controller.commit();
+  assert.equal(actions.at(-1).args.text.layout.wrap, false);
+  assert.equal(actions.at(-1).args.text.text, editor.value);
+
 });
 
 test('textBoxSize handles very large text boxes without stack overflow', () => {

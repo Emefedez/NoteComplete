@@ -1,3 +1,7 @@
+## What's new in 2.1.2
+
+- Text boxes keep their width and text scale while typing. Toggle **Wrap** in the text toolbar or drag the side handle while editing to change the box width. Reopening a box preserves its width, wrap setting and paragraph breaks.
+
 ## What's new in 2.1.1
 
 - Fixed a startup error that prevented the reader from opening in 2.1.0.

@@ -199,6 +199,7 @@ pub fn annotate(items: &[Item], seed: u64) -> Result<Annotation, String> {
                         underline: it.underline,
                         strikethrough: it.strikethrough,
                         math: is_math,
+                        layout: None,
                         line_height: None,
                         spans: vec![],
                     }),

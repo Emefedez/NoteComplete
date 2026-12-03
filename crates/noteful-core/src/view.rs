@@ -427,6 +427,9 @@ impl Editor {
                 let mut t = serde_json::to_value(item.text.as_ref()?).ok()?;
                 t["bounds"] = json!(self.current_bounds(page, id).ok()?);
                 t["id"] = json!(id);
+                if let Some(layout) = image.text.as_ref().and_then(|b| b.layout.as_ref()) {
+                    t["layout"] = json!(layout);
+                }
                 if image.text.as_ref().is_some_and(|b| b.math) {
                     t["math"] = json!(true);
                 }
@@ -821,6 +824,7 @@ mod tests {
             underline: false,
             strikethrough: false,
             math,
+            layout: None,
             line_height: None,
             spans: vec![],
         }

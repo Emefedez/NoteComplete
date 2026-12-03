@@ -610,6 +610,7 @@ impl Composer {
                 underline: false,
                 strikethrough: false,
                 math: true,
+                layout: None,
                 line_height: None,
                 spans: vec![],
             }),

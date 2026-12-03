@@ -506,6 +506,7 @@ fn added_ink_and_text_boxes_stack_in_the_order_they_were_made() {
             underline: false,
             strikethrough: false,
             math: false,
+            layout: None,
             line_height: None,
             spans: vec![],
         }),

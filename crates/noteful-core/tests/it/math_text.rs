@@ -20,6 +20,7 @@ fn math_box(text: &str, math: bool) -> Image {
             underline: false,
             strikethrough: false,
             math,
+            layout: None,
             line_height: None,
             spans: vec![],
         }),

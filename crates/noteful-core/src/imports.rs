@@ -25,7 +25,17 @@ pub struct Image {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct TextLayout {
+    pub wrap: bool,
+    pub width: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct TextBox {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<TextLayout>,
     pub text: String,
     pub font_size: f64,
     pub rgba: [f64; 4],
@@ -87,6 +97,11 @@ fn is_zero(n: &u64) -> bool {
 impl TextBox {
     fn valid(&self) -> bool {
         !self.text.trim().is_empty()
+            && self.layout.as_ref().is_none_or(|l| {
+                l.width.is_finite()
+                    && l.width > 0.
+                    && l.source.as_ref().is_none_or(|s| s.len() <= 200_000)
+            })
             && font_ok(&self.font)
             && self.text.len() <= 200_000
             && (self.spans.is_empty()

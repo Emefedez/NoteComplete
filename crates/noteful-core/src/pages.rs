@@ -664,6 +664,7 @@ impl Editor {
                                 strikethrough: first.is_some_and(|r| r.strikethrough > 0),
                                 align: first.map_or(0, |r| r.alignment.min(2)),
                                 math: false,
+                                layout: None,
                                 line_height: first
                                     .and_then(|r| (r.line_height > 0.).then_some(r.line_height)),
                                 spans: Vec::new(),

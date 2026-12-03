@@ -106,6 +106,7 @@ fn text_boxes_render_edit_move_and_export_as_native_text() {
         underline: false,
         strikethrough: false,
         math: false,
+        layout: None,
         line_height: None,
         spans: vec![],
     };
@@ -203,6 +204,7 @@ fn text_box_line_height_spaces_lines_and_survives_native_export() {
         underline: false,
         strikethrough: false,
         math: false,
+        layout: None,
         line_height: h,
         spans: vec![],
     };
@@ -267,6 +269,7 @@ fn text_box_spans_keep_bold_words_and_their_fonts_through_native_export() {
         underline: false,
         strikethrough: false,
         math: false,
+        layout: None,
         line_height: Some(30.),
         spans,
     };

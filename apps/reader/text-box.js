@@ -58,7 +58,7 @@ export function textBoxSize(text, style, measure = null) {
   return [Math.ceil(maxW + 12), Math.ceil(height)];
 }
 
-export function wrapText(text, style, width, measure = null) {
+export function wrapText(text, style, width, measure = null, keepSpaces = false) {
   const widthOf = measure || (() => {
     const context = document.createElement("canvas").getContext("2d");
     context.font = cssFont(style);
@@ -67,12 +67,20 @@ export function wrapText(text, style, width, measure = null) {
   return text.split("\n").map((line) => {
     const out = [];
     let current = "";
-    for (const word of line.split(" ")) {
-      // Chinese has no spaces: a word may also break between its characters (wrapPieces).
+    for (const [index, word] of line.split(" ").entries()) {
       wrapPieces(word).forEach((piece, i) => {
-        const next = !current ? piece : i ? current + piece : `${current} ${piece}`;
-        if (current && widthOf(next) > width) { out.push(current); current = piece; }
-        else current = next;
+        const space = !i && index > 0 ? " " : "";
+        if (current && widthOf(current + space + piece) > width) {
+          out.push(current + (keepSpaces ? space : ""));
+          current = "";
+        } else current += space;
+        if (keepSpaces && widthOf(piece) > width) {
+          // A URL or a long word can fill several rows without a word boundary.
+          for (const ch of piece) {
+            if (current && widthOf(current + ch) > width) { out.push(current); current = ""; }
+            current += ch;
+          }
+        } else current += piece;
       });
     }
     out.push(current);
@@ -109,6 +117,25 @@ export const textPayload = (value, style, spans = []) => {
 // The fields a span can override that changed for the whole box (the format bar).
 export const changedKeys = (before, after) => ["bold", "italic", "font", "rgba"].filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k]));
 export const boxText = (existing) => existing.runs.map((r) => r.text).join("").replaceAll("​", "");
+
+// A soft break adds one character to the rendered runs. Map their lengths back
+// to the editable source (or forward after reflow), preserving mixed formatting.
+function reflowSpans(source, rendered, spans, toSource) {
+  if (!spans?.length || source === rendered) return spans;
+  const raw = [...source], result = [];
+  let pos = 0, run = 0, offset = 0;
+  for (const ch of rendered) {
+    const soft = ch === "\n" && raw[pos] !== ch;
+    const style = spans[Math.min(run, spans.length - 1)];
+    if (!soft || !toSource) {
+      if (result.at(-1)?.owner !== style) result.push({ owner: style, len: 0 });
+      result.at(-1).len++;
+    }
+    if (!soft) pos++;
+    if ((toSource || !soft) && ++offset === style.len) { run++; offset = 0; }
+  }
+  return result.map(({owner, len}) => ({...owner, len}));
+}
 
 // A typed text box's drawn copy, hidden while the box over it shows its text instead.
 export function hideText(p, id, hidden = true) {
@@ -176,8 +203,20 @@ export function textBoxController({
   const styleOf = (run) => run ? { font: run.font_family || "Helvetica", size: run.font_size, bold: run.bold, italic: run.italic, rgba: run.rgba, ...(run.line_height > 0 ? { lineHeight: run.line_height } : {}) } : { ...textDefaults };
   // A typed box's style, with its math flag (kept by the box, not by its runs).
   // A typed box's style (the one most of its characters have) and the parts in another.
-  const boxStyleOf = (existing) => ({ ...(existing ? fromRuns(existing.runs, styleOf).base : styleOf(null)), ...(existing?.math ? { math: true } : {}) });
-  const boxSpansOf = (existing) => (existing ? fromRuns(existing.runs, styleOf).spans : []);
+  const boxStyleOf = (existing) => ({ ...(existing ? fromRuns(existing.runs, styleOf).base : styleOf(null)), wrap: existing?.layout?.wrap ?? (textDefaults.wrap !== false), boxWidth: existing?.layout?.width, ...(existing?.math ? { math: true } : {}) });
+  const editableText = (box) => box.layout?.source ?? boxText(box);
+  const boxSpansOf = (box) => box ? reflowSpans(editableText(box), boxText(box), fromRuns(box.runs, styleOf).spans, true) : [];
+  function layoutBox(raw, style, maxWidth, spans = []) {
+    const wrap = style.wrap !== false;
+    const [natural] = textBoxSize(raw, style);
+    const requested = style.boxWidth || Math.min(240, maxWidth);
+    const width = wrap ? Math.max(24, Math.min(requested, maxWidth)) : Math.max(requested, natural);
+    const value = wrap && natural > width ? wrapText(raw, style, Math.max(1, width - 12), null, true) : raw;
+    const [, height] = textBoxSize(value, style);
+    const text = textPayload(value, style, reflowSpans(raw, value, spans, false));
+    text.layout = { wrap, width: Math.max(24, Math.min(requested, maxWidth)), ...(value !== raw ? { source: raw } : {}) };
+    return { text, width, height };
+  }
   // The size a box needs: typeset math is measured, other text from its lines.
   const boxSize = (value, style) => (style.math ? mathSize(value, style).catch(() => textBoxSize(value, style)) : Promise.resolve(textBoxSize(value, style)));
 
@@ -246,6 +285,7 @@ export function textBoxController({
     $("textBold").setAttribute("aria-pressed", String(!!style.bold));
     $("textItalic").setAttribute("aria-pressed", String(!!style.italic));
     $("textMath").setAttribute("aria-pressed", String(!!style.math));
+    if ($("textWrap")) { $("textWrap").disabled = !!style.math; $("textWrap").setAttribute("aria-pressed", String(style.wrap !== false)); }
     const hex = hexColor(style.rgba);
     $("textColor").value = hex;
     for (const b of $("textSwatches").children) b.setAttribute("aria-checked", String(b.dataset.color.toLowerCase() === hex));
@@ -339,7 +379,7 @@ export function textBoxController({
     Object.assign(t.style, change);
     // Math and a PDF's line spacing are the box's own: new boxes start as plain text, with
     // the usual spacing, and in the last font that is not one PDF's subset.
-    const { math: _math, lineHeight: _lineHeight, ...defaults } = t.style;
+    const { boxWidth: _width, math: _math, lineHeight: _lineHeight, ...defaults } = t.style;
     if (pdfFontHash(defaults.font)) defaults.font = textDefaults.font;
     textDefaults = defaults;
     try { localStorage.setItem("notecomplete-text-style", JSON.stringify(textDefaults)); } catch { /* Optional. */ }
@@ -352,6 +392,7 @@ export function textBoxController({
   let textFormatPressed = 0;
   textFormatBar.addEventListener("pointerdown", () => { textFormatPressed = Date.now(); }, true);
   for (const el of textFormatBar.querySelectorAll("button")) el.addEventListener("pointerdown", (e) => e.preventDefault());
+  if ($("textWrap")) $("textWrap").onclick = () => changeTextStyle({ wrap: textFormatTarget?.style.wrap === false });
   $("textBold").onclick = () => changeTextStyle({ bold: !textFormatTarget?.style.bold });
   $("textItalic").onclick = () => changeTextStyle({ italic: !textFormatTarget?.style.italic });
   $("textMath").onclick = () => changeTextStyle({ math: !textFormatTarget?.style.math });
@@ -428,10 +469,10 @@ export function textBoxController({
     if (existing) {
       const style = boxStyleOf(existing);
       return showTextFormat(p, existing.bounds, style, async (next) => {
-        const value = boxText(existing), [w, h] = await boxSize(value, next);
+        const value = editableText(existing);
         // A change from the bar is for the whole box: parts give up what changed.
         const spans = withoutKeys(boxSpansOf(existing), changedKeys(style, next));
-        action("editText", { page: p.index, itemId: existing.id, text: textPayload(value, next, spans), width: w, height: h });
+        await updateBox(p, existing, value, next, spans);
       });
     }
     if (getTool() === "text") {
@@ -548,18 +589,23 @@ export function textBoxController({
     area.className = "text-editor";
     area.wrap = "soft";
     area.placeholder = "Type text…";
-    area.value = existing ? boxText(existing) : "";
+    area.value = existing ? editableText(existing) : "";
     area.setAttribute("aria-label", "Text box");
+    const linear = pickedItem?.adjustment ? itemMatrix(pickedItem).slice(0, 4) : [1, 0, 0, 1];
+    const visualScale = Math.hypot(linear[0], linear[1]) || 1;
+    const availableWidth = () => Math.max(24, (p.size[0] - bx - 8) / visualScale);
+    if (linear.every(Number.isFinite)) {
+      area.style.transformOrigin = "top left";
+      area.style.transform = `matrix(${linear.join(",")},0,0)`;
+    }
+    if (existing && !style.boxWidth) style.boxWidth = pickedItem?.bounds?.[2] || existing.bounds[2];
     const fit = () => {
       const s = p.el.clientWidth / p.size[0], raw = area.value || " ";
-      const minW = area.value ? Math.max(56, Math.ceil(style.size * 1.5)) : Math.max(112, Math.ceil(style.size * 5.6));
-      const maxW = Math.max(minW, p.size[0] - bx - 8);
-      const [rawW, rawH] = textBoxSize(raw, style);
-      let boxW = Math.max(rawW, minW), boxH = rawH;
-      if (!style.math && boxW > maxW) {
-        boxW = maxW;
-        [, boxH] = textBoxSize(wrapText(raw, style, Math.max(24, maxW - 12)), style);
-      }
+      const maxW = availableWidth();
+      const layout = style.math ? null : layoutBox(raw, style, maxW);
+      const [boxW, boxH] = layout ? [layout.width, layout.height] : textBoxSize(raw, style);
+      area.wrap = style.wrap === false || style.math ? "off" : "soft";
+      area.style.whiteSpace = area.wrap === "off" ? "pre" : "pre-wrap";
       const lightInk = isLightInk(style.rgba);
       area.classList.toggle("light-ink", lightInk);
       Object.assign(area.style, {
@@ -569,6 +615,9 @@ export function textBoxController({
         padding: `${Math.max(0, 8 + 0.2 * style.size - (lineAdvance(style) - style.size) / 2) * s}px 0 0 ${5 * s}px`,
         color: `rgba(${style.rgba.slice(0, 3).map((c) => Math.round(c * 255)).join(",")},${style.rgba[3]})`,
       });
+      if (area.isConnected && area.scrollHeight > area.clientHeight) {
+        area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+      }
     };
     const placeRuby = () => {
       if (rubyPreview.hidden) return;
@@ -654,7 +703,29 @@ export function textBoxController({
     discard.setAttribute("aria-label", "Discard this text");
     discard.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
     discard.onclick = (e) => { e.stopPropagation(); close(); };
+    const resize = Object.assign(doc.createElement("button"), { type: "button", className: "text-width-handle", textContent: "↔", title: "Resize text box width" });
+    resize.setAttribute("aria-label", resize.title);
+    const setWidth = width => {
+      style.boxWidth = Math.max(24, Math.min(availableWidth(), width));
+      refit();
+    };
+    resize.onpointerdown = down => {
+      down.preventDefault();
+      down.stopPropagation();
+      resize.setPointerCapture(down.pointerId);
+      const start = parseFloat(area.style.width), scale = p.el.clientWidth / p.size[0];
+      resize.onpointermove = ev => setWidth((start + ((ev.clientX-down.clientX)*linear[0] + (ev.clientY-down.clientY)*linear[1]) / (visualScale*visualScale)) / scale);
+      resize.onlostpointercapture = () => { resize.onpointermove = null; area.focus(); };
+    };
+    resize.onkeydown = ev => {
+      if (!["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      setWidth(parseFloat(area.style.width) * p.size[0] / p.el.clientWidth + (ev.key === "ArrowRight" ? 1 : -1) * (ev.shiftKey ? 10 : 1));
+    };
     const placeDiscard = () => {
+      resize.hidden = !!style.math;
+      const w = parseFloat(area.style.width), h = parseFloat(area.style.height) / 2;
+      Object.assign(resize.style, {left: `calc(${area.style.left} + ${linear[0]*w+linear[2]*h}px)`, top: `calc(${area.style.top} + ${linear[1]*w+linear[3]*h}px)`});
       Object.assign(drag.style, { left: area.style.left, top: area.style.top });
       Object.assign(discard.style, { left: `calc(${area.style.left} + ${area.style.width})`, top: area.style.top });
     };
@@ -718,7 +789,7 @@ export function textBoxController({
         }, true);
         mf.addEventListener("keydown", (e) => e.stopPropagation());
         mf.addEventListener("focusout", () => setTimeout(() => {
-          if (textEditor?.field !== mf || doc.activeElement === mf || doc.activeElement === area || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000) return;
+          if (textEditor?.field !== mf || doc.activeElement === mf || doc.activeElement === resize || doc.activeElement === area || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000) return;
           commit();
         }, 0));
         area.classList.add("under-field");
@@ -747,9 +818,9 @@ export function textBoxController({
     refit();
     area.oninput = refit;
     hideText(p, existing?.id);
-    p.el.append(area, drag, discard, rubyPreview, mathPreview);
+    p.el.append(area, drag, resize, discard, rubyPreview, mathPreview);
     selection.clear();
-    textEditor = { p, area, drag, discard, rubyPreview, mathPreview, existing, baseAdj, style, initial: { ...style }, spans: boxSpansOf(existing), initialText: area.value, bx, by, origBx, origBy, layer: activeLayer, fit: refit, after, cleanup: () => globalThis.removeEventListener?.("zh-ruby-refresh", onRubyChange) };
+    textEditor = { p, area, drag, resize, availableWidth, discard, rubyPreview, mathPreview, existing, baseAdj, style, initial: { ...style }, spans: boxSpansOf(existing), initialText: area.value, bx, by, origBx, origBy, layer: activeLayer, fit: refit, after, cleanup: () => globalThis.removeEventListener?.("zh-ruby-refresh", onRubyChange) };
     showTextFormat(p, [bx, by, 0, 0], style, () => { refit(); area.focus(); }, area);
     // Chinese input (its keys come first, in the capture phase: Esc with pinyin typed only clears it).
     textEditor.ime = attachIme(area, { kind: "pagebox", getMode: () => noteMode(fieldMode(zhKey())), setMode: (m) => { setFieldMode(zhKey(), m); setNoteMode(m); syncZhSubOptions(); placeTextFormat(); } });
@@ -782,7 +853,7 @@ export function textBoxController({
     // Leaving the box finishes it, unless the focus went to its format bar (or came back,
     // as when the page is redrawn under it: renderPage).
     area.addEventListener("blur", () => setTimeout(() => {
-      if (textEditor?.area !== area || doc.activeElement === area || (textEditor.field && doc.activeElement === textEditor.field) || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000 || Date.now() - imeMenuPressedAt() < 1000) return;
+      if (textEditor?.area !== area || doc.activeElement === resize || doc.activeElement === area || (textEditor.field && doc.activeElement === textEditor.field) || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000 || Date.now() - imeMenuPressedAt() < 1000) return;
       commit();
     }, 0));
     requestAnimationFrame(() => { area.focus(); handOn(area); unprime(); keepTextVisible(); });
@@ -795,6 +866,7 @@ export function textBoxController({
     t?.cleanup?.();
     textEditor = null;
     t?.drag?.remove();
+    t?.resize?.remove();
     t?.discard.remove();
     t?.rubyPreview?.remove();
     t?.mathPreview.remove();
@@ -841,20 +913,16 @@ export function textBoxController({
   async function commit() {
     const t = textEditor;
     if (!t) return;
-    const rawValue = t.area.value.replace(/\s+$/, "");
-    const same = t.existing && rawValue === boxText(t.existing) && JSON.stringify(t.style) === JSON.stringify(t.initial);
+    const rawValue = t.area.value;
+    const same = t.existing && rawValue === t.initialText && JSON.stringify(t.style) === JSON.stringify(t.initial);
     const dx = t.existing ? t.bx - t.origBx : 0, dy = t.existing ? t.by - t.origBy : 0;
     const moved = t.existing && (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25);
     if ((same && !moved) || (!t.existing && !rawValue.trim())) return close();
-    let value = rawValue;
-    if (!t.style.math && !t.spans?.length && value && !same) {
-      const minW = Math.max(56, Math.ceil(t.style.size * 1.5));
-      const maxW = Math.max(minW, t.p.size[0] - t.bx - 8);
-      if (textBoxSize(value, t.style)[0] > maxW) value = wrapText(value, t.style, Math.max(24, maxW - 12));
-    }
-    // Parts keep their style through the typing; a style changed from the bar is the box's.
+    const value = rawValue;
     const spans = remapSpans(t.initialText, value, withoutKeys(t.spans, changedKeys(t.initial, t.style)));
-    const text = textPayload(value, t.style, spans);
+    const layout = t.style.math ? null : layoutBox(value, t.style, t.availableWidth(), spans);
+    const text = layout?.text ?? textPayload(value, t.style, spans);
+    const [w, h] = layout ? [layout.width, layout.height] : await boxSize(value || " ", t.style);
     const hold = holdText();
     try {
       if (t.existing && !value.trim()) return await action("remove", { page: t.p.index, itemId: t.existing.id }, hold);
@@ -870,7 +938,6 @@ export function textBoxController({
           }
           return await action("adjust", { page: t.p.index, itemId: t.existing.id, adjustment: adj }, hold);
         }
-        const [w, h] = await boxSize(value || " ", t.style);
         if (!moved) return await action("editText", { page: t.p.index, itemId: t.existing.id, text, width: w, height: h }, hold);
         await action("editText", { page: t.p.index, itemId: t.existing.id, text, width: w, height: h });
         if (patch) {
@@ -879,7 +946,6 @@ export function textBoxController({
         }
         return await action("adjust", { page: t.p.index, itemId: t.existing.id, adjustment: { ...adj, joined: true } }, hold);
       }
-      const [w, h] = await boxSize(value || " ", t.style);
       await action("image", { page: t.p.index, image: { base64: "", mime: "", bounds: [t.bx, t.by, w, h], layer: t.layer, text } }, hold);
     } catch (err) {
       letGo(hold);
@@ -1001,11 +1067,15 @@ export function textBoxController({
     }
     return null;
   }
+  async function updateBox(p, existing, value, style, spans) {
+    if (!style.math) return action("editText", { page: p.index, itemId: existing.id, ...layoutBox(value, style, p.size[0] - existing.bounds[0] - 8, spans) });
+    const [width, height] = await boxSize(value, style);
+    return action("editText", { page: p.index, itemId: existing.id, text: textPayload(value, style, spans), width, height });
+  }
   async function replaceText(p, id, value) {
     const existing = (p?.view?.texts || []).find((t) => String(t.id) === String(id));
     if (!existing) throw new Error("This text box cannot be changed here.");
-    const style = boxStyleOf(existing), [w, h] = await boxSize(value, style);
-    return action("editText", { page: p.index, itemId: existing.id, text: textPayload(value, style, remapSpans(boxText(existing), value, boxSpansOf(existing))), width: w, height: h });
+    return updateBox(p, existing, value, boxStyleOf(existing), remapSpans(editableText(existing), value, boxSpansOf(existing)));
   }
 
   return {
