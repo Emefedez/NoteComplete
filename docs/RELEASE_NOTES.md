@@ -1,3 +1,7 @@
+## What's new in 2.0.98
+
+- Image-only Apple Notes now export to PDF with one sheet sized for each image, narrow margins and high-quality resampling.
+
 ## What's new in 2.0.97
 
 - Shared Apple Notes with drawings and photos now wait for their images and embed them in document order in Markdown and PDF imports.

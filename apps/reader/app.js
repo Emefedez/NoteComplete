@@ -8596,7 +8596,7 @@ $("importAnyFile").onchange = async () => {
       let file;
       if ($("appleNotesFormat").value === "pdf") {
         const { markdownPdfHtml, renderMarkdownPdf } = await import("./markdown-pdf.js");
-        const html = await markdownPdfHtml({ title: n.title, documentText: n.markdown, toHtml: text => call("markdownHtml", { text }) });
+        const html = await markdownPdfHtml({ fitImages: true, title: n.title, documentText: n.markdown, toHtml: text => call("markdownHtml", { text }) });
         const bytes = await renderMarkdownPdf(html, n.title, { call });
         file = new File([bytes], fileName.replace(/\.md$/i, ".pdf"), { type: "application/pdf" });
       } else {

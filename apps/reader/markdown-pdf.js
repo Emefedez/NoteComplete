@@ -156,7 +156,42 @@ async function inlineBlobs(root) {
   }
 }
 
-export async function markdownPdfHtml({ title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, sections = null, previewCss = false, doc = typeof document !== 'undefined' ? document : null }) {
+// A drawing-only Apple Note already has page boundaries: one attachment per sheet.
+async function fitAttachmentPages(holder) {
+  const images = [...holder.querySelectorAll('img')];
+  if (!images.length || holder.textContent.trim() || !images.every(img => img.src.startsWith('data:image/'))) return '';
+  const styles = ['.exam-pages { display: none !important; }'];
+  const sheets = [];
+  for (const [index, img] of images.entries()) {
+    await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const widthMm = Math.min(280, 190 * Math.max(1, w / h));
+    const heightMm = widthMm * h / w;
+    const page = 'drawing' + index;
+    styles.push(`@page ${page} { size: ${widthMm + 8}mm ${heightMm + 8}mm; margin: 4mm; }`);
+    // Resample small originals to print resolution, bounding memory for long drawings.
+    const scale = Math.min(2, widthMm * 300 / (25.4 * w), Math.sqrt(16000000 / (w * h)));
+    if (scale > 1) {
+      const canvas = holder.ownerDocument.createElement('canvas');
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.src = canvas.toDataURL('image/png');
+    }
+    const sheet = holder.ownerDocument.createElement('div');
+    sheet.style.page = page;
+    img.style.cssText = `display:block;width:${widthMm}mm;height:auto;max-height:none;max-width:none`;
+    sheet.append(img);
+    sheets.push(sheet);
+  }
+  holder.replaceChildren(...sheets);
+  return styles.join('\n');
+}
+
+export async function markdownPdfHtml({ fitImages = false, title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, sections = null, previewCss = false, doc = typeof document !== 'undefined' ? document : null }) {
   if (!toHtml) throw Error('Markdown rendering is not available.');
   const holder = doc.createElement('div');
   const render = async (host, text, own) => {
@@ -191,7 +226,8 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
   }
   await inlineBlobs(holder);
   if (reducedColor) applyReducedColorToDom(holder);
-  const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
+  const pageStyles = fitImages ? await fitAttachmentPages(holder) : '';
+  const heading = title && !pageStyles ? `<h1>${escapeHtml(title)}</h1>` : '';
   let sourceMeta = '';
   if (keepSource) {
     const markdown = `<!-- notecomplete-source v1 -->\n${documentText || ''}${notesText ? `\n\n<!-- NOTES -->\n\n${notesText}` : ''}`;
@@ -203,7 +239,7 @@ export async function markdownPdfHtml({ title = '', documentText = '', notesText
   const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
   // Keep preview-only styling in its own element so printing the preview can drop it.
   const previewStyle = previewCss ? `<style id="nc-preview-only">${PRINT_PREVIEW_CSS}</style>` : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}</style>${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}\n${pageStyles}</style>${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
 export function printViaIframe(html, doc = typeof document !== 'undefined' ? document : null) {
