@@ -1,3 +1,7 @@
+## What's new in 2.1.1
+
+- Fixed a startup error that prevented the reader from opening in 2.1.0.
+
 ## What's new in 2.1.0
 
 - Extend open notebooks at the beginning or end with PDFs, Markdown (segmented to PDF), `.nfedit`, `.noteful`, `.goodnotes`, `.ntb`, `.rnote`, Office documents, or images.

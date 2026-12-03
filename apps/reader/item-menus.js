@@ -11,7 +11,7 @@ import { openContextMenu, openMenu, extendContextMenu } from "./context-menu.js"
 import { moduleOf } from "./prefab-registry.js";
 import { PREFABS, recentPrefabs } from "./prefabs.js";
 import { pageZhEntries, pageZhPicture, pageZhLongPress } from "./chinese/zh-menu.js";
-import { getSharedUmlClip, parseUmlClipboard } from "./uml-clipboard.js";
+import { getSharedUmlClip, readUmlClipFromText } from "./uml-clipboard.js";
 
 export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, action, blankPageEntries, busy, call, cancelGesture, compoundLabel, copyItem, currentClip, editCompound, editTextItem, importImages, insertCompound, insertPrefab, insertShapeAt, insertUml, pageCanvas, palettes, pasteClip, pasteFromPicture, pasteUmlIntoPage, patchItem, pickColor, pickWhole, pictureClip, point, quick, removeItem, restackItem, selection, setTapeMode, status, tapeOpen, textBox, toggleTape, app }) {
   // Colours and thickness of a shape or stroke, from its menu: the same change as the selection's
@@ -314,7 +314,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
         }
         const text = await navigator.clipboard?.readText?.();
         if (text) {
-          const uml = parseUmlClipboard(text);
+          const uml = readUmlClipFromText(text);
           if (uml) return pasteUmlIntoPage(uml, p, at);
           if (textBox?.placeText) return textBox.placeText(p, at, text);
         }
