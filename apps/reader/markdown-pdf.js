@@ -156,6 +156,37 @@ async function inlineBlobs(root) {
   }
 }
 
+// Increase local edge contrast after interpolation. Work in strips to limit memory.
+function sharpenPrintImage(canvas, scale) {
+  const ctx = canvas.getContext('2d');
+  const radius = Math.max(1, Math.round(scale));
+  const pad = 3 * radius;
+  const strip = canvas.ownerDocument.createElement('canvas');
+  strip.width = canvas.width;
+  strip.height = 192 + 2 * pad;
+  const blur = strip.getContext('2d', { willReadFrequently: true });
+  blur.filter = `blur(${radius}px)`;
+  // A separate source keeps each strip independent of previously sharpened pixels.
+  const source = canvas.cloneNode(false);
+  source.getContext('2d').drawImage(canvas, 0, 0);
+  for (let y = 0; y < canvas.height; y += 192) {
+    const height = Math.min(192, canvas.height - y);
+    blur.clearRect(0, 0, strip.width, strip.height);
+    blur.drawImage(source, 0, pad - y);
+    const original = ctx.getImageData(0, y, canvas.width, height);
+    const blurred = blur.getImageData(0, pad, canvas.width, height).data;
+    const pixels = original.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      for (let channel = 0; channel < 3; channel++) {
+        const j = i + channel;
+        const detail = pixels[j] - blurred[j];
+        if (Math.abs(detail) >= 3) pixels[j] += 1.7 * detail;
+      }
+    }
+    ctx.putImageData(original, 0, y);
+  }
+}
+
 // A drawing-only Apple Note already has page boundaries: one attachment per sheet.
 async function fitAttachmentPages(holder) {
   const images = [...holder.querySelectorAll('img')];
@@ -175,10 +206,13 @@ async function fitAttachmentPages(holder) {
       const canvas = holder.ownerDocument.createElement('canvas');
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      sharpenPrintImage(canvas, scale);
       img.src = canvas.toDataURL('image/png');
     }
     const sheet = holder.ownerDocument.createElement('div');

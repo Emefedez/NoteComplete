@@ -1,3 +1,7 @@
+## What's new in 2.0.99
+
+- Upscaled Apple Notes images in PDF exports use edge sharpening to improve the readability of handwriting.
+
 ## What's new in 2.0.98
 
 - Image-only Apple Notes now export to PDF with one sheet sized for each image, narrow margins and high-quality resampling.
