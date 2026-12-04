@@ -1112,10 +1112,11 @@ function blankPageEntries(index, { scroll = false } = {}) {
     ] },
   ].filter(Boolean);
 }
-function addPageButton() {
+function pageEndActions() {
+  const row = document.createElement("div");
+  row.className = "add-page-end";
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "add-page-end";
   const canvas = !!doc?.canvas;
   button.title = canvas ? "Add another infinite canvas at the end, as a new page" : "Add a blank page at the end, the size of the last one";
   button.append(icon("plus"), Object.assign(document.createElement("span"), { textContent: canvas ? "New canvas" : "New page" }));
@@ -1124,7 +1125,16 @@ function addPageButton() {
     await addBlankPage(panels.length - 1);
     status(`${doc.canvas ? "Canvas" : "Page"} added. You can undo this change.`);
   };
-  return button;
+  row.append(button);
+  if (!canvas) {
+    const importButton = document.createElement("button");
+    importButton.type = "button";
+    importButton.append(icon("note"), "Import document…");
+    importButton.title = "Import a document into this note";
+    importButton.onclick = () => { if (!busy()) $("insertPdf").click(); };
+    row.append(importButton);
+  }
+  return row;
 }
 function buildPages(sizes) {
   const fragment = document.createDocumentFragment();
@@ -1245,7 +1255,7 @@ function buildPages(sizes) {
     return p;
   });
   $("pages").append(fragment);
-  $("pages").append(addPageButton());
+  $("pages").append(pageEndActions());
   buildPageList();
   resize();
   $("viewport").scrollTop = 0;

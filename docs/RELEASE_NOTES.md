@@ -1,3 +1,7 @@
+## What's new in 2.1.3
+
+- Import another document into the current notebook from the File menu or beside New page at the end of the notebook.
+
 ## What's new in 2.1.2
 
 - Text boxes keep their width and text scale while typing. Toggle **Wrap** in the text toolbar or drag the side handle while editing to change the box width. Reopening a box preserves its width, wrap setting and paragraph breaks.

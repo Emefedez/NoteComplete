@@ -727,8 +727,9 @@ input[type="color"]::-webkit-color-swatch {
   align-items: center;
   gap: 24px;
 }
-.add-page-end { display: flex; align-items: center; justify-content: center; gap: 8px; width: min(100%, 420px); min-height: 56px; margin: 8px auto 48px; border: 2px dashed var(--line); border-radius: 14px; background: transparent; color: var(--muted); font-size: 14px; }
-.add-page-end:hover, .add-page-end:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.add-page-end { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(100%, 420px); margin: 8px auto 48px; }
+.add-page-end > button { display: flex; flex: 1 1 150px; align-items: center; justify-content: center; gap: 8px; min-height: 56px; border: 2px dashed var(--line); border-radius: 14px; background: transparent; color: var(--muted); font-size: 14px; }
+.add-page-end > button:hover, .add-page-end > button:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .add-page-end[hidden], body.tablet-mode .add-page-end, body.guest-readonly .add-page-end { display: none; }
 body.guest-readonly #toolbar [data-tool]:not([data-tool="pan"]), body.guest-readonly .tool-options { display: none !important; }
 .sheet {
