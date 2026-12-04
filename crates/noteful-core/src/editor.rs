@@ -103,6 +103,9 @@ pub(crate) enum Edit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pdf: Option<crate::NewPdf>,
     },
+    DeletePage {
+        index: usize,
+    },
     MovePage {
         from: usize,
         to: usize,
@@ -1366,6 +1369,7 @@ impl Editor {
                 }
                 Edit::DeleteAudio { asset_id } => editor.delete_audio(&asset_id)?,
                 Edit::StripAudioMedia { asset_id } => editor.strip_audio_media(&asset_id)?,
+                Edit::DeletePage { index } => editor.delete_page(index)?,
                 Edit::MovePage { from, to } => editor.move_page(from, to)?,
                 Edit::ResizePage {
                     page,

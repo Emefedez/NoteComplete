@@ -798,6 +798,15 @@ impl Editor {
         let pages_reordered = self.history[..self.cursor]
             .iter()
             .any(|e| matches!(e, Edit::MovePage { .. }));
+        let visible: HashSet<_> = order.iter().copied().collect();
+        let removed_pages: HashSet<_> = self
+            .scene
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !visible.contains(index))
+            .map(|(_, page)| page.id.as_str())
+            .collect();
         let bg_changed: HashSet<usize> = order
             .iter()
             .copied()
@@ -883,6 +892,7 @@ impl Editor {
         if !page_assets.is_empty()
             || layers_changed
             || pages_inserted
+            || !removed_pages.is_empty()
             || pages_reordered
             || !resized.is_empty()
             || !bg_changed.is_empty()
@@ -943,6 +953,27 @@ impl Editor {
                         if let V::Fields(fs) = v {
                             if field(fs, 1).and_then(V::as_text) == Some(id.as_str()) {
                                 set(fs, 4, 0x807, V::Fields(bg_fields.clone()), time);
+                            }
+                        }
+                    }
+                }
+                if !removed_pages.is_empty() {
+                    let collection = nested(&mut fields, 2)?;
+                    array(collection, 0)?.retain(|record| {
+                        record
+                            .as_fields()
+                            .and_then(|fs| field(fs, 1))
+                            .and_then(V::as_text)
+                            .is_none_or(|id| !removed_pages.contains(id))
+                    });
+                    let keys = array(collection, 1)?.clone();
+                    for (i, key) in keys.iter().enumerate() {
+                        if key.as_text().is_some_and(|id| removed_pages.contains(id)) {
+                            if let Some(flag) = array(collection, 3)?.get_mut(i) {
+                                *flag = V::UInt(0);
+                            }
+                            if let Some(clock) = array(collection, 2)?.get_mut(i) {
+                                *clock = V::UInt(time);
                             }
                         }
                     }

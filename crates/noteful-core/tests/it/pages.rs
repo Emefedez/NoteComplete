@@ -441,3 +441,33 @@ fn changing_page_pdf_background_dedups_and_prunes_unused_pdfs() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn delete_page_keeps_slots_undo_and_exports_in_display_order() {
+    let mut editor = Editor::open(crate::samples::EXAM).unwrap();
+    let original = sizes(&editor);
+    editor
+        .insert_pages(1, vec![blank(2000., 1000.)], None)
+        .unwrap();
+    editor.move_page(0, 3).unwrap();
+    editor.delete_page(1).unwrap();
+    assert_eq!(editor.page_order(), vec![3, 2, 0]);
+    assert_eq!(
+        editor.view(2).unwrap()["page_order"],
+        serde_json::json!([3, 2, 0])
+    );
+    editor.undo();
+    assert_eq!(editor.page_order(), vec![3, 1, 2, 0]);
+    editor.redo();
+    let restored = Editor::open_project(&editor.save_project().unwrap()).unwrap();
+    assert_eq!(restored.page_order(), vec![3, 2, 0]);
+    let native = Editor::open(&restored.export_noteful().unwrap()).unwrap();
+    assert_eq!(
+        sizes(&native),
+        vec![[2000., 1000.], original[2], original[0]]
+    );
+    editor.delete_page(0).unwrap();
+    editor.delete_page(1).unwrap();
+    assert!(editor.delete_page(0).is_err());
+    assert_eq!(editor.page_order(), vec![2]);
+}

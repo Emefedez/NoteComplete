@@ -128,6 +128,9 @@ impl Editor {
                     order.splice(at..at, slots);
                     next += pages.len();
                 }
+                Edit::DeletePage { index } => {
+                    order.remove(*index);
+                }
                 Edit::MovePage { from, to }
                     if *from < order.len() && *to < order.len() && from != to =>
                 {
@@ -138,6 +141,13 @@ impl Editor {
             }
         }
         order
+    }
+    pub fn delete_page(&mut self, index: usize) -> Result<()> {
+        let count = self.page_order().len();
+        if index >= count || count <= 1 {
+            return Err(Error::new(0, "A notebook must keep at least one page"));
+        }
+        self.commit(Edit::DeletePage { index })
     }
     pub fn move_page(&mut self, from: usize, to: usize) -> Result<()> {
         let count = self.page_order().len();

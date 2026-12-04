@@ -7,12 +7,16 @@ import { refreshSelects } from "./select.js";
 
 export function pageDialogs({ $, action, busy, call, status, app }) {
   let insertPdfSource = null;
+  let requestedPage = null;
+  let insertPage = null;
   for (const [value, { label }] of Object.entries(PRESETS)) $("insertPreset").add(new Option(label, value));
   for (const [value, { label }] of Object.entries(SPACE)) $("insertSpace").add(new Option(label, value));
   $("insertPreset").onchange = () => {
     $("insertCustom").hidden = $("insertPreset").value !== "custom";
   };
-  function openInsert(source) {
+  function openInsert(source, targetPage = null) {
+    if (targetPage && app.panels[targetPage.index] !== targetPage) return;
+    insertPage = targetPage;
     insertPdfSource = source;
     const isPdf = source?.kind === "pdf";
     const isProject = source?.kind === "project";
@@ -30,8 +34,12 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     $("insertPdfOptions").hidden = !isPdf && !isProject;
     const spaceRow = $("insertSpace")?.closest("label");
     if (spaceRow) spaceRow.hidden = !isPdf;
-    $("insertWhere").value = source ? "end" : "after";
-    const [w, h] = app.panels[app.page].size.map(unitsToMm);
+    const position = $("insertWhere");
+    const pageLabel = targetPage ? `page ${targetPage.index + 1}` : "the current page";
+    position.querySelector('[value="after"]').textContent = `After ${pageLabel}`;
+    position.querySelector('[value="before"]').textContent = `Before ${pageLabel}`;
+    position.value = source && !targetPage ? "end" : "after";
+    const [w, h] = (targetPage ?? app.panels[app.page]).size.map(unitsToMm);
     $("insertWidth").value = Math.round(w);
     $("insertHeight").value = Math.round(h);
     $("insertCustom").hidden = $("insertPreset").value !== "custom";
@@ -44,8 +52,15 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     $("insertDialog").showModal();
   }
   $("insertBlank").onclick = () => app.doc && openInsert(null);
-  $("insertPdf").onclick = () => app.doc && $("pdfPagesFile").click();
+  function openDocumentImport(targetPage = null) {
+    if (!app.doc || app.doc.canvas || busy()) return;
+    requestedPage = targetPage;
+    $("pdfPagesFile").click();
+  }
+  $("insertPdf").onclick = () => openDocumentImport();
   $("pdfPagesFile").onchange = async (event) => {
+    const targetPage = requestedPage;
+    requestedPage = null;
     const file = event.target.files[0];
     event.target.value = "";
     if (!file || !app.doc) return;
@@ -53,9 +68,9 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       status(`Preparing ${file.name}…`);
       const prepared = await prepareDocument(file);
       if (prepared.kind === "pdf") {
-        openInsert({ kind: "pdf", name: file.name, bytes: new Uint8Array(prepared.bytes), sizes: prepared.sizes });
+        openInsert({ kind: "pdf", name: file.name, bytes: new Uint8Array(prepared.bytes), sizes: prepared.sizes }, targetPage);
       } else if (prepared.kind === "image") {
-        openInsert({ kind: "image", name: file.name, sizes: prepared.sizes, image: prepared.image });
+        openInsert({ kind: "image", name: file.name, sizes: prepared.sizes, image: prepared.image }, targetPage);
       } else if (prepared.kind === "text" || prepared.kind === "html") {
         status("Segmenting and converting to PDF…");
         const { markdownPdfHtml, renderMarkdownPdf } = await import("./markdown-pdf.js");
@@ -82,7 +97,7 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
         const pdfBytes = await renderMarkdownPdf(html, prepared.title, { call, keepSource: prepared.kind === "text" });
         const sizes = await readPdfSizes(pdfBytes);
         if (!sizes.length) throw Error("Converted PDF has no pages.");
-        openInsert({ kind: "pdf", name: `${prepared.title}.pdf`, bytes: pdfBytes, sizes });
+        openInsert({ kind: "pdf", name: `${prepared.title}.pdf`, bytes: pdfBytes, sizes }, targetPage);
       } else if (["note", "project", "notecomplete", "notebook"].includes(prepared.kind)) {
         status(`Converting ${file.name} to .nfedit…`);
         const projectBytes = await call("convertToProject", {
@@ -95,7 +110,7 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
         const bytes = projectBytes instanceof Uint8Array ? projectBytes : new Uint8Array(projectBytes);
         const summary = await call("extractNoteSummary", { bytes, maxPages: 0 });
         if (!summary?.pages) throw Error(`${file.name} has no pages.`);
-        openInsert({ kind: "project", name: file.name, bytes, pageCount: summary.pages });
+        openInsert({ kind: "project", name: file.name, bytes, pageCount: summary.pages }, targetPage);
       } else {
         throw Error(`Unsupported format for extending a notebook: ${file.name}`);
       }
@@ -104,8 +119,8 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       status(`Could not import ${file.name}: ${error.message}`, true);
     }
   };
-  async function noteUnitsPerPoint() {
-    const view = app.panels[app.page]?.view;
+  async function noteUnitsPerPoint(index = app.page) {
+    const view = app.panels[index]?.view;
     if (!view?.pdf_background || !app.backgrounds) return UNITS_PER_POINT;
     try {
       const pdf = await app.backgrounds.document(view.pdf_background.resource_id);
@@ -121,7 +136,12 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
   $("insertCancel").onclick = () => $("insertDialog").close();
   $("insertConfirm").onclick = async () => {
     if (!app.doc || busy()) return;
-    const at = insertAt($("insertWhere").value, app.page, app.doc.pages);
+    if (insertPage && app.panels[insertPage.index] !== insertPage) {
+      $("insertStatus").textContent = "The pages have changed. Choose the destination page again.";
+      return;
+    }
+    const anchor = insertPage?.index ?? app.page;
+    const at = insertAt($("insertWhere").value, anchor, app.doc.pages);
     if (insertPdfSource?.kind === "project") {
       const count = insertPdfSource.pageCount;
       const from = Math.max(1, Math.min(count, Number($("insertFrom").value) || 1)) - 1;
@@ -142,7 +162,7 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       const from = Math.max(1, Math.min(count, Number($("insertFrom").value) || 1)) - 1;
       const to = Math.max(from + 1, Math.min(count, Number($("insertTo").value) || count)) - 1;
       const id = "pdf-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-      pages = pdfPages(id, insertPdfSource.sizes, from, to, $("insertSpace").value, await noteUnitsPerPoint());
+      pages = pdfPages(id, insertPdfSource.sizes, from, to, $("insertSpace").value, await noteUnitsPerPoint(anchor));
       pdf = { id, base64: bytesToBase64(insertPdfSource.bytes) };
     } else {
       const size = blankSize($("insertPreset").value, app.panels[app.page].size, [Number($("insertWidth").value), Number($("insertHeight").value)]);
@@ -427,5 +447,5 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     await action("insertPages", { at, pages, pdf: { id, base64: bytesToBase64(bytes) }, focus: at });
     return sizes.length;
   }
-  return { openPageBackground, appendPdf };
+  return { openPageBackground, appendPdf, openDocumentImport };
 }

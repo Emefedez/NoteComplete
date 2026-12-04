@@ -48,7 +48,7 @@ const view = (page) => Object.assign(JSON.parse(session.view(page)), { engine_st
 const edit = (change) => (args, page) => { change(args, page); return view(page); };
 // Undoing inserted pages can take away the page in view: show the last one left.
 const lastPageLeft = (step) => (args, page) => {
-  step();
+  step(args);
   for (;;) {
     try { return view(page); }
     catch (e) { if (page <= 0) throw e; page--; }
@@ -314,6 +314,7 @@ const onDocument = {
     session.set_page_backgrounds(JSON.stringify(args.pages), JSON.stringify(args.pdf));
     for (const image of args.images || []) session.add_image(page, JSON.stringify({ ...image, joined: true }));
   }),
+  deletePage: lastPageLeft((args) => session.delete_page(args.index)),
   movePage: edit((args) => session.move_page(args.from, args.to)),
   deleteAudio: edit((args) => session.delete_audio(args.assetId)),
   stripAudioMedia: edit((args) => session.strip_audio_media(args.assetId)),

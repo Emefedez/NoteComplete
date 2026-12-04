@@ -1105,6 +1105,8 @@ function blankPageEntries(index, { scroll = false } = {}) {
       { label: `Insert ${what} before`, short: `${short} before`, icon: "plus", run: () => addBlankPage(index, true) },
       { label: `Insert ${what} after`, short: `${short} after`, icon: "plus", run: () => addBlankPage(index) },
     ] },
+    { label: "Delete page", icon: "trash", danger: true, disabled: panels.length <= 1,
+      run: () => { if (!busy() && !editing) return action("deletePage", { index }); } },
     resizable && "-",
     resizable && { pair: [
       { label: "Page size…", icon: "fit", run: onThisPage(() => $("resizePage").click()) },
@@ -1321,7 +1323,14 @@ function buildPageList() {
         e.stopPropagation();
         openPageBackground(String(panel.index + 1));
       };
-      actions.append(bg);
+      const importAfter = document.createElement("button");
+      importAfter.type = "button";
+      importAfter.className = "icon-button page-move";
+      importAfter.title = `Import document after page ${panel.index + 1}…`;
+      importAfter.setAttribute("aria-label", importAfter.title);
+      importAfter.append(icon("import"));
+      importAfter.onclick = () => openDocumentImport(panel);
+      actions.append(importAfter, bg);
       if (canReorder) {
         const up = document.createElement("button");
         up.type = "button";
@@ -2303,6 +2312,7 @@ function edited(op, args, result) {
     const msg = op === "resizePage" ? "Page resized. You can undo this change."
       : op === "resizePages" ? `All ${result.pages} pages resized. One undo restores them.`
       : op === "setPageBackgrounds" ? `Updated background on ${args.pages.length} page${args.pages.length === 1 ? "" : "s"}. One undo restores it.`
+      : op === "deletePage" ? "Page deleted. You can undo this change."
       : op === "movePage" ? "Page moved. You can undo this change."
       : undefined;
     restructure(result, focus, msg);
@@ -7318,7 +7328,7 @@ $("resizeAll").onclick = async () => {
   if (!pages.length) return status("Every page already has that size.");
   action("resizePages", { pages, focus: page });
 };
-const { openPageBackground, appendPdf } = pageDialogs({
+const { openPageBackground, appendPdf, openDocumentImport } = pageDialogs({
   $,
   action,
   busy,
@@ -8596,7 +8606,7 @@ if ($("extendNotebook")) $("extendNotebook").onclick = () => {
   if (!doc || doc.canvas) return;
   closeMenus();
   if ($("exportDialog")?.open) $("exportDialog").close();
-  $("pdfPagesFile")?.click();
+  openDocumentImport();
 };
 (() => {
   const dlg = $("noteLinkDialog"), openBtn = $("insertNoteLink");

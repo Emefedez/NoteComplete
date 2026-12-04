@@ -1,3 +1,7 @@
+## What's new in 2.1.4
+
+- Use the import button on a page thumbnail to insert a document after that page. Right-click a page or its thumbnail and choose **Delete page** to remove it. Undo restores the page.
+
 ## What's new in 2.1.3
 
 - Import another document into the current notebook from the File menu or beside New page at the end of the notebook.

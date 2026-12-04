@@ -898,6 +898,7 @@ h2 {
 }
 .page-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 22px;
@@ -4550,6 +4551,7 @@ body.pages-dark #penHover { filter: var(--page-filter, contrast(100%)) invert(0.
 .context-menu button.context-added { animation: context-added .25s ease-out; }
 @keyframes context-added { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .context-menu button.context-added { animation: none; } }
+.context-menu button.danger svg { color: #dc3545; }
 .context-menu button.danger { color: #c2410c; }
 .context-menu button svg { flex: none; width: 17px; height: 17px; }
 .context-menu .context-chevron { width: 14px; height: 14px; margin-right: -3px; opacity: .55; }

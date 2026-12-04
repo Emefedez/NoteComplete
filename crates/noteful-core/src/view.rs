@@ -137,6 +137,9 @@ impl Editor {
                     order.splice(at..at, next_slot..next_slot + pages.len());
                     next_slot += pages.len();
                 }
+                Edit::DeletePage { index } => {
+                    order.remove(*index);
+                }
                 Edit::MovePage { from, to } => {
                     if *from < order.len() && *to < order.len() && from != to {
                         let slot = order.remove(*from);

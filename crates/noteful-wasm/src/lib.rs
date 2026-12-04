@@ -474,6 +474,9 @@ impl EditorSession {
         let other = noteful_core::Editor::open_project_bytes(project_bytes)?;
         Ok(self.inner.insert_note_pages(at, &other, from, to)?)
     }
+    pub fn delete_page(&mut self, index: usize) -> Result<(), Failure> {
+        Ok(self.inner.delete_page(index)?)
+    }
     /// Move the page at display position `from` to display position `to`.
     pub fn move_page(&mut self, from: usize, to: usize) -> Result<(), Failure> {
         Ok(self.inner.move_page(from, to)?)
