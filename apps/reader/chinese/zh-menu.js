@@ -201,6 +201,10 @@ const markdownAlt = (text, max = 90) => {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
 
+export function renderedPrefabMarkdown(spec, svg, title) {
+  return `![${markdownAlt(title)}](${markdownUri(embedPrefabSpecInSvg(svg, spec))})`;
+}
+
 export async function markdownPrefabBlockForSpec(rawSpec) {
   if (!rawSpec || typeof rawSpec !== 'object') return '';
   if (rawSpec.type === 'hanzi' || rawSpec.module === 'hanzi') {
@@ -218,9 +222,7 @@ export async function markdownPrefabBlockForSpec(rawSpec) {
   let out = prefabSvg(rawSpec);
   if (!out?.svg) out = prefabSvg(await prefabPrepare(rawSpec).catch(() => rawSpec));
   if (!out?.svg) return '';
-  const svgWithSpec = embedPrefabSpecInSvg(out.svg, rawSpec);
-  const title = prefabName(rawSpec) || rawSpec.type || 'Prefab';
-  return `![${markdownAlt(title)}](${markdownUri(svgWithSpec)})`;
+  return renderedPrefabMarkdown(rawSpec, out.svg, prefabName(rawSpec) || rawSpec.type || 'Prefab');
 }
 
 export async function markdownTraceBlockFor(rawText) {

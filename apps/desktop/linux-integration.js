@@ -2,12 +2,12 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { OTHER_TYPES, OWN_TYPES } from './open-with.js';
+import { OTHER_TYPES, OWN_TYPES, VPP_TYPE } from './open-with.js';
 
 const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function mimeXml() {
-  const types = OWN_TYPES.map(t => `  <mime-type type="${t.mimeType}">
+  const types = [...OWN_TYPES, VPP_TYPE].map(t => `  <mime-type type="${t.mimeType}">
     <comment>${xml(t.name)}</comment>
 ${t.ext.map(e => `    <glob pattern="*.${e}"/>`).join('\n')}
     <icon name="notecomplete"/>

@@ -115,20 +115,22 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     }
   }
   let sourceMap = null, previewText = null, selectionFrame = 0, lastTyped = 0, caretTimer = 0, caretMark = null, caretWanted = false, tabAbort = null, lastEditorCaret = null;
+  function setPreviewText(next) {
+    if (mde?.editor) {
+      mde.editor.setContent(next);
+      requestAnimationFrame(() => decorateTinyMdeLines(editorHost?.querySelector('.TinyMDE')));
+    }
+    const area = editorHost?.querySelector('textarea.doc-editor-plain');
+    if (area) area.value = next;
+    changed(next);
+    if (!editing || splitPreview) void render();
+  }
+  let explorer = null;
   attachMarkdownPrefabContextMenu({
     editorContainer: editorHost,
     previewContainer: body,
     getText: () => text,
-    setText: (next) => {
-      if (mde?.editor) {
-        mde.editor.setContent(next);
-        requestAnimationFrame(() => decorateTinyMdeLines(editorHost?.querySelector('.TinyMDE')));
-      }
-      const area = editorHost?.querySelector('textarea.doc-editor-plain');
-      if (area) area.value = next;
-      changed(next);
-      if (!editing || splitPreview) render();
-    },
+    setText: setPreviewText,
     editPrefab,
     getEditor: () => mde?.editor || null,
     choosePrefab,
@@ -633,6 +635,38 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       if (current()) filters?.attachTableFilters(scratch, { pageMenu: tablePage, notify: tableNotify });
     }
     if (!current()) return;
+    const explorerCode = scratch.querySelector('code.language-vpp-model-explorer');
+    if (explorerCode) {
+      const [{ mountVppExplorer }, { updateExplorerDocument }] = await Promise.all([
+        import('./vpp-explorer-ui.js'), import('./vpp-document.js'),
+      ]);
+      if (!current()) return;
+      const serialized = explorerCode.textContent.trim();
+      let entries;
+      try { entries = JSON.parse(serialized); } catch { /* Leave an edited, incomplete block visible. */ }
+      if (Array.isArray(entries) && entries.every(e => e && typeof e.id === 'string' && typeof e.type === 'string')) {
+        if (explorer?.serialized !== serialized) {
+          explorer?.control.destroy();
+          const host = document.createElement('section');
+          const state = { host, entries, serialized };
+          state.control = mountVppExplorer(host, entries, {
+            change(next) {
+              const updated = updateExplorerDocument(text, state.entries, next);
+              state.entries = next;
+              state.serialized = JSON.stringify(next);
+              setPreviewText(updated);
+            },
+            openDiagram(id) {
+              const entry = state.entries.find(e => e.kind === 'diagram' && e.id === id);
+              if (Number.isSafeInteger(entry?.page)) body.querySelector(`.md-page[data-page="${entry.page}"]`)?.scrollIntoView({ block: 'start' });
+            },
+          });
+          explorer = state;
+        }
+        explorerCode.closest('pre').replaceWith(explorer.host);
+      }
+    }
+    if (!current()) return;
     const top = body.scrollTop, left = body.scrollLeft;
     clearPreviewMarks();
     const fragment = body.ownerDocument.createDocumentFragment();
@@ -839,6 +873,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   return {
     open({ text: content, name: shown, markdown: formatted, key: id = shown, edit: openEdit = false, split: openSplit = false }) {
       stopEditing();
+      explorer?.control.destroy(); explorer = null;
       text = content; name = shown; key = id; markdown = openEdit && formatted ? true : remembered(id, formatted);
       previewText = null;
       sourceMap = null;
@@ -895,7 +930,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
-    close() { stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
+    close() { explorer?.control.destroy(); explorer = null; stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
     get diagram() { return isDiagram(); },
     diagramModel: () => diagramDoc?.model?.() || null,
     diagramPlantuml: () => diagramDoc?.plantuml?.() || text,

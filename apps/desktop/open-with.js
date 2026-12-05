@@ -7,6 +7,7 @@ export const OWN_TYPES = [
   { ext: ['notecomp', 'notecomplete'], name: 'NoteComplete package', mimeType: 'application/x-notecomp', uti: 'com.notecomplete.notecomp' },
   { ext: ['notepart'], name: 'NoteComplete part', mimeType: 'application/x-notepart', uti: 'com.notecomplete.notepart' },
 ];
+export const VPP_TYPE = { ext: ['vpp'], name: 'Visual Paradigm project', mimeType: 'application/x-visual-paradigm-project' };
 export const OTHER_TYPES = [
   { ext: ['pdf'], name: 'PDF document', mimeType: 'application/pdf' },
   { ext: ['png'], name: 'PNG image', mimeType: 'image/png' },
@@ -43,6 +44,7 @@ export const OTHER_TYPES = [
   { ext: ['flac'], name: 'FLAC audio', mimeType: 'audio/flac' },
   { ext: ['mp4', 'm4v'], name: 'MP4 video', mimeType: 'video/mp4' },
   { ext: ['puml', 'plantuml', 'pu', 'iuml', 'wsd'], name: 'PlantUML diagram', mimeType: 'text/vnd.plantuml' },
+  VPP_TYPE,
 ];
 export const SYSTEM_EXTENSIONS = [...OWN_TYPES, ...OTHER_TYPES].flatMap(t => t.ext);
 const SYSTEM_NAME = new RegExp(`\\.(${SYSTEM_EXTENSIONS.join('|')})$`, 'i');

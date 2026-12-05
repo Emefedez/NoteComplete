@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -33,6 +33,7 @@
       "library-files.js",
       "system-open-with.js",
       "diagrams.js",
+      "vpp-project.js",
       "r-bridge.js",
       "code-runner.js",
       "office-bridge.js",
@@ -420,6 +421,14 @@
           "name": "PlantUML diagram",
           "role": "Viewer",
           "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "vpp"
+          ],
+          "name": "Visual Paradigm project",
+          "role": "Viewer",
+          "rank": "Alternate"
         }
       ],
       "extendInfo": {
@@ -541,7 +550,8 @@
         "audio/ogg",
         "audio/flac",
         "video/mp4",
-        "text/vnd.plantuml"
+        "text/vnd.plantuml",
+        "application/x-visual-paradigm-project"
       ]
     },
     "icon": "build/icon.png",

@@ -1,0 +1,25 @@
+.vpp-explorer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 6px;
+  padding: 6px;
+  color: var(--ink);
+  text-align: left;
+}
+.vpp-tree { overflow: auto; max-height: 60vh; }
+.vpp-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 4px calc(5px + 14px * var(--vpp-depth));
+  border-radius: 4px;
+  font: 13px/1.35 system-ui, sans-serif;
+  cursor: pointer;
+}
+.vpp-row svg { width: 15px; height: 15px; flex: none; }
+.vpp-row:hover, .vpp-row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.vpp-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.vpp-row[data-drop="before"] { box-shadow: inset 0 2px var(--accent); }
+.vpp-row[data-drop="after"] { box-shadow: inset 0 -2px var(--accent); }
+.vpp-row[data-drop="inside"] { outline: 2px solid var(--accent); outline-offset: -2px; }

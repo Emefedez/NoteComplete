@@ -39,6 +39,7 @@ export function fileKind(name, bytes) {
   if (pictureFormat(bytes) === "heic") return "image";
   if (/\.(goodnotes|ntb|rnote)$/i.test(name)) return "notebook";
   if (/\.html?$/i.test(name)) return "html";
+  if (/\.vpp$/i.test(name)) return "vpp";
   if (isOfficeName(name)) return "office";
   if (TEXT_EXT.test(name)) return "text";
   const head = new TextDecoder().decode(bytes.subarray(0, 64)).trimStart().toLowerCase();
@@ -164,6 +165,12 @@ export async function prepareDocument(file) {
   const bytes = await file.arrayBuffer();
   const kind = fileKind(file.name, new Uint8Array(bytes));
   const title = (hasExtension(file.name) ? file.name.replace(/\.[^.]+$/, "") : file.name) || "Untitled";
+  if (kind === "vpp") {
+    if (!globalThis.notecompleteDiagrams?.readVpp) throw Error("Open this Visual Paradigm project in NoteComplete Desktop.");
+    const project = await globalThis.notecompleteDiagrams.readVpp(new Uint8Array(bytes));
+    const { vppMarkdown } = await import("./vpp-document.js");
+    return { kind: "text", title, bytes, markdown: true, converted: true, text: await vppMarkdown(project) };
+  }
   if (kind === "pdf") {
     const pdf = await openPdf(new Uint8Array(bytes.slice(0)));
     try {

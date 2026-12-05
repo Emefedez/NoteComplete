@@ -1,3 +1,7 @@
+## What's new in 2.1.5
+
+- Open Visual Paradigm projects in NoteComplete Desktop. Browse the Model Explorer, drag entries to reorder or move them, and right-click to rename or associate them. Save the diagrams, textual analyses and edited tree together as a Markdown copy.
+
 ## What's new in 2.1.4
 
 - Use the import button on a page thumbnail to insert a document after that page. Right-click a page or its thumbnail and choose **Delete page** to remove it. Undo restores the page.

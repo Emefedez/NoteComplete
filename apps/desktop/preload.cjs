@@ -230,6 +230,7 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   },
 });
 contextBridge.exposeInMainWorld('notecompleteDiagrams', {
+  readVpp: bytes => ipcRenderer.invoke('diagrams:vpp', bytes),
   plantuml: (text, file) => ipcRenderer.invoke('diagrams:plantuml', text, file),
 });
 contextBridge.exposeInMainWorld('notecompleteClipboard', {
