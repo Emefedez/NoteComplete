@@ -97,7 +97,6 @@ import { pdfEditController } from "./pdf-edit.js";
 import { PREFABS, prefabName, recentPrefabs } from "./prefabs.js";
 import { syncStickyNotes, stickyAt } from "./sticky-notes.js";
 import { createMathBar } from "./math/math-bar.js";
-import { openNewRDialog } from "./math/new-r-dialog.js";
 import { openContextMenu, closeContextMenu } from "./context-menu.js";
 import { MAX_ROWS as TABLE_MAX_ROWS, MAX_COLUMNS as TABLE_MAX_COLUMNS } from "./table.js";
 import { audioTrim } from "./audio-trim.js";
@@ -1005,9 +1004,11 @@ async function load(file, preparedDocument = null) {
     showDocument();
     $("pageNumber").max = result.pages;
     documentControls();
-    buildPages(result.page_sizes);
+    buildPages(result.page_sizes, { deferThumbnails: true });
     updateTools(result);
     layerPanel(result.layers);
+    try { await renderPage(panels[0], result); }
+    finally { if (token === epoch) observeThumbnails(); }
     const incoming = (result.added_audio || []).map((a) => ({ id: a.id, name: a.name, mime: a.mime, created: a.created, blob: new Blob([a.bytes], { type: a.mime }) }));
     audio.open(result.audio || [], result.recordings || [], await addedStore.load(find.fingerprint, incoming));
     if (prepared.kind === "project" && result.study && find.fingerprint) {
@@ -1021,7 +1022,6 @@ async function load(file, preparedDocument = null) {
     }
     await zhNoteOpened();
     rememberDocument();
-    await renderPage(panels[0], result);
     void ensureDocumentCover({ skipExisting: true });
     if (prepared.kind === "notebook") {
       const left = result.import_warnings || [];
@@ -1138,7 +1138,7 @@ function pageEndActions() {
   }
   return row;
 }
-function buildPages(sizes) {
+function buildPages(sizes, { deferThumbnails = false } = {}) {
   const fragment = document.createDocumentFragment();
   panels = sizes.map((size, index) => {
     const el = document.createElement("article");
@@ -1258,7 +1258,7 @@ function buildPages(sizes) {
   });
   $("pages").append(fragment);
   $("pages").append(pageEndActions());
-  buildPageList();
+  buildPageList(deferThumbnails);
   resize();
   $("viewport").scrollTop = 0;
   attachPageObserver();
@@ -1274,7 +1274,7 @@ function syncPageMoveMenus() {
   if ($("movePageUp")) $("movePageUp").disabled = !ok || page <= 0;
   if ($("movePageDown")) $("movePageDown").disabled = !ok || page >= panels.length - 1;
 }
-function buildPageList() {
+function buildPageList(deferThumbnails) {
   const canReorder = panels.length > 1;
   const fragment = document.createDocumentFragment();
   for (const panel of panels) {
@@ -1369,6 +1369,10 @@ function buildPageList() {
   $("pageList").replaceChildren(fragment);
   thumbnailObserver?.disconnect();
   thumbQueue.clear();
+  if (!deferThumbnails) observeThumbnails();
+  markPage();
+}
+function observeThumbnails() {
   thumbnailObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -1381,7 +1385,6 @@ function buildPageList() {
     { root: $("pagesPanel"), rootMargin: "240px 0px" },
   );
   for (const panel of panels) thumbnailObserver.observe(panel.pageButton);
-  markPage();
 }
 $("pageList").addEventListener("pointerdown", (down) => {
   if (!doc || panels.length < 2 || editing || busy()) return;
@@ -1556,7 +1559,7 @@ function underPaper(render) {
   svg.style.isolation = "auto";
 }
 const shownRaster = (render) => render?.querySelector(":scope > canvas.pdf-raster") || render?.querySelector("[data-background] > image:not(.pdf-detail)")?.getAttribute("href");
-let lastScrollAt = 0;
+let lastScrollAt = 0, lastViewportScrollAt = -Infinity;
 const { ZOOM_DETAIL_PAUSE_MS, dropDetail, pdfImage, rasterWidthFor, scheduleDetail } = pdfDetail({
   $,
   INK_HEAVY,
@@ -2006,7 +2009,10 @@ const SCROLL_SETTLE_MS = 150, SCROLL_WAIT_MAX_MS = 400;
 async function scrollPause(p) {
   const start = performance.now();
   for (;;) {
-    const now = performance.now(), since = now - lastScrollAt;
+    const now = performance.now();
+    // Initial layout also updates lastScrollAt. A visible first raster only
+    // needs to settle when the viewport actually moved.
+    const since = now - (p.index === page && !p.rasterWidth ? lastViewportScrollAt : lastScrollAt);
     if (since >= SCROLL_SETTLE_MS) return;
     if (now - start >= SCROLL_WAIT_MAX_MS) {
       const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
@@ -2016,7 +2022,7 @@ async function scrollPause(p) {
   }
 }
 $("viewport").onscroll = () => {
-  lastScrollAt = performance.now();
+  lastViewportScrollAt = lastScrollAt = performance.now();
   document.body.classList.toggle("bar-compact", barState.observe($("viewport").scrollTop));
   scheduleDetail();
   scheduleSavePosition();
@@ -4530,10 +4536,11 @@ if ($("newNoteMenuDialog")) {
 }
 if ($("newMarkdownDoc")) $("newMarkdownDoc").onclick = () => openNewMarkdown();
 if ($("homeNewMarkdown")) $("homeNewMarkdown").onclick = () => { closeHomeFileMenu(); openNewMarkdown(); };
-const launchNewRDialog = () => {
+const launchNewRDialog = async () => {
   if ($("newNoteMenuDialog")?.open) $("newNoteMenuDialog").close();
   closeHomeFileMenu();
-  openNewRDialog({
+  const { openNewRDialog } = await import("./math/new-r-dialog.js");
+  return openNewRDialog({
     status,
     onOpenStudio: openRStudioTarget,
     onCreatedWorkspace: async (created) => {

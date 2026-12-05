@@ -1,3 +1,8 @@
+## What's new in 2.1.6
+
+- PDF-backed notes prioritize the first page before sidebar thumbnails. Markdown's brightness button switches between light and dark paper in either app theme, including split preview.
+- The reader starts loading earlier and loads the R creation dialog on demand.
+
 ## What's new in 2.1.5
 
 - Open Visual Paradigm projects in NoteComplete Desktop. Browse the Model Explorer, drag entries to reorder or move them, and right-click to rename or associate them. Save the diagrams, textual analyses and edited tree together as a Markdown copy.

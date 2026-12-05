@@ -356,7 +356,7 @@ main {
 #textView .html-bar > * { flex-shrink: 0; }
 #textView .html-bar #textTitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #textView .html-bar .spacer { flex: 1 1 8px; min-width: 4px; }
-#textView.text-markdown-edit #textDark { display: none; }
+#textView.text-markdown-edit:not(.split-preview) #textDark { display: none; }
 .text-zh-slot { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .text-zh-slot .zh-toggle { flex: none; min-width: 28px; min-height: 26px; padding: 0 7px; border-radius: var(--radius); }
 #textView.diagram-editing .text-zh-slot { display: none; }
@@ -550,7 +550,14 @@ body.pages-dark .text-diagram .diagram-view img { filter: invert(0.88) hue-rotat
 #htmlView .html-bar strong, #textView .html-bar strong, #webView .html-bar strong { margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
 .side-toggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
 #notesToggle[aria-expanded="true"], #layersToggle[aria-expanded="true"], #audioToggle[aria-expanded="true"], #findToggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
-body.pages-dark #textBody { --ink: #e5e8ed; --muted: #a6aeb9; --accent: #91b4ff; --line: #3b4048; --surface: #24272c; --chrome: #202328; --fill: #30343b; color: var(--ink); }
+body.pages-dark #textBody { color-scheme: dark; --ink: #e5e8ed; --muted: #a6aeb9; --accent: #91b4ff; --line: #3b4048; --surface: #24272c; --chrome: #202328; --fill: #30343b; color: var(--ink); }
+/* The document normally inherits the app palette. Switch to light paper
+   when a dark app palette is already providing dark paper. */
+:root[data-theme="dark"] body.pages-dark #textBody {
+  color-scheme: light;
+  --ink: #242830; --muted: #626b76; --accent: #245dc4; --accent-soft: #eaf0fc;
+  --line: #dce0e5; --surface: #fff; --chrome: #f7f8fa; --fill: #eef0f3;
+}
 .side-body .group-panel { width: 220px; flex: none; overflow: auto; padding: 12px; background: var(--chrome); border-right: 1px solid var(--line); }
 #pagesPanel .group-panel { margin-top: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .group-panel h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

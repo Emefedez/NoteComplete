@@ -143,3 +143,21 @@ Measured with `tools/page_nav_bench.mjs` on a note from `tools/make_heavy_note.m
 - **Fewer scans of the whole page**: timed-ink indexing is skipped on pages without timings, and the status position and PDF detail lookups no longer use selectors that walk every ink element.
 
 What remains is the browser parsing and laying out the page's SVG (about 65 ms parse and 45 ms layout per dense page at 4×), now once per page visit instead of more. Coordinate precision barely changes it (30 % fewer characters, same time); `cloneNode` of a parsed page is about 3× faster than parsing, so keeping a parsed copy of recently left pages would be the next step for jumping back.
+
+## Opening Parcial_2_Nivel_Deposito.nfedit
+
+The local example contains an 87,373-byte notebook and a 137,746-byte manifest with eight history entries. File size alone does not explain the interval between visible ink and visible paper.
+
+On a PDF raster cache miss, the reader inserts the page SVG (including highlighter strokes) before requesting the PDF background. The background passes through the scroll-settle check, the serial raster queue, PDF.js page rendering and canvas or image preparation before insertion. A cache hit attaches the existing background alongside the ink.
+
+Initial layout and actual scrolling both updated the timestamp used by the 150 ms scroll-settle check. The active page now uses the last viewport scroll for its first raster. On open, its supplied page view is rendered before audio and study-data setup, and sidebar thumbnail observation starts after the first page render attempt. Later scrolls still use the settle check.
+
+Measured locally in headless Chromium using the actual notebook, the normal file picker, and a fresh browser context with service workers blocked for each run. Six opens per version, interleaved in before/after/after/before order. Times below are median milliseconds from the file input change to the animation frame observing the first page SVG or its PDF background canvas.
+
+| First page | Before | After |
+| --- | ---: | ---: |
+| Ink layer | 49.5 ms | 37 ms |
+| PDF background | 286 ms | 241.5 ms |
+| Gap between layers, paired per run | 233 ms | 205 ms |
+
+The canvas was 1,041 pixels wide in every run, and the sidebar thumbnail appeared in all twelve opens. The change uses the existing raster queue, PDF resolution, worker and cache limits. These timings describe cold reader contexts on this machine. They do not measure installed Electron performance or process memory.
