@@ -1,3 +1,22 @@
+## What's new in 2.1.34
+
+- **Standalone iPadOS / iOS `.ipa`, Native Apple Pencil Pro & AltStore / SideStore Feed**:
+  - Added native iOS support in `apps/mobile` (`ReaderServerModule.swift`) with a local loopback reader server and native **`UIPencilInteraction`** for instant 0 ms Apple Pencil Pro squeeze & double-tap quick menu (no Shortcut relay needed).
+  - Added automated `macos-26` (Swift 6.2) GitHub Actions `.ipa` builds (`NoteComplete-iPad-v*.ipa`) and an official AltStore / SideStore feed at `https://emefedez.github.io/NoteComplete/altstore-source.json`.
+  - Updated the Setup Wizard's Apple Pencil step to recommend the standalone `.ipa` and clearly mark the Web App Shortcut workaround as discouraged (red tint) with its limitations, plus a turnkey Cloudflare Worker relay (`tools/pencil-relay-worker`) and 3-step manual Shortcuts tutorial.
+- **Free LAN Device Sync (Notes, Settings & Opt-in Auth) + Desktop iOS Signer / AltServer**:
+  - Added 100%-free local Wi-Fi sync over the paired Desktop/Companion bridge (`GET/PUT /sync/manifest`, `/sync/note`, `/sync/bundle`) with conflict-safe note copies, reader preferences sync, and explicit opt-in cloud/AI auth token sync.
+  - Added **Help → iOS Signer / AltServer…** on Desktop (and an **iPad & iOS Signer** Setup Wizard step) to detect connected iPads (`idevice_id`/`usbmuxd`), track 7-day signing expiry, download/refresh the latest `.ipa`, and copy a 1-command Linux/WSL/Omarchy Asahi setup script (`tools/setup_altserver_linux.sh`).
+- **Performance, Memory & Large Prefab / Image Optimization**:
+  - **Multi-Core OffscreenCanvas PDF Render Worker Pool** (default ON, toggleable in Display Quality & Setup Wizard) with LIFO stale-drop queueing and idle worker scale-down.
+  - **Heavy Prefab & SVG Image Compression**: automatically externalizes large inline base64 `<image>` entries (>16 KB) into cached `blob:` URLs, compresses heavy prefabs/pictures (>250 KB) into persistent IndexedDB-backed WebP blobs, and caps new prefab rasters at 1600 px WebP — eliminating 300–550 ms iPad Safari freezes on prefab-heavy pages.
+  - **Off-thread HEIC → WebP transcoding** with persistent IndexedDB LRU cache.
+  - **Multi-tab memory & speed**: 5-second background tab hibernation, instant pre-warmed spare `Ctrl+T` tabs on Desktop and Web/Mobile, lazy-loaded prefab packs, shared Chinese `SharedWorker`, and pooled `OffscreenCanvas` GPU cleanup.
+- **HTML Viewer, Navigation & Reader UX**:
+  - Clicking relative local links inside `.html` documents (such as `book.pdf#page=122` or `../file.pdf#page=1`) now opens the linked document in NoteComplete and jumps straight to `#page=N` instead of navigating to a blank iframe.
+  - Added **Back (`←`) / Forward (`→`)** navigation buttons to the HTML, Page, and Text toolbars, fixed mouse side buttons (`button 3`/`4`) inside HTML frames and across async document loads, and enabled **`Ctrl + Scroll` zoom** inside HTML view.
+  - Tightened `Fit` side margins with a gentle `1.03×` zoom boost; scoped `Ctrl+A` to `#pages` on open documents; added `+`/`-` page-number arithmetic; added Desktop tab drag-to-window merge; defaulted print to full-page A4; fixed mobile `#toolOptions` blocking `#pagesToggle`, mobile `.prefab-picker` clipping under the top notification bar, and decluttered the **View** menu (hiding UML Model Explorer and rare toolbar resets behind `Ctrl+Shift+P`).
+
 ## What's new in 2.1.13
 
 - **Unified Agent Runtime, Desktop AI Harness Bridge & Bluetooth Bootstrap**:
