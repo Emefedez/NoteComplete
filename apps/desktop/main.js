@@ -620,7 +620,7 @@ app.whenReady().then(async () => {
       const headers = new Headers(response.headers);
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
-      headers.set('Cache-Control', 'no-store');
+      headers.set('Cache-Control', !user && app.isPackaged ? 'public, max-age=3600, immutable' : 'no-store');
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     catch { return new Response('Not found', { status: 404 }); }

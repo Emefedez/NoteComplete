@@ -21,7 +21,17 @@ const ops = {
   async info() { const e = await engine(); return { words: e.pack.rows, bytes, cedict: e.pack.meta.cedict }; },
 };
 
-self.onmessage = async ({ data: { id, op, args = [] } }) => {
-  try { self.postMessage({ id, result: await ops[op](...args) }); }
-  catch (e) { self.postMessage({ id, error: String(e?.message || e) }); }
+const handle = (target) => async ({ data: { id, op, args = [] } }) => {
+  try { target.postMessage({ id, result: await ops[op](...args) }); }
+  catch (e) { target.postMessage({ id, error: String(e?.message || e) }); }
+};
+
+if (typeof self.postMessage === 'function') {
+  self.onmessage = handle(self);
+}
+self.onconnect = (event) => {
+  for (const port of event.ports || []) {
+    port.onmessage = handle(port);
+    port.start?.();
+  }
 };

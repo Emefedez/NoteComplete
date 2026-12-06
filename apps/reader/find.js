@@ -18,6 +18,7 @@ export async function noteFingerprint(file) {
 }
 
 export const PDF_WORDS = 4;
+export const PDF_LRU_LIMIT = 24;
 export const pdfSource = (view) => {
   const bg = view.pdf_background;
   return [bg.resource_id, bg.page_index, (bg.rect || []).join(','), view.size.join(',')].join('|');
@@ -28,81 +29,184 @@ export const plainText = words => (words || []).map(w => w.text).join(' ');
 export function findController({ call, library, backgrounds, panels, jump, audio, status, pageCanvas, documentInfo, jobs }) {
   let index = new SearchIndex(), fingerprint = '', stored = emptyStore();
   let building = null, generation = 0, hits = [], current = -1, debounce = 0, ocrRun = null, loading = null;
+  let pdfOrder = new Set(), pdfEvicted = false, pendingPdf = {}, pendingPdfFrom = {};
   let sources = new Set(['text', 'pdf', 'ocr', 'audio']);
   try { const saved = JSON.parse(localStorage.getItem('notecomplete-find-sources')); if (Array.isArray(saved) && saved.length) sources = new Set(saved); } catch {   }
 
+  const isOpen = () => !$('findBar').hidden;
+  const pdfKey = (slot) => String(slot);
+  function touchPdf(slot) {
+    const key = pdfKey(slot);
+    pdfOrder.delete(key);
+    pdfOrder.add(key);
+  }
+  function visibleSlots() {
+    const keep = new Set();
+    for (const p of panels() || []) {
+      if (!p?.near) continue;
+      const slot = p.view?.slot ?? p.index;
+      if (slot !== undefined && slot !== null) keep.add(pdfKey(slot));
+    }
+    return keep;
+  }
+  function evictPdf(limit = PDF_LRU_LIMIT, { keep = null, force = false } = {}) {
+    if (!force && isOpen()) return 0;
+    for (const key of Object.keys(stored.pdf)) if (!pdfOrder.has(key)) pdfOrder.add(key);
+    let evicted = 0;
+    for (const key of [...pdfOrder]) {
+      if (pdfOrder.size <= limit) break;
+      if (keep && keep.has(key)) continue;
+      pdfOrder.delete(key);
+      if (key in stored.pdf) {
+        delete stored.pdf[key];
+        delete stored.pdfFrom[key];
+        evicted++;
+      }
+    }
+    if (evicted) pdfEvicted = true;
+    return evicted;
+  }
+  function trim({ keepVisible = true } = {}) {
+    if (persistTimer) persist();
+    return evictPdf(0, { keep: keepVisible ? visibleSlots() : null, force: true });
+  }
+  function hibernate() {
+    return trim({ keepVisible: false });
+  }
+
   function reset(nextFingerprint) {
     generation++; building = null; loading = null; ocrRun?.cancel();
+    clearTimeout(persistTimer); persistTimer = 0;
+    pdfOrder.clear(); pdfEvicted = false; pendingPdf = {}; pendingPdfFrom = {};
     index = new SearchIndex(); fingerprint = nextFingerprint || ''; stored = emptyStore();
     hits = []; current = -1;
     close();
   }
-  const persist = () => fingerprint && library.saveSearchData(fingerprint, stored);
-  let persistTimer = 0;
-  const persistSoon = () => {
-    clearTimeout(persistTimer);
-    const note = fingerprint, data = stored;
-    persistTimer = setTimeout(() => { if (note) library.saveSearchData(note, data); }, 2000);
-  };
-  function load() {
-    const token = generation;
-    return loading ||= (async () => {
-      const kept = fingerprint ? await library.searchData(fingerprint) : null;
-      if (token === generation && kept && (kept.pdf || kept.ocr || kept.text)) {
-        const current = kept.pdfWords === PDF_WORDS;
-        stored = { ...emptyStore(), pdf: current ? kept.pdf : {}, pdfFrom: current ? kept.pdfFrom || {} : {}, ocr: kept.ocr || {}, text: kept.text || {}, audio: kept.audio || {}, pages: kept.pages || {} };
-      }
-    })();
+  function saveStored(note, data, mergeEvicted, extraPdf, extraPdfFrom) {
+    if (!note) return Promise.resolve();
+    const hasExtra = extraPdf && Object.keys(extraPdf).length > 0;
+    if (!mergeEvicted && !hasExtra) return library.saveSearchData(note, data);
+    return Promise.resolve(library.searchData(note)).then((kept) => {
+      const sameVersion = kept && kept.pdfWords === PDF_WORDS;
+      const merged = {
+        ...data,
+        pdf: { ...(sameVersion ? kept.pdf : {}), ...(extraPdf || {}), ...data.pdf },
+        pdfFrom: { ...(sameVersion ? kept.pdfFrom : {}), ...(extraPdfFrom || {}), ...data.pdfFrom },
+      };
+      return library.saveSearchData(note, merged);
+    });
   }
-  async function readPdfWords(slot, view) {
+  function persist() {
+    clearTimeout(persistTimer);
+    persistTimer = 0;
+    if (!fingerprint) return Promise.resolve();
+    const note = fingerprint;
+    const snapshot = { ...stored, pdf: { ...stored.pdf }, pdfFrom: { ...stored.pdfFrom } };
+    const extraPdf = pendingPdf, extraPdfFrom = pendingPdfFrom;
+    pendingPdf = {}; pendingPdfFrom = {};
+    return saveStored(note, snapshot, pdfEvicted, extraPdf, extraPdfFrom);
+  }
+  let persistTimer = 0;
+  function persistSoon() {
+    clearTimeout(persistTimer);
+    const note = fingerprint;
+    persistTimer = setTimeout(() => {
+      persistTimer = 0;
+      if (note && note === fingerprint) persist();
+    }, 2000);
+  }
+  async function load({ full = false } = {}) {
+    const token = generation;
+    if (!loading) {
+      loading = (async () => {
+        const kept = fingerprint ? await library.searchData(fingerprint) : null;
+        if (token === generation && kept && (kept.pdf || kept.ocr || kept.text)) {
+          const current = kept.pdfWords === PDF_WORDS;
+          stored = {
+            ...emptyStore(),
+            pdf: current ? { ...kept.pdf } : {},
+            pdfFrom: current ? { ...(kept.pdfFrom || {}) } : {},
+            ocr: kept.ocr || {}, text: kept.text || {}, audio: kept.audio || {}, pages: kept.pages || {},
+          };
+          pdfOrder = new Set(Object.keys(stored.pdf));
+          pdfEvicted = false;
+          if (!full && !isOpen()) evictPdf(PDF_LRU_LIMIT, { keep: visibleSlots() });
+        }
+      })();
+      return loading;
+    }
+    await loading;
+    if (full && pdfEvicted && token === generation && fingerprint) {
+      const kept = await library.searchData(fingerprint);
+      if (token === generation && kept && kept.pdfWords === PDF_WORDS && kept.pdf) {
+        stored.pdf = { ...kept.pdf, ...stored.pdf };
+        stored.pdfFrom = { ...(kept.pdfFrom || {}), ...stored.pdfFrom };
+        for (const key of Object.keys(stored.pdf)) if (!pdfOrder.has(key)) pdfOrder.add(key);
+        pdfEvicted = false;
+      }
+    }
+  }
+  async function readPdfWords(slot, view, { evict = true } = {}) {
     const source = pdfSource(view);
-    if (stored.pdf[slot] && stored.pdfFrom[slot] === source) return false;
-    stored.pdf[slot] = await backgrounds().words(view.pdf_background, view.size).catch(() => []);
+    if (stored.pdf[slot] && stored.pdfFrom[slot] === source) { touchPdf(slot); return false; }
+    const token = generation;
+    const words = await backgrounds().words(view.pdf_background, view.size).catch(() => []);
+    if (token !== generation) return false;
+    stored.pdf[slot] = words;
     stored.pdfFrom[slot] = source;
+    touchPdf(slot);
+    pendingPdf[slot] = words;
+    pendingPdfFrom[slot] = source;
+    if (evict) evictPdf();
     return true;
   }
+  const pageHasPdfText = (slot, page) => hasPdfText(stored.pdf[slot]) || index.units.some(u => u.page === page && u.source === 'pdf' && hasPdfText(u.words));
 
   function build() {
     if (building) return building;
     const token = generation;
     building = parse.whileParsing((async () => {
-      await load();
-      if (token !== generation) return;
-      const { pages } = documentInfo();
-      const timings = new Map();
-      let extracted = false;
-      const before = JSON.stringify([stored.text, stored.pages]);
-      stored.text = {}; stored.pages = {};
-      for (let page = 0; page < pages; page++) {
+      try {
+        await load({ full: true });
         if (token !== generation) return;
-        if (page % 8 === 0) progress(`Indexing page ${page + 1} of ${pages}…`);
-        const view = await call('view', { page });
-        const slot = view.slot ?? page;
-        const typed = [];
-        for (const text of view.texts || []) {
-          const content = (text.runs || []).map(r => r.text).join('');
-          typed.push(content);
-          index.add({ page, source: 'text', words: content.split(/\s+/).filter(Boolean).map(t => ({ text: t, box: text.bounds })) });
+        const { pages } = documentInfo();
+        const timings = new Map();
+        let extracted = false;
+        const before = JSON.stringify([stored.text, stored.pages]);
+        stored.text = {}; stored.pages = {};
+        for (let page = 0; page < pages; page++) {
+          if (token !== generation) return;
+          if (page % 8 === 0) progress(`Indexing page ${page + 1} of ${pages}…`);
+          const view = await call('view', { page });
+          const slot = view.slot ?? page;
+          const typed = [];
+          for (const text of view.texts || []) {
+            const content = (text.runs || []).map(r => r.text).join('');
+            typed.push(content);
+            index.add({ page, source: 'text', words: content.split(/\s+/).filter(Boolean).map(t => ({ text: t, box: text.bounds })) });
+          }
+          stored.pages[slot] = page;
+          const ink = plainText(written(view));
+          if (typed.join('').trim() || ink) stored.text[slot] = { typed: typed.join('\n').trim(), ink };
+          if (view.pdf_background) {
+            if (await readPdfWords(slot, view, { evict: false })) extracted = true;
+            index.add({ page, source: 'pdf', words: stored.pdf[slot] });
+          }
+          const recognized = stored.ocr[slot] || written(view);
+          if (recognized.length) index.add({ page, source: 'ocr', words: recognized });
+          for (const t of view.timings || []) {
+            if (!timings.has(t.recording_id)) timings.set(t.recording_id, []);
+            timings.get(t.recording_id).push({ page, start: t.start });
+          }
+          if (page % 16 === 15) refresh();
         }
-        stored.pages[slot] = page;
-        const ink = plainText(written(view));
-        if (typed.join('').trim() || ink) stored.text[slot] = { typed: typed.join('\n').trim(), ink };
-        if (view.pdf_background) {
-          if (await readPdfWords(slot, view)) extracted = true;
-          index.add({ page, source: 'pdf', words: stored.pdf[slot] });
-        }
-        const recognized = stored.ocr[slot] || written(view);
-        if (recognized.length) index.add({ page, source: 'ocr', words: recognized });
-        for (const t of view.timings || []) {
-          if (!timings.has(t.recording_id)) timings.set(t.recording_id, []);
-          timings.get(t.recording_id).push({ page, start: t.start });
-        }
-        if (page % 16 === 15) refresh();
+        if (extracted || before !== JSON.stringify([stored.text, stored.pages])) await persist();
+        pageTimes = timings;
+        await addTranscripts(token);
+        if (token === generation) { progress(''); refresh(); }
+      } finally {
+        if (token === generation && !isOpen()) evictPdf();
       }
-      if (extracted || before !== JSON.stringify([stored.text, stored.pages])) persist();
-      pageTimes = timings;
-      await addTranscripts(token);
-      if (token === generation) { progress(''); refresh(); }
     })());
     return building;
   }
@@ -293,6 +397,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     $('findBar').hidden = true;
     $('findResults').hidden = true;
     $('findToggle')?.setAttribute('aria-expanded', 'false');
+    evictPdf();
     for (const p of panels()) paint(p);
   }
   $('findInput').oninput = () => { clearTimeout(debounce); debounce = setTimeout(() => { current = 0; run(); $('findResults').hidden = !hits.length; }, 120); };
@@ -354,7 +459,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       slots.set(p, view.slot ?? p);
       if (pageHasInk(view)) inked.add(p);
     }
-    const whole = p => !(skipPdf && hasPdfText(stored.pdf[slots.get(p)]));
+    const whole = p => !(skipPdf && pageHasPdfText(slots.get(p), p));
     const wanted = selected.filter(p => whole(p) || inked.has(p));
     const pages = $('ocrRedo').checked ? wanted : wanted.filter(p => !stored.ocr[slots.get(p)]);
     const skipped = wanted.length - pages.length;
@@ -462,7 +567,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     let readings = [];
     try {
       readings = await readPagePasses(page, ocrPasses('normal'), {
-        pageCanvas, read: (canvas, scale, options) => recognizePage(worker, canvas, scale, options), whole: !hasPdfText(stored.pdf[slot]),
+        pageCanvas, read: (canvas, scale, options) => recognizePage(worker, canvas, scale, options), whole: !pageHasPdfText(slot, page),
       });
     } finally {
       aiOcrIdle = setTimeout(async () => { const w = aiOcr; aiOcr = null; (await w?.catch(() => null))?.terminate?.(); }, 60000);
@@ -514,7 +619,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     return out;
   }
   return {
-    reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn,
+    reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn, trim, hibernate,
     recognizedText() {
       const out = {};
       for (const [slot, words] of Object.entries(stored.ocr || {}))
@@ -531,5 +636,6 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     transcribed(entry, words) { if (building && words.length) { addTranscript(entry, words); refresh(); } },
     get visible() { return !$('findBar').hidden; },
     get fingerprint() { return fingerprint; },
+    get pdfCacheSize() { return Object.keys(stored.pdf).length; },
   };
 }

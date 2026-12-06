@@ -748,6 +748,17 @@ body.guest-readonly #toolbar [data-tool]:not([data-tool="pan"]), body.guest-read
   box-shadow: 0 1px 5px #0002;
   scroll-margin-top: 24px;
 }
+.sheet:not(.moving-items) {
+  contain: layout style paint;
+  content-visibility: auto;
+}
+.sheet:not(.moving-items):is(
+  [data-tool="lock"],
+  :has(> .selection-overlay, > .page-resize-frame, > .text-editor, > .text-format:not([hidden]), > .text-drag, > .text-width-handle, > .pdf-edit-layer)
+) {
+  contain: layout style;
+  content-visibility: visible;
+}
 .sheet.moving-items { z-index: 5; }
 .sheet.moving-items .render > svg { overflow: visible; pointer-events: none; }
 .sheet > .render {

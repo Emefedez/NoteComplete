@@ -11,7 +11,20 @@ export function addModule(manifest, code = {}, { folder = manifest?.id, source =
   const problem = manifestProblem(manifest);
   if (problem) throw Error(`Prefab module ${manifest?.id || folder}: ${problem}`);
   const at = modules.findIndex((m) => m.manifest.id === manifest.id);
-  const entry = { manifest, code: code || {}, folder, source, base, load, lightCards: cards, ready: !load };
+  const entry = {
+    manifest,
+    code: code || {},
+    folder,
+    source,
+    base,
+    load,
+    lightCards: cards,
+    loaded: !load,
+    loadFailed: false,
+    _loading: null,
+    get ready() { return this.loaded || (!!this.load && !this.loadFailed); },
+    set ready(value) { this.loaded = !!value; if (value) this.loadFailed = false; },
+  };
   if (at >= 0) modules[at] = entry;
   else modules.push(entry);
   cardCache = null;
@@ -55,17 +68,27 @@ export function packInstalled(packOrId, state = readPackState()) {
 }
 const moduleInstalled = (m, state) => packInstalled(packOf(m), state);
 export async function loadModule(m) {
-  if (m.ready) return true;
-  try {
-    m.code = { ...(await m.load()) };
-    m.ready = true;
-  } catch (e) {
-    console.warn(`Prefab module ${m.manifest.id}:`, e);
-    return false;
-  }
-  cardCache = null;
-  for (const listener of listeners) listener();
-  return true;
+  if (!m) return false;
+  if (m.loaded) return true;
+  if (!m.load) { m.loaded = true; return true; }
+  if (m._loading) return m._loading;
+  m._loading = (async () => {
+    try {
+      m.code = { ...(await m.load()) };
+      m.loaded = true;
+      m.loadFailed = false;
+    } catch (e) {
+      m.loadFailed = true;
+      console.warn(`Prefab module ${m.manifest.id}:`, e);
+      return false;
+    } finally {
+      m._loading = null;
+    }
+    cardCache = null;
+    for (const listener of listeners) listener();
+    return true;
+  })();
+  return m._loading;
 }
 export function packsChanged() {
   cardCache = null;
@@ -73,12 +96,6 @@ export function packsChanged() {
 }
 
 for (const m of SHIPPED) addModule(m.manifest, m.code, { folder: m.folder, source: 'shipped', load: m.load || null, cards: m.cards || null });
-{
-  const state = readPackState();
-  await Promise.all(modules.filter((m) => !m.ready && moduleInstalled(m, state)).map(async (m) => {
-    try { m.code = { ...(await m.load()) }; m.ready = true; } catch (e) { console.warn(`Prefab module ${m.manifest.id}:`, e); }
-  }));
-}
 
 const kindOf = (m) => m.manifest.legacyKind || (m.manifest.output === 'items' ? m.manifest.id : 'prefab');
 
@@ -89,11 +106,11 @@ export function cards({ all = false } = {}) {
     for (const m of modules) {
       let list = m.manifest.prefabs;
       if (list === 'code') {
-        if (!m.ready) list = m.lightCards || [];
+        if (!m.loaded) list = m.lightCards || [];
         else { try { list = m.code.prefabs?.() || []; } catch (e) { console.warn(`Prefab module ${m.manifest.id}:`, e); list = []; } }
       }
       const pack = packOf(m);
-      const missing = !m.ready || !moduleInstalled(m, state);
+      const missing = m.loadFailed || !moduleInstalled(m, state);
       for (const card of list) {
         if (!card?.id || out.some((c) => c.id === card.id)) continue;
         out.push({ ...card, kind: kindOf(m), module: m.manifest.id, pack: pack?.id || '', group: card.group || m.manifest.id, ...(card.spec ? { spec: structuredClone(card.spec) } : {}), missing, off: !missing && state.off.includes(card.id) });
@@ -122,7 +139,15 @@ export function stamp(spec) {
 }
 export function renderSpec(spec) {
   let m = moduleOf(spec);
-  if (m && !m.code.render) m = modules.find((q) => q.code.render && (q.manifest.types || []).includes(spec.type)) || null;
+  if (m && !m.code.render) {
+    if (!m.loaded && m.load) loadModule(m);
+    const fallback = modules.find((q) => q.code.render && (q.manifest.types || []).includes(spec.type)) || null;
+    if (fallback) m = fallback;
+    else {
+      const owner = modules.find((q) => q !== m && !q.loaded && q.load && (q.manifest.types || []).includes(spec.type));
+      if (owner) loadModule(owner);
+    }
+  }
   if (!m?.code.render) return null;
   const out = m.code.render(spec);
   return out?.svg ? out : null;

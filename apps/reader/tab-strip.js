@@ -7,7 +7,7 @@ export function tabForDigit(list, digit) {
   const tab = digit === 9 ? list[list.length - 1] : list[digit - 1];
   return tab && !tab.active ? tab.id : null;
 }
-export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = null, onMenu = null } = {}) {
+export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = null, onMenu = null, onActiveChange = null } = {}) {
   if (!bridge) return { update() {} };
   const strip = $('tabStrip');
   let tabs = [], wasActive = null;
@@ -15,6 +15,7 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
     tabs = list;
     const self = tabs.find(t => t.current);
     const nowActive = self ? Boolean(self.active ?? self.current) : false;
+    const activeChanged = self && wasActive !== nowActive;
     const switchedIn = wasActive === false && nowActive === true;
     wasActive = self ? nowActive : null;
     document.body.classList.toggle('has-tabs', tabs.length > 0);
@@ -54,6 +55,7 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
     count.textContent = String(tabs.length);
     count.title = `${tabs.length} open ${tabs.length === 1 ? 'tab' : 'tabs'}`;
     if (!menu.hidden) fillMenu();
+    if (activeChanged) onActiveChange?.(nowActive);
     if (switchedIn) onCurrent?.();
   }
   const count = $('tabCount'), menu = $('tabMenu');

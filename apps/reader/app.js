@@ -222,9 +222,16 @@ let epoch = 0,
 let mutationPending = 0;
 let sendInbox = null;
 const busy = () => editing || mutationPending > 0;
+let lastSavedTitle = null, lastSavedDirty = null;
 function savedState() {
   const needsSave = !!(doc && dirty && changed);
-  tabBar.update({ title: doc ? $("title").textContent : "Home", dirty: needsSave }); sendInbox?.publish();
+  const title = doc ? $("title").textContent : "Home";
+  if (title !== lastSavedTitle || needsSave !== lastSavedDirty) {
+    lastSavedTitle = title;
+    lastSavedDirty = needsSave;
+    tabBar.update({ title, dirty: needsSave });
+    sendInbox?.publish();
+  }
   const label = needsSave ? "Unsaved changes. Click to save (Ctrl S)" : "Project saved";
   $("saveState").hidden = !doc;
   $("saveState").classList.toggle("dirty", needsSave);
@@ -239,10 +246,12 @@ if (!window.notecompleteTabs && tabParams.has("tab") && window.parent !== window
 }
 const navHistory = new NavHistory();
 installModalDialogs();
+let tabActive = true, hibernateTimer = 0, hibernated = false;
 const tabBar = tabStrip(window.notecompleteTabs || null, {
   dirty: () => Boolean((doc || textView?.hasDocument || htmlView?.hasDocument || officeView?.hasDocument) && dirty && changed),
   beforeClose: () => collab?.beforeClose?.() ?? true,
   onCurrent: () => { if (home?.visible && (doc || sideView())) showDocument(); },
+  onActiveChange: (active) => { tabActive = active; syncTabVisibility(); },
   onMenu: (tab, x, y) => {
     const bridge = window.notecompleteTabs, here = tab.current && doc;
     const click = (id) => () => { const b = $(id); if (b && !b.disabled) b.click(); };
@@ -317,6 +326,7 @@ function unmountPage(p) {
   p.ink = null;
   p.addedInk = [];
   p.pdfReady = false;
+  p.needsSelectable = false;
   clearTimeout(p.textLayerTimer);
   placeholder(p);
 }
@@ -381,8 +391,7 @@ function attachPageObserver() {
         else if (p.view && p.pdfMissed && !p.loading) renderPage(p, p.view);
         else if (!p.view) {
           const box = entry.boundingClientRect, root = entry.rootBounds, margin = preloadMarginPx();
-          const scrollingFast = performance.now() - lastScrollAt < 90;
-          if (!scrollingFast && (!root || (box.bottom > root.top + margin && box.top < root.bottom - margin))) renderPage(p);
+          if (!root || (box.bottom > root.top + margin && box.top < root.bottom - margin)) renderPage(p);
           else queueRender(p);
         }
       }
@@ -405,6 +414,56 @@ function attachPageObserver() {
     keepObserver.observe(p.el);
   }
 }
+const HIBERNATE_DELAY_MS = 5000;
+const isTabForeground = () => tabActive && document.visibilityState !== "hidden";
+function hibernateTab() {
+  hibernateTimer = 0;
+  if (isTabForeground() || hibernated || !doc || !panels.length) return;
+  if (collab?.active || audio?.playing || gesture || editing || busy()) return;
+  hibernated = true;
+  clearTimeout(selectableSettleTimer);
+  selectableSettleTimer = 0;
+  observer?.disconnect();
+  observer = null;
+  keepObserver?.disconnect();
+  keepObserver = null;
+  thumbnailObserver?.disconnect();
+  thumbnailObserver = null;
+  renderQueue.clear();
+  unmountDue.clear();
+  thumbQueue.clear();
+  thumbsDue.clear();
+  for (const p of panels) {
+    if (p.render || p.view) unmountPage(p);
+    else releaseLiveCanvas(p);
+  }
+  backgrounds?.hibernate?.({ destroyDocs: true });
+  viewCache.clear();
+  parsedPages.clear();
+  find.hibernate?.();
+  pageBottomsCache = null;
+}
+function wakeTab() {
+  hibernated = false;
+  if (!doc || !panels.length) return;
+  attachPageObserver();
+  if (pagesPanelShown() && !pageListDirty) observeThumbnails();
+  const current = panels[page];
+  if (current && !current.view) {
+    current.near = true;
+    renderPage(current);
+  }
+}
+function syncTabVisibility() {
+  if (!isTabForeground()) {
+    if (!hibernated && !hibernateTimer) hibernateTimer = setTimeout(hibernateTab, HIBERNATE_DELAY_MS);
+  } else {
+    clearTimeout(hibernateTimer);
+    hibernateTimer = 0;
+    if (hibernated) wakeTab();
+  }
+}
+document.addEventListener("visibilitychange", syncTabVisibility);
 const renderQueue = new Set();
 let renderPumping = false;
 const viewCache = new ViewCache();
@@ -824,6 +883,14 @@ function reset({ opening = false, keepSession = false } = {}) {
   barState.reset();
   document.body.classList.remove("bar-compact");
   setCompact(false);
+  clearTimeout(hibernateTimer);
+  hibernateTimer = 0;
+  hibernated = false;
+  clearTimeout(selectableSettleTimer);
+  selectableSettleTimer = 0;
+  pageListDirty = false;
+  lastSavedTitle = lastSavedDirty = null;
+  releaseAllLiveCanvases();
   observer?.disconnect();
   keepObserver?.disconnect();
   renderQueue.clear();
@@ -831,6 +898,7 @@ function reset({ opening = false, keepSession = false } = {}) {
   viewCache.clear();
   parsedPages.clear();
   thumbnailObserver?.disconnect();
+  thumbnailObserver = null;
   thumbQueue.clear();
   thumbsDue.clear();
   backgrounds?.close();
@@ -1309,7 +1377,82 @@ function syncPageMoveMenus() {
   if ($("movePageUp")) $("movePageUp").disabled = !ok || page <= 0;
   if ($("movePageDown")) $("movePageDown").disabled = !ok || page >= panels.length - 1;
 }
+let pageListDirty = false;
+function ensurePageItemActions(item) {
+  if (!item || item.dataset.actionsReady || doc?.canvas) return;
+  const panel = panels[Number(item.dataset.pageIndex)];
+  const meta = item.querySelector(".page-meta");
+  if (!panel || !meta) return;
+  item.dataset.actionsReady = "1";
+  const canReorder = panels.length > 1;
+  const actions = document.createElement("div");
+  actions.className = "page-actions";
+  const bg = document.createElement("button");
+  bg.type = "button";
+  bg.className = "icon-button page-move";
+  bg.title = `Change PDF background on page ${panel.index + 1}…`;
+  bg.setAttribute("aria-label", `Change PDF background on page ${panel.index + 1}`);
+  bg.append(icon("note"));
+  bg.onclick = (e) => {
+    e.stopPropagation();
+    openPageBackground(String(panel.index + 1));
+  };
+  const importAfter = document.createElement("button");
+  importAfter.type = "button";
+  importAfter.className = "icon-button page-move";
+  importAfter.title = `Import document after page ${panel.index + 1}…`;
+  importAfter.setAttribute("aria-label", importAfter.title);
+  importAfter.append(icon("import"));
+  importAfter.onclick = () => openDocumentImport(panel);
+  actions.append(importAfter, bg);
+  if (canReorder) {
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "icon-button page-move";
+    up.disabled = panel.index === 0;
+    up.title = "Move page up";
+    up.setAttribute("aria-label", `Move page ${panel.index + 1} up`);
+    up.append(icon("arrowUp"));
+    up.onclick = (e) => {
+      e.stopPropagation();
+      movePage(panel.index, panel.index - 1);
+    };
+    const down = document.createElement("button");
+    down.type = "button";
+    down.className = "icon-button page-move";
+    down.disabled = panel.index === panels.length - 1;
+    down.title = "Move page down";
+    down.setAttribute("aria-label", `Move page ${panel.index + 1} down`);
+    down.append(icon("arrowDown"));
+    down.onclick = (e) => {
+      e.stopPropagation();
+      movePage(panel.index, panel.index + 1);
+    };
+    actions.append(up, down);
+  }
+  meta.append(actions);
+}
+$("pageList").addEventListener("pointerover", (e) => {
+  const item = e.target.closest?.(".page-item");
+  if (item) ensurePageItemActions(item);
+});
+$("pageList").addEventListener("focusin", (e) => {
+  const item = e.target.closest?.(".page-item");
+  if (item) ensurePageItemActions(item);
+});
 function buildPageList(deferThumbnails) {
+  thumbnailObserver?.disconnect();
+  thumbnailObserver = null;
+  thumbQueue.clear();
+  thumbsDue.clear();
+  if (!pagesPanelShown()) {
+    pageListDirty = true;
+    for (const panel of panels) panel.pageButton = null;
+    $("pageList").replaceChildren();
+    markPage();
+    return;
+  }
+  pageListDirty = false;
   const canReorder = panels.length > 1;
   const fragment = document.createDocumentFragment();
   for (const panel of panels) {
@@ -1345,54 +1488,6 @@ function buildPageList(deferThumbnails) {
     label.className = "page-label";
     label.textContent = `Page ${panel.index + 1}`;
     meta.append(label);
-    if (!doc?.canvas) {
-      const actions = document.createElement("div");
-      actions.className = "page-actions";
-      const bg = document.createElement("button");
-      bg.type = "button";
-      bg.className = "icon-button page-move";
-      bg.title = `Change PDF background on page ${panel.index + 1}…`;
-      bg.setAttribute("aria-label", `Change PDF background on page ${panel.index + 1}`);
-      bg.append(icon("note"));
-      bg.onclick = (e) => {
-        e.stopPropagation();
-        openPageBackground(String(panel.index + 1));
-      };
-      const importAfter = document.createElement("button");
-      importAfter.type = "button";
-      importAfter.className = "icon-button page-move";
-      importAfter.title = `Import document after page ${panel.index + 1}…`;
-      importAfter.setAttribute("aria-label", importAfter.title);
-      importAfter.append(icon("import"));
-      importAfter.onclick = () => openDocumentImport(panel);
-      actions.append(importAfter, bg);
-      if (canReorder) {
-        const up = document.createElement("button");
-        up.type = "button";
-        up.className = "icon-button page-move";
-        up.disabled = panel.index === 0;
-        up.title = "Move page up";
-        up.setAttribute("aria-label", `Move page ${panel.index + 1} up`);
-        up.append(icon("arrowUp"));
-        up.onclick = (e) => {
-          e.stopPropagation();
-          movePage(panel.index, panel.index - 1);
-        };
-        const down = document.createElement("button");
-        down.type = "button";
-        down.className = "icon-button page-move";
-        down.disabled = panel.index === panels.length - 1;
-        down.title = "Move page down";
-        down.setAttribute("aria-label", `Move page ${panel.index + 1} down`);
-        down.append(icon("arrowDown"));
-        down.onclick = (e) => {
-          e.stopPropagation();
-          movePage(panel.index, panel.index + 1);
-        };
-        actions.append(up, down);
-      }
-      meta.append(actions);
-    }
     item.append(button, meta);
     item.addEventListener("contextmenu", (e) => {
       e.preventDefault();
@@ -1402,12 +1497,14 @@ function buildPageList(deferThumbnails) {
     fragment.append(item);
   }
   $("pageList").replaceChildren(fragment);
-  thumbnailObserver?.disconnect();
-  thumbQueue.clear();
   if (!deferThumbnails) observeThumbnails();
   markPage();
 }
 function observeThumbnails() {
+  thumbnailObserver?.disconnect();
+  thumbnailObserver = null;
+  thumbQueue.clear();
+  if (!pagesPanelShown() || pageListDirty || !panels.length) return;
   thumbnailObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -1419,7 +1516,11 @@ function observeThumbnails() {
     },
     { root: $("pagesPanel"), rootMargin: "240px 0px" },
   );
-  for (const panel of panels) thumbnailObserver.observe(panel.pageButton);
+  for (const panel of panels) {
+    if (!panel.pageButton) continue;
+    if (panel.thumbnailReady && panel.thumbnailEdits !== pageEdits(panel)) panel.thumbnailReady = false;
+    thumbnailObserver.observe(panel.pageButton);
+  }
 }
 $("pageList").addEventListener("pointerdown", (down) => {
   if (!doc || panels.length < 2 || editing || busy()) return;
@@ -1667,7 +1768,7 @@ function setTapeMode(mode) {
   for (const p of panels) applyTapes(p);
   status(mode === "revealed" ? "All tape lifted." : mode === "covered" ? "All tape covering." : "Tape as saved in the note.");
 }
-const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview } = pageThumbnails({
+const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview: _updatePagePreview } = pageThumbnails({
   call,
   paintTapes,
   pdfImage,
@@ -1682,6 +1783,10 @@ const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, 
     get panels() { return panels; },
   },
 });
+function updatePagePreview(p, drawing = false) {
+  if (!pagesPanelShown() || pageListDirty || !p?.pageButton) return;
+  _updatePagePreview(p, drawing);
+}
 const COMPACT = "(max-width:700px), (orientation: landscape) and (max-height:500px)";
 const phoneLayout = matchMedia(COMPACT);
 const pagesDrawer = $("pagesDrawer");
@@ -1693,6 +1798,16 @@ function syncPagePanel() {
   if (!shown && pagesDrawer.contains(document.activeElement)) $("pagesToggle").focus();
   pagesDrawer.inert = !shown;
   $("pagesToggle").setAttribute("aria-expanded", String(shown));
+  if (shown) {
+    if (doc && panels.length) {
+      if (pageListDirty) buildPageList(false);
+      else if (!thumbnailObserver) observeThumbnails();
+    }
+  } else {
+    thumbnailObserver?.disconnect();
+    thumbnailObserver = null;
+    thumbQueue.clear();
+  }
 }
 function closePagesDrawer() {
   pagesDrawer.classList.remove("open");
@@ -1786,7 +1901,7 @@ function placeholder(p) {
   const raster = shownRaster(p.render);
   p.render = null;
   p.overlay = null;
-  if (p.liveCanvas) { p.liveCanvas.width = p.liveCanvas.height = 0; p.liveCanvas = null; }
+  releaseLiveCanvas(p);
   p.ink = null;
   p.textLayer = null;
   p.findLayer = null;
@@ -1864,6 +1979,36 @@ async function renderPage(p, provided) {
     const shows = provided && provided === p.view ? p.viewRevision : version;
     p.view = result;
     p.viewRevision = shows;
+    const itemCount = (result.visible_imported || 0) + (result.visible_added || 0);
+    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
+    const inkItems = result.pdf_background ? itemCount : null;
+    const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
+    const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
+    const pdfBgKey = result.pdf_background ? JSON.stringify([result.pdf_background, p.size]) : null;
+    const pdfKey = result.pdf_background && JSON.stringify([result.pdf_background, p.size, displayWidth, rasterQual, globalThis.devicePixelRatio || 1, kind]);
+    const sameBg = Boolean(result.pdf_background && p.pdfBgKey && p.pdfBgKey === pdfBgKey);
+    const previous = sameBg
+      ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
+    let kept = pdfKey === p.pdfKey ? previous : null;
+    const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
+    const cached = result.pdf_background && !kept
+      ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind)
+      : null;
+    let earlyRaster = null;
+    if (result.pdf_background && !kept && !cached && backgrounds) {
+      const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
+      if (box.bottom > view.top && box.top < view.bottom) {
+        earlyRaster = backgrounds.raster(
+          result.pdf_background,
+          p.size,
+          displayWidth * place.share,
+          displayQuality,
+          kind,
+          () => note === epoch && token === p.token && version === revision && p.near,
+        );
+        earlyRaster.catch(() => {});
+      }
+    }
     const reuseHost = Boolean(p.render && p.render.isConnected && p.render.parentNode === p.el && p.overlay && p.overlay.isConnected);
     const render = reuseHost ? p.render : document.createElement("div");
     if (!reuseHost) render.className = "render";
@@ -1880,17 +2025,7 @@ async function renderPage(p, provided) {
       return;
     }
     const newSvg = stage.querySelector(":scope > svg");
-    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
-    const inkItems = result.pdf_background ? inkCount(result.svg) : null;
-    const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
-    const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
-    const pdfBgKey = result.pdf_background ? JSON.stringify([result.pdf_background, p.size]) : null;
-    const pdfKey = result.pdf_background && JSON.stringify([result.pdf_background, p.size, displayWidth, rasterQual, globalThis.devicePixelRatio || 1, kind]);
-    const sameBg = Boolean(result.pdf_background && p.pdfBgKey && p.pdfBgKey === pdfBgKey);
-    const previous = sameBg
-      ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
     if (result.pdf_background) underPaper(render, newSvg);
-    let kept = pdfKey === p.pdfKey ? previous : null;
     if (reuseHost) {
       const oldSvg = render.querySelector(":scope > svg");
       if (oldSvg && newSvg) oldSvg.replaceWith(newSvg);
@@ -1905,8 +2040,6 @@ async function renderPage(p, provided) {
         dropDetail(p);
       } else if (!kept) {
         dropDetail(p);
-        const place = backgroundPlacement(result.pdf_background, p.size);
-        const cached = backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind);
         if (cached) {
           if (typeof cached === "string") render.prepend(rasterImg(cached, place, p.size));
           else {
@@ -1936,7 +2069,7 @@ async function renderPage(p, provided) {
       if (oldLock && nextLock) oldLock.replaceWith(nextLock);
       else if (oldLock) oldLock.remove();
       else if (nextLock) p.overlay.after(nextLock);
-      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems ?? inkCount(result.svg)} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
+      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${itemCount} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
       showHeic(render, result.svg);
       p.shown = result;
       p.inkItems = inkItems;
@@ -1947,8 +2080,6 @@ async function renderPage(p, provided) {
         if (kept.localName === "canvas" || kept.localName === "img") render.prepend(kept);
         else render.querySelector("[data-background]")?.append(kept);
       } else if (result.pdf_background) {
-        const place = backgroundPlacement(result.pdf_background, p.size);
-        const cached = backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind);
         if (cached) {
           if (typeof cached === "string") render.prepend(rasterImg(cached, place, p.size));
           else {
@@ -1971,13 +2102,14 @@ async function renderPage(p, provided) {
       overlay.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
       if (p.overlay) overlay.append(...p.overlay.querySelectorAll(":scope > .remote-ink"));
       dropDetail(p);
+      releaseLiveCanvas(p);
       p.render = render;
       p.overlay = overlay;
       keepHeld(p, shows, true);
       const typing = textBox.isTypingOn(p);
       const locks = lockMarks(result);
       p.el.replaceChildren(...(locks ? [render, overlay, locks] : [render, overlay]));
-      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems ?? inkCount(result.svg)} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
+      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${itemCount} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
       showHeic(render, result.svg);
       p.shown = result;
       p.inkItems = inkItems;
@@ -1988,9 +2120,15 @@ async function renderPage(p, provided) {
     if (result.texts?.length) typesetMath(render, result.texts);
     if (result.svg.includes("sticky")) syncStickyNotes({ ...p, view: result }, render, `${epoch}`);
     const svgEl = render.querySelector(":scope > svg");
-    if (svgEl && /\p{Script=Han}/u.test(result.svg)) rubySvg(svgEl).catch(() => {});
+    if (svgEl && (result.texts?.length || result.svg.includes("<text")) && /\p{Script=Han}/u.test(result.svg)) rubySvg(svgEl).catch(() => {});
     find.paint(p);
-    find.selectable(p);
+    if (tool === "draw" || tool === "erase" || performance.now() - lastScrollAt < SELECTABLE_SCROLL_SETTLE_MS) {
+      p.needsSelectable = true;
+      if (tool !== "draw" && tool !== "erase") scheduleSelectableSettle();
+    } else {
+      p.needsSelectable = false;
+      find.selectable(p);
+    }
     p.pdfReady = !result.pdf_background || !!kept;
     p.ink = result.timings?.length ? indexTimedInk(render, result.timings) : [];
     p.inkRevision = revision;
@@ -2007,17 +2145,18 @@ async function renderPage(p, provided) {
     if (p.index === page) updateTools(result);
     updatePagePreview(p);
     if (result.pdf_background && !kept) {
-      const place = backgroundPlacement(result.pdf_background, p.size);
-      await scrollPause(p);
-      if (note !== epoch || token !== p.token || version !== revision) return;
-      let raster = await backgrounds.raster(
+      if (!earlyRaster) {
+        await scrollPause(p);
+        if (note !== epoch || token !== p.token || version !== revision) return;
+      }
+      let raster = await (earlyRaster || backgrounds.raster(
         result.pdf_background,
         p.size,
         displayWidth * place.share,
         displayQuality,
         kind,
         () => note === epoch && token === p.token && version === revision && p.near,
-      );
+      ));
       if (note !== epoch || token !== p.token || version !== revision) return;
       let nextEl;
       if (typeof raster === "string") {
@@ -2148,7 +2287,33 @@ function scrollViewport(key, fast = false) {
   return true;
 }
 const barState = new ChromeState();
-const SCROLL_SETTLE_MS = 150, SCROLL_WAIT_MAX_MS = 400;
+const SCROLL_SETTLE_MS = 150, SCROLL_WAIT_MAX_MS = 400, SELECTABLE_SCROLL_SETTLE_MS = 350;
+let selectableSettleTimer = 0;
+function flushDeferredSelectable() {
+  if (!doc || !panels.length || tool === "draw" || tool === "erase") return;
+  if (performance.now() - lastScrollAt < SELECTABLE_SCROLL_SETTLE_MS) {
+    scheduleSelectableSettle();
+    return;
+  }
+  const view = $("viewport").getBoundingClientRect();
+  for (const p of panels) {
+    if (!p.needsSelectable || !p.view || !p.render) continue;
+    const box = p.el.getBoundingClientRect();
+    if (box.bottom > view.top && box.top < view.bottom) {
+      p.needsSelectable = false;
+      find.selectable(p);
+    }
+  }
+}
+function scheduleSelectableSettle() {
+  if (tool === "draw" || tool === "erase") return;
+  clearTimeout(selectableSettleTimer);
+  const wait = Math.max(16, SELECTABLE_SCROLL_SETTLE_MS - (performance.now() - lastScrollAt));
+  selectableSettleTimer = setTimeout(() => {
+    selectableSettleTimer = 0;
+    flushDeferredSelectable();
+  }, wait);
+}
 async function scrollPause(p) {
   const start = performance.now();
   for (;;) {
@@ -2185,6 +2350,7 @@ $("viewport").onscroll = () => {
     pageBottomsCache = null;
   }, SCROLL_SETTLE_MS);
   scheduleDetail();
+  scheduleSelectableSettle();
   scheduleSavePosition();
   cancelAnimationFrame(scrollFrame);
   scrollFrame = requestAnimationFrame(() => {
@@ -2566,7 +2732,7 @@ function addDrawn(p, view) {
     applyTapes(p);
   }
   keepHeld(p, revision, true);
-  if (gesture?.panel !== p) shapeHandles(p);
+  if (gesture?.panel !== p && (tool === "select" || p.view?.shapes?.length)) shapeHandles(p);
   updatePagePreview(p);
   return true;
 }
@@ -2949,7 +3115,25 @@ function showTextBands(g) {
   }));
 }
 let previewFrame = 0;
+const LIVE_CANVAS_IDLE_MS = 3000;
+function releaseLiveCanvas(p) {
+  if (!p) return;
+  clearTimeout(p.liveCanvasTimer);
+  p.liveCanvasTimer = 0;
+  if (p.liveCanvas) {
+    p.liveCanvas.width = 0;
+    p.liveCanvas.height = 0;
+    p.liveCanvas.remove();
+    p.liveCanvas = null;
+  }
+}
+function releaseAllLiveCanvases() {
+  for (const p of panels) releaseLiveCanvas(p);
+}
 function liveCanvasFor(p, rect) {
+  clearTimeout(p.liveCanvasTimer);
+  p.liveCanvasTimer = 0;
+  for (const other of panels) if (other !== p && other.liveCanvas) releaseLiveCanvas(other);
   let canvas = p.liveCanvas;
   if (!canvas || !canvas.isConnected || canvas.parentNode !== p.el) {
     canvas = document.createElement("canvas");
@@ -2964,15 +3148,41 @@ function liveCanvasFor(p, rect) {
 }
 function clearLiveCanvas(g) {
   if (!g?.live) return;
-  const c = g.live.canvas;
-  g.live.ctx.clearRect(0, 0, c.width, c.height);
+  const c = g.live.canvas, ctx = g.live.ctx;
+  if (g.points?.length) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const pt of g.points) {
+      if (pt[0] < minX) minX = pt[0];
+      if (pt[1] < minY) minY = pt[1];
+      if (pt[0] > maxX) maxX = pt[0];
+      if (pt[1] > maxY) maxY = pt[1];
+    }
+    const pad = Math.ceil(Math.max(4, (g.width || 4) * g.live.sx)) + 4;
+    const x = Math.max(0, Math.floor(minX * g.live.sx) - pad);
+    const y = Math.max(0, Math.floor(minY * g.live.sy) - pad);
+    const w = Math.min(c.width - x, Math.ceil(maxX * g.live.sx) + pad - x);
+    const h = Math.min(c.height - y, Math.ceil(maxY * g.live.sy) + pad - y);
+    if (w > 0 && h > 0) ctx.clearRect(x, y, w, h);
+    else ctx.clearRect(0, 0, c.width, c.height);
+  } else {
+    ctx.clearRect(0, 0, c.width, c.height);
+  }
   c.style.opacity = "";
   c.style.mixBlendMode = "";
-  c.width = 0;
-  c.height = 0;
-  c.remove();
-  if (g.panel?.liveCanvas === c) g.panel.liveCanvas = null;
+  const p = g.panel;
   g.live = null;
+  if (p && p.liveCanvas === c) {
+    clearTimeout(p.liveCanvasTimer);
+    p.liveCanvasTimer = setTimeout(() => {
+      p.liveCanvasTimer = 0;
+      if (gesture?.panel === p && gesture?.live?.canvas === c) return;
+      releaseLiveCanvas(p);
+    }, LIVE_CANVAS_IDLE_MS);
+  } else {
+    c.width = 0;
+    c.height = 0;
+    c.remove();
+  }
 }
 function drawLiveCanvas(g) {
   const l = g.live;
@@ -3464,7 +3674,9 @@ function selectTool(name, { fromMenu = false } = {}) {
   const prevGrab = grabbed;
   if (tool === "pdfedit") pdfEdit.leave();
   tool = name;
+  releaseAllLiveCanvases();
   if (tool === "pdfedit") pdfEdit.enter();
+  if (tool !== "draw" && tool !== "erase") flushDeferredSelectable();
   endResizeDrag();
   optionsOpen = fromMenu && tool !== "select" ? false : toolSettingsAuto;
   if (tool !== "select") selection.clear();

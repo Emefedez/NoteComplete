@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prefabMarkdown, markdownForOffice, markdownMathForOffice, PREFAB_LINE, MARKDOWN_TABLE, insertPrefabInto, prefabCommand } from './markdown-prefab.js';
 import { extractPrefabSpecFromDataUri } from './chinese/zh-menu.js';
-import { cards } from './prefab-registry.js';
+import { cards, listModules, loadModule } from './prefab-registry.js';
+
+await Promise.all(listModules().filter((m) => !m.loaded && m.manifest.id !== 'mermaid').map((m) => loadModule(m)));
 
 const card = (id) => cards().find((c) => c.id === id);
 

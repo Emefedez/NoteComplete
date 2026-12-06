@@ -4,8 +4,30 @@ import { packManager } from './packs.js';
 let instance = null;
 export function chinese() { return (instance ||= createClient()); }
 
+function defaultWorker() {
+  const url = new URL('./engine-worker.js', import.meta.url);
+  if (typeof SharedWorker === 'function') {
+    try {
+      const shared = new SharedWorker(url, { type: 'module', name: 'notecomplete-chinese-engine' });
+      const port = shared.port;
+      port.start?.();
+      return {
+        postMessage: (msg, transfer) => port.postMessage(msg, transfer),
+        set onmessage(fn) { port.onmessage = fn; },
+        get onmessage() { return port.onmessage; },
+        set onerror(fn) { shared.onerror = fn; port.onmessageerror = fn; },
+        get onerror() { return shared.onerror; },
+        terminate() { port.close?.(); },
+      };
+    } catch {
+      // Fall back to a dedicated Worker when SharedWorker is unavailable or blocked.
+    }
+  }
+  return new Worker(url, { type: 'module' });
+}
+
 export function createClient({
-  createWorker = () => new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' }),
+  createWorker = defaultWorker,
   dict = userDict(), packs = null,
 } = {}) {
   let worker = null, started = null, next = 0, latest = 0;

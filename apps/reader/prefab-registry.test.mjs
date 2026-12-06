@@ -2,10 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cards, groups, moduleOf, renderSpec, nameOf, stamp, addModule, manifestProblem, listModules, editorOf } from './prefab-registry.js';
+import { cards, groups, moduleOf, moduleById, loadModule, renderSpec, nameOf, stamp, addModule, manifestProblem, listModules, editorOf } from './prefab-registry.js';
 import { keepInside } from './prefabs/kit/window.js';
 
-test('the shipped modules give the picker every prefab it had, in its groups', () => {
+test('heavy optional prefab modules stay lazy at boot and load on demand', async () => {
+  for (const id of ['mermaid', 'algorithms', 'uml', 'charts', 'r-math', 'hanzi', 'textual-analysis']) {
+    assert.equal(moduleById(id).loaded, false, `${id} should not be eagerly loaded at boot`);
+  }
+  assert.equal(moduleById('stickynote').loaded, true, 'core modules are ready immediately');
+});
+
+test('the shipped modules give the picker every prefab it had, in its groups', async () => {
   const ids = cards().map((c) => c.id);
   for (const id of ['graph', 'table', 'stickynote', 'histogram', 'bar', 'states', 'timeline', 'states-exercise', 'plot', 'tree', 'uml-class', 'uml-useCase', 'uml-full', 'r-normal', 'r-custom', 'numberline', 'truthtable', 'textual-analysis']) assert.ok(ids.includes(id), id);
   assert.deepEqual(groups().map(([g]) => g), ['basic', 'exam', 'diagram', 'notes', 'stats', 'maths', 'algorithms', 'languages']);
@@ -14,6 +21,7 @@ test('the shipped modules give the picker every prefab it had, in its groups', (
   assert.ok(cards().some((c) => c.id === 'algorithm-dijkstra' && c.label === 'Greedy: Dijkstra' && c.group === 'algorithms' && c.kind === 'prefab'));
   const sticky = renderSpec({ type: 'stickynote', color: '#fae778', title: 'Idea', text: 'Note body', author: 'Ana', fold: true });
   assert.ok(sticky?.svg.startsWith('<svg') && sticky.transparent === true && sticky.svg.includes('Idea') && sticky.svg.includes('Ana'));
+  assert.equal(await loadModule(moduleById('r-math')), true);
   const rFig = renderSpec({ type: 'r_figure', preset: 'normal', title: 'Normal N(0,1)' });
   assert.ok(rFig?.svg.startsWith('<svg') && rFig.svg.includes('Normal N(0,1)'));
   const rCached = renderSpec({
@@ -28,7 +36,8 @@ test('the shipped modules give the picker every prefab it had, in its groups', (
   assert.ok(rCached.svg.includes('translate(10 20)') && rCached.svg.includes('M0 0 L5 5'));
 });
 
-test('specs find their module by name or by type; old notes name none', () => {
+test('specs find their module by name or by type; old notes name none', async () => {
+  assert.equal(await loadModule(moduleById('charts')), true);
   assert.equal(moduleOf({ type: 'states' }).manifest.id, 'charts');
   assert.equal(moduleOf({ type: 'uml', diagram: 'class' }).manifest.id, 'uml');
   assert.equal(moduleOf({ module: 'charts', type: 'plot' }).manifest.id, 'charts');

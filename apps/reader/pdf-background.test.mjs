@@ -185,3 +185,70 @@ test("page rasters: one render per page and size, the last few kept, URLs revoke
     URL.revokeObjectURL = saved.revoke;
   }
 });
+
+test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cleanup every 8 renders, peekRaster & hibernate", async () => {
+  const own = !globalThis.document;
+  globalThis.document ??= {};
+  const saved = { create: globalThis.document.createElement, OffscreenCanvas: globalThis.OffscreenCanvas };
+  let offscreenCreated = 0, transferredNull = 0, transferredBitmap = 0;
+  class FakeOffscreenCanvas {
+    constructor(w, h) { this.width = w; this.height = h; offscreenCreated++; }
+    getContext() { return {}; }
+    transferToImageBitmap() { return { width: this.width, height: this.height, close() {} }; }
+  }
+  globalThis.OffscreenCanvas = FakeOffscreenCanvas;
+  globalThis.document.createElement = () => {
+    const bm = {
+      transferFromImageBitmap(b) {
+        if (b === null) transferredNull++;
+        else transferredBitmap++;
+      },
+    };
+    return { width: 0, height: 0, isConnected: false, getContext: (type) => (type === "bitmaprenderer" ? bm : {}) };
+  };
+  try {
+    let cleanups = 0, destroyed = 0, docOpens = 0;
+    const makeDoc = () => ({
+      getPage: async () => ({
+        getViewport: ({ scale }) => ({ width: 100 * scale, height: 150 * scale }),
+        render: () => ({ promise: Promise.resolve() }),
+        cleanup() {},
+      }),
+      cleanup() { cleanups++; },
+      loadingTask: { destroy() { destroyed++; return Promise.resolve(); } },
+    });
+    const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
+    backgrounds.document = async (id) => {
+      if (!backgrounds.documents.has(id)) {
+        docOpens++;
+        backgrounds.documents.set(id, Promise.resolve(makeDoc()));
+      }
+      return backgrounds.documents.get(id);
+    };
+    const page = (i) => ({ resource_id: "doc1", page_index: i });
+    for (let i = 0; i < 8; i++) await backgrounds.raster(page(i), [100, 150], 100);
+    assert.equal(offscreenCreated, 1, "reuses a single pooled OffscreenCanvas");
+    assert.equal(transferredBitmap, 8, "uses synchronous transferToImageBitmap -> transferFromImageBitmap");
+    assert.ok(transferredNull >= 5, "evicted bitmaprenderer canvases release their ImageBitmap");
+    await Promise.resolve();
+    assert.equal(cleanups, 1, "doc.cleanup() runs every 8 renders");
+    const last = backgrounds.peekRaster(page(7));
+    assert.ok(last && last.width > 0, "peekRaster(background) returns cached canvas without re-rendering");
+    backgrounds.hibernate();
+    await Promise.resolve();
+    assert.equal(backgrounds.rasters.size, 0);
+    assert.equal(cleanups, 2, "hibernate() runs doc.cleanup() on open docs");
+    assert.equal(destroyed, 0, "hibernate() keeps docs open unless destroyDocs is set");
+    backgrounds.hibernate({ destroyDocs: true });
+    await Promise.resolve();
+    assert.equal(destroyed, 1, "hibernate({ destroyDocs: true }) destroys PDFDocumentProxy");
+    assert.equal(backgrounds.documents.size, 0);
+    await backgrounds.raster(page(0), [100, 150], 100);
+    assert.equal(docOpens, 2, "destroyed docs reopen transparently on demand");
+  } finally {
+    if (own) delete globalThis.document;
+    else globalThis.document.createElement = saved.create;
+    if (saved.OffscreenCanvas === undefined) delete globalThis.OffscreenCanvas;
+    else globalThis.OffscreenCanvas = saved.OffscreenCanvas;
+  }
+});
