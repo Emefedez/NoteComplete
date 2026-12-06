@@ -25,6 +25,18 @@ export function notePrefabUsed(id) {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentPrefabs(12).map((p) => p.id).filter((q) => q !== id)].slice(0, 12))); } catch {   }
 }
 
+
+// iOS/iPadOS: focusing the search box opens the on-screen keyboard, which shrinks the viewport and breaks
+// scrolling the prefab list. Everywhere else, focusing the search right away is a big speed-up.
+export const prefabSearchAutofocus = (nav = globalThis.navigator) =>
+  !(/iP(hone|ad|od)/.test(nav?.userAgent || '') || (nav?.platform === 'MacIntel' && nav?.maxTouchPoints > 1));
+function focusPrefabSearch(search, dialog) {
+  if (prefabSearchAutofocus()) { search.focus(); return; }
+  search.blur();
+  dialog?.setAttribute('tabindex', '-1');
+  dialog?.focus({ preventScroll: true });
+}
+
 export const prefabName = (spec) => nameOf(spec);
 
 export const prefabSvg = (spec) => renderSpec(spec);
@@ -233,7 +245,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       const pick = (v) => { saveUmlView(v); if (never.checked) setAskUmlView(false); finish(p); };
       const back = make('button', { type: 'button', textContent: 'Back' });
       const insert = make('button', { type: 'button', className: 'primary', textContent: 'Insert' });
-      back.onclick = () => { step.hidden = true; step.replaceChildren(); filter.hidden = split.hidden = actions.hidden = false; search.focus(); };
+      back.onclick = () => { step.hidden = true; step.replaceChildren(); filter.hidden = split.hidden = actions.hidden = false; focusPrefabSearch(search, dialog); };
       insert.onclick = () => pick(chosen);
       step.replaceChildren(
         make('h3', { className: 'exam-sub' }, icon('uml'), ` ${p.label}: editor`),
@@ -265,7 +277,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       const pick = (v) => finish({ ...p, tableFlavour: v });
       const back = make('button', { type: 'button', textContent: 'Back' });
       const insert = make('button', { type: 'button', className: 'primary', textContent: 'Insert' });
-      back.onclick = () => { step.hidden = true; step.replaceChildren(); filter.hidden = split.hidden = actions.hidden = false; search.focus(); };
+      back.onclick = () => { step.hidden = true; step.replaceChildren(); filter.hidden = split.hidden = actions.hidden = false; focusPrefabSearch(search, dialog); };
       insert.onclick = () => pick(chosen);
       step.replaceChildren(
         make('h3', { className: 'exam-sub' }, icon('table'), ' Table: what would you like to insert?'),
@@ -376,7 +388,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     buildPills();
     list();
     dialog.showModal();
-    search.focus();
+    focusPrefabSearch(search, dialog);
   });
 }
 
