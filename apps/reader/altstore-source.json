@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.31",
+          "version": "2.1.32",
           "date": "2026-12-06",
-          "localizedDescription": "NoteComplete v2.1.31 with native Apple Pencil Pro squeeze/double-tap support and bundled offline reader.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.31/NoteComplete-iPad-v2.1.31.ipa",
+          "localizedDescription": "NoteComplete v2.1.32 with native Apple Pencil Pro squeeze/double-tap support and bundled offline reader.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.32/NoteComplete-iPad-v2.1.32.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

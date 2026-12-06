@@ -326,7 +326,7 @@ export function buildSteps(env) {
         const body = section(sec, 'iPad standalone app (.ipa) & Linux AltServer', 'Keep the standalone NoteComplete iPad app (with native Apple Pencil Pro squeeze) signed and updated over USB or Wi-Fi.', true);
         const altSourceUrl = 'https://emefedez.github.io/NoteComplete/altstore-source.json';
         const linuxCmd = 'curl -fsSL https://raw.githubusercontent.com/Emefedez/NoteComplete/main/tools/setup_altserver_linux.sh | bash';
-        const statusEl = make('p', { className: 'wizard-hint', textContent: 'On Omarchy Asahi (ARM64 / 16 KB pages), the setup script detects 16 KB kernels and verifies binaries automatically; if prebuilt AltServer binaries are incompatible, SideStore on iPad works with zero Linux server.' });
+        const statusEl = make('p', { className: 'wizard-hint', textContent: 'Works on standard Linux (Arch, Debian/Ubuntu, Fedora, openSUSE), WSL/WSL2 (with usbipd-win or non-systemd runner), and Omarchy Asahi (ARM64 / 16 KB pages, with automatic binary verification and SideStore fallback).' });
         const copyLinuxBtn = make('button', { type: 'button', className: 'primary', textContent: 'Copy Linux Setup Command' });
         copyLinuxBtn.onclick = async () => {
           try { await navigator.clipboard?.writeText(linuxCmd); statusEl.textContent = `Copied: ${linuxCmd}`; }

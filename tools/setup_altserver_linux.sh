@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # NoteComplete iOS Signer / AltServer-Linux turnkey setup script
-# Supports Arch / Omarchy / Asahi Linux (ARM64 + 16KB pages), Debian/Ubuntu, and Fedora.
+# Supports standard Linux (Arch, Debian/Ubuntu, Fedora, openSUSE), Omarchy / Asahi Linux (ARM64 + 16KB pages), and WSL / WSL2.
 # Installs libimobiledevice/usbmuxd/avahi, netmuxd, anisette-v3-server, and AltServer-Linux
-# into ~/.local/bin with user systemd services so AltStore / iPad IPA signing works over USB & Wi-Fi.
+# into ~/.local/bin with user systemd services (plus a non-systemd starter for WSL/containers).
 
 set -euo pipefail
 
@@ -14,8 +14,12 @@ ARCH="$(uname -m)"
 PAGE_SIZE="$(getconf PAGESIZE 2>/dev/null || echo 4096)"
 KERNEL_REL="$(uname -r)"
 IS_ASAHI=0
+IS_WSL=0
 if [[ "$KERNEL_REL" == *asahi* ]] || [[ "$PAGE_SIZE" -eq 16384 ]] || grep -qiE "asahi|omarchy" /etc/os-release 2>/dev/null; then
   IS_ASAHI=1
+fi
+if grep -qiE "microsoft|wsl" /proc/version 2>/dev/null || [ -n "${WSL_DISTRO_NAME:-}" ]; then
+  IS_WSL=1
 fi
 
 case "$ARCH" in
@@ -27,26 +31,34 @@ case "$ARCH" in
     ;;
 esac
 
-echo "Detected: ${ARCH} | kernel=${KERNEL_REL} | page_size=${PAGE_SIZE}B | asahi_or_omarchy=${IS_ASAHI}"
+echo "Detected: ${ARCH} | kernel=${KERNEL_REL} | page_size=${PAGE_SIZE}B | asahi_or_omarchy=${IS_ASAHI} | wsl=${IS_WSL}"
 if [ "$IS_ASAHI" -eq 1 ] && [ "$PAGE_SIZE" -eq 16384 ]; then
   echo "Note: Apple Silicon / Asahi 16 KB kernel detected. Prebuilt 4 KB-aligned binaries may fail to exec;"
   echo "      this script verifies each binary and explains fallback options (native build or on-device SideStore)."
 fi
+if [ "$IS_WSL" -eq 1 ]; then
+  echo "Note: WSL detected. For USB iPad access in WSL2, attach your iPad from Windows PowerShell with usbipd-win:"
+  echo "        winget install usbipd && usbipd list && usbipd attach --wsl --busid <BUSID>"
+  echo "      (Or install AltServer for Windows directly on the Windows host from https://altstore.io.)"
+fi
 
 echo "[1/4] Installing libimobiledevice, usbmuxd, avahi, and nss-mdns..."
 if command -v pacman >/dev/null 2>&1; then
-  # Works on standard Arch, Arch Linux ARM, and Omarchy Asahi
   sudo pacman -S --needed --noconfirm libimobiledevice usbmuxd avahi nss-mdns curl
 elif command -v apt-get >/dev/null 2>&1; then
   sudo apt-get update
   sudo apt-get install -y libimobiledevice-utils usbmuxd avahi-daemon libnss-mdns curl
 elif command -v dnf >/dev/null 2>&1; then
   sudo dnf install -y libimobiledevice-utils usbmuxd avahi nss-mdns curl
+elif command -v zypper >/dev/null 2>&1; then
+  sudo zypper --non-interactive install libimobiledevice-tools usbmuxd avahi nss-mdns curl
 else
   echo "Please install libimobiledevice, usbmuxd, avahi, and nss-mdns with your package manager."
 fi
 
-if command -v systemctl >/dev/null 2>&1; then
+HAS_SYSTEMD=0
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+  HAS_SYSTEMD=1
   sudo systemctl enable --now avahi-daemon.service 2>/dev/null || true
   sudo systemctl enable --now usbmuxd.service 2>/dev/null || true
 fi
@@ -84,7 +96,22 @@ ln -sf "${BIN_DIR}/AltServer" "${BIN_DIR}/altserver" 2>/dev/null || true
 download_latest_asset "Dadoum/Provision" "anisette_server-${ANI_ARCH}" "${BIN_DIR}/anisette-v3-server" || true
 download_latest_asset "jkcoxson/netmuxd" "${NET_ARCH}-linux-netmuxd" "${BIN_DIR}/netmuxd" || true
 
-echo "[3/4] Writing user systemd services in ${SYSTEMD_DIR}..."
+echo "[3/4] Setting up background runner & systemd user services..."
+cat > "${BIN_DIR}/notecomplete-altserver-start" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+export ALTSERVER_ANISETTE_SERVER="http://127.0.0.1:6969"
+if [ -x "${BIN_DIR}/anisette-v3-server" ] && ! pgrep -x anisette-v3-server >/dev/null 2>&1; then
+  nohup "${BIN_DIR}/anisette-v3-server" -n 127.0.0.1 -p 6969 >/tmp/notecomplete-anisette.log 2>&1 &
+  sleep 1
+fi
+if [ -x "${BIN_DIR}/AltServer" ] && ! pgrep -x AltServer >/dev/null 2>&1; then
+  nohup "${BIN_DIR}/AltServer" >/tmp/notecomplete-altserver.log 2>&1 &
+fi
+echo "NoteComplete AltServer & Anisette running (logs in /tmp/notecomplete-*.log)."
+EOF
+chmod +x "${BIN_DIR}/notecomplete-altserver-start"
+
 cat > "${SYSTEMD_DIR}/notecomplete-anisette.service" <<EOF
 [Unit]
 Description=Anisette v3 Server for NoteComplete iOS Signer / AltServer
@@ -115,10 +142,12 @@ RestartSec=5
 WantedBy=default.target
 EOF
 
-if command -v systemctl >/dev/null 2>&1; then
+if [ "$HAS_SYSTEMD" -eq 1 ]; then
   systemctl --user daemon-reload || true
   [ -x "${BIN_DIR}/anisette-v3-server" ] && systemctl --user enable --now notecomplete-anisette.service || true
   [ -x "${BIN_DIR}/AltServer" ] && systemctl --user enable --now notecomplete-altserver.service || true
+else
+  echo "  -> systemd not active (e.g. WSL without systemd). Start daemons anytime with: ${BIN_DIR}/notecomplete-altserver-start"
 fi
 
 echo "[4/4] Verification:"
