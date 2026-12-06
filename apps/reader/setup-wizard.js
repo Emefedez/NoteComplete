@@ -7,6 +7,7 @@ import { renderSuccessionEditor, renderT3StatusCard } from './ai-failover.js';
 import { renderAgentBridgeCard } from './agent-connect-ui.js';
 import { buildPackTree, renderPrefabsStep, hasPrefabChanges, applyPrefabDraft } from './setup-prefabs.js';
 import { PRESETS } from './themes.js';
+import { loadDeviceSyncPrefs, saveDeviceSyncPrefs } from './device-sync-client.js';
 
 export const SETUP_KEY = 'notecomplete-setup';
 export const SETUP_VERSION = 2;
@@ -340,6 +341,30 @@ export function buildSteps(env) {
         const openDialogBtn = make('button', { type: 'button', textContent: 'Open iOS Signer…' });
         openDialogBtn.onclick = () => { document.getElementById('iosSignerOpen')?.click(); };
         body.append(statusEl, make('div', { className: 'wizard-inline-row' }, copyLinuxBtn, copySourceBtn, openDialogBtn));
+      },
+    },
+    {
+      id: 'sync', label: 'Device Sync', optional: true,
+      available: () => true,
+      render(sec) {
+        const body = section(sec, 'Free Desktop ↔ Mobile Sync', 'Sync your notes, reader settings, and optional cloud/AI auth tokens over local Wi-Fi — 100% free, no account or paid cloud required.', true);
+        const steps = make('ol', { className: 'wizard-hint' },
+          make('li', { textContent: 'On Desktop, open Help → Connect AI tools… to show your local bridge IP and 6-digit pairing code.' }),
+          make('li', { textContent: 'On iPad, Android, or Web, open Help → Connect AI tools…, enter the IP + 6-digit code, and tap Sync Settings & Notes.' }),
+          make('li', { textContent: 'Notes sync with conflict-safe copies; auth tokens are only shared if you opt in below.' }),
+        );
+        const prefs = loadDeviceSyncPrefs();
+        const autoSyncCb = make('input', { type: 'checkbox', checked: Boolean(prefs.autoSync) });
+        autoSyncCb.onchange = () => saveDeviceSyncPrefs({ autoSync: autoSyncCb.checked });
+        const includeAuthCb = make('input', { type: 'checkbox', checked: Boolean(prefs.includeAuth) });
+        includeAuthCb.onchange = () => saveDeviceSyncPrefs({ includeAuth: includeAuthCb.checked });
+        const toggles = make('div', { style: 'display:flex;gap:14px;flex-wrap:wrap;font-size:13px;' },
+          make('label', { style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer;' }, autoSyncCb, make('span', { textContent: 'Auto-sync on connect' })),
+          make('label', { style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer;' }, includeAuthCb, make('span', { textContent: 'Include cloud & AI auth tokens (opt-in)' })),
+        );
+        const openBtn = make('button', { type: 'button', className: 'primary', textContent: 'Open Device Sync & Pairing…' });
+        openBtn.onclick = () => { document.getElementById('agentsOpen')?.click(); };
+        body.append(steps, toggles, make('div', { className: 'wizard-inline-row' }, openBtn));
       },
     },
     {
