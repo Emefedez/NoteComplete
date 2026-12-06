@@ -267,24 +267,26 @@ export function buildSteps(env) {
       id: 'pencil', label: 'Apple Pencil', optional: true,
       available: () => !!(env.ios && env.pencilShortcut?.bind),
       render(sec) {
-        const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari / standalone web apps cannot handle Apple Pencil squeeze directly. This feature requires a NoteComplete Desktop tablet link or self-hosted server (unsupported in the static web app).', true);
+        const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari cannot read Apple Pencil squeeze directly, so NoteComplete uses a 1-action Apple Shortcut + lightweight relay (Cloudflare Worker for the standalone web app, or NoteComplete Desktop tablet link).', true);
         const list = make('ol', { className: 'wizard-hint' },
-          make('li', { textContent: 'Requires a NoteComplete Desktop tablet link or self-hosted server (not supported in the standalone web app).' }),
-          make('li', { textContent: 'Tap Turn on quick menu, then tap Open Shortcuts app (copies your URL) and add one action: Get Contents of URL, paste the URL, Method POST, named “NoteComplete Quick Menu”.' }),
+          make('li', { textContent: 'For the standalone web app / iPad PWA, paste your Cloudflare Worker Relay URL below (optional on Desktop tablet links).' }),
+          make('li', { textContent: 'Tap Turn on quick menu, then tap Open Shortcuts app (copies your URL) and add one action: Get Contents of URL → paste URL → Show More → Method: POST, named “NoteComplete Quick Menu”.' }),
           make('li', { textContent: 'In iPad Settings → Apple Pencil → Squeeze → Shortcut, choose “NoteComplete Quick Menu”.' }),
         );
+        const relayInput = make('input', { type: 'url', placeholder: 'https://notecomplete-pencil-relay.your-subdomain.workers.dev', autocomplete: 'off', spellcheck: false, style: 'width:100%;font-family:monospace;font-size:12px;' });
+        const relayWrap = make('label', { style: 'display:grid;gap:4px;' }, make('span', { textContent: 'Relay URL (optional, for standalone web app)' }), relayInput);
         const address = make('input', { type: 'text', readOnly: true, autocomplete: 'off', spellcheck: false, style: 'width:100%;font-family:monospace;font-size:12px;' });
         const urlWrap = make('label', { hidden: true, style: 'display:grid;gap:4px;' }, make('span', { textContent: 'Shortcut URL' }), address);
         const statusEl = make('p', { className: 'wizard-hint', ariaLive: 'polite' });
         const toggleBtn = make('button', { type: 'button', className: 'primary', textContent: 'Turn on quick menu' });
         const copyBtn = make('button', { type: 'button', textContent: 'Copy URL', hidden: true });
-        const templateBtn = make('button', { type: 'button', textContent: 'Download shortcut' });
-        const shareBtn = make('button', { type: 'button', className: 'primary', textContent: 'Add to Shortcuts' });
-        const openBtn = make('button', { type: 'button', textContent: 'Open Shortcuts app' });
+        const templateBtn = make('button', { type: 'button', textContent: 'Download shortcut', hidden: true });
+        const shareBtn = make('button', { type: 'button', className: 'primary', textContent: 'Import from iCloud', hidden: true });
+        const openBtn = make('button', { type: 'button', textContent: 'Open Shortcuts app', hidden: true });
         const hintEl = make('p', { className: 'wizard-hint' });
         const row = make('div', { className: 'wizard-inline-row' }, toggleBtn, shareBtn, openBtn, copyBtn, templateBtn);
-        body.append(list, urlWrap, statusEl, hintEl, row);
-        env.pencilShortcut.bind({ toggle: toggleBtn, address, copy: copyBtn, template: templateBtn, status: statusEl, share: shareBtn, openApp: openBtn, hint: hintEl });
+        body.append(list, relayWrap, urlWrap, statusEl, hintEl, row);
+        env.pencilShortcut.bind({ toggle: toggleBtn, address, copy: copyBtn, template: templateBtn, status: statusEl, share: shareBtn, openApp: openBtn, hint: hintEl, relay: relayInput });
       },
     },
     {

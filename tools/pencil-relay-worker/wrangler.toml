@@ -1,0 +1,12 @@
+name = "notecomplete-pencil-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[durable_objects]
+bindings = [
+  { name = "PENCIL_RELAY", class_name = "PencilRelayRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PencilRelayRoom"]
