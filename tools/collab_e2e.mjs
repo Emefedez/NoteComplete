@@ -142,6 +142,8 @@ try {
   assert.equal(await tablet.locator('#tabletDock .dock-ink .dock-swatch').first().isHidden(), true, 'the pen colours hide for text');
   const sheet = await tablet.locator('.sheet').first().boundingBox();
   const tx = sheet.x + sheet.width * 0.4, textY = Math.min(1180 - 120, sheet.y + sheet.height - 80);
+  // The reader filters touch contacts immediately after a pen stroke.
+  await tablet.waitForTimeout(950);
   await tablet.touchscreen.tap(tx, textY);
   await tablet.waitForFunction(() => document.activeElement?.classList.contains('text-editor'));
   await tablet.evaluate(() => window.keyboardOpens(520));
@@ -176,9 +178,10 @@ try {
   await tablet.evaluate(() => {
     const viewport = document.getElementById('viewport');
     const touch = (id, x) => new Touch({ identifier: id, target: viewport, clientX: x, clientY: 500 });
-    viewport.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(1, 300), touch(2, 400)], bubbles: true, cancelable: true }));
-    viewport.dispatchEvent(new TouchEvent('touchmove', { touches: [touch(1, 250), touch(2, 450)], bubbles: true, cancelable: true }));
-    viewport.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true, cancelable: true }));
+    const start = [touch(1, 300), touch(2, 400)], spread = [touch(1, 250), touch(2, 450)];
+    viewport.dispatchEvent(new TouchEvent('touchstart', { touches: start, changedTouches: start, bubbles: true, cancelable: true }));
+    viewport.dispatchEvent(new TouchEvent('touchmove', { touches: spread, changedTouches: spread, bubbles: true, cancelable: true }));
+    viewport.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: spread, bubbles: true, cancelable: true }));
   });
   await tablet.waitForTimeout(400);
   assert.notEqual(await tablet.inputValue('#zoomValue'), 'Fit');
