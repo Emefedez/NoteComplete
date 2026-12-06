@@ -493,8 +493,12 @@ export function editPrefab({ spec, editing = false } = {}) {
 export async function prefabPng(spec, size, scale = 3) {
   const out = prefabSvg(spec);
   if (!out) throw Error(missingPackMessage(spec) || 'Nothing to draw.');
-  const targetW = Math.max(1, Math.round(size[0] * scale));
-  const targetH = Math.max(1, Math.round(size[1] * scale));
+  const MAX_DIM = 2048;
+  const rawW = Math.max(1, Math.round(size[0] * scale));
+  const rawH = Math.max(1, Math.round(size[1] * scale));
+  const clamp = Math.min(1, MAX_DIM / Math.max(rawW, rawH));
+  const targetW = Math.max(1, Math.round(rawW * clamp));
+  const targetH = Math.max(1, Math.round(rawH * clamp));
   const img = new Image();
   let svg = out.svg;
   const rootMatch = svg.match(/<svg\b[^>]*>/);
@@ -525,6 +529,14 @@ export async function prefabPng(spec, size, scale = 3) {
       context.fillRect(0, 0, canvas.width, canvas.height);
     }
     context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const webp = canvas.toDataURL('image/webp', 0.92);
+    if (webp.startsWith('data:image/webp;base64,')) {
+      const png = canvas.toDataURL('image/png');
+      if (!png.startsWith('data:image/png;base64,') || webp.length < png.length * 0.9) {
+        return { base64: webp.split(',')[1], mime: 'image/webp' };
+      }
+      return { base64: png.split(',')[1], mime: 'image/png' };
+    }
     const url = canvas.toDataURL('image/png');
     if (!url.startsWith('data:image/png;base64,')) throw Error('This prefab is too large for this device.');
     return { base64: url.split(',')[1], mime: 'image/png' };

@@ -14,6 +14,7 @@ import {
   fileKind,
 } from "./media-import.js";
 import { htmlViewer } from "./html-view.js";
+import { externalizeSvgDataImages, isSvgImageDecoded, markSvgImageDecoded } from "./svg-image-cache.js";
 import { textViewer, isMarkdownName, isDiagramName, zoomControl, MARKDOWN_PREVIEW_RATES } from "./text-view.js";
 import { isRScriptName, decodeText } from "./text-types.js";
 import { textStudy } from "./text-study.js";
@@ -1954,9 +1955,15 @@ function resize() {
   scheduleDetail(ZOOM_DETAIL_PAUSE_MS);
 }
 async function decodePictures(render) {
-  const hrefs = [...render.querySelectorAll('image[href^="data:image/"]')].map((el) => el.getAttribute("href"));
+  const hrefs = [...render.querySelectorAll('image[href^="data:image/"], image[href^="blob:"]')]
+    .map((el) => el.getAttribute("href"))
+    .filter((href) => href && !isSvgImageDecoded(href));
   if (!hrefs.length) return false;
-  const decoding = hrefs.map((href) => { const image = new Image(); image.src = href; return image.decode(); });
+  const decoding = hrefs.map((href) => {
+    const image = new Image();
+    image.src = href;
+    return image.decode().then(() => markSvgImageDecoded(href), () => {});
+  });
   await Promise.race([Promise.allSettled(decoding), new Promise((done) => setTimeout(done, 300))]);
   return true;
 }
@@ -2042,9 +2049,9 @@ async function renderPage(p, provided) {
       stage.append(document.importNode(parsed.content, true));
       parsedPages.delete(p.index);
       parsedPages.set(p.index, parsed);
-    } else stage.innerHTML = result.svg;
+    } else stage.innerHTML = externalizeSvgDataImages(result.svg);
     if (result.tapes?.length || result.svg.includes("ncTape")) paintTapes(stage, p.index);
-    if (result.svg.includes("data:image/") && await decodePictures(stage) && (note !== epoch || token !== p.token || version !== revision || gesture?.panel === p)) {
+    if ((result.svg.includes("data:image/") || stage.querySelector('image[href^="blob:"]')) && await decodePictures(stage) && (note !== epoch || token !== p.token || version !== revision || gesture?.panel === p)) {
       if (gesture?.panel === p) p.stale = true;
       return;
     }
@@ -4550,7 +4557,7 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
     try {
       const st = await window.notecompleteIosSigner.status();
       lastSignerStatus = st;
-      const foundTools = Object.entries(st.tools || {}).filter(([, ok]) => ok).map(([name]) => name);
+      const foundTools = Object.entries(st.tools || {}).filter(([, info]) => info && (info === true || info.installed)).map(([name]) => name);
       const devices = Array.isArray(st.devices) ? st.devices : [];
       const cached = st.cachedIpa?.version ? `Cached IPA: v${st.cachedIpa.version}` : "No cached iPad .ipa yet";
       $("iosSignerSummary").textContent = st.needsRefresh
