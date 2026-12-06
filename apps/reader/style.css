@@ -2523,7 +2523,7 @@ body.show-keys [data-key][data-key-icon]::after { position: absolute; top: -6px;
   .home-foot .supported-formats { margin-left: 0 !important; }
   .segmented { gap: 1px; }
   .segmented button { min-width: 35px; font-size: 10px; }
-  .tool-options { top: auto; bottom: calc(100% + 8px); left: 6px; width: max-content; max-width: calc(100% - 12px); padding: 6px; border: 1px solid var(--line); max-height: 30dvh; }
+  .tool-options { top: auto; bottom: calc(100% + var(--nav-h, 40px) + 8px); left: 6px; width: max-content; max-width: calc(100% - 12px); padding: 6px; border: 1px solid var(--line); max-height: 30dvh; }
   .tool-options button, .tool-options .select-trigger { min-height: 36px; }
   .tool-options .color-label { width: 36px; height: 36px; }
   #selectionFields { max-width: 330px; gap: 5px; }
@@ -4765,8 +4765,8 @@ body.pages-dark #penHover { filter: var(--page-filter, contrast(100%)) invert(0.
   body[data-landscape-dock="bottom"] #editor > .workspace { order: -1; }
   body[data-landscape-dock="bottom"] #editor > .navigation { order: 1; border-bottom: 0; border-top: 1px solid var(--line); }
   body[data-landscape-dock="bottom"] #editor > .toolbar { order: 2; border-bottom: 0; border-top: 1px solid var(--line); }
-  body[data-landscape-dock="bottom"] .tool-options { top: auto; bottom: calc(100% + 8px); }
-  body[data-landscape-dock="bottom"] :is(#toolOptions, #toolOptionsMirror).inline.inline-row { top: auto; bottom: 100%; border-bottom: 0; border-top: 1px solid var(--line); }
+  body[data-landscape-dock="bottom"] .tool-options { top: auto; bottom: calc(100% + var(--nav-h, 34px) + 8px); }
+  body[data-landscape-dock="bottom"] :is(#toolOptions, #toolOptionsMirror).inline.inline-row { top: auto; bottom: calc(100% + var(--nav-h, 34px)); border-bottom: 0; border-top: 1px solid var(--line); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   body[data-landscape-dock="bottom"] #editor:not([hidden]) { grid-template-rows: minmax(0, 1fr) auto auto; }

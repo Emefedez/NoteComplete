@@ -1817,6 +1817,10 @@ function closePagesDrawer() {
   syncPagePanel();
 }
 $("pagesToggle").onclick = () => {
+  if (phoneLayout.matches && optionsPopped) {
+    optionsPopped = false;
+    toolOptions();
+  }
   pagesDrawer.classList.toggle(phoneLayout.matches ? "open" : "closed");
   syncPagePanel();
 };
@@ -2517,16 +2521,19 @@ function toolOptions() {
   }
   toolMirror.show(optionsPopped && fits && !opts.hidden && !chromeState.compact, ownRow);
   const mirror = $("toolOptionsMirror");
-  const bottomDock = document.body.dataset.landscapeDock === "bottom" || matchMedia("(max-width: 700px)").matches;
+  const isPhone = matchMedia("(max-width: 700px)").matches;
+  const bottomDock = document.body.dataset.landscapeDock === "bottom" || isPhone;
+  const navEl = document.querySelector("#editor > .navigation");
+  const navH = bottomDock && navEl && !navEl.hidden ? Math.ceil(navEl.getBoundingClientRect().height / uiZoom()) : 0;
+  $("toolbar").style.setProperty("--nav-h", `${navH}px`);
   if (!opts.classList.contains("placed")) {
-    if (!useInline && !side && mirror && !mirror.hidden && ownRow) {
-      if (bottomDock) {
-        opts.style.top = "";
-        opts.style.bottom = `calc(100% + ${mirror.offsetHeight + 8}px)`;
-      } else {
-        opts.style.bottom = "";
-        opts.style.top = `calc(100% + ${mirror.offsetHeight + 8}px)`;
-      }
+    if (!useInline && !side && bottomDock) {
+      const extraMirror = !isPhone && mirror && !mirror.hidden && ownRow ? mirror.offsetHeight : 0;
+      opts.style.top = "";
+      opts.style.bottom = `calc(100% + ${navH + extraMirror + 8}px)`;
+    } else if (!useInline && !side && mirror && !mirror.hidden && ownRow) {
+      opts.style.bottom = "";
+      opts.style.top = `calc(100% + ${mirror.offsetHeight + 8}px)`;
     } else {
       opts.style.top = "";
       opts.style.bottom = "";

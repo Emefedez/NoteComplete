@@ -267,10 +267,10 @@ export function buildSteps(env) {
       id: 'pencil', label: 'Apple Pencil', optional: true,
       available: () => !!(env.ios && env.pencilShortcut?.bind),
       render(sec) {
-        const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari cannot read Apple Pencil squeeze directly, so NoteComplete pairs this tab with a one-action Apple Shortcut that opens the quick menu.', true);
+        const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari / standalone web apps cannot handle Apple Pencil squeeze directly. This feature requires a NoteComplete Desktop tablet link or self-hosted server (unsupported in the static web app).', true);
         const list = make('ol', { className: 'wizard-hint' },
-          make('li', { textContent: 'Turn on the quick menu (works in the browser and the installed app; needs a NoteComplete Desktop tablet link or self-hosted reader).' }),
-          make('li', { textContent: 'Tap Add to Shortcuts. iOS only imports signed files, so if it refuses, tap Open Shortcuts app and add one action: Get Contents of URL, the copied URL, Method POST, named “NoteComplete Quick Menu”.' }),
+          make('li', { textContent: 'Requires a NoteComplete Desktop tablet link or self-hosted server (not supported in the standalone web app).' }),
+          make('li', { textContent: 'Tap Turn on quick menu, then tap Open Shortcuts app (copies your URL) and add one action: Get Contents of URL, paste the URL, Method POST, named “NoteComplete Quick Menu”.' }),
           make('li', { textContent: 'In iPad Settings → Apple Pencil → Squeeze → Shortcut, choose “NoteComplete Quick Menu”.' }),
         );
         const address = make('input', { type: 'text', readOnly: true, autocomplete: 'off', spellcheck: false, style: 'width:100%;font-family:monospace;font-size:12px;' });

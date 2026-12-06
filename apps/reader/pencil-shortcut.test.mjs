@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isStandalone, shareMethod, shortcutPlist, SHORTCUT_ICLOUD_URL } from './pencil-shortcut.js';
+import { isStandalone, shareMethod, shortcutPlist, SHORTCUT_ICLOUD_URL, WEB_APP_UNSUPPORTED_MESSAGE } from './pencil-shortcut.js';
 
 test('standalone detection', () => {
   const mm = (m) => () => ({ matches: m });
@@ -11,16 +11,12 @@ test('standalone detection', () => {
   assert.equal(isStandalone({ matchMedia() { throw Error('x'); } }), false);
 });
 
-test('share vs download decision', () => {
-  const file = {};
-  const nav = { share() {}, canShare: () => true };
+test('shareMethod only uses signed icloud links, never unsigned file downloads', () => {
   assert.equal(SHORTCUT_ICLOUD_URL, '');
-  assert.equal(shareMethod({ nav, file }), 'share');
-  assert.equal(shareMethod({ nav: { share() {}, canShare: () => false }, file }), 'download');
-  assert.equal(shareMethod({ nav: { canShare: () => true }, file }), 'download');
-  assert.equal(shareMethod({ nav: {}, file }), 'download');
-  assert.equal(shareMethod({ nav, file, icloudUrl: 'https://www.icloud.com/shortcuts/abc' }), 'icloud');
-  assert.equal(shareMethod({ nav, file, icloudUrl: 'http://evil/shortcuts/abc' }), 'share');
+  assert.equal(shareMethod({}), 'manual');
+  assert.equal(shareMethod({ icloudUrl: 'https://www.icloud.com/shortcuts/abc' }), 'icloud');
+  assert.equal(shareMethod({ icloudUrl: 'http://evil/shortcuts/abc' }), 'manual');
+  assert.match(WEB_APP_UNSUPPORTED_MESSAGE, /not supported in the standalone web app/i);
 });
 
 test('plist escapes url', () => assert.match(shortcutPlist('http://a/?x=1&y=<'), /x=1&amp;y=&lt;/));
