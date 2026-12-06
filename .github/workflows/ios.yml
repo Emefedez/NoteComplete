@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       CI: '1'
@@ -78,6 +78,13 @@ jobs:
           python3 tools/build_web.py
           node apps/desktop/stage.mjs
       - run: npm ci
+      - name: Select newest Xcode (Swift 6.2+)
+        run: |
+          BEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Selecting $BEST_XCODE"
+          sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          swift --version
       - name: Generate iOS Xcode project
         run: npx expo prebuild --platform ios --no-install
       - name: Cache CocoaPods

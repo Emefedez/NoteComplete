@@ -4531,6 +4531,86 @@ window.addEventListener("notecomplete:pencil-action", () => {
 });
 $("pencilShortcutOpen").onclick = () => { closeMenus(); openPencilShortcut(); };
 $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
+{
+  const signerBtn = $("iosSignerOpen");
+  const signerDialog = $("iosSignerDialog");
+  const altSourceDefault = "https://emefedez.github.io/NoteComplete/altstore-source.json";
+  let lastSignerStatus = null;
+  if (signerBtn && window.notecompleteIosSigner) {
+    signerBtn.hidden = false;
+  }
+  async function renderIosSignerStatus() {
+    if (!window.notecompleteIosSigner) {
+      $("iosSignerSummary").textContent = "iOS Signer is available in NoteComplete Desktop (Linux, macOS, Windows).";
+      $("iosSignerTools").textContent = "";
+      $("iosSignerDevices").textContent = "";
+      return;
+    }
+    $("iosSignerSummary").textContent = "Checking connected iPads and signing tools…";
+    try {
+      const st = await window.notecompleteIosSigner.status();
+      lastSignerStatus = st;
+      const foundTools = Object.entries(st.tools || {}).filter(([, ok]) => ok).map(([name]) => name);
+      const devices = Array.isArray(st.devices) ? st.devices : [];
+      const cached = st.cachedIpa?.version ? `Cached IPA: v${st.cachedIpa.version}` : "No cached iPad .ipa yet";
+      $("iosSignerSummary").textContent = st.needsRefresh
+        ? `Certificate refresh recommended (<48h left). ${cached}.`
+        : `${cached}. ${devices.length ? `${devices.length} iOS/iPadOS device(s) connected.` : "No iPad connected via USB/Wi-Fi right now."}`;
+      $("iosSignerTools").textContent = foundTools.length
+        ? `Detected tools: ${foundTools.join(", ")}`
+        : "No local signer tools found yet. Install AltServer / AltServer-Linux + libimobiledevice (usbmuxd), or add the AltStore source URL directly in SideStore / AltStore Classic.";
+      $("iosSignerDevices").textContent = devices.length
+        ? `Devices: ${devices.map((d) => `${d.name || "iPad"} (${d.udid.slice(0, 8)}…)`).join(", ")}`
+        : "";
+    } catch (err) {
+      $("iosSignerSummary").textContent = err?.message || "Could not check iOS Signer status.";
+    }
+  }
+  if (signerBtn && signerDialog) {
+    signerBtn.onclick = () => {
+      closeMenus();
+      $("iosSignerResult").textContent = "";
+      signerDialog.showModal();
+      renderIosSignerStatus();
+    };
+    $("iosSignerClose").onclick = () => signerDialog.close();
+    $("iosSignerReload").onclick = () => renderIosSignerStatus();
+    $("iosSignerCopySource").onclick = async () => {
+      const url = lastSignerStatus?.altStoreSourceUrl || altSourceDefault;
+      try {
+        await navigator.clipboard?.writeText(url);
+        $("iosSignerResult").textContent = `Copied AltStore / SideStore source URL: ${url}`;
+      } catch {
+        $("iosSignerResult").textContent = url;
+      }
+    };
+    $("iosSignerFetchIpa").onclick = async () => {
+      if (!window.notecompleteIosSigner?.fetchLatestIpa) return;
+      $("iosSignerResult").textContent = "Downloading latest NoteComplete iPad .ipa from GitHub Releases…";
+      try {
+        const res = await window.notecompleteIosSigner.fetchLatestIpa();
+        $("iosSignerResult").textContent = res?.ok
+          ? `Downloaded ${res.name || "NoteComplete iPad IPA"} (${res.version || "latest"}).`
+          : (res?.message || "No iPad .ipa asset found on latest release yet.");
+        renderIosSignerStatus();
+      } catch (err) {
+        $("iosSignerResult").textContent = err?.message || "Failed to download iPad .ipa.";
+      }
+    };
+    $("iosSignerRefresh").onclick = async () => {
+      if (!window.notecompleteIosSigner?.refreshDevice) return;
+      const udid = lastSignerStatus?.devices?.[0]?.udid || "";
+      $("iosSignerResult").textContent = "Refreshing iPad IPA…";
+      try {
+        const res = await window.notecompleteIosSigner.refreshDevice(udid, {});
+        $("iosSignerResult").textContent = res?.message || (res?.ok ? "iPad IPA refreshed." : "Could not refresh iPad IPA.");
+        renderIosSignerStatus();
+      } catch (err) {
+        $("iosSignerResult").textContent = err?.message || "Refresh failed.";
+      }
+    };
+  }
+}
 
 let quickKeyAt = 0;
 const quickKeyAllowed = (e) => doc && !$("editor").hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target) && !document.querySelector("dialog[open]") && !imeMenuOpen();

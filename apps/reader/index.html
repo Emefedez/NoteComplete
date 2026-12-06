@@ -216,6 +216,7 @@
           <button id="shortcutsOpen" data-icon="keyboard">Keyboard shortcuts…</button>
           <button id="setupWizardOpen" data-icon="settings" data-palette="Setup wizard… (look, performance, writing, AI, modules)" title="The first-run setup again: theme, performance, pen, AI and optional modules (Math &amp; R, Office, Chinese, AI tools)">Setup wizard…</button>
           <button id="pencilShortcutWizardOpen" data-icon="draw" data-palette="Apple Pencil Shortcut wizard…" title="Guided setup for the Apple Pencil Pro squeeze / double-tap quick menu shortcut">Apple Pencil Shortcut wizard…</button>
+          <button id="iosSignerOpen" data-icon="share" data-palette="iOS Signer / AltServer…" title="Keep your standalone NoteComplete iPad .ipa signed and up to date via AltServer / SideStore" hidden>iOS Signer / AltServer…</button>
           <hr />
           <button id="installApp" data-icon="import" data-palette="Add this site as an app…" title="Install NoteComplete from this site: it opens from your Home Screen or app list, offline">Add this site as an app…</button>
           <button id="agentsOpen" data-icon="share" data-palette="Connect AI tools to your notes…" title="Let Claude Code, Codex, Antigravity or OpenCode read and write your notes" hidden>Connect AI tools…</button>
@@ -2124,6 +2125,21 @@
     <button id="pencilShortcutTemplate" type="button" title="Download a workflow source file to sign with Shortcuts on macOS" hidden>Download for Mac signing</button>
     <button id="pencilShortcutOpenWizard" type="button" title="Open the step-by-step Apple Pencil Shortcut setup wizard">Open Shortcut Wizard…</button>
     <button id="pencilShortcutClose" type="button">Done</button>
+  </div>
+</dialog>
+<dialog id="iosSignerDialog" class="deck-dialog" aria-labelledby="iosSignerTitle">
+  <h2 id="iosSignerTitle">iOS Signer / AltServer</h2>
+  <p class="muted">Keep the standalone NoteComplete iPad <code>.ipa</code> (native Apple Pencil Pro squeeze &amp; offline reader) up to date when your iPad is connected via USB or Wi-Fi.</p>
+  <p id="iosSignerSummary" aria-live="polite">Checking connected iPads and signing tools…</p>
+  <p id="iosSignerTools" class="muted"></p>
+  <p id="iosSignerDevices" class="muted"></p>
+  <p id="iosSignerResult" class="muted" aria-live="polite"></p>
+  <div class="ocr-actions">
+    <button id="iosSignerFetchIpa" type="button" class="primary">Download Latest iPad .ipa</button>
+    <button id="iosSignerRefresh" type="button">Refresh Connected iPad</button>
+    <button id="iosSignerCopySource" type="button">Copy AltStore Source URL</button>
+    <button id="iosSignerReload" type="button">Recheck</button>
+    <button id="iosSignerClose" type="button">Done</button>
   </div>
 </dialog>
 
