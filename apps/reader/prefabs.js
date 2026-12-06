@@ -490,10 +490,10 @@ export function editPrefab({ spec, editing = false } = {}) {
   });
 }
 
-export async function prefabPng(spec, size, scale = 3) {
+export async function prefabPng(spec, size, scale = 2) {
   const out = prefabSvg(spec);
   if (!out) throw Error(missingPackMessage(spec) || 'Nothing to draw.');
-  const MAX_DIM = 2048;
+  const MAX_DIM = 1600;
   const rawW = Math.max(1, Math.round(size[0] * scale));
   const rawH = Math.max(1, Math.round(size[1] * scale));
   const clamp = Math.min(1, MAX_DIM / Math.max(rawW, rawH));
@@ -529,7 +529,10 @@ export async function prefabPng(spec, size, scale = 3) {
       context.fillRect(0, 0, canvas.width, canvas.height);
     }
     context.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const webp = canvas.toDataURL('image/webp', 0.92);
+    let webp = canvas.toDataURL('image/webp', 0.88);
+    if (webp.startsWith('data:image/webp;base64,') && webp.length > 550_000) {
+      webp = canvas.toDataURL('image/webp', 0.72);
+    }
     if (webp.startsWith('data:image/webp;base64,')) {
       const png = canvas.toDataURL('image/png');
       if (!png.startsWith('data:image/png;base64,') || webp.length < png.length * 0.9) {

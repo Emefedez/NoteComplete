@@ -1,13 +1,80 @@
 // Externalizes large inline data:image/...;base64,... URIs out of page SVG strings
-// into cached blob: URLs (and asynchronously downscales/WebP-compresses multi-MB
-// images off the critical path) so DOM parsing & re-renders never parse 30+ MB of base64.
+// into cached blob: URLs, compresses heavy prefabs/pictures (>250 KB) to compact WebP,
+// persists compressed blobs in IndexedDB so reopening the note never re-decodes huge PNGs,
+// and replaces live SVG <image> elements in-place on render.
 
 const DATA_IMAGE_RE = /(href=["'])(data:image\/([a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]{16384,}))(["'])/g;
 const MAX_CACHE_ENTRIES = 64;
-const DOWNSCALE_BYTES = 1_500_000; // 1.5 MB raw decoded bytes threshold
-const MAX_DIM = 2200;
+const DOWNSCALE_BYTES = 250_000; // 250 KB threshold: compress any heavy prefab/picture
+const MAX_DIM = 1600;
+const IDB_NAME = 'notecomplete-svg-image-cache';
+const IDB_STORE = 'blobs';
+const IDB_MAX = 120;
 
-const cache = new Map(); // key -> { url, decoded, optimizing }
+const cache = new Map(); // key -> { url, decoded, optimizing, compressed }
+let dbPromise = null;
+
+function openCacheDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          const store = db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+          store.createIndex('at', 'at');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return dbPromise;
+}
+
+async function idbGet(key) {
+  const db = await openCacheDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => resolve(req.result?.blob || null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbPut(key, blob) {
+  const db = await openCacheDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    store.put({ key, blob, at: Date.now() });
+    const countReq = store.count();
+    countReq.onsuccess = () => {
+      if (countReq.result <= IDB_MAX) return;
+      let toDrop = countReq.result - IDB_MAX;
+      const cur = store.index('at').openCursor();
+      cur.onsuccess = () => {
+        const c = cur.result;
+        if (!c || toDrop <= 0) return;
+        c.delete();
+        toDrop--;
+        c.continue();
+      };
+    };
+  } catch {
+    // Ignore quota/private-mode IndexedDB errors.
+  }
+}
 
 function fingerprint(mime, b64) {
   const n = b64.length;
@@ -32,10 +99,34 @@ function touchCache(key, entry) {
   }
 }
 
+function swapLiveUrl(key, entry, nextBlob) {
+  const prevUrl = entry.url;
+  const nextUrl = URL.createObjectURL(nextBlob);
+  if (cache.get(key) !== entry) {
+    URL.revokeObjectURL(nextUrl);
+    return;
+  }
+  entry.url = nextUrl;
+  entry.decoded = false;
+  entry.compressed = true;
+  if (typeof document !== 'undefined') {
+    for (const el of document.querySelectorAll(`image[href="${prevUrl}"]`)) {
+      el.setAttribute('href', nextUrl);
+    }
+  }
+  setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch {} }, 5000);
+}
+
 async function optimizeLargeBlob(key, entry, blob) {
-  if (entry.optimizing || typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return;
+  if (entry.optimizing || entry.compressed) return;
   entry.optimizing = true;
   try {
+    const cachedBlob = await idbGet(key);
+    if (cachedBlob && cachedBlob.size < blob.size) {
+      swapLiveUrl(key, entry, cachedBlob);
+      return;
+    }
+    if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return;
     const bmp = await createImageBitmap(blob);
     try {
       const scale = Math.min(1, MAX_DIM / Math.max(bmp.width || 1, bmp.height || 1));
@@ -46,26 +137,16 @@ async function optimizeLargeBlob(key, entry, blob) {
       if (!ctx) return;
       ctx.drawImage(bmp, 0, 0, w, h);
       let compact = null;
-      try { compact = await canvas.convertToBlob({ type: 'image/webp', quality: 0.86 }); } catch {}
+      for (const q of [0.86, 0.72]) {
+        try { compact = await canvas.convertToBlob({ type: 'image/webp', quality: q }); } catch {}
+        if (compact && compact.size <= 350_000) break;
+      }
       if (!compact || compact.size >= blob.size * 0.85) {
-        try { compact = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.86 }); } catch {}
+        try { compact = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.84 }); } catch {}
       }
       if (!compact || compact.size >= blob.size * 0.85) return;
-      const prevUrl = entry.url;
-      const nextUrl = URL.createObjectURL(compact);
-      if (cache.get(key) !== entry) {
-        URL.revokeObjectURL(nextUrl);
-        return;
-      }
-      entry.url = nextUrl;
-      entry.decoded = false;
-      // Swap any live SVG <image> elements currently pointing at the huge uncompressed blob.
-      if (typeof document !== 'undefined') {
-        for (const el of document.querySelectorAll(`image[href="${prevUrl}"]`)) {
-          el.setAttribute('href', nextUrl);
-        }
-      }
-      setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch {} }, 5000);
+      void idbPut(key, compact);
+      swapLiveUrl(key, entry, compact);
     } finally {
       bmp.close?.();
     }
@@ -88,11 +169,10 @@ export function externalizeSvgDataImages(svg) {
     try {
       const blob = base64ToBlob(mime, b64);
       const url = URL.createObjectURL(blob);
-      entry = { url, decoded: false, optimizing: false };
+      entry = { url, decoded: false, optimizing: false, compressed: false };
       touchCache(key, entry);
       if (blob.size >= DOWNSCALE_BYTES) {
-        // Defer compression slightly so initial paint isn't blocked.
-        setTimeout(() => { void optimizeLargeBlob(key, entry, blob); }, 80);
+        setTimeout(() => { void optimizeLargeBlob(key, entry, blob); }, 30);
       }
       return `${pre}${url}${post}`;
     } catch {
