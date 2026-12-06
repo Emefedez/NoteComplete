@@ -1,5 +1,5 @@
-import { execFile as nodeExecFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { execFile as nodeExecFile, spawn as nodeSpawn } from 'node:child_process';
+import { existsSync, unlinkSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,12 @@ export const IOS_SIGNER_TOOLS = [
   'SideServer',
 ];
 
+function defaultNetmuxdSockPath(env = process.env) {
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+  const runtimeDir = env.XDG_RUNTIME_DIR || (uid != null ? `/run/user/${uid}` : '');
+  return runtimeDir ? path.join(runtimeDir, 'notecomplete-netmuxd.sock') : '';
+}
+
 function buildToolEnv(platform, extraEnv = null) {
   const env = { ...process.env, ...(extraEnv || {}) };
   if (platform !== 'win32') {
@@ -38,9 +44,7 @@ function buildToolEnv(platform, extraEnv = null) {
     const merged = [...new Set([...current, ...extra])];
     env.PATH = merged.join(':');
     if (platform === 'linux' && !env.USBMUXD_SOCKET_ADDRESS) {
-      const uid = typeof process.getuid === 'function' ? process.getuid() : null;
-      const runtimeDir = env.XDG_RUNTIME_DIR || (uid != null ? `/run/user/${uid}` : '');
-      const netmuxdSock = runtimeDir ? path.join(runtimeDir, 'notecomplete-netmuxd.sock') : '';
+      const netmuxdSock = defaultNetmuxdSockPath(env);
       if (netmuxdSock && existsSync(netmuxdSock)) {
         env.USBMUXD_SOCKET_ADDRESS = `UNIX:${netmuxdSock}`;
       }
@@ -66,6 +70,75 @@ export function createIosSigner({
   const signerDir = path.join(path.resolve(stateDir), 'ios-signer');
   const historyFile = path.join(signerDir, 'signing-history.json');
   const metaFile = path.join(signerDir, 'ipa-meta.json');
+
+  // On-demand netmuxd lifecycle (Linux only): starts only when checking/refreshing
+  // and shuts itself down after 45s of inactivity so nothing runs permanently.
+  let onDemandMuxProc = null;
+  let onDemandMuxTimer = null;
+  let onDemandMuxSock = '';
+
+  function stopOnDemandNetmuxd() {
+    if (onDemandMuxTimer) {
+      clearTimeout(onDemandMuxTimer);
+      onDemandMuxTimer = null;
+    }
+    if (onDemandMuxProc) {
+      try { onDemandMuxProc.kill('SIGTERM'); } catch {}
+      onDemandMuxProc = null;
+    }
+    if (onDemandMuxSock) {
+      try { unlinkSync(onDemandMuxSock); } catch {}
+      onDemandMuxSock = '';
+    }
+  }
+
+  function touchOnDemandNetmuxd(idleMs = 45_000) {
+    if (!onDemandMuxProc) return;
+    if (onDemandMuxTimer) clearTimeout(onDemandMuxTimer);
+    onDemandMuxTimer = setTimeout(stopOnDemandNetmuxd, idleMs);
+    onDemandMuxTimer.unref?.();
+  }
+
+  async function ensureOnDemandNetmuxd(tools) {
+    if (typeof execFile === 'function') return; // unit tests mock execFile
+    if (platform !== 'linux' || process.env.USBMUXD_SOCKET_ADDRESS) return;
+    if (!tools?.netmuxd?.installed) return;
+    const sock = defaultNetmuxdSockPath(process.env);
+    if (!sock) return;
+    if (onDemandMuxProc && existsSync(sock)) {
+      touchOnDemandNetmuxd();
+      return;
+    }
+    if (existsSync(sock)) return; // already provided externally
+    try {
+      const bin = tools.netmuxd.path || 'netmuxd';
+      const child = nodeSpawn(
+        bin,
+        ['--socket-path', sock, '--upstream-usbmuxd', '--plist-storage', '/var/lib/lockdown', '--disable-heartbeat'],
+        { stdio: 'ignore', env: buildToolEnv(platform) },
+      );
+      onDemandMuxProc = child;
+      onDemandMuxSock = sock;
+      child.once('exit', () => {
+        if (onDemandMuxProc === child) {
+          onDemandMuxProc = null;
+          if (onDemandMuxTimer) { clearTimeout(onDemandMuxTimer); onDemandMuxTimer = null; }
+        }
+      });
+      process.once('exit', stopOnDemandNetmuxd);
+      touchOnDemandNetmuxd();
+      // Wait for Unix socket to appear + brief mDNS discovery window
+      const deadline = Date.now() + 2500;
+      while (!existsSync(sock) && Date.now() < deadline && onDemandMuxProc === child) {
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      if (existsSync(sock)) {
+        await new Promise((r) => setTimeout(r, 1400));
+      }
+    } catch {
+      stopOnDemandNetmuxd();
+    }
+  }
 
   async function runExec(cmd, args = [], opts = {}) {
     if (typeof execFile === 'function') {
@@ -97,6 +170,7 @@ export function createIosSigner({
   async function listDevices(existingTools = null) {
     const tools = existingTools || await detectTools();
     if (!tools.idevice_id?.installed) return [];
+    await ensureOnDemandNetmuxd(tools);
     const bin = tools.idevice_id.path || 'idevice_id';
     const usbUdids = new Set();
     const netUdids = new Set();
@@ -341,6 +415,7 @@ export function createIosSigner({
         };
       }
 
+      await ensureOnDemandNetmuxd(tools);
       const altEnv = !process.env.ALTSERVER_ANISETTE_SERVER
         ? {
             ALTSERVER_ANISETTE_SERVER: tools['anisette-v3-server']?.installed
@@ -383,5 +458,6 @@ export function createIosSigner({
     fetchLatestIpa,
     recordSign,
     refreshDevice,
+    stopOnDemandNetmuxd,
   };
 }

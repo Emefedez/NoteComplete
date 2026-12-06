@@ -200,15 +200,12 @@ EOF
 
 if [ "$HAS_SYSTEMD" -eq 1 ]; then
   systemctl --user daemon-reload || true
-  if [ -x "${BIN_DIR}/netmuxd" ]; then
-    systemctl --user enable --now notecomplete-netmuxd.service || true
-  fi
-  if [ -x "${BIN_DIR}/anisette-v3-server" ]; then
-    systemctl --user enable --now notecomplete-anisette.service || true
-  else
-    systemctl --user disable --now notecomplete-anisette.service 2>/dev/null || true
-  fi
-  [ -x "${BIN_DIR}/AltServer" ] && systemctl --user enable --now notecomplete-altserver.service || true
+  # Keep services on-demand by default so AltServer / netmuxd don't run constantly in the background.
+  # NoteComplete Desktop spawns netmuxd & AltServer on demand only when checking or refreshing an iPad.
+  systemctl --user disable --now notecomplete-altserver.service notecomplete-netmuxd.service notecomplete-anisette.service 2>/dev/null || true
+  echo "  -> Installed systemd user units (on-demand by default; not started at boot)."
+  echo "     Optional: to run AltServer passively in the background, run:"
+  echo "       systemctl --user enable --now notecomplete-altserver.service"
 else
   echo "  -> systemd not active (e.g. WSL without systemd). Start daemons anytime with: ${BIN_DIR}/notecomplete-altserver-start"
 fi

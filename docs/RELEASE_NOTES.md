@@ -1,8 +1,9 @@
-## What's new in 2.1.40
+## What's new in 2.1.41
 
-- **Fixed iPad detection & Anisette fallback in iOS Signer / AltServer mode (USB + Wi-Fi)**:
-  - `ios-signer.js` now queries both USB (`idevice_id -l`) and Wi-Fi (`idevice_id -n` + `ideviceinfo -n`), adds `~/.local/bin` to the tool search `PATH` for GUI launches, automatically connects to `notecomplete-netmuxd.sock` when running, and falls back to `ALTSERVER_ANISETTE_SERVER=https://ani.sidestore.io` when no local Anisette server is installed.
-  - Fixed `tools/setup_altserver_linux.sh` asset matching for `jkcoxson/netmuxd` (`.tar.gz` extraction) and `Dadoum/Provision` (`anisette-server-*`), fixed false-positive 16 KB Asahi warnings on `AltServer`, added `notecomplete-netmuxd.service` for rootless Wi-Fi + USB muxing, and showed the downloaded IPA filename + Wi-Fi/USB tip in the iOS Signer dialog.
+- **On-demand iOS Signer / AltServer & Wi-Fi iPad detection**:
+  - `ios-signer.js` now starts `netmuxd` **on demand** only when checking or refreshing an iPad (and automatically stops it after 45 s of inactivity or on app exit), rather than leaving `AltServer` or `netmuxd` running continuously in the background.
+  - `tools/setup_altserver_linux.sh` now keeps `notecomplete-altserver.service` and `notecomplete-netmuxd.service` disabled at boot by default (opt-in passive background mode remains available).
+  - `ios-signer.js` queries both USB (`idevice_id -l`) and Wi-Fi (`idevice_id -n` + `ideviceinfo -n`), adds `~/.local/bin` to the tool search `PATH` for GUI launches, and falls back to `ALTSERVER_ANISETTE_SERVER=https://ani.sidestore.io` when no local Anisette server is installed.
 
 - **Debug mode overlay (Help → Debug mode)**: added a toggle alongside **Lag log…** in the Help menu (and Command Palette) that displays a draggable live HUD with FPS, average/P95/max frame times, a 60-frame sparkline, and a performance pressure meter (combining frame budget, jank bursts, Long Tasks main-thread blocking, optional Compute Pressure API, JS heap, and DOM/canvas counts).
 
