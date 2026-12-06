@@ -68,6 +68,7 @@ import { regionSweep, matrix as itemMatrix, point as mapPoint } from "./selectio
 import { ChromeState, highlightPoints } from "./chrome-state.js";
 import { download } from "./download.js";
 import { lagLog } from "./lag-log.js";
+import { createDebugOverlay } from "./debug-overlay.js";
 import { imageReady } from "./image-ready.js";
 import { chooseNfeditExport } from "./nfedit-export.js";
 import { saveDocumentInPlace } from "./save-target.js";
@@ -303,6 +304,12 @@ lagLog.start();
   $("lagLogSave").onclick = () => download(new Blob([lagLog.report()], { type: "text/plain" }), `NoteComplete lag log ${new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-")}.txt`, "text/plain");
   $("lagLogClose").onclick = () => dialog.close();
 }
+const debugOverlay = createDebugOverlay({
+  toggleEl: $("debugModeToggle"),
+  status,
+  closeMenus: () => closeMenus?.(),
+});
+debugOverlay.start();
 function preloadMarginPx() {
   const count = Math.max(0, Math.min(20, Math.round(Number(displayQuality?.preloadPages ?? 2))));
   return count * 350;

@@ -1,4 +1,6 @@
-## What's new in 2.1.37
+## What's new in 2.1.38
+
+- **Debug mode overlay (Help → Debug mode)**: added a toggle alongside **Lag log…** in the Help menu (and Command Palette) that displays a draggable live HUD with FPS, average/P95/max frame times, a 60-frame sparkline, and a performance pressure meter (combining frame budget, jank bursts, Long Tasks main-thread blocking, optional Compute Pressure API, JS heap, and DOM/canvas counts).
 
 - **Fixed repeated page refreshes on long PDFs** (e.g. pages 120+ of 195-page books): removed `content-visibility: auto` layout jitter on `.sheet` elements, protected the active page and its immediate neighbors from being unmounted or aborted by transient `IntersectionObserver` flickers, and widened the `resize()` re-raster deadband so scrollbar changes don't trigger unnecessary redraws.
 

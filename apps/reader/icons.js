@@ -145,7 +145,8 @@ export const paths = {
  rocket:'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09ZM12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2ZM9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5',
  externalLink:'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
  wrap:'M3 6h18M3 12h15a3 3 0 1 1 0 6h-4m2-2-2 2 2 2M3 18h7',
- pageMarker:'M6 3h10l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm9 0v5h5M12 11v6M9 14h6'
+ pageMarker:'M6 3h10l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm9 0v5h5M12 11v6M9 14h6',
+ activity:'M3 12h4l3-7 4 14 3-7h4'
 };
 const sheet=(x,y,size=12,r=1.6)=>`M${x+r} ${y}h${size-2*r}a${r} ${r} 0 0 1 ${r} ${r}v${size-2*r}a${r} ${r} 0 0 1 -${r} ${r}h-${size-2*r}a${r} ${r} 0 0 1 -${r} -${r}v-${size-2*r}a${r} ${r} 0 0 1 ${r} -${r}Z`;
 const behind=(x,y,size,bx,by,g=2.5,r=1.6)=>`M${x+r} ${y}H${x+size-r}a${r} ${r} 0 0 1 ${r} ${r}V${by-g}H${bx-g}V${y+size}H${x+r}a${r} ${r} 0 0 1 -${r} -${r}V${y+r}a${r} ${r} 0 0 1 ${r} -${r}Z`;

@@ -4861,6 +4861,146 @@ body.nc-full-editor header.chrome.command-bar { z-index: 3000; }
 .lag-log-dialog { width: min(720px, calc(100vw - 32px)); }
 .lag-log-text { max-height: 46vh; overflow: auto; margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome); font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
 
+.debug-overlay {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 9999;
+  width: 224px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--menu) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  --dbg-color: var(--ok, #1d7a4a);
+}
+.debug-overlay[data-pressure="mod"] { --dbg-color: var(--warn, #b57300); }
+.debug-overlay[data-pressure="high"] { --dbg-color: #d96b1f; }
+.debug-overlay[data-pressure="crit"] { --dbg-color: var(--danger, #b83228); }
+.debug-overlay-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+.debug-overlay.dragging .debug-overlay-head { cursor: grabbing; }
+.debug-overlay-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.debug-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--dbg-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dbg-color) 24%, transparent);
+}
+.debug-badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--dbg-color);
+  background: color-mix(in srgb, var(--dbg-color) 14%, transparent);
+}
+.debug-overlay-close {
+  min-height: 20px;
+  width: 20px;
+  padding: 0;
+  border-radius: 5px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+}
+.debug-overlay-close:hover { background: var(--fill); color: var(--ink); }
+.debug-overlay-primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.debug-fps {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.debug-fps strong {
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--dbg-color);
+}
+.debug-fps span {
+  font-size: 10px;
+  color: var(--muted);
+}
+.debug-frame-times {
+  display: grid;
+  gap: 1px;
+  min-width: 92px;
+}
+.debug-frame-times > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+}
+.debug-frame-times span { color: var(--muted); }
+.debug-frame-times b { font-weight: 600; }
+.debug-sparkline {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--chrome) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.debug-pressure { display: grid; gap: 3px; margin-bottom: 5px; }
+.debug-pressure-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+}
+.debug-pressure-row span { color: var(--muted); }
+.debug-pressure-row b { color: var(--dbg-color); font-weight: 600; }
+.debug-pressure-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.debug-pressure-fill {
+  height: 100%;
+  width: 4%;
+  border-radius: 999px;
+  background: var(--dbg-color);
+  transition: width 160ms ease, background-color 160ms ease;
+}
+.debug-meta {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .side-edge { position: absolute; top: 50%; z-index: 6; display: grid; place-items: center; width: 14px; height: 52px; margin-top: -26px; padding: 0; border: 1px solid var(--line); background: var(--chrome); color: var(--muted); cursor: pointer; opacity: .7; transition: opacity .15s, width .15s; }
 .side-edge.left { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
 .side-edge.right { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
