@@ -61,9 +61,10 @@ export function pencilShortcut({ dialog, toggle, address, copy, template, status
   function syncView(v) {
     v.address.value = token ? endpoint(token) : '';
     v.address.parentElement.hidden = !token;
-    v.copy.hidden = v.template.hidden = !token;
-    if (v.share) v.share.hidden = !token;
-    if (v.openApp) v.openApp.hidden = !token;
+    v.copy.hidden = !token;
+    v.template.hidden = false;
+    if (v.share) v.share.hidden = false;
+    if (v.openApp) v.openApp.hidden = false;
     if (v.hint) v.hint.textContent = token ? hintText() : '';
     v.toggle.textContent = token ? 'Turn off quick menu' : 'Turn on quick menu';
     v.toggle.disabled = checking;
@@ -143,15 +144,22 @@ export function pencilShortcut({ dialog, toggle, address, copy, template, status
     }
   }
 
-  function handleTemplate(v, name = 'NoteComplete Quick Menu.unsigned.shortcut') {
-    const url = URL.createObjectURL(new Blob([shortcutPlist(v.address.value)], { type: 'application/octet-stream' }));
+  function currentShortcutUrl(v) {
+    return v.address.value || endpoint(token || 'REPLACE_WITH_TOKEN');
+  }
+
+  function handleTemplate(v, name = SHORTCUT_FILE_NAME) {
+    const url = URL.createObjectURL(new Blob([shortcutPlist(currentShortcutUrl(v))], { type: 'application/octet-stream' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: name });
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    update(token
+      ? 'Shortcut file downloaded. Open it in Files or Shortcuts (sign on Mac if iOS refuses unsigned shortcuts).'
+      : 'Shortcut file downloaded. Turn on quick menu on a NoteComplete Desktop link / self-hosted reader to get your live URL.');
   }
 
   async function handleShare(v) {
-    const file = new File([shortcutPlist(v.address.value)], SHORTCUT_FILE_NAME, { type: 'application/octet-stream' });
+    const file = new File([shortcutPlist(currentShortcutUrl(v))], SHORTCUT_FILE_NAME, { type: 'application/octet-stream' });
     const how = shareMethod({ icloudUrl, nav: navigator, file });
     if (how === 'icloud') { window.open(icloudUrl, '_blank', 'noopener'); update('Opening the pre-signed shortcut in Shortcuts…'); return; }
     if (how === 'share') {

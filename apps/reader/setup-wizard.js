@@ -278,9 +278,9 @@ export function buildSteps(env) {
         const statusEl = make('p', { className: 'wizard-hint', ariaLive: 'polite' });
         const toggleBtn = make('button', { type: 'button', className: 'primary', textContent: 'Turn on quick menu' });
         const copyBtn = make('button', { type: 'button', textContent: 'Copy URL', hidden: true });
-        const templateBtn = make('button', { type: 'button', textContent: 'Download for Mac signing', hidden: true });
-        const shareBtn = make('button', { type: 'button', className: 'primary', textContent: 'Add to Shortcuts', hidden: true });
-        const openBtn = make('button', { type: 'button', textContent: 'Open Shortcuts app', hidden: true });
+        const templateBtn = make('button', { type: 'button', textContent: 'Download shortcut' });
+        const shareBtn = make('button', { type: 'button', className: 'primary', textContent: 'Add to Shortcuts' });
+        const openBtn = make('button', { type: 'button', textContent: 'Open Shortcuts app' });
         const hintEl = make('p', { className: 'wizard-hint' });
         const row = make('div', { className: 'wizard-inline-row' }, toggleBtn, shareBtn, openBtn, copyBtn, templateBtn);
         body.append(list, urlWrap, statusEl, hintEl, row);
