@@ -2,7 +2,7 @@
   "expo": {
     "name": "NoteComplete - a RE noteful viewer",
     "slug": "notecomplete",
-    "version": "2.1.19",
+    "version": "2.1.20",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "android": {
