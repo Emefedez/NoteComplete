@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { presets, presetOf, presetRasterOnZoom } from './quality.js';
+import { presets, presetOf, presetZoomDetail, presetRasterOnZoom, presetFastLiveInk } from './quality.js';
 import { LOCAL_ID, LOCAL_LABEL } from './local-ai.js';
 import { moduleButton, registerBuiltInModules, showsSettings } from './setup-modules.js';
 import { describe as describeAgentTool, AI_FORMAT_OPTIONS, readAiFormat, syncAiFormat, writeAiFormat } from './agents.js';
@@ -179,31 +179,54 @@ export function buildSteps(env) {
       available: () => has(s, 'quality'),
       render(sec) {
         const body = section(sec, 'Display quality', env.mobile
-          ? 'Phones and tablets have less memory: Performance keeps pages quick there.'
-          : 'Sharper pages use more memory. Display quality… in the View menu fine-tunes it.');
+          ? 'Phones and tablets have less memory: Battery / Lite keeps pages quick and cool there.'
+          : 'Higher PDF resolution and vector live ink use more RAM and battery. Display quality… in the View menu fine-tunes it.');
         const { quality } = s.quality.get();
         const suggested = suggestedPreset(env.mobile);
         const current = presetOf(quality);
-        const detailToggle = toggle({ get: () => s.quality.get().detail, set: (on) => s.quality.set(s.quality.get().quality, on, s.quality.get().rasterOnZoom) }, 'Fast zoom sharpening',
-          'Zoomed PDF pages sharpen sooner by drawing only what is on screen.');
-        const rasterToggle = toggle({ get: () => !!s.quality.get().rasterOnZoom, set: (on) => s.quality.set(s.quality.get().quality, s.quality.get().detail, on) }, 'Re-render PDF pages on zoom',
+        const fastInkToggle = toggle({
+          get: () => s.quality.get().fastLiveInk !== false,
+          set: (on) => {
+            const cur = s.quality.get();
+            s.quality.set(cur.quality, cur.detail, cur.rasterOnZoom, on);
+          },
+        }, 'Fast 2D canvas live ink (smooth on tablets, vs full vector preview)',
+          'Draws active strokes on a lightweight 2D canvas overlay for 120Hz responsiveness. Off: full vector SVG preview while writing.');
+        const detailToggle = toggle({
+          get: () => s.quality.get().detail,
+          set: (on) => {
+            const cur = s.quality.get();
+            s.quality.set(cur.quality, on, cur.rasterOnZoom, cur.fastLiveInk);
+          },
+        }, 'Fast zoom sharpening',
+          'Zoomed PDF pages sharpen once scrolling pauses by drawing only what is on screen.');
+        const rasterToggle = toggle({
+          get: () => !!s.quality.get().rasterOnZoom,
+          set: (on) => {
+            const cur = s.quality.get();
+            s.quality.set(cur.quality, cur.detail, on, cur.fastLiveInk);
+          },
+        }, 'Re-render PDF pages on zoom',
           'Sharper at high zoom, but much slower. Off: the existing page image is scaled and only the visible part is sharpened.');
         body.append(choiceGrid([
-          { value: 'performance', title: 'Performance', sub: 'Quickest pages, least memory', badge: suggested === 'performance' ? 'Suggested' : '' },
-          { value: 'balanced', title: 'Balanced', sub: 'Sharp text at a normal cost', badge: suggested === 'balanced' ? 'Suggested' : '' },
-          { value: 'sharp', title: 'Sharp', sub: 'Most detail, for big screens' },
-          { value: 'ultra', title: 'Ultra', sub: 'Always crisp on zoom, highest memory' },
+          { value: 'performance', title: 'Battery / Lite', sub: '1× PDFs, lowest RAM & battery, fast 2D live ink, no zoom detail pass', badge: suggested === 'performance' ? 'Suggested' : '' },
+          { value: 'balanced', title: 'Balanced', sub: '2× PDFs, idle zoom sharpening, fast 2D live ink', badge: suggested === 'balanced' ? 'Suggested' : '' },
+          { value: 'sharp', title: 'Sharp', sub: '3× high-DPI PDFs, vector SVG live ink, keeps 1 nearby page ready' },
+          { value: 'ultra', title: 'Ultra', sub: '4× PDFs, vector live ink, re-renders on zoom, highest RAM & battery' },
         ], current, (v) => {
+          const detailOn = presetZoomDetail(v);
           const rasterOn = presetRasterOnZoom(v);
-          const detailOn = v === 'ultra' ? true : s.quality.get().detail;
-          s.quality.set(presets[v], detailOn, rasterOn);
+          const fastInkOn = presetFastLiveInk(v);
+          s.quality.set(presets[v], detailOn, rasterOn, fastInkOn);
+          const fastInkInput = fastInkToggle.querySelector('input');
           const detailInput = detailToggle.querySelector('input');
           const rasterInput = rasterToggle.querySelector('input');
+          if (fastInkInput) fastInkInput.checked = fastInkOn;
           if (detailInput) detailInput.checked = detailOn;
           if (rasterInput) rasterInput.checked = rasterOn;
         }, 2));
         if (!current) body.append(make('p', { className: 'wizard-hint', textContent: 'Now: your own settings from Display quality…. Picking a preset replaces them.' }));
-        body.append(detailToggle, rasterToggle);
+        body.append(fastInkToggle, detailToggle, rasterToggle);
       },
     },
     {
@@ -603,7 +626,7 @@ export function setupWizard(env = {}) {
 
   function open(at = '') {
     if (!dialog) build();
-    steps = all.filter((step) => step.available());
+    steps = all.filter((step) => step.available() || (at && step.id === at && step.id === 'pencil' && env.pencilShortcut?.bind));
     draft = {};
     done = false;
     const saved = at || readSetup(storage)?.step || '';

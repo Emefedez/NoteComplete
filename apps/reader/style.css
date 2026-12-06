@@ -660,8 +660,9 @@ input[type="color"]::-webkit-color-swatch {
 .navigation {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 14px;
+  gap: 6px;
+  padding: 1px 12px;
+  min-height: 28px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   font-size: 12px;
@@ -670,12 +671,12 @@ input[type="color"]::-webkit-color-swatch {
 .navigation label {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
 }
 .navigation input {
-  width: 4em;
-  padding: 2px 4px;
-  min-height: 26px;
+  width: 3.6em;
+  padding: 1px 4px;
+  min-height: 22px;
   text-align: center;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -2554,7 +2555,7 @@ details[open] > summary::after, .has-caret[aria-expanded="true"] .caret { transf
 .bar-menu > summary::after { content: none; }
 .icon-button.has-caret { width: auto; padding-inline: 5px; gap: 2px; }
 
-.navigation > button, .navigation .zoom-controls > button { min-height: 28px; padding-block: 2px; }
+.navigation > button, .navigation .zoom-controls > button { min-height: 24px; padding-block: 1px; }
 .pages-spread-toggle { flex: none; color: var(--muted); }
 .pages-spread-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .navigation .nav-exam-html { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius); background: var(--fill); color: var(--ink); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
@@ -3032,10 +3033,10 @@ mark.md-hl.md-tc, .TinyMDE .TMHighlight.TMTextColour { background: none; padding
 .toolbar.tools-icons .segmented button { padding-inline: 7px; }
 @media (min-width: 701px) { .toolbar { flex-wrap: wrap; } .toolbar .segmented { flex-wrap: nowrap; min-width: 0; } }
 @media (max-width: 700px) {
-  .navigation { min-height: 44px; }
+  .navigation { min-height: 32px; }
   .navigation .zoom-controls, .navigation .pages-dark-toggle { display: none; }
   .navigation .toolbar-actions { order: 0; width: auto; margin: 0; padding: 0 0 0 4px; border: 0; border-left: 1px solid var(--line); display: flex; gap: 0; justify-content: flex-end; overflow-x: auto; scrollbar-width: none; }
-  .navigation .toolbar-actions button { flex: none; width: 32px; min-height: 40px; padding: 6px; }
+  .navigation .toolbar-actions button { flex: none; width: 30px; min-height: 28px; padding: 3px; }
   .toolbar { padding: 3px 4px 4px; }
   .toolbar .segmented { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
   .toolbar .segmented button { flex: 1 0 52px; min-width: 52px; min-height: 48px; font-size: 11px; }
@@ -4681,7 +4682,7 @@ body.pages-dark #penHover { filter: var(--page-filter, contrast(100%)) invert(0.
 :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .opt-color .color-label input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .opt-color .color-label input::-moz-color-swatch { border: 0; border-radius: 50%; }
 :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .opt-color .choice-row[data-for="color"]::after { content: ""; width: 24px; height: 24px; }
-:is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="width"], :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="eraserSize"] { grid-template-columns: repeat(2, auto); }
+:is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="width"], :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="eraserSize"] { grid-template-columns: repeat(4, auto); }
 :is(#drawingOptions, [data-mirror-id="drawingOptions"])[data-for-tool="tape"] .choice-row[data-for="width"] { grid-template-columns: auto; }
 :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="highlightMode"], :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="shapeSnap"], :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .choice-row[data-for="tapeMode"] { grid-template-columns: repeat(4, auto); }
 :is(#drawingOptions, [data-mirror-id="drawingOptions"]) :is(#shapeOptions, [data-mirror-id="shapeOptions"]) { grid-template-columns: auto auto; align-items: stretch; gap: 4px 6px; }
@@ -6706,8 +6707,33 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 @media (any-pointer: coarse) {
   .stroke-width-stepper > button,
   :is(#selectionFields, [data-mirror-id="selectionFields"]) .stroke-width-stepper > button {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+:is(#drawingOptions, [data-mirror-id="drawingOptions"]) .stroke-width-stepper > button {
+  min-width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 5px;
+  font-size: 16px;
+}
+:is(#toolOptions, #toolOptionsMirror).inline :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .stroke-width-stepper > button {
+  min-width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+:is(#toolOptions, #toolOptionsMirror).inline :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .stroke-width-stepper output {
+  min-width: 4ch;
+  font-size: 11.5px;
+}
+@media (max-width: 700px) {
+  :is(#drawingOptions, [data-mirror-id="drawingOptions"]) .opt-color .color-label {
+    width: 24px;
+    height: 24px;
+    padding: 3px;
   }
 }
 

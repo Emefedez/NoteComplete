@@ -137,6 +137,15 @@ import { buildProjectModel, extractPrefabsFromPages, planRename } from "./projec
 import { installMotion, motion, motionScales } from "./motion.js";
 const $ = (id) => document.getElementById(id),
   ns = "http://www.w3.org/2000/svg";
+function hideBootSplash() {
+  const el = $("bootSplash");
+  if (!el || el.dataset.hiding) return;
+  el.dataset.hiding = "1";
+  el.classList.add("done");
+  setTimeout(() => { el.remove(); $("bootSplashStyle")?.remove(); }, 260);
+}
+if ($("bootSplashMsg")) $("bootSplashMsg").textContent = "Starting engine…";
+setTimeout(hideBootSplash, 10000);
 const SWATCHES = ["#1f2328", "#246bce", "#d13b2f", "#2a9d63", "#8a4fd0", "#ff9f1c", "#ffdf38", "#e3c6e6"];
 installMotion();
 enhanceSelects();
@@ -261,7 +270,7 @@ let panels = [],
   thumbnailObserver = null,
   scrollFrame = 0,
   zoom = "fit";
-let displayQuality, zoomDetail = true, zoomRaster = false;
+let displayQuality, zoomDetail = true, zoomRaster = false, fastLiveInk = true;
 lagLog.start();
 {
   const dialog = $("lagLogDialog");
@@ -366,7 +375,8 @@ function attachPageObserver() {
         else if (p.view && p.pdfMissed && !p.loading) renderPage(p, p.view);
         else if (!p.view) {
           const box = entry.boundingClientRect, root = entry.rootBounds, margin = preloadMarginPx();
-          if (!root || (box.bottom > root.top + margin && box.top < root.bottom - margin)) renderPage(p);
+          const scrollingFast = performance.now() - lastScrollAt < 90;
+          if (!scrollingFast && (!root || (box.bottom > root.top + margin && box.top < root.bottom - margin))) renderPage(p);
           else queueRender(p);
         }
       }
@@ -441,10 +451,11 @@ async function pumpRenders() {
     if (renderQueue.size) queueMicrotask(pumpRenders);
   }
 }
-const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, rasterOnZoom) => {
+const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, rasterOnZoom, fastInk) => {
   displayQuality = value;
   zoomDetail = detail;
   zoomRaster = rasterOnZoom;
+  fastLiveInk = fastInk !== false;
   if (value.contrast === 100 && value.brightness === 100) document.documentElement.style.removeProperty("--page-filter");
   else document.documentElement.style.setProperty("--page-filter", `contrast(${value.contrast}%) brightness(${value.brightness}%)`);
   if (preloadChanged) {
@@ -771,6 +782,7 @@ const engine = new Engine({
   onReady() {
     if (ready) return;
     ready = true;
+    hideBootSplash();
     $("open").disabled = $("emptyOpen").disabled = false;
     status("Ready. Everything is processed on your device.");
     openFromAddress();
@@ -779,9 +791,10 @@ const engine = new Engine({
       JSON.stringify({ type: "noteful-ready" }),
     );
   },
-  onFatal: (text) => status(text, true),
+  onFatal: (text) => { hideBootSplash(); status(text, true); },
   onError(message) {
     ready = false;
+    hideBootSplash();
     status("Engine error: " + message, true);
   },
 });
@@ -2055,18 +2068,31 @@ function updateTools(result, { light = false } = {}) {
   if (!light && Array.isArray(result?.warnings)) $("warnings").textContent = result.warnings.join(" ");
   if (!light) $("svg").disabled = !panels[page]?.pdfReady;
 }
-function setPage(index) {
-  if (index === page) return;
-  panels[page]?.el.classList.remove("active");
-  page = index;
+let pageSettleTimer = 0;
+function finishSetPage(index) {
+  const p = panels[index];
+  if (!p) return;
   markPage();
-  const p = panels[page];
-  p.el.classList.add("active");
-  $("pageNumber").value = page + 1;
   if (p.view) updateTools(p.view);
   else renderPage(p);
   updateZoom();
   notes?.pageChanged(index);
+}
+function setPage(index, { scrolling = false } = {}) {
+  if (index === page) return;
+  panels[page]?.el.classList.remove("active");
+  page = index;
+  const p = panels[page];
+  p.el.classList.add("active");
+  $("pageNumber").value = page + 1;
+  if (scrolling) {
+    clearTimeout(pageSettleTimer);
+    pageSettleTimer = setTimeout(() => { pageSettleTimer = 0; finishSetPage(page); }, SCROLL_SETTLE_MS);
+    return;
+  }
+  clearTimeout(pageSettleTimer);
+  pageSettleTimer = 0;
+  finishSetPage(index);
 }
 function jump(index, box) {
   if (!doc || !Number.isInteger(index) || index < 0 || index >= doc.pages)
@@ -2117,27 +2143,49 @@ async function scrollPause(p) {
     await new Promise((resolve) => setTimeout(resolve, Math.max(16, SCROLL_SETTLE_MS - since)));
   }
 }
+let barCompactTimer = 0;
+let pageBottomsCache = null, pageBottomsKey = "";
+function getPageBottoms() {
+  const vp = $("viewport");
+  const key = `${panels.length}:${spread}:${zoom}:${vp.clientWidth}`;
+  if (pageBottomsCache && pageBottomsKey === key) return pageBottomsCache;
+  const bottoms = new Float64Array(panels.length);
+  for (let i = 0; i < panels.length; i++) {
+    const el = panels[i].el;
+    bottoms[i] = el.offsetTop + el.offsetHeight;
+  }
+  pageBottomsCache = bottoms;
+  pageBottomsKey = key;
+  return bottoms;
+}
 $("viewport").onscroll = () => {
   lastViewportScrollAt = lastScrollAt = performance.now();
-  document.body.classList.toggle("bar-compact", barState.observe($("viewport").scrollTop));
+  const nextCompact = barState.observe($("viewport").scrollTop);
+  clearTimeout(barCompactTimer);
+  barCompactTimer = setTimeout(() => {
+    barCompactTimer = 0;
+    document.body.classList.toggle("bar-compact", nextCompact);
+    pageBottomsCache = null;
+  }, SCROLL_SETTLE_MS);
   scheduleDetail();
   scheduleSavePosition();
   cancelAnimationFrame(scrollFrame);
   scrollFrame = requestAnimationFrame(() => {
-    if (!doc) return;
-    const top = $("viewport").getBoundingClientRect().top + 80;
+    if (!doc || !panels.length) return;
+    const bottoms = getPageBottoms();
+    const top = $("viewport").scrollTop + 80;
     const rowBottom = (i) => {
-      if (spread !== 2) return panels[i].el.getBoundingClientRect().bottom;
+      if (spread !== 2) return bottoms[i];
       const start = i & ~1;
-      const a = panels[start].el.getBoundingClientRect().bottom;
-      const b = panels[start + 1]?.el.getBoundingClientRect().bottom ?? -Infinity;
+      const a = bottoms[start];
+      const b = start + 1 < bottoms.length ? bottoms[start + 1] : -Infinity;
       return Math.max(a, b);
     };
-    const here = panels[page]?.el.getBoundingClientRect();
+    const hereBottom = bottoms[page];
     if (spread === 2) {
       const prevRowStart = (page & ~1) - 2;
-      if (here && here.bottom >= top && (prevRowStart < 0 || rowBottom(prevRowStart) < top)) return;
-    } else if (here && here.bottom >= top && (page === 0 || panels[page - 1].el.getBoundingClientRect().bottom < top)) {
+      if (hereBottom >= top && (prevRowStart < 0 || rowBottom(prevRowStart) < top)) return;
+    } else if (hereBottom >= top && (page === 0 || bottoms[page - 1] < top)) {
       return;
     }
     let low = 0,
@@ -2147,7 +2195,7 @@ $("viewport").onscroll = () => {
       if (rowBottom(mid) < top) low = mid + 1;
       else high = mid;
     }
-    setPage(low);
+    setPage(low, { scrolling: true });
   });
 };
 let toolSettingsAuto = true, optionsOpen = true;
@@ -2540,6 +2588,12 @@ function cancelGesture() {
   collab?.drawn(g, true);
   if (g.tool === "grab-move") {
     g.grab.el.removeAttribute("transform");
+    if (g.movedEls) {
+      for (const [el, prev] of g.movedEls) {
+        if (prev) el.setAttribute("transform", prev);
+        else el.removeAttribute("transform");
+      }
+    }
     if (grabbed === g.grab) $("grabMenu").hidden = false;
   } else if (g.tool === "grab") {
     g.el.remove();
@@ -2749,7 +2803,8 @@ function pointerDown(e, p) {
     const start = point(e, p);
     const from = [e.clientX, e.clientY], slop = e.pointerType === "touch" ? 12 : 4;
     if (grabbed?.page === p.index && e.target === grabbed.el) {
-      gesture = { id: e.pointerId, tool: "grab-move", panel: p, start, from, slop, grab: grabbed };
+      const movedEls = grabItemElements(p, grabbed.rect).map((el) => [el, el.getAttribute("transform") || ""]);
+      gesture = { id: e.pointerId, tool: "grab-move", panel: p, start, from, slop, grab: grabbed, movedEls };
     } else {
       const el = document.createElementNS(ns, "rect");
       el.setAttribute("class", "grab-rect");
@@ -2818,8 +2873,10 @@ function pointerDown(e, p) {
     gesture.stripes.setAttribute("fill-opacity", "0.42");
     p.overlay.append(gesture.stripes);
   }
-  if (!gesture.ink && !box && !gesture.straight && (tool === "draw" || tool === "highlight" || tool === "erase")) {
+  if (fastLiveInk && !gesture.ink && !box && !gesture.straight && (tool === "draw" || tool === "highlight" || tool === "erase")) {
     gesture.live = { ...liveCanvasFor(p, gesture.rect), drawn: 0 };
+    gesture.live.canvas.style.opacity = tool === "highlight" ? "0.5" : tool === "erase" ? "0.3" : "1";
+    gesture.live.canvas.style.mixBlendMode = tool === "highlight" ? "multiply" : "";
     dot.style.display = "none";
     gesture.dotHidden = true;
   }
@@ -2874,6 +2931,8 @@ function liveCanvasFor(p, rect) {
 function clearLiveCanvas(g) {
   if (!g?.live) return;
   g.live.ctx.clearRect(0, 0, g.live.canvas.width, g.live.canvas.height);
+  g.live.canvas.style.opacity = "";
+  g.live.canvas.style.mixBlendMode = "";
   g.live = null;
 }
 function drawLiveCanvas(g) {
@@ -2885,8 +2944,8 @@ function drawLiveCanvas(g) {
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.strokeStyle = g.color;
-  ctx.globalAlpha = g.tool === "highlight" ? 0.5 : g.tool === "erase" ? 0.3 : 1;
+  ctx.strokeStyle = g.tool === "erase" ? "#ed6b55" : g.color;
+  ctx.globalAlpha = 1;
   ctx.lineWidth = Math.max(1, g.width * l.sx);
   ctx.beginPath();
   if (n === 1) {
@@ -2941,7 +3000,15 @@ function preview() {
   const g = gesture;
   if (!g || g.tool === "pan" || g.textMode) return;
   if (g.tool === "grab-move") {
-    if (g.offset) g.grab.el.setAttribute("transform", `translate(${g.offset.join(" ")})`);
+    if (g.offset) {
+      const tx = `translate(${g.offset.join(" ")})`;
+      g.grab.el.setAttribute("transform", tx);
+      if (g.movedEls) {
+        for (const [el, prev] of g.movedEls) {
+          el.setAttribute("transform", prev ? `${tx} ${prev}` : tx);
+        }
+      }
+    }
     return;
   }
   if (g.tool === "grab") {
@@ -7337,6 +7404,26 @@ $("grabCopyImage").onclick = async () => {
     status(text ? `Screenshot ${size} and its text copied. Paste it anywhere.` : `Screenshot ${size} copied to the clipboard.`);
   } catch (error) { status(error.message, true); }
 };
+function grabItemElements(p, rect) {
+  if (!p?.render || !p.el) return [];
+  const [gx, gy, gw, gh] = rect;
+  const pr = p.el.getBoundingClientRect();
+  if (!pr.width || !pr.height) return [];
+  const sx = p.size[0] / pr.width, sy = p.size[1] / pr.height;
+  const seen = new Set(), out = [];
+  for (const el of p.render.querySelectorAll("[data-item]")) {
+    const id = el.getAttribute("data-item");
+    if (!id || seen.has(id) || el.parentElement?.closest("[data-item]")) continue;
+    const er = el.getBoundingClientRect();
+    if (!er.width && !er.height) continue;
+    const bx = (er.left - pr.left) * sx, by = (er.top - pr.top) * sy, bw = er.width * sx, bh = er.height * sy;
+    if (Math.min(gx + gw, bx + bw) - Math.max(gx, bx) >= 0 && Math.min(gy + gh, by + bh) - Math.max(gy, by) >= 0) {
+      seen.add(id);
+      out.push(el);
+    }
+  }
+  return out;
+}
 async function findItemsInGrab(p, rect) {
   if (!p?.render || !p.el) return [];
   const [gx, gy, gw, gh] = rect;
@@ -8609,7 +8696,7 @@ $("uiReset").onclick = () => applyUiSize(0);
           return webUiZoom;
         },
       },
-      quality: { get: () => quality.get(), set: (value, detail, raster) => quality.set(value, detail, raster) },
+      quality: { get: () => quality.get(), set: (value, detail, raster, fastInk) => quality.set(value, detail, raster, fastInk) },
       markdownRate: { get: () => textView.previewRate, set: (rate) => textView.setPreviewRate(rate), choices: MARKDOWN_PREVIEW_RATES },
       markdownTurbo: { get: () => textView.turbo, set: (on) => textView.setTurbo(on) },
       pressure: { get: () => pressureOn(), set: (on) => { $("pressure").value = on ? "on" : "off"; $("pressure").dispatchEvent(new Event("change")); } },
@@ -8626,6 +8713,8 @@ $("uiReset").onclick = () => applyUiSize(0);
     },
   });
   $("setupWizardOpen").onclick = () => { closeMenus(); wizard.open(); };
+  if ($("pencilShortcutWizardOpen")) $("pencilShortcutWizardOpen").onclick = () => { closeMenus(); wizard.open("pencil"); };
+  if ($("pencilShortcutOpenWizard")) $("pencilShortcutOpenWizard").onclick = () => { $("pencilShortcutDialog")?.close(); wizard.open("pencil"); };
   setOpenSetupModules(() => { closeMenus(); wizard.open("modules"); });
   window.notecompleteWindows?.onSetupWizard?.(() => wizard.open());
   async function openEuroOfficeLauncher() {

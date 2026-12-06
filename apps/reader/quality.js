@@ -1,10 +1,31 @@
+function makePreset(values, flags) {
+  const obj = { ...values };
+  for (const [k, v] of Object.entries(flags)) {
+    Object.defineProperty(obj, k, { value: v, enumerable: false });
+  }
+  return obj;
+}
 export const presets = {
-  performance: { scale: 1, megapixels: 4, contrast: 100, brightness: 100, preloadPages: 1, keptPages: 0 },
-  balanced: { scale: 2, megapixels: 12, contrast: 100, brightness: 100, preloadPages: 2, keptPages: 0 },
-  sharp: { scale: 3, megapixels: 20, contrast: 105, brightness: 100, preloadPages: 4, keptPages: 0 },
-  ultra: { scale: 4, megapixels: 48, contrast: 105, brightness: 100, preloadPages: 4, keptPages: 2 },
+  performance: makePreset(
+    { scale: 1, megapixels: 4, contrast: 100, brightness: 100, preloadPages: 1, keptPages: 0 },
+    { zoomDetail: false, rasterOnZoom: false, fastLiveInk: true },
+  ),
+  balanced: makePreset(
+    { scale: 2, megapixels: 10, contrast: 100, brightness: 100, preloadPages: 2, keptPages: 0 },
+    { zoomDetail: true, rasterOnZoom: false, fastLiveInk: true },
+  ),
+  sharp: makePreset(
+    { scale: 3, megapixels: 18, contrast: 104, brightness: 100, preloadPages: 3, keptPages: 1 },
+    { zoomDetail: true, rasterOnZoom: false, fastLiveInk: false },
+  ),
+  ultra: makePreset(
+    { scale: 4, megapixels: 36, contrast: 105, brightness: 100, preloadPages: 4, keptPages: 2 },
+    { zoomDetail: true, rasterOnZoom: true, fastLiveInk: false },
+  ),
 };
-export const presetRasterOnZoom = (name) => name === "ultra";
+export const presetZoomDetail = (name) => presets[name]?.zoomDetail ?? true;
+export const presetRasterOnZoom = (name) => presets[name]?.rasterOnZoom ?? false;
+export const presetFastLiveInk = (name) => presets[name]?.fastLiveInk ?? true;
 export function normalizeQuality(value = {}) {
   const limits = {
     scale: [1, 4],
@@ -31,6 +52,7 @@ export function loadQuality() {
 }
 const detailKey = "notecomplete-zoom-detail-v1";
 const rasterKey = "notecomplete-pdf-raster-zoom-v1";
+const fastInkKey = "notecomplete-fast-live-ink-v1";
 export function rasterOnZoomFrom(stored) {
   return stored === true || stored === "1";
 }
@@ -45,10 +67,18 @@ export function loadZoomDetail() {
   try { return zoomDetailFrom(localStorage.getItem(detailKey)); }
   catch { return true; }
 }
+export function fastLiveInkFrom(stored) {
+  return stored === null || stored === undefined || stored === true || stored === "1";
+}
+export function loadFastLiveInk() {
+  try { return fastLiveInkFrom(localStorage.getItem(fastInkKey)); }
+  catch { return true; }
+}
 export function qualitySettings(onApply) {
   const dialog = document.getElementById("qualityDialog");
   const form = dialog.querySelector("form");
-  let current = loadQuality(), detail = loadZoomDetail(), rasterOnZoom = loadRasterOnZoom();
+  const fastInkEl = () => form.elements.fastLiveInk || dialog.querySelector("#qualityFastInk") || document.getElementById("qualityFastInk");
+  let current = loadQuality(), detail = loadZoomDetail(), rasterOnZoom = loadRasterOnZoom(), fastLiveInk = loadFastLiveInk();
   const read = () => normalizeQuality(Object.fromEntries(Object.keys(current).map(key => [key, Number(form.elements[key]?.value)])));
   function formatValue(key, n) {
     if (key === "scale") return `${n}×`;
@@ -72,45 +102,66 @@ export function qualitySettings(onApply) {
     for (const button of dialog.querySelectorAll("[data-preset]")) button.setAttribute("aria-pressed", String(JSON.stringify(value) === JSON.stringify(presets[button.dataset.preset])));
     dialog.querySelector(".quality-sample").style.filter = `contrast(${value.contrast}%) brightness(${value.brightness}%)`;
   }
-  document.getElementById("qualityOpen").onclick = () => { fill(current); form.elements.zoomDetail.checked = detail; if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = rasterOnZoom; dialog.showModal(); };
+  document.getElementById("qualityOpen").onclick = () => {
+    fill(current);
+    form.elements.zoomDetail.checked = detail;
+    if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = rasterOnZoom;
+    const fastInk = fastInkEl();
+    if (fastInk) fastInk.checked = fastLiveInk;
+    dialog.showModal();
+  };
   dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
   const resetBtn = dialog.querySelector("[data-reset]");
   if (resetBtn) {
     resetBtn.onclick = () => {
       fill(presets.balanced);
-      form.elements.zoomDetail.checked = true;
-      if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = false;
+      form.elements.zoomDetail.checked = presetZoomDetail("balanced");
+      if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = presetRasterOnZoom("balanced");
+      const fastInk = fastInkEl();
+      if (fastInk) fastInk.checked = presetFastLiveInk("balanced");
     };
   }
   for (const button of dialog.querySelectorAll("[data-preset]")) button.onclick = () => {
     const name = button.dataset.preset;
     fill(presets[name]);
+    if (form.elements.zoomDetail) form.elements.zoomDetail.checked = presetZoomDetail(name);
     if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = presetRasterOnZoom(name);
-    if (name === "ultra" && form.elements.zoomDetail) form.elements.zoomDetail.checked = true;
+    const fastInk = fastInkEl();
+    if (fastInk) fastInk.checked = presetFastLiveInk(name);
   };
   form.oninput = update;
-  function save(next, nextDetail, nextRaster = rasterOnZoom) {
+  function save(next, nextDetail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk) {
     const rasterOn = nextRaster === true;
+    const fastInkOn = nextFastInk !== false;
     const rasterChanged = next.scale !== current.scale || next.megapixels !== current.megapixels || nextDetail !== detail || rasterOn !== rasterOnZoom;
     const preloadChanged = next.preloadPages !== current.preloadPages || next.keptPages !== current.keptPages;
     current = next;
     detail = nextDetail;
     rasterOnZoom = rasterOn;
+    fastLiveInk = fastInkOn;
     try {
       localStorage.setItem(storageKey, JSON.stringify(current));
       localStorage.setItem(detailKey, detail ? "1" : "0");
       localStorage.setItem(rasterKey, rasterOnZoom ? "1" : "0");
+      localStorage.setItem(fastInkKey, fastLiveInk ? "1" : "0");
     } catch {   }
-    onApply(current, rasterChanged, detail, preloadChanged, rasterOnZoom);
+    onApply(current, rasterChanged, detail, preloadChanged, rasterOnZoom, fastLiveInk);
   }
   form.onsubmit = event => {
     event.preventDefault();
-    save(read(), form.elements.zoomDetail.checked, form.elements.rasterOnZoom?.checked ?? rasterOnZoom);
+    const fastInk = fastInkEl();
+    save(
+      read(),
+      form.elements.zoomDetail.checked,
+      form.elements.rasterOnZoom?.checked ?? rasterOnZoom,
+      fastInk ? fastInk.checked : fastLiveInk,
+    );
     dialog.close();
   };
-  onApply(current, false, detail, false, rasterOnZoom);
+  onApply(current, false, detail, false, rasterOnZoom, fastLiveInk);
   return {
-    get: () => ({ quality: { ...current }, detail, rasterOnZoom }),
-    set: (next, nextDetail = detail, nextRaster = rasterOnZoom) => save(normalizeQuality(next), nextDetail === true, nextRaster),
+    get: () => ({ quality: { ...current }, detail, rasterOnZoom, fastLiveInk }),
+    set: (next, nextDetail = detail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk) =>
+      save(normalizeQuality(next), nextDetail === true, nextRaster, nextFastInk),
   };
 }

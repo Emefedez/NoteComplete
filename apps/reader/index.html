@@ -21,6 +21,20 @@
     name="apple-mobile-web-app-title"
     content="NoteComplete"
   /><link rel="stylesheet" href="./style.css" /><link rel="stylesheet" href="./setup-wizard.css" /><link rel="stylesheet" href="./motion.css" /><link rel="stylesheet" href="./model-explorer.css" />
+  <style id="bootSplashStyle">
+    #bootSplash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f5f5f7;color:#1d1d1f;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;transition:opacity .22s ease}
+    @media (prefers-color-scheme:dark){#bootSplash{background:#141518;color:#f1f3f5}}
+    #bootSplash.done{opacity:0;pointer-events:none}
+    #bootSplash .boot-logo{width:54px;height:54px;border-radius:14px;background:#087bff;display:grid;place-items:center;box-shadow:0 8px 24px rgba(8,123,255,.28)}
+    #bootSplash .boot-spin{width:24px;height:24px;border:2.5px solid rgba(8,123,255,.22);border-top-color:#087bff;border-radius:50%;animation:ncBootSpin .75s linear infinite}
+    #bootSplash .boot-msg{font-size:13px;opacity:.72;letter-spacing:.01em}
+    @keyframes ncBootSpin{to{transform:rotate(360deg)}}
+  </style>
+  <div id="bootSplash" role="status" aria-live="polite" aria-label="Loading NoteComplete">
+    <div class="boot-logo" aria-hidden="true"><svg viewBox="0 0 192 192" width="54" height="54"><rect width="192" height="192" rx="42" fill="#087bff"/><path d="M54 138V54h15l54 64V54h15v84h-15L69 74v64z" fill="#fff"/></svg></div>
+    <div class="boot-spin" aria-hidden="true"></div>
+    <div id="bootSplashMsg" class="boot-msg">Loading NoteComplete…</div>
+  </div>
   <header class="chrome command-bar" id="commandBar">
     <button id="homeButton" class="bar-icon" data-icon="home" aria-label="Home" title="Home: recent notes and cloud storage"></button>
     <button id="tabCount" class="tab-count" type="button" aria-haspopup="menu" aria-expanded="false" title="Open tabs" hidden>1</button>
@@ -198,6 +212,7 @@
           <button data-proxy="paletteOpen" data-icon="search">Search commands<kbd>Ctrl Shift P</kbd></button>
           <button id="shortcutsOpen" data-icon="keyboard">Keyboard shortcuts…</button>
           <button id="setupWizardOpen" data-icon="settings" data-palette="Setup wizard… (look, performance, writing, AI, modules)" title="The first-run setup again: theme, performance, pen, AI and optional modules (Math &amp; R, Office, Chinese, AI tools)">Setup wizard…</button>
+          <button id="pencilShortcutWizardOpen" data-icon="draw" data-palette="Apple Pencil Shortcut wizard…" title="Guided setup for the Apple Pencil Pro squeeze / double-tap quick menu shortcut">Apple Pencil Shortcut wizard…</button>
           <hr />
           <button id="installApp" data-icon="import" data-palette="Add this site as an app…" title="Install NoteComplete from this site: it opens from your Home Screen or app list, offline">Add this site as an app…</button>
           <button id="agentsOpen" data-icon="share" data-palette="Connect AI tools to your notes…" title="Let Claude Code, Codex, Antigravity or OpenCode read and write your notes" hidden>Connect AI tools…</button>
@@ -1368,7 +1383,7 @@
     <h2 id="qualityTitle">Display quality</h2>
     <p class="muted">Choose a preset or adjust it for your screen.</p>
     <div class="quality-presets" role="group" aria-label="Quality presets">
-      <button type="button" data-preset="performance">Performance</button>
+      <button type="button" data-preset="performance">Battery / Lite</button>
       <button type="button" data-preset="balanced">Balanced</button>
       <button type="button" data-preset="sharp">Sharp</button>
       <button type="button" data-preset="ultra">Ultra</button>
@@ -1381,6 +1396,7 @@
     <label>Page brightness <output data-value="brightness"></output><input name="brightness" aria-label="Page brightness" type="range" min="75" max="125" step="5"></label>
     <label class="quality-check"><input name="zoomDetail" type="checkbox"> <span><strong>Fast zoom sharpening</strong> <span class="muted">Zoomed PDF pages sharpen in a fraction of the time by drawing only what is on screen, and keep sharpening while you pan. Areas just scrolled into view stay soft for a moment.</span></span></label>
     <label class="quality-check"><input name="rasterOnZoom" type="checkbox"> <span><strong>Re-render PDF pages on zoom</strong> <span class="muted">Redraws each PDF page at the new resolution when zooming (and when the interface size changes). Off by default: the existing raster is scaled and only the visible part is sharpened, which is much faster.</span></span></label>
+    <label class="quality-check"><input name="fastLiveInk" type="checkbox"> <span><strong>Fast 2D canvas live ink</strong> <span class="muted">Draws in-progress pen, highlighter and eraser strokes on a lightweight 2D canvas while writing (much smoother on tablets and large pages). Turn off for full vector SVG live preview.</span></span></label>
     <div class="quality-sample"><strong>Reading preview</strong><p>Clear text, <span>soft pencil</span> and <mark>highlighted notes</mark>.</p></div>
     <p class="muted">Higher resolution, more preloaded pages and more recent pages kept ready use more memory (a page with much ink kept ready takes a few MB and is drawn a little sooner when you go back to it; off by default). Changes apply when saved. Contrast and brightness affect the reader only; original files and exports keep their colors.</p>
     <div class="quality-actions"><button type="button" data-reset>Reset to default</button><span class="spacer"></span><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Apply</button></div>
@@ -2078,6 +2094,7 @@
     <button id="pencilShortcutToggle" type="button" class="primary">Connect this tab</button>
     <button id="pencilShortcutCopy" type="button" hidden>Copy URL</button>
     <button id="pencilShortcutTemplate" type="button" title="Download a workflow source file to sign with Shortcuts on macOS" hidden>Download for Mac signing</button>
+    <button id="pencilShortcutOpenWizard" type="button" title="Open the step-by-step Apple Pencil Shortcut setup wizard">Open Shortcut Wizard…</button>
     <button id="pencilShortcutClose" type="button">Done</button>
   </div>
 </dialog>

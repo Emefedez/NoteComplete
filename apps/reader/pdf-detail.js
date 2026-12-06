@@ -1,8 +1,8 @@
 import { backgroundPlacement, rasterTarget } from "./pdf-background.js";
 
 export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
-  const DETAIL_PAUSE_MS = 90, DETAIL_PAN_MS = 350, DETAIL_MARGIN = 0.15;
-  let detailTimer = 0, detailDue = 0, detailBusy = false, detailAgain = false;
+  const DETAIL_PAUSE_MS = 120, DETAIL_MARGIN = 0.15;
+  let detailTimer = 0, detailBusy = false, detailAgain = false, detailToken = 0;
   const rasterWidthFor = (width, viewportWidth) =>
     (app.zoomDetail && !app.zoomRaster ? Math.min(width, Math.max(1, viewportWidth ?? $("viewport").clientWidth)) : width);
   const ZOOM_DETAIL_PAUSE_MS = 220;
@@ -11,23 +11,27 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     if (!app.zoomDetail || !app.doc) return;
     const now = performance.now();
     if (pause > DETAIL_PAUSE_MS) zoomHoldUntil = now + pause;
-    detailDue ||= now + DETAIL_PAN_MS;
+    detailToken++;
     clearTimeout(detailTimer);
-    detailTimer = setTimeout(drawDetail, Math.max(0, Math.min(pause, detailDue - now), zoomHoldUntil - now));
+    detailTimer = setTimeout(drawDetail, Math.max(0, pause, zoomHoldUntil - now));
   }
   async function drawDetail() {
-    detailDue = 0;
     if (detailBusy) { detailAgain = true; return; }
     detailBusy = true;
+    const token = detailToken;
     try {
       const middle = $("viewport").getBoundingClientRect(), y = (middle.top + middle.bottom) / 2;
-      const order = app.panels.filter((p) => p.near).sort((a, b) => {
-        const ra = a.el.getBoundingClientRect(), rb = b.el.getBoundingClientRect();
-        return Math.abs((ra.top + ra.bottom) / 2 - y) - Math.abs((rb.top + rb.bottom) / 2 - y);
-      });
-      for (const p of app.panels) if (!p.near) dropDetail(p);
-      for (const p of order) {
-        if (app.pinch || !app.zoomDetail) break;
+      const near = [];
+      const far = [];
+      for (const p of app.panels) {
+        if (!p.near) { far.push(p); continue; }
+        const r = p.el.getBoundingClientRect();
+        near.push({ panel: p, dist: Math.abs((r.top + r.bottom) / 2 - y) });
+      }
+      for (const p of far) dropDetail(p);
+      near.sort((a, b) => a.dist - b.dist);
+      for (const { panel: p } of near) {
+        if (token !== detailToken || app.pinch || !app.zoomDetail) break;
         await drawPageDetail(p).catch(() => {   });
       }
     } finally {

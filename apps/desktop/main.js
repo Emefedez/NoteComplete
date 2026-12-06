@@ -895,7 +895,24 @@ app.whenReady().then(async () => {
     const rt = await ensureAgentRuntime(opts);
     if (!agentBridge) {
       const { startAgentBridgeServer } = await import('../../agent-runtime/api/bridge-server.js');
-      agentBridge = await startAgentBridgeServer({ runtime: rt, port: Number(opts?.port) || 41239 });
+      agentBridge = await startAgentBridgeServer({
+        runtime: rt,
+        port: Number(opts?.port) || 41239,
+        onCodeRun: async ({ language, source } = {}) => {
+          const output = await runCode(language, source, rBridge);
+          return { ok: true, output: output ?? '' };
+        },
+        onRStatus: () => rBridge.status(),
+        onREval: (req = {}) => {
+          if (req?.figure || req?.mode === 'figure' || req?.width || req?.height) {
+            return rBridge.evalFigure(req);
+          }
+          return rBridge.evalCode(req);
+        },
+        onOfficeStatus: () => officeBridge.status(),
+        onOfficeTemplate: ({ ext = 'docx', lang = 'es-ES' } = {}) => officeBridge.blankTemplate(ext, lang),
+        onOfficeConvert: typeof officeBridge.convert === 'function' ? (req) => officeBridge.convert(req) : null,
+      });
     }
     const pairCode = agentBridge.pairing.currentCode() || agentBridge.pairing.createPairingCode();
     return {

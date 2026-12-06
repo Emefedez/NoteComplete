@@ -110,6 +110,84 @@ test('Agent Bridge HTTP server supports pairing, environment, providers, session
 
     const bt = await (await fetch(`${bridge.origin}/bluetooth/descriptor`, { headers })).json();
     assert.equal(bt.bridgeId, bridge.bridgeId);
+
+    const noCode = await fetch(`${bridge.origin}/code/run`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ language: 'python', source: 'print(1)' }),
+    });
+    assert.equal(noCode.status, 501);
+  } finally {
+    await bridge.stop();
+  }
+});
+
+test('Agent Bridge capability routes and RemoteAgentRuntime capability bridges work end-to-end without clobbering native Electron preload', async () => {
+  const { RemoteAgentRuntime, installRemoteCapabilityBridges } = await import('../../apps/reader/agent-bridge-client.js');
+  const runtime = new MockAgentRuntime();
+  const bridge = await startAgentBridgeServer({
+    runtime,
+    host: '127.0.0.1',
+    port: 0,
+    allowLocalhostWithoutToken: true,
+    onCodeRun: async ({ language, source }) => ({ ok: true, output: `[${language}] ${source.trim()}` }),
+    onRStatus: async () => ({ rAvailable: true, rVersion: '4.4.2' }),
+    onREval: async (req) => ({ ok: true, mode: req.mode || 'code', stdout: `eval:${req.rCode}`, svg: req.figure ? '<svg/>' : undefined }),
+    onOfficeStatus: async () => ({ installed: true, state: 'installed', version: '9.3.8' }),
+    onOfficeTemplate: async ({ ext }) => ({ bytes: new Uint8Array([80, 75, 3, 4]), name: `Untitled.${ext}` }),
+    onOfficeConvert: async (req) => ({ ok: true, target: req.to || 'pdf', bytesBase64: 'JVBERi0=' }),
+  });
+  const mem = new Map();
+  const store = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  try {
+    const health = await (await fetch(`${bridge.origin}/health`)).json();
+    assert.deepEqual(health.capabilities, { agents: true, code: true, r: true, office: true });
+
+    const remote = new RemoteAgentRuntime({ store });
+    await remote.connectLocalCompanion(bridge.origin);
+
+    const codeRes = await remote.runCode('python', 'print(42)');
+    assert.equal(codeRes.output, '[python] print(42)');
+    assert.equal((await remote.rStatus()).rVersion, '4.4.2');
+    assert.equal((await remote.rEval({ rCode: '1+1' })).stdout, 'eval:1+1');
+    assert.equal((await remote.officeStatus()).version, '9.3.8');
+    const tplRaw = await remote.officeTemplate('docx');
+    assert.equal(tplRaw.name, 'Untitled.docx');
+    assert.equal((await remote.officeConvert({ to: 'pdf' })).target, 'pdf');
+
+    // Native preload protection: notecompleteCode is pre-populated as native Electron preload
+    const nativeCode = { run: async () => 'native-electron' };
+    const fakeWin = { notecompleteCode: nativeCode };
+    const res = installRemoteCapabilityBridges(remote, fakeWin);
+    assert.deepEqual(res, { installed: true, code: false, rBridge: true, office: true });
+    assert.equal(fakeWin.notecompleteCode, nativeCode);
+    assert.equal(await fakeWin.notecompleteCode.run('python', 'x'), 'native-electron');
+
+    // Remote shims installed for R and Euro-Office
+    assert.equal((await fakeWin.notecompleteRBridge.status()).rVersion, '4.4.2');
+    assert.equal((await fakeWin.notecompleteRBridge.evalFigure({ rCode: 'plot(1)' })).svg, '<svg/>');
+    assert.equal((await fakeWin.notecompleteOffice.status()).installed, true);
+    const tpl = await fakeWin.notecompleteOffice.blankTemplate('pptx');
+    assert.equal(tpl.name, 'Untitled.pptx');
+    assert.deepEqual([...tpl.bytes], [80, 75, 3, 4]);
+    assert.equal((await fakeWin.notecompleteOffice.convert({ to: 'pdf' })).ok, true);
+
+    // Clean target gets all three shims
+    const cleanWin = {};
+    const resAll = installRemoteCapabilityBridges(remote, cleanWin);
+    assert.deepEqual(resAll, { installed: true, code: true, rBridge: true, office: true });
+    assert.equal(await cleanWin.notecompleteCode.run('python', 'print(7)'), '[python] print(7)');
+
+    // Disconnect removes remote shims cleanly without touching native globals
+    remote.disconnect();
+    installRemoteCapabilityBridges(remote, fakeWin);
+    assert.equal(fakeWin.notecompleteCode, nativeCode);
+    assert.equal(fakeWin.notecompleteRBridge, undefined);
+    assert.equal(fakeWin.notecompleteOffice, undefined);
   } finally {
     await bridge.stop();
   }

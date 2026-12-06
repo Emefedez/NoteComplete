@@ -24,6 +24,7 @@ export class RemoteAgentRuntime {
     this.config = loadConfig(store);
     this.activeSessions = new Map();
     this.listeners = new Set();
+    if (this.connected) installRemoteCapabilityBridges(this);
   }
 
   get connected() {
@@ -80,6 +81,7 @@ export class RemoteAgentRuntime {
       pairedAt: new Date().toISOString(),
     };
     saveConfig(this.config, this.store);
+    installRemoteCapabilityBridges(this);
     this.#notify();
     return this.environment();
   }
@@ -97,6 +99,7 @@ export class RemoteAgentRuntime {
       pairedAt: new Date().toISOString(),
     };
     saveConfig(this.config, this.store);
+    installRemoteCapabilityBridges(this);
     this.#notify();
     return this.environment();
   }
@@ -127,6 +130,7 @@ export class RemoteAgentRuntime {
   disconnect() {
     this.config = null;
     saveConfig(null, this.store);
+    uninstallRemoteCapabilityBridges();
     this.#notify();
   }
 
@@ -209,6 +213,123 @@ export class RemoteAgentRuntime {
     const id = this.activeSessions.get(tag || 'default');
     if (id) this.stopSession(id).catch(() => {});
   }
+
+  async runCode(language, source) {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/code/run', {
+      method: 'POST',
+      timeoutMs: 60000,
+      body: { language, source },
+    });
+  }
+
+  async rStatus() {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/r/status', { timeoutMs: 8000 });
+  }
+
+  async rEval(req = {}) {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/r/eval', {
+      method: 'POST',
+      timeoutMs: 35000,
+      body: req || {},
+    });
+  }
+
+  async officeStatus() {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/office/status', { timeoutMs: 8000 });
+  }
+
+  async officeTemplate(ext = 'docx', lang = '') {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    const params = new URLSearchParams({ ext: String(ext || 'docx') });
+    if (lang) params.set('lang', String(lang));
+    return this.#fetchJson(`/office/template?${params.toString()}`, { timeoutMs: 15000 });
+  }
+
+  async officeConvert(req = {}) {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/office/convert', {
+      method: 'POST',
+      timeoutMs: 60000,
+      body: req || {},
+    });
+  }
+}
+
+function decodeBase64Bytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function capabilityTarget() {
+  return typeof window !== 'undefined' ? window : globalThis;
+}
+
+function uninstallRemoteCapabilityBridges(target = capabilityTarget()) {
+  if (!target) return;
+  for (const key of ['notecompleteCode', 'notecompleteRBridge', 'notecompleteOffice']) {
+    if (target[key]?.__remoteBridge) {
+      try { delete target[key]; } catch { target[key] = undefined; }
+    }
+  }
+}
+
+export function installRemoteCapabilityBridges(runtime, target = capabilityTarget()) {
+  if (!target || !runtime) return { installed: false, code: false, rBridge: false, office: false };
+  if (!runtime.connected) {
+    uninstallRemoteCapabilityBridges(target);
+    return { installed: false, code: false, rBridge: false, office: false };
+  }
+
+  const installed = { installed: true, code: false, rBridge: false, office: false };
+
+  if (!target.notecompleteCode || target.notecompleteCode.__remoteBridge) {
+    target.notecompleteCode = {
+      __remoteBridge: true,
+      async run(language, source) {
+        const res = await runtime.runCode(language, source);
+        if (typeof res === 'string') return res;
+        if (res == null) return null;
+        return res.output ?? [res.stdout, res.stderr].filter(Boolean).join('\n');
+      },
+    };
+    installed.code = true;
+  }
+
+  if (!target.notecompleteRBridge || target.notecompleteRBridge.__remoteBridge) {
+    target.notecompleteRBridge = {
+      __remoteBridge: true,
+      status: () => runtime.rStatus(),
+      evalFigure: (request = {}) => runtime.rEval({ ...(request || {}), mode: 'figure', figure: true }),
+      evalCode: (request = {}) => runtime.rEval({ ...(request || {}), mode: 'code' }),
+      openInStudio: async () => ({ ok: false, error: 'R Commander Studio opens on the host device.' }),
+    };
+    installed.rBridge = true;
+  }
+
+  if (!target.notecompleteOffice || target.notecompleteOffice.__remoteBridge) {
+    target.notecompleteOffice = {
+      __remoteBridge: true,
+      status: () => runtime.officeStatus(),
+      async blankTemplate(ext = 'docx', lang = 'es-ES') {
+        const res = await runtime.officeTemplate(ext, lang);
+        if (res?.bytes instanceof Uint8Array) return res;
+        if (typeof res?.bytesBase64 === 'string') {
+          return { bytes: decodeBase64Bytes(res.bytesBase64), name: res.name || `Untitled.${ext}` };
+        }
+        return res;
+      },
+      convert: (request = {}) => runtime.officeConvert(request),
+    };
+    installed.office = true;
+  }
+
+  return installed;
 }
 
 let singleton = null;

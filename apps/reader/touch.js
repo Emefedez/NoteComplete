@@ -100,14 +100,49 @@ const fingers = (list) => [...list].filter((t) => t.touchType !== 'stylus');
 export function touchGestures({ viewport, pinchBy, cancelGesture, undo, redo, fling = () => {}, stop = () => {}, menu = () => {}, penBusy = () => false, blockSinglePan = () => false, enabled = () => true, settings }) {
   const g = new TouchGesture(settings);
   let holdTimer = 0, firstAt = 0;
+  let panDx = 0, panDy = 0, panRaf = 0;
+  const flushPan = () => {
+    if (panRaf) {
+      globalThis.cancelAnimationFrame?.(panRaf);
+      panRaf = 0;
+    }
+    if (panDx || panDy) {
+      viewport.scrollLeft -= panDx;
+      viewport.scrollTop -= panDy;
+      panDx = 0;
+      panDy = 0;
+    }
+  };
+  const cancelPan = () => {
+    if (panRaf) {
+      globalThis.cancelAnimationFrame?.(panRaf);
+      panRaf = 0;
+    }
+    panDx = 0;
+    panDy = 0;
+  };
+  const queuePan = (dx, dy) => {
+    panDx += dx;
+    panDy += dy;
+    if (typeof globalThis.requestAnimationFrame !== 'function') {
+      flushPan();
+      return;
+    }
+    if (!panRaf) {
+      panRaf = globalThis.requestAnimationFrame(() => {
+        panRaf = 0;
+        flushPan();
+      });
+    }
+  };
   const apply = (actions) => {
     for (const a of actions) {
       if (a.type === 'cancel') cancelGesture();
       else if (a.type === 'zoom') pinchBy(a.x, a.y, a.step);
-      else if (a.type === 'pan') { viewport.scrollLeft -= a.dx; viewport.scrollTop -= a.dy; }
+      else if (a.type === 'pan') queuePan(a.dx, a.dy);
       else if (a.type === 'undo') undo();
       else if (a.type === 'redo') redo();
-      else if (a.type === 'fling') fling(a.vx, a.vy);
+      else if (a.type === 'fling') { flushPan(); fling(a.vx, a.vy); }
       else if (a.type === 'menu') menu(a.x, a.y);
     }
   };
@@ -121,6 +156,7 @@ export function touchGestures({ viewport, pinchBy, cancelGesture, undo, redo, fl
     if (touches.length > 1 || blockSinglePan() || touches.some(isPalm)) e.preventDefault();
     if (penBusy() || !deliberate(touches, 0)) { cancel(); return; }
     if (touches.length === changed.length) {
+      cancelPan();
       g.reset();
       firstAt = e.timeStamp;
     }
@@ -141,10 +177,11 @@ export function touchGestures({ viewport, pinchBy, cancelGesture, undo, redo, fl
   };
   const end = (e) => {
     clearTimeout(holdTimer);
+    flushPan();
     if (penBusy()) g.reset();
     if (g.active) apply(g.end(fingers(e.touches), e.timeStamp));
   };
-  const cancel = () => { clearTimeout(holdTimer); g.reset(); };
+  const cancel = () => { clearTimeout(holdTimer); cancelPan(); g.reset(); };
   const heard = new WeakSet(), handled = new WeakSet();
   const once = (fn) => (e) => { if (handled.has(e)) return; handled.add(e); fn(e); };
   const onMove = once(move), onEnd = once(end), onCancel = once(cancel);

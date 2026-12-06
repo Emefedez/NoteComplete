@@ -67,6 +67,12 @@ export async function startAgentBridgeServer({
   allowLocalhostWithoutToken = true,
   tailscaleUrl = null,
   wifiDirect = null,
+  onCodeRun = null,
+  onRStatus = null,
+  onREval = null,
+  onOfficeStatus = null,
+  onOfficeTemplate = null,
+  onOfficeConvert = null,
 } = {}) {
   if (!runtime) throw Error('Agent bridge requires a runtime instance.');
   const bridgeId = `nc-bridge-${crypto.randomBytes(4).toString('hex')}`;
@@ -111,7 +117,18 @@ export async function startAgentBridgeServer({
 
     try {
       if (req.method === 'GET' && pathname === '/health') {
-        return sendJson(res, 200, { ok: true, protocol: PROTOCOL_VERSION, bridgeId, runtime: runtime.kind });
+        return sendJson(res, 200, {
+          ok: true,
+          protocol: PROTOCOL_VERSION,
+          bridgeId,
+          runtime: runtime.kind,
+          capabilities: {
+            agents: true,
+            code: typeof onCodeRun === 'function',
+            r: typeof onRStatus === 'function' || typeof onREval === 'function',
+            office: typeof onOfficeStatus === 'function' || typeof onOfficeTemplate === 'function' || typeof onOfficeConvert === 'function',
+          },
+        });
       }
 
       if (req.method === 'POST' && pathname === '/pair') {
@@ -256,6 +273,67 @@ export async function startAgentBridgeServer({
         if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
         if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
         return sendJson(res, 200, { ok: pairing.revoke(decodeURIComponent(devMatch[1])) });
+      }
+
+      if (req.method === 'POST' && pathname === '/code/run') {
+        const check = auth(req, PERMISSIONS.EXEC);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
+        if (typeof onCodeRun !== 'function') return sendJson(res, 501, { error: 'Code Runner is not available on this bridge.' });
+        const body = await readJson(req);
+        const out = await onCodeRun(body);
+        if (typeof out === 'string') return sendJson(res, 200, { ok: true, output: out });
+        return sendJson(res, 200, out && typeof out === 'object' ? out : { ok: true, output: '' });
+      }
+
+      if (req.method === 'GET' && pathname === '/r/status') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (typeof onRStatus !== 'function') return sendJson(res, 501, { error: 'R Bridge is not available on this bridge.' });
+        return sendJson(res, 200, await onRStatus());
+      }
+
+      if (req.method === 'POST' && pathname === '/r/eval') {
+        const check = auth(req, PERMISSIONS.EXEC);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
+        if (typeof onREval !== 'function') return sendJson(res, 501, { error: 'R evaluation is not available on this bridge.' });
+        const body = await readJson(req);
+        return sendJson(res, 200, await onREval(body));
+      }
+
+      if (req.method === 'GET' && pathname === '/office/status') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (typeof onOfficeStatus !== 'function') return sendJson(res, 501, { error: 'Euro-Office is not available on this bridge.' });
+        return sendJson(res, 200, await onOfficeStatus());
+      }
+
+      if (req.method === 'GET' && pathname === '/office/template') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (typeof onOfficeTemplate !== 'function') return sendJson(res, 501, { error: 'Euro-Office templates are not available on this bridge.' });
+        const ext = url.searchParams.get('ext') || 'docx';
+        const lang = url.searchParams.get('lang') || 'es-ES';
+        const tpl = await onOfficeTemplate({ ext, lang });
+        if (tpl && (tpl.bytes instanceof Uint8Array || Buffer.isBuffer(tpl.bytes))) {
+          return sendJson(res, 200, {
+            ok: true,
+            name: tpl.name || `Untitled.${ext}`,
+            ext: String(ext).toLowerCase(),
+            bytesBase64: Buffer.from(tpl.bytes).toString('base64'),
+          });
+        }
+        return sendJson(res, 200, tpl || {});
+      }
+
+      if (req.method === 'POST' && pathname === '/office/convert') {
+        const check = auth(req, PERMISSIONS.EXEC);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
+        if (typeof onOfficeConvert !== 'function') return sendJson(res, 501, { error: 'Euro-Office conversion is not available on this bridge.' });
+        const body = await readJson(req, 32 * 1024 * 1024);
+        return sendJson(res, 200, await onOfficeConvert(body));
       }
 
       return sendJson(res, 404, { error: `Unknown endpoint: ${pathname}` });

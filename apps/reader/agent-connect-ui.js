@@ -1,10 +1,34 @@
 import { sharedRemoteRuntime } from './agent-bridge-client.js';
 
+const COMPANION_APK_URL = 'https://github.com/Emefedez/NoteComplete-Companion/releases/latest';
+
+const REMOTE_CAPABILITIES = [
+  { id: 'agents', label: 'AI Agents' },
+  { id: 'office', label: 'Euro-Office' },
+  { id: 'code', label: 'Code Runner' },
+  { id: 'r', label: 'R Bridge' },
+];
+
 const mk = (tag, props = {}, ...kids) => {
   const el = Object.assign(document.createElement(tag), props);
   el.append(...kids.filter(Boolean));
   return el;
 };
+
+const makeApkLink = () => mk('a', {
+  href: COMPANION_APK_URL,
+  target: '_blank',
+  rel: 'noopener noreferrer',
+  className: 'agent-apk-link',
+  textContent: 'Download Android Companion APK',
+  style: 'display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font:600 12px/1.2 system-ui,sans-serif;text-decoration:none;',
+});
+
+const makeCapabilityChip = (label) => mk('span', {
+  className: 'agent-cap-badge',
+  textContent: `✓ ${label}`,
+  style: 'display:inline-block;padding:2px 8px;border-radius:999px;font:600 11px/1.4 system-ui,sans-serif;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);',
+});
 
 export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = () => {} } = {}) {
   if (!mount) return;
@@ -81,7 +105,7 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
         const code = info.pairCode?.code || '—';
         box.append(mk('p', {
           className: 'wizard-hint',
-          textContent: `Bridge URL: ${lan}  ·  Pairing PIN: ${code}  ·  Bluetooth bootstrap ready (use on iPad / Android without shared Wi-Fi).`,
+          textContent: `Bridge URL: ${lan}  ·  Pairing PIN: ${code}  ·  Bluetooth bootstrap ready (use on iPad / Android without shared Wi-Fi). Shares AI Agents, Euro-Office, Code Runner, and R Bridge.`,
         }));
         if (info.devices?.length) {
           const devList = mk('div', { style: 'display:grid;gap:4px;' });
@@ -117,11 +141,31 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
     if (st) {
       const disc = mk('button', { type: 'button', textContent: 'Disconnect' });
       disc.onclick = () => { remote.disconnect(); status('Disconnected from AI Bridge.'); renderRemoteClient(); onConnected(); };
+      const capChips = new Map();
+      const capRow = mk('div', {
+        className: 'agent-cap-list',
+        style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;',
+      }, mk('span', { className: 'wizard-hint', textContent: 'Unlocked:' }));
+      for (const cap of REMOTE_CAPABILITIES) {
+        const chip = makeCapabilityChip(cap.label);
+        capChips.set(cap.id, chip);
+        capRow.append(chip);
+      }
       box.append(
         mk('p', { className: 'wizard-hint', textContent: `Connected: ${st.url} (${st.transport || 'lan'})` }),
-        mk('div', { className: 'wizard-inline-row' }, disc),
+        capRow,
+        mk('div', { className: 'wizard-inline-row' }, disc, makeApkLink()),
       );
       mount.replaceChildren(box);
+      void Promise.all([
+        remote.officeStatus().catch(() => null),
+        remote.rStatus().catch(() => null),
+      ]).then(([office, r]) => {
+        const officeChip = capChips.get('office');
+        if (officeChip && office?.version) officeChip.title = `Euro-Office ${office.version}`;
+        const rChip = capChips.get('r');
+        if (rChip && r?.rVersion) rChip.title = `R ${r.rVersion}`;
+      });
       return;
     }
 
@@ -165,7 +209,7 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
 
     box.append(
       mk('div', { className: 'wizard-inline-row' }, urlInput, codeInput, pairBtn),
-      mk('div', { className: 'wizard-inline-row' }, companionBtn, btBtn),
+      mk('div', { className: 'wizard-inline-row' }, companionBtn, btBtn, makeApkLink()),
       msg,
     );
     mount.replaceChildren(box);
