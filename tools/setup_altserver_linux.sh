@@ -67,6 +67,7 @@ download_latest_asset() {
   local repo="$1"
   local pattern="$2"
   local dest="$3"
+  local bin_name="${4:-$(basename "$dest")}"
   echo "  -> Fetching latest ${repo} (${pattern})..."
   local url
   url="$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest" \
@@ -78,13 +79,40 @@ download_latest_asset() {
     echo "  ! Could not auto-detect release asset for ${repo} (${pattern}). Check https://github.com/${repo}/releases" >&2
     return 1
   fi
-  curl -fL "$url" -o "$dest"
-  chmod +x "$dest"
-  if ! "$dest" --help >/dev/null 2>&1 && ! "$dest" -h >/dev/null 2>&1; then
-    if [ "$IS_ASAHI" -eq 1 ] && [ "$PAGE_SIZE" -eq 16384 ]; then
-      echo "  ! Warning: $(basename "$dest") could not execute cleanly on this 16 KB Asahi kernel (prebuilt ELF may be 4 KB aligned)."
-      echo "    On Omarchy Asahi, either build ${repo} natively from source OR use SideStore directly on iPad (zero Linux server needed)."
+  if [[ "$url" == *.tar.gz ]] || [[ "$url" == *.tgz ]]; then
+    local tmpdir
+    tmpdir="$(mktemp -d)"
+    curl -fL "$url" | tar -xz -C "$tmpdir"
+    local found
+    found="$(find "$tmpdir" -type f -name "$bin_name" | head -n 1 || true)"
+    if [ -z "$found" ]; then
+      found="$(find "$tmpdir" -type f -perm -111 | head -n 1 || true)"
     fi
+    if [ -z "$found" ]; then
+      rm -rf "$tmpdir"
+      echo "  ! Downloaded archive from ${repo} but could not find binary '${bin_name}' inside." >&2
+      return 1
+    fi
+    mv -f "$found" "$dest"
+    rm -rf "$tmpdir"
+  else
+    curl -fL "$url" -o "$dest"
+  fi
+  chmod +x "$dest"
+  local rc=0
+  "$dest" -h >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -ge 126 ]; then
+    if [ "$IS_ASAHI" -eq 1 ] && [ "$PAGE_SIZE" -eq 16384 ]; then
+      echo "  ! Warning: $(basename "$dest") could not execute on this 16 KB Asahi kernel (exit ${rc}; prebuilt ELF may be 4 KB aligned)."
+      echo "    On Omarchy Asahi, either build ${repo} natively from source OR use SideStore directly on iPad (zero Linux server needed)."
+    else
+      echo "  ! Warning: $(basename "$dest") failed to execute (exit ${rc})."
+    fi
+    return 1
+  elif [ "$rc" -ne 0 ] && [ "$bin_name" = "anisette-v3-server" ]; then
+    echo "  ! Warning: $(basename "$dest") exited with code ${rc} (e.g. OpenSSL mismatch); falling back to public Anisette server (https://ani.sidestore.io)."
+    rm -f "$dest"
+    return 1
   else
     echo "  ✓ Verified $(basename "$dest") -> $dest"
   fi
@@ -93,14 +121,27 @@ download_latest_asset() {
 echo "[2/4] Downloading AltServer-Linux, anisette-v3-server, and netmuxd (${ARCH})..."
 download_latest_asset "NyaMisty/AltServer-Linux" "AltServer-${ALT_ARCH}$" "${BIN_DIR}/AltServer" || true
 ln -sf "${BIN_DIR}/AltServer" "${BIN_DIR}/altserver" 2>/dev/null || true
-download_latest_asset "Dadoum/Provision" "anisette_server-${ANI_ARCH}" "${BIN_DIR}/anisette-v3-server" || true
-download_latest_asset "jkcoxson/netmuxd" "${NET_ARCH}-linux-netmuxd" "${BIN_DIR}/netmuxd" || true
+download_latest_asset "Dadoum/Provision" "anisette[-_]server-${ANI_ARCH}$" "${BIN_DIR}/anisette-v3-server" "anisette-v3-server" || true
+download_latest_asset "jkcoxson/netmuxd" "netmuxd-${NET_ARCH}-unknown-linux-gnu\.tar\.gz$|${NET_ARCH}-linux-netmuxd$" "${BIN_DIR}/netmuxd" "netmuxd" || true
+
+ANISETTE_URL="https://ani.sidestore.io"
+if [ -x "${BIN_DIR}/anisette-v3-server" ]; then
+  ANISETTE_URL="http://127.0.0.1:6969"
+fi
+NETMUXD_SOCK="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}/notecomplete-netmuxd.sock"
 
 echo "[3/4] Setting up background runner & systemd user services..."
 cat > "${BIN_DIR}/notecomplete-altserver-start" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-export ALTSERVER_ANISETTE_SERVER="http://127.0.0.1:6969"
+export ALTSERVER_ANISETTE_SERVER="${ANISETTE_URL}"
+if [ -x "${BIN_DIR}/netmuxd" ] && ! pgrep -x netmuxd >/dev/null 2>&1; then
+  SOCK="${NETMUXD_SOCK}"
+  rm -f "\$SOCK"
+  nohup "${BIN_DIR}/netmuxd" --socket-path "\$SOCK" --upstream-usbmuxd --plist-storage /var/lib/lockdown --disable-heartbeat >/tmp/notecomplete-netmuxd.log 2>&1 &
+  export USBMUXD_SOCKET_ADDRESS="UNIX:\$SOCK"
+  sleep 1
+fi
 if [ -x "${BIN_DIR}/anisette-v3-server" ] && ! pgrep -x anisette-v3-server >/dev/null 2>&1; then
   nohup "${BIN_DIR}/anisette-v3-server" -n 127.0.0.1 -p 6969 >/tmp/notecomplete-anisette.log 2>&1 &
   sleep 1
@@ -108,9 +149,23 @@ fi
 if [ -x "${BIN_DIR}/AltServer" ] && ! pgrep -x AltServer >/dev/null 2>&1; then
   nohup "${BIN_DIR}/AltServer" >/tmp/notecomplete-altserver.log 2>&1 &
 fi
-echo "NoteComplete AltServer & Anisette running (logs in /tmp/notecomplete-*.log)."
+echo "NoteComplete AltServer, netmuxd & Anisette running (logs in /tmp/notecomplete-*.log)."
 EOF
 chmod +x "${BIN_DIR}/notecomplete-altserver-start"
+
+cat > "${SYSTEMD_DIR}/notecomplete-netmuxd.service" <<EOF
+[Unit]
+Description=netmuxd Wi-Fi & USB Shim for NoteComplete iOS Signer / AltServer
+After=network-online.target
+
+[Service]
+ExecStart=${BIN_DIR}/netmuxd --socket-path %t/notecomplete-netmuxd.sock --upstream-usbmuxd --plist-storage /var/lib/lockdown --disable-heartbeat
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
 
 cat > "${SYSTEMD_DIR}/notecomplete-anisette.service" <<EOF
 [Unit]
@@ -129,11 +184,12 @@ EOF
 cat > "${SYSTEMD_DIR}/notecomplete-altserver.service" <<EOF
 [Unit]
 Description=AltServer-Linux Daemon for NoteComplete iOS Signer
-After=network-online.target notecomplete-anisette.service
-Wants=notecomplete-anisette.service
+After=network-online.target notecomplete-netmuxd.service notecomplete-anisette.service
+Wants=notecomplete-netmuxd.service
 
 [Service]
-Environment=ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6969
+Environment=ALTSERVER_ANISETTE_SERVER=${ANISETTE_URL}
+Environment=USBMUXD_SOCKET_ADDRESS=UNIX:%t/notecomplete-netmuxd.sock
 ExecStart=${BIN_DIR}/AltServer
 Restart=on-failure
 RestartSec=5
@@ -144,7 +200,14 @@ EOF
 
 if [ "$HAS_SYSTEMD" -eq 1 ]; then
   systemctl --user daemon-reload || true
-  [ -x "${BIN_DIR}/anisette-v3-server" ] && systemctl --user enable --now notecomplete-anisette.service || true
+  if [ -x "${BIN_DIR}/netmuxd" ]; then
+    systemctl --user enable --now notecomplete-netmuxd.service || true
+  fi
+  if [ -x "${BIN_DIR}/anisette-v3-server" ]; then
+    systemctl --user enable --now notecomplete-anisette.service || true
+  else
+    systemctl --user disable --now notecomplete-anisette.service 2>/dev/null || true
+  fi
   [ -x "${BIN_DIR}/AltServer" ] && systemctl --user enable --now notecomplete-altserver.service || true
 else
   echo "  -> systemd not active (e.g. WSL without systemd). Start daemons anytime with: ${BIN_DIR}/notecomplete-altserver-start"
@@ -153,7 +216,11 @@ fi
 echo "[4/4] Verification:"
 echo "  PATH check: make sure ${BIN_DIR} is in your PATH."
 if command -v idevice_id >/dev/null 2>&1; then
-  echo "  Connected iOS/iPadOS devices:"
-  idevice_id -l || echo "  (none detected yet — plug in your iPad and tap Trust)"
+  echo "  Connected iOS/iPadOS devices (USB + Wi-Fi):"
+  SOCK_CHECK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/notecomplete-netmuxd.sock"
+  if [ -S "$SOCK_CHECK" ]; then
+    export USBMUXD_SOCKET_ADDRESS="UNIX:${SOCK_CHECK}"
+  fi
+  { idevice_id -l 2>/dev/null || true; idevice_id -n 2>/dev/null || true; } | awk 'NF && !seen[$0]++' | grep . || echo "  (none detected yet — plug in your iPad and tap Trust, or run netmuxd for Wi-Fi)"
 fi
 echo "Done! Reopen NoteComplete Desktop -> Help -> iOS Signer / AltServer."

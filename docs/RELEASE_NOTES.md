@@ -1,4 +1,8 @@
-## What's new in 2.1.38
+## What's new in 2.1.39
+
+- **Fixed iPad detection in iOS Signer / AltServer mode (USB + Wi-Fi)**:
+  - `ios-signer.js` now queries both USB (`idevice_id -l`) and Wi-Fi (`idevice_id -n` + `ideviceinfo -n`), adds `~/.local/bin` to the tool search `PATH` for GUI launches, and automatically connects to the `notecomplete-netmuxd.sock` Wi-Fi/USB shim when running.
+  - Fixed `tools/setup_altserver_linux.sh` asset matching for `jkcoxson/netmuxd` (`.tar.gz` extraction) and `Dadoum/Provision` (`anisette-server-*`), fixed false-positive 16 KB Asahi warnings on `AltServer`, added `notecomplete-netmuxd.service` for rootless Wi-Fi + USB muxing, and added automatic fallback to `https://ani.sidestore.io` if local Anisette fails OpenSSL init.
 
 - **Debug mode overlay (Help → Debug mode)**: added a toggle alongside **Lag log…** in the Help menu (and Command Palette) that displays a draggable live HUD with FPS, average/P95/max frame times, a 60-frame sparkline, and a performance pressure meter (combining frame budget, jank bursts, Long Tasks main-thread blocking, optional Compute Pressure API, JS heap, and DOM/canvas counts).
 

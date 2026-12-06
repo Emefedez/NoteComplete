@@ -1,5 +1,7 @@
 import { execFile as nodeExecFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -15,10 +17,37 @@ export const IOS_SIGNER_TOOLS = [
   'ideviceinfo',
   'altserver',
   'AltServer',
+  'anisette-v3-server',
   'netmuxd',
   'usbmuxd',
   'SideServer',
 ];
+
+function buildToolEnv(platform, extraEnv = null) {
+  const env = { ...process.env, ...(extraEnv || {}) };
+  if (platform !== 'win32') {
+    const home = homedir();
+    const extra = [
+      path.join(home, '.local', 'bin'),
+      '/usr/local/bin',
+      '/opt/homebrew/bin',
+      '/usr/sbin',
+      '/sbin',
+    ];
+    const current = String(env.PATH || '').split(':').filter(Boolean);
+    const merged = [...new Set([...current, ...extra])];
+    env.PATH = merged.join(':');
+    if (platform === 'linux' && !env.USBMUXD_SOCKET_ADDRESS) {
+      const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+      const runtimeDir = env.XDG_RUNTIME_DIR || (uid != null ? `/run/user/${uid}` : '');
+      const netmuxdSock = runtimeDir ? path.join(runtimeDir, 'notecomplete-netmuxd.sock') : '';
+      if (netmuxdSock && existsSync(netmuxdSock)) {
+        env.USBMUXD_SOCKET_ADDRESS = `UNIX:${netmuxdSock}`;
+      }
+    }
+  }
+  return env;
+}
 
 function extractVersionFromIpaName(fileName) {
   const m = /^NoteComplete-iPad-(.+)\.ipa$/i.exec(String(fileName || ''));
@@ -44,7 +73,8 @@ export function createIosSigner({
       if (typeof out === 'string') return { stdout: out, stderr: '' };
       return { stdout: String(out?.stdout || ''), stderr: String(out?.stderr || '') };
     }
-    const res = await execFileAsync(cmd, args, { timeout: 60_000, ...opts });
+    const env = buildToolEnv(platform, opts.env);
+    const res = await execFileAsync(cmd, args, { timeout: 60_000, ...opts, env });
     return { stdout: String(res?.stdout || ''), stderr: String(res?.stderr || '') };
   }
 
@@ -67,27 +97,52 @@ export function createIosSigner({
   async function listDevices(existingTools = null) {
     const tools = existingTools || await detectTools();
     if (!tools.idevice_id?.installed) return [];
+    const bin = tools.idevice_id.path || 'idevice_id';
+    const usbUdids = new Set();
+    const netUdids = new Set();
     try {
-      const { stdout } = await runExec(tools.idevice_id.path || 'idevice_id', ['-l'], { timeout: 10_000 });
-      const udids = [...new Set(stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
-      const devices = await Promise.all(
-        udids.map(async (udid) => {
-          let name = '';
-          if (tools.ideviceinfo?.installed) {
+      const { stdout } = await runExec(bin, ['-l'], { timeout: 10_000 });
+      for (const line of stdout.split(/\r?\n/)) {
+        const u = line.trim();
+        if (u) usbUdids.add(u);
+      }
+    } catch {
+      // USB lookup failed (e.g. usbmuxd inactive); still try network devices
+    }
+    try {
+      const { stdout } = await runExec(bin, ['-n'], { timeout: 10_000 });
+      for (const line of stdout.split(/\r?\n/)) {
+        const u = line.trim();
+        if (u) netUdids.add(u);
+      }
+    } catch {
+      // Network lookup unsupported or no Wi-Fi muxer running
+    }
+    const allUdids = [...new Set([...usbUdids, ...netUdids])];
+    if (!allUdids.length) return [];
+    const devices = await Promise.all(
+      allUdids.map(async (udid) => {
+        let name = '';
+        if (tools.ideviceinfo?.installed) {
+          const infoBin = tools.ideviceinfo.path || 'ideviceinfo';
+          const isNetOnly = !usbUdids.has(udid) && netUdids.has(udid);
+          const attempts = isNetOnly
+            ? [['-n', '-u', udid, '-k', 'DeviceName'], ['-u', udid, '-k', 'DeviceName']]
+            : [['-u', udid, '-k', 'DeviceName'], ['-n', '-u', udid, '-k', 'DeviceName']];
+          for (const args of attempts) {
             try {
-              const info = await runExec(tools.ideviceinfo.path || 'ideviceinfo', ['-u', udid, '-k', 'DeviceName'], { timeout: 5000 });
+              const info = await runExec(infoBin, args, { timeout: 5000 });
               name = info.stdout.trim();
+              if (name) break;
             } catch {
-              // Optional device name lookup failed; keep fallback label
+              // Try next transport
             }
           }
-          return { udid, name: name || 'iOS / iPadOS Device' };
-        }),
-      );
-      return devices;
-    } catch {
-      return [];
-    }
+        }
+        return { udid, name: name || 'iOS / iPadOS Device' };
+      }),
+    );
+    return devices;
   }
 
   async function readHistory() {
@@ -286,12 +341,15 @@ export function createIosSigner({
         };
       }
 
+      const altEnv = (!process.env.ALTSERVER_ANISETTE_SERVER && tools['anisette-v3-server']?.installed)
+        ? { ALTSERVER_ANISETTE_SERVER: 'http://127.0.0.1:6969' }
+        : undefined;
       const { stdout, stderr } = await runExec(altBin, [
         '-u', targetUdid,
         '-a', String(appleId),
         '-p', String(password),
         cachedIpa.path,
-      ], { timeout: 120_000 });
+      ], { timeout: 120_000, ...(altEnv ? { env: altEnv } : {}) });
 
       const record = await recordSign(targetUdid, cachedIpa.version);
       return {

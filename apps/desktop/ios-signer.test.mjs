@@ -209,3 +209,32 @@ test('Bridge exposes /ios-signer/status and /ios-signer/refresh behind paired be
     await cleanup();
   }
 });
+
+test('listDevices discovers Wi-Fi devices via idevice_id -n even when USB lookup fails', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  try {
+    const mockExec = async (cmd, args) => {
+      if (cmd === 'which') {
+        if (args[0] === 'idevice_id') return { stdout: '/usr/bin/idevice_id\n', stderr: '' };
+        if (args[0] === 'ideviceinfo') return { stdout: '/usr/bin/ideviceinfo\n', stderr: '' };
+        throw Error('missing');
+      }
+      if (cmd.endsWith('idevice_id') && args[0] === '-l') {
+        throw Error('ERROR: Unable to retrieve device list!');
+      }
+      if (cmd.endsWith('idevice_id') && args[0] === '-n') {
+        return { stdout: '00008132-000E51C42E69001C\n', stderr: '' };
+      }
+      if (cmd.endsWith('ideviceinfo') && args[0] === '-n' && args.includes('DeviceName')) {
+        return { stdout: 'iPad de Mateo\n', stderr: '' };
+      }
+      throw Error(`unexpected command: ${cmd} ${args.join(' ')}`);
+    };
+
+    const signer = createIosSigner({ stateDir, execFile: mockExec, platform: 'linux' });
+    const devices = await signer.listDevices();
+    assert.deepEqual(devices, [{ udid: '00008132-000E51C42E69001C', name: 'iPad de Mateo' }]);
+  } finally {
+    await cleanup();
+  }
+});
