@@ -1,4 +1,4 @@
-## What's new in 2.1.35
+## What's new in 2.1.36
 
 - **Standalone iPadOS / iOS `.ipa`, Native Apple Pencil Pro & AltStore / SideStore Feed**:
   - Added native iOS support in `apps/mobile` (`ReaderServerModule.swift`) with a local loopback reader server and native **`UIPencilInteraction`** for instant 0 ms Apple Pencil Pro squeeze & double-tap quick menu (no Shortcut relay needed).
