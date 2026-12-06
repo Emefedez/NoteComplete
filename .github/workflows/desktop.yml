@@ -33,7 +33,31 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: apps/reader/package-lock.json
-      - run: cargo install wasm-bindgen-cli --version 0.2.128 --locked --root work/wasm-tools
+      - name: Cache wasm-bindgen-cli
+        id: cache-wasm-bindgen
+        uses: actions/cache@v4
+        with:
+          path: work/wasm-tools
+          key: wasm-bindgen-0.2.128-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
+        if: steps.cache-wasm-bindgen.outputs.cache-hit != 'true'
+        run: |
+          if [ ! -x work/wasm-tools/bin/wasm-bindgen ]; then
+            cargo install wasm-bindgen-cli --version 0.2.128 --locked --root work/wasm-tools
+          fi
+      - name: Cache web build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/reader/pkg
+            apps/reader/vendor
+            apps/reader/node_modules
+            work/web-build-stamps.json
+            work/zh-src
+          key: web-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'crates/**/assets/**') }}-${{ hashFiles('apps/reader/package-lock.json', 'tools/build_chinese_strokes.mjs', 'tools/build_chinese_data.mjs', 'tools/chinese-data.lock.json', 'apps/reader/chinese/pack.js', 'apps/reader/chinese/pinyin.js') }}
+          restore-keys: |
+            web-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'crates/**/assets/**') }}-
+            web-build-${{ runner.os }}-
       - run: python tools/build_web.py
       - run: npm ci --ignore-scripts
         working-directory: apps/desktop
@@ -84,12 +108,27 @@ jobs:
           GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: node tools/configure_desktop_oauth.mjs
+      - name: Cache compiled noteful-cli binary
+        id: cache-noteful-cli
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/release/noteful
+            target/release/noteful.exe
+          key: noteful-cli-${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'crates/**/assets/**', 'apps/reader/prefabs/*/ai.md') }}
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.cache-noteful-cli.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.cache-noteful-cli.outputs.cache-hit != 'true'
+        with:
+          key: ${{ matrix.platform }}-${{ matrix.arch }}
       - name: Build the bundled note server
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ matrix.platform }}" = mac ] && [ "${{ matrix.arch }}" = x64 ]; then
+          if [ -f target/release/noteful ] || [ -f target/release/noteful.exe ]; then
+            echo "Restored cached noteful-cli binary — skipping cargo build"
+          elif [ "${{ matrix.platform }}" = mac ] && [ "${{ matrix.arch }}" = x64 ]; then
             rustup target add x86_64-apple-darwin
             cargo build --release --locked -p noteful-cli --target x86_64-apple-darwin
             mkdir -p target/release
@@ -97,7 +136,7 @@ jobs:
           else
             cargo build --release --locked -p noteful-cli
           fi
-          ls target/release/noteful*
+          ls -la target/release/noteful*
       - run: npm ci
         working-directory: apps/desktop
       - run: npm run dist -- --${{ matrix.platform }} --${{ matrix.arch }}

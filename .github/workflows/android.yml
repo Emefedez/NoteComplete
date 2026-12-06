@@ -40,10 +40,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Cache wasm-bindgen-cli
+        id: cache-wasm-bindgen
+        uses: actions/cache@v4
+        with:
+          path: work/wasm-tools
+          key: wasm-bindgen-0.2.128-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
+        if: steps.cache-wasm-bindgen.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          if [ ! -x work/wasm-tools/bin/wasm-bindgen ]; then
+            cargo install wasm-bindgen-cli --version 0.2.128 --locked --root work/wasm-tools
+          fi
+      - name: Cache web build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/reader/pkg
+            apps/reader/vendor
+            apps/reader/node_modules
+            work/web-build-stamps.json
+            work/zh-src
+          key: web-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'crates/**/assets/**') }}-${{ hashFiles('apps/reader/package-lock.json', 'tools/build_chinese_strokes.mjs', 'tools/build_chinese_data.mjs', 'tools/chinese-data.lock.json', 'apps/reader/chinese/pack.js', 'apps/reader/chinese/pinyin.js') }}
+          restore-keys: |
+            web-build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'crates/**/assets/**') }}-
+            web-build-${{ runner.os }}-
       - name: Build bundled reader
         working-directory: .
         run: |
-          cargo install wasm-bindgen-cli --version 0.2.128 --locked --root work/wasm-tools
           python tools/build_web.py
           node --test apps/reader/*.test.mjs apps/reader/math/*.test.mjs apps/reader/chinese/*.test.mjs
           node apps/reader/test.mjs
