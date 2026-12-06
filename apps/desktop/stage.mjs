@@ -1,4 +1,4 @@
-import { readFile, writeFile, rm, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir, copyFile, cp } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,4 +20,12 @@ if (stamped === html && !html.includes(`>v${version}<`)) throw Error('Home versi
 await writeFile(page, stamped);
 manifest.files['index.html'] = createHash('sha256').update(stamped).digest('hex').slice(0, 16);
 await writeFile(path.join(destination, 'precache.json'), JSON.stringify(manifest) + '\n');
-console.log('Staged reader assets; original notes and development dependencies excluded.');
+
+const runtimeSrc = fileURLToPath(new URL('../../agent-runtime/', import.meta.url));
+const runtimeDst = fileURLToPath(new URL('./agent-runtime/', import.meta.url));
+await rm(runtimeDst, { recursive: true, force: true });
+await cp(runtimeSrc, runtimeDst, {
+  recursive: true,
+  filter: (src) => !src.includes(`${path.sep}tests`) && !/\.test\.m?js$/i.test(src),
+});
+console.log('Staged reader assets and agent-runtime; original notes and development dependencies excluded.');

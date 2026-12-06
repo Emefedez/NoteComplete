@@ -954,9 +954,16 @@ app.whenReady().then(async () => {
   ipcMain.handle('ios-signer:altserver-start', guarded(() => iosSigner.startAltServer()));
   ipcMain.handle('ios-signer:altserver-stop', guarded(() => iosSigner.stopAltServer()));
   app.on('will-quit', () => { try { iosSigner.stopAltServer(); } catch {} });
+  const importAgentRuntime = async (rel) => {
+    try {
+      return await import(`./agent-runtime/${rel}`);
+    } catch {
+      return await import(`../../agent-runtime/${rel}`);
+    }
+  };
   async function ensureAgentRuntime(opts = {}) {
     if (!agentRuntime || (opts.kind && opts.kind !== agentRuntime.kind)) {
-      const { createAgentRuntime } = await import('../../agent-runtime/runtimes/index.js');
+      const { createAgentRuntime } = await importAgentRuntime('runtimes/index.js');
       agentRuntime = createAgentRuntime({
         kind: opts.kind || 'auto',
         workspace: opts.workspace || path.join(app.getPath('documents'), 'NoteComplete'),
@@ -997,8 +1004,8 @@ app.whenReady().then(async () => {
     const rt = await ensureAgentRuntime(opts);
     if (!agentBridge) {
       const [{ startAgentBridgeServer }, { createDeviceSync }] = await Promise.all([
-        import('../../agent-runtime/api/bridge-server.js'),
-        import('../../agent-runtime/api/device-sync.js'),
+        importAgentRuntime('api/bridge-server.js'),
+        importAgentRuntime('api/device-sync.js'),
       ]);
       const deviceSync = createDeviceSync({
         notesDir: () => files.folder(),

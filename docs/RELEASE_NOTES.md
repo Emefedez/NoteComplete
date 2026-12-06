@@ -1,4 +1,8 @@
-## What's new in 2.1.43
+## What's new in 2.1.44
+
+- **Fixed Bridge packaging error & moved Device Sync to Share & Collab**:
+  - Bundled `agent-runtime/` into Desktop builds (`stage.mjs` + `package.json` `build.files`) and resolved `./agent-runtime/...` first in `main.js`, fixing `ERR_MODULE_NOT_FOUND` for `agent-runtime/runtimes/index.js` in packaged AppImages/installers.
+  - Added a dedicated **Device Sync…** entry in **Share & Collab** (and Command Palette `Ctrl+Shift+P` → Device Sync) with its own `#deviceSyncDialog` that works on Desktop, iPad, Android, and Web — instead of burying sync inside the AI menu.
 
 - **iOS Signer / AltServer Apple ID login & on-demand AltStore sync**:
   - Added an **Apple ID + Password** login form directly in **Help → iOS Signer / AltServer…** (sent only to local AltServer to sign with Apple, never saved to disk) that auto-downloads the latest available iPad `.ipa` and installs/refreshes it on your connected iPad.

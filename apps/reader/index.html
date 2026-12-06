@@ -327,6 +327,7 @@
                 <h3 id="exportShareHead">Share notes &amp; study</h3>
                 <button id="shareNoteQr" disabled class="export-item" data-icon="qr" data-palette="Share note via QR…" title="Make this note (.nfedit or .noteful) available via a QR download link on this network, peer-to-peer WebRTC, or offline QR"><b>Share note via QR…</b><small>Download link, Web / iOS P2P QR, or offline QR</small></button>
                 <button id="studyShare" class="export-item" data-icon="share" data-palette="Send study material…" title="Send flashcards, quizzes and notes to another NoteComplete (Wi-Fi PIN, link or an offline QR stream), or save a .ncstudy file"><b>Send study material…</b><small>Wi-Fi PIN, link, offline QR stream or .ncstudy file</small></button>
+                <button id="deviceSyncOpen" class="export-item" data-icon="swap" data-palette="Device Sync… (free LAN sync &amp; pairing)" title="Sync notes, reader settings, and optional cloud/AI auth tokens between Desktop, iPad, Android, and Web over local Wi-Fi"><b>Device Sync…</b><small>Free local Wi-Fi sync for notes, settings &amp; pairing across devices</small></button>
               </section>
             </div>
             <div class="export-column">
@@ -2148,6 +2149,15 @@
     <button id="iosSignerCopyLinuxSetup" type="button" title="Copy the 1-line Linux setup command for AltServer-Linux, anisette-v3-server &amp; usbmuxd">Copy Linux Setup Command</button>
     <button id="iosSignerReload" type="button">Recheck</button>
     <button id="iosSignerClose" type="button">Done</button>
+  </div>
+</dialog>
+
+<dialog id="deviceSyncDialog" class="deck-dialog" aria-labelledby="deviceSyncTitle">
+  <h2 id="deviceSyncTitle">Device Sync</h2>
+  <p class="muted">Free local Wi-Fi sync for your notes, reader settings, and optional cloud/AI auth tokens across Desktop, iPad, Android, and Web.</p>
+  <div id="deviceSyncMount" style="margin:8px 0"></div>
+  <div class="ocr-actions">
+    <button id="deviceSyncClose" type="button" class="primary">Done</button>
   </div>
 </dialog>
 

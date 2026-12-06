@@ -349,8 +349,8 @@ export function buildSteps(env) {
       render(sec) {
         const body = section(sec, 'Free Desktop ↔ Mobile Sync', 'Sync your notes, reader settings, and optional cloud/AI auth tokens over local Wi-Fi — 100% free, no account or paid cloud required.', true);
         const steps = make('ol', { className: 'wizard-hint' },
-          make('li', { textContent: 'On Desktop, open Help → Connect AI tools… to show your local bridge IP and 6-digit pairing code.' }),
-          make('li', { textContent: 'On iPad, Android, or Web, open Help → Connect AI tools…, enter the IP + 6-digit code, and tap Sync Settings & Notes.' }),
+          make('li', { textContent: 'On Desktop, open Share & Collab → Device Sync… (or Ctrl+Shift+P → Device Sync) to start the local bridge and show your IP + 6-digit pairing PIN.' }),
+          make('li', { textContent: 'On iPad, Android, or Web, open Share & Collab → Device Sync…, enter the IP + 6-digit PIN, and tap Sync Settings & Notes.' }),
           make('li', { textContent: 'Notes sync with conflict-safe copies; auth tokens are only shared if you opt in below.' }),
         );
         const prefs = loadDeviceSyncPrefs();
@@ -363,7 +363,7 @@ export function buildSteps(env) {
           make('label', { style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer;' }, includeAuthCb, make('span', { textContent: 'Include cloud & AI auth tokens (opt-in)' })),
         );
         const openBtn = make('button', { type: 'button', className: 'primary', textContent: 'Open Device Sync & Pairing…' });
-        openBtn.onclick = () => { document.getElementById('agentsOpen')?.click(); };
+        openBtn.onclick = () => { document.getElementById('deviceSyncOpen')?.click(); };
         body.append(steps, toggles, make('div', { className: 'wizard-inline-row' }, openBtn));
       },
     },

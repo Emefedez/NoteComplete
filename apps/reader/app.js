@@ -84,6 +84,7 @@ import { cheatsheetController } from "./cheatsheet.js";
 import { batchNotesController } from "./batch-notes.js";
 import { expandController } from "./expand.js";
 import { agentConnector } from "./agents.js";
+import { renderAgentBridgeCard } from "./agent-connect-ui.js";
 import { AudioController } from "./audio.js";
 import { addedAudio, AUDIO_TYPES, clock } from "./recorder.js";
 import { audioTimestamp, markdownAudioFollow, parseAudioTimestamp } from "./markdown-audio.js";
@@ -4675,6 +4676,18 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         $("iosSignerResult").textContent = err?.message || "Refresh failed.";
       }
     };
+  }
+  const syncOpen = $("deviceSyncOpen");
+  const syncDialog = $("deviceSyncDialog");
+  const syncMount = $("deviceSyncMount");
+  if (syncOpen && syncDialog && syncMount) {
+    syncOpen.onclick = () => {
+      closeMenus?.();
+      if ($("exportDialog")?.open) $("exportDialog").close();
+      syncDialog.showModal();
+      renderAgentBridgeCard(syncMount, { status });
+    };
+    if ($("deviceSyncClose")) $("deviceSyncClose").onclick = () => syncDialog.close();
   }
 }
 
