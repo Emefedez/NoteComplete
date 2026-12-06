@@ -165,11 +165,11 @@ test('style.css defines 2-up spread grid layout, navExamHtml pill, scratch-open-
 
 test('spreadFitWidth computes single-page and 2-up fit widths cleanly', () => {
   const spreadFitWidth = loadSpreadFitWidth();
-  assert.equal(spreadFitWidth(1000, 24, 1, 5), 1000);
-  assert.equal(spreadFitWidth(1024, 24, 2, 4), 500);
-  assert.equal(spreadFitWidth(1024, 24, 2, 1), 1024);
+  assert.equal(spreadFitWidth(1000, 24, 1, 5), 1030);
+  assert.equal(spreadFitWidth(1024, 24, 2, 4), 515);
+  assert.equal(spreadFitWidth(1024, 24, 2, 1), 1024 * 1.03);
   assert.equal(spreadFitWidth(10, 24, 2, 3), 1);
-  assert.equal(spreadFitWidth(800, 18, 2, 2), 391);
+  assert.equal(spreadFitWidth(800, 18, 2, 2), 391 * 1.03);
 });
 
 test('cover fallback helpers skip text files and detect tiny placeholders', () => {

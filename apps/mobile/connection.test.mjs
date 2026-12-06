@@ -39,5 +39,5 @@ test('drawing tablets can reach the computer on the local network', async () => 
  assert.match(xml,/<base-config cleartextTrafficPermitted="true"\/>/);
  assert.equal(allowsNavigation('http://192.168.1.20:41237/tablet','http://127.0.0.1:8768/'),false);
  const app=JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./app.json',import.meta.url),'utf8'));
- assert.equal(app.expo.ios,undefined);
+ assert.equal(app.expo.ios.infoPlist.NSAppTransportSecurity.NSAllowsLocalNetworking,true);
 });
