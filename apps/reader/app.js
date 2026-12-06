@@ -4733,6 +4733,20 @@ document.addEventListener("keydown", (e) => {
     selection.addRange(range);
     return;
   }
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyA" && !typingIn(e.target)
+    && doc && !$("editor").hidden && !document.querySelector("dialog[open]")) {
+    e.preventDefault();
+    flushDeferredSelectable();
+    const pagesRoot = $("pages");
+    if (pagesRoot) {
+      const range = document.createRange();
+      range.selectNodeContents(pagesRoot);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    return;
+  }
   if (e.key === "?" &&!e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target)) {
     e.preventDefault();
     toggleKeyHints();
