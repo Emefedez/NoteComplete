@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {matrix,point,inverse,multiply,corners,resizeAdjustment,regionSweep} from './selection-geometry.js';
+import {matrix,point,inverse,multiply,corners,resizeAdjustment,lineEndpoints,lineMetrics,resizeLine,regionSweep} from './selection-geometry.js';
 const close=(a,b)=>a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<1e-8,`${v} != ${b[i]}`));
 const item={bounds:[10,20,200,120],base_rotation:25,adjustment:{translation:[40,15],scale:[1.4,.8],rotation:35,width:null,rgba:null}};
 test('transform and inverse preserve points and incremental preview matches final geometry',()=>{
@@ -42,4 +42,18 @@ test('the region eraser reaches every point of the region and barely past it',()
   for(let i=0;i<=20;i++)for(let j=0;j<=20;j++)assert.ok(dist([x+w*i/20,y+h*j/20])<=radius+1e-9,`(${i},${j}) of ${rect}`);
   for(const q of points)assert.ok(q[0]>=x&&q[0]<=x+w&&q[1]>=y&&q[1]<=y+h,'the path stays inside');
  }
+});
+
+test('line endpoints resize independently after existing rotation and scaling',()=>{
+ const line={...item,base_rotation:0,endpoints:[[10,20],[210,140]]};
+ const ends=lineEndpoints(line);
+ const target=[ends[0][0]+82,ends[0][1]-27];
+ const next=resizeLine(line,1,target);
+ const resized=lineEndpoints(line,next);
+ close(resized[0],ends[0]);
+ close(resized[1],target);
+ assert.equal(next.width,line.adjustment.width);
+ const snapped=lineEndpoints(line,resizeLine(line,0,[ends[1][0]-82,ends[1][1]+27],true));
+ close(snapped[1],ends[1]);
+ assert.ok(Math.abs(lineMetrics(snapped).angle%15)<1e-8);
 });

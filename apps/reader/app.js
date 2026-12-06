@@ -1,4 +1,4 @@
-import { touchGestures, palmPointer } from "./touch.js";
+import { touchGestures, palmPointer, setupTouchCalibration } from "./touch.js";
 import { followPoint, smoothStroke, pressureRadii, runOutline, nextPressureBase } from "./stroke-smoothing.js";
 import { textLines, selectedText } from "./text-layer.js";
 import { readingOrder, nearestWord, bandsFor, bandLine, distanceTo } from "./text-highlight.js";
@@ -124,7 +124,7 @@ import { figureInserts } from "./figures.js";
 import { itemClipboard } from "./item-clipboard.js";
 import { itemMenus } from "./item-menus.js";
 import { mediaOpener } from "./media-open.js";
-import { toolWidths } from "./tool-widths.js";
+import { stepStrokeWidth, toolWidths } from "./tool-widths.js";
 import { layerPanelController } from "./layer-panel.js";
 import { pageThumbnails } from "./page-thumbnails.js";
 import { pdfDetail } from "./pdf-detail.js";
@@ -1163,6 +1163,7 @@ function buildPages(sizes, { deferThumbnails = false } = {}) {
     fragment.append(el);
     el.onpointerdown = (e) => {
       if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame")) return;
+      if (palmPointer(e) || (e.pointerType === "touch" && (penInContact() || penJustWrote()))) return;
       p.audioTap = tool === "pan" && e.button === 0 ? [e.clientX, e.clientY] : null;
       const last = lastPress;
       lastPress = e.button === 0 ? { p, t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
@@ -1186,7 +1187,11 @@ function buildPages(sizes, { deferThumbnails = false } = {}) {
       p.doublePress = null;
       if (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 8) editTextAt(p, e);
     };
-    el.onpointercancel = () => { p.audioTap = null; longPress.end(); cancelGesture(); };
+    el.onpointercancel = (e) => {
+      p.audioTap = null;
+      longPress.end();
+      if (gesture?.id === e.pointerId || selection.active?.id === e.pointerId) cancelGesture();
+    };
     el.addEventListener("pointerdown", (e) => {
       if (e.button === 2 && e.target.matches?.(".text-editor")) e.target.selectionBeforeRightClick = [e.target.selectionStart, e.target.selectionEnd];
     }, true);
@@ -1250,9 +1255,9 @@ function buildPages(sizes, { deferThumbnails = false } = {}) {
         }
       } catch (error) { status(error.message, true); }
     };
-    el.onlostpointercapture = () => {
-      if (gesture?.panel === p) cancelGesture();
-      selection.lostCapture(p);
+    el.onlostpointercapture = (e) => {
+      if (gesture?.id === e.pointerId) cancelGesture();
+      if (selection.active?.id === e.pointerId) selection.lostCapture(p);
     };
     return p;
   });
@@ -2425,10 +2430,13 @@ function cancelGesture() {
   const g = gesture;
   gesture = null;
   if (!g) return;
-  if (g.tool === "pan") pagesScroll.end();
+  if (g.tool === "pan") { cancelAnimationFrame(g.frame); pagesScroll.end(); }
   clearTimeout(g.holdTimer);
   collab?.drawn(g, true);
-  if (g.tool === "grab") {
+  if (g.tool === "grab-move") {
+    g.grab.el.removeAttribute("transform");
+    if (grabbed === g.grab) $("grabMenu").hidden = false;
+  } else if (g.tool === "grab") {
     g.el.remove();
     if (g.hidMenu && grabbed) $("grabMenu").hidden = false;
   } else for (const child of [...(g.panel.overlay?.children || [])]) if (!kept(child)) child.remove();
@@ -2454,14 +2462,19 @@ function point(e, p, r = p.el.getBoundingClientRect()) {
     ),
   ];
 }
-const PEN_ACTIVE_MS = 10 * 60_000;
+const PEN_ACTIVE_MS = 10 * 60_000, TOUCH_PAN_SLOP = 18, PEN_TOUCH_GUARD_MS = 900;
 installNativeHoverBridge();
 let lastPen = -Infinity, lastPenWrote = -Infinity;
+const penOnPage = new Set();
+const penInContact = () => penOnPage.size > 0;
+const penJustWrote = () => performance.now() - lastPenWrote < PEN_TOUCH_GUARD_MS;
 const notePen = (e) => {
   if (e.pointerType === "pen") {
     lastPen = performance.now();
     const hoverEvent = !e.buttons && (e.type === "pointermove" || e.type === "pointerover");
     if (!hoverEvent) lastPenWrote = lastPen;
+    if (e.type === "pointerdown" && e.target.closest?.(".sheet")) penOnPage.add(e.pointerId);
+    if (e.type === "pointerup" || e.type === "pointercancel" || (e.type === "pointermove" && !e.buttons && !e.pressure)) penOnPage.delete(e.pointerId);
   }
   if (e.type === "pointerdown") {
     const touchy = e.pointerType !== "mouse";
@@ -2469,7 +2482,7 @@ const notePen = (e) => {
     if (touchy && e.target.closest?.(".sheet")) window.getSelection()?.removeAllRanges();
   }
 };
-for (const type of ["pointerdown", "pointermove", "pointerover", "pointerup"]) window.addEventListener(type, notePen, { capture: true, passive: true });
+for (const type of ["pointerdown", "pointermove", "pointerover", "pointerup", "pointercancel"]) window.addEventListener(type, notePen, { capture: true, passive: true });
 let smoothingOn = true;
 try { smoothingOn = localStorage.getItem("notecomplete-pen-smoothing") !== "0"; } catch {   }
 const smoothingSwitch = () => {
@@ -2516,15 +2529,16 @@ function pointerDown(e, p) {
       pointerUp({ pointerId: gesture.id, clientX, clientY, timeStamp: e.timeStamp });
     } else {
       cancelGesture();
-      return;
+      if (e.pointerType !== "pen") return;
     }
   }
   if (!doc || editing || !p.view || e.button !== 0) return;
-  if (palmPointer(e)) return;
   if (e.target.closest?.(".ink-link") && (tool === "pan" || tool === "select")) return;
   setPage(p.index);
-  const touchPan = collab?.touchPans(e) || (e.pointerType === "touch" && (tool === "pan" || (penActive() && FINGER_PANS.has(tool))));
+  const sharedPan = collab?.touchPans(e);
+  const touchPan = sharedPan || (e.pointerType === "touch" && (tool === "pan" || (penActive() && FINGER_PANS.has(tool))));
   const textTap = tool === "text" && e.pointerType !== "mouse" && !textBox.active;
+  if (touchPan && tool !== "pan" && !sharedPan) return;
   if (tool === "pdfedit" && !touchPan) {
     if (!e.target.closest?.(".text-editor, .text-discard")) pdfEdit.down(e, p);
     return;
@@ -2539,6 +2553,7 @@ function pointerDown(e, p) {
       tool: "pan",
       panel: p,
       speed: e.pointerType === "mouse" ? null : new VelocityTracker(),
+      slop: e.pointerType === "touch" ? TOUCH_PAN_SLOP : 0,
       x: e.clientX,
       y: e.clientY,
       left: $("viewport").scrollLeft,
@@ -2626,10 +2641,15 @@ function pointerDown(e, p) {
   }
   if (tool === "grab") {
     e.preventDefault();
-    const start = point(e, p), el = document.createElementNS(ns, "rect");
-    el.setAttribute("class", "grab-rect");
-    const slop = e.pointerType === "touch" ? 12 : e.pointerType === "pen" ? 4 : 0;
-    gesture = { id: e.pointerId, tool, panel: p, start, points: [start], el, dot: document.createElementNS(ns, "g"), from: [e.clientX, e.clientY], slop };
+    const start = point(e, p);
+    const from = [e.clientX, e.clientY], slop = e.pointerType === "touch" ? 12 : 4;
+    if (grabbed?.page === p.index && e.target === grabbed.el) {
+      gesture = { id: e.pointerId, tool: "grab-move", panel: p, start, from, slop, grab: grabbed };
+    } else {
+      const el = document.createElementNS(ns, "rect");
+      el.setAttribute("class", "grab-rect");
+      gesture = { id: e.pointerId, tool, panel: p, start, points: [start], el, from, slop };
+    }
     p.el.setPointerCapture(e.pointerId);
     return;
   }
@@ -2764,6 +2784,10 @@ function showInk(g) {
 function preview() {
   const g = gesture;
   if (!g || g.tool === "pan" || g.textMode) return;
+  if (g.tool === "grab-move") {
+    if (g.offset) g.grab.el.setAttribute("transform", `translate(${g.offset.join(" ")})`);
+    return;
+  }
   if (g.tool === "grab") {
     const [x, y, w, h] = grabRect(g);
     for (const [k, v] of Object.entries({ x, y, width: w, height: h })) g.el.setAttribute(k, v);
@@ -2793,6 +2817,11 @@ function appendPoint(e) {
     resizeSnapped(g, point(e, g.panel));
   } else if (g.tool === "shape") {
     g.points = shapePoints($("shape").value, g.start, point(e, g.panel));
+  } else if (g.tool === "grab-move") {
+    if (!g.offset && Math.hypot(e.clientX - g.from[0], e.clientY - g.from[1]) <= g.slop) return;
+    const r = g.panel.el.getBoundingClientRect();
+    g.offset = [(e.clientX - g.from[0]) * g.panel.size[0] / r.width, (e.clientY - g.from[1]) * g.panel.size[1] / r.height];
+    $("grabMenu").hidden = true;
   } else if (g.tool === "grab") {
     g.points = [g.start, point(e, g.panel)];
     if (!g.el.isConnected && Math.hypot(e.clientX - g.from[0], e.clientY - g.from[1]) > g.slop) {
@@ -3022,6 +3051,7 @@ function pointerMove(e) {
   if (gesture.pen) gesture.lastClient = [e.clientX, e.clientY];
   e.preventDefault();
   if (gesture.tool === "pan") {
+    if (!gesture.at && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) <= gesture.slop) return;
     gesture.speed?.add(e.clientX, e.clientY, e.timeStamp);
     gesture.at = [e.clientX, e.clientY];
     if (!gesture.frame) gesture.frame = requestAnimationFrame(() => {
@@ -3046,6 +3076,12 @@ function pointerUp(e) {
     return;
   }
   appendPoint(e);
+  if (gesture.tool === "grab-move") {
+    const { grab, offset } = gesture;
+    cancelGesture();
+    if (offset?.some((v) => Math.abs(v) > 0.01)) selectGrab(grab, offset);
+    return;
+  }
   flushPreview();
   const g = gesture;
   gesture = null;
@@ -3188,7 +3224,7 @@ function selectTool(name, { fromMenu = false } = {}) {
       : tool === "highlight"
         ? highlightHint()
         : tool === "grab"
-          ? "Grab: drag a box to copy its text or ask AI about it."
+          ? "Grab: draw a box to open its actions, or drag an existing box to move its contents."
         : tool === "tape"
           ? "Tape: drag across text to cover it; tap a tape to lift or cover it."
         : tool === "erase"
@@ -3234,7 +3270,7 @@ function buildChoices() {
         b.title = label;
         b.setAttribute("aria-label", label);
         const line = id === "width" ? `<path d="M3 12h18" stroke-width="${Math.min(14, Math.max(1, Number(value) / 3))}"/>`
-          : id === "eraserSize" ? `<circle cx="12" cy="12" r="${Math.min(10, 2 + Math.sqrt(Number(value)) * 1.25).toFixed(1)}"/>` : CHOICE_ICONS[id][value];
+          : id === "eraserSize" ? `<circle cx="12" cy="12" r="${Math.min(10, 1.75 + Math.sqrt(Number(value))).toFixed(1)}"/>` : CHOICE_ICONS[id][value];
         b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${line}</svg>`;
       }
       b.onclick = () => {
@@ -3268,6 +3304,8 @@ function syncChoices() {
     const value = $(row.dataset.for).value.toLowerCase();
     for (const b of row.children) b.setAttribute("aria-checked", String(b.dataset.value.toLowerCase() === value));
   }
+  const widthLabel = `${$("width").value} px`;
+  if ($("currentStrokeWidth").textContent !== widthLabel) $("currentStrokeWidth").textContent = widthLabel;
   if ($("pressureToggle")) $("pressureToggle").setAttribute("aria-pressed", String(pressureOn()));
 }
 const eraserRadius = () => Number($("eraserSize").value) || 10;
@@ -3301,7 +3339,7 @@ function restoreToolPrefs() {
   if (pref.width) setWidthValue(pref.width);
   buildWidthRow();
 }
-const { WIDTH_LADDER, buildWidthRow, editWidth, lineIcon, saveWidths, setWidthValue, widthLabel, widthPresetsNow } = toolWidths({
+const { WIDTH_LADDER, buildWidthRow, chooseWidth, editWidth, lineIcon, saveWidths, setWidthValue, widthLabel, widthPresetsNow } = toolWidths({
   $,
   ns,
   syncChoices,
@@ -3374,13 +3412,15 @@ $("zoomValue").onkeydown = (e) => {
   e.preventDefault();
   const text = $("zoomValue").value.trim().toLowerCase(), n = parseFloat(text.replace(",", "."));
   if (/^(fit|ajustar)/.test(text)) setZoom("fit");
-  else if (Number.isFinite(n) && n > 0) setZoom(Math.max(0.1, Math.min(4, n / 100)));
+  else if (Number.isFinite(n) && n > 0) setZoom(n / 100);
   $("zoomValue").blur();
   updateZoom();
 };
 $("zoomValue").onfocus = () => $("zoomValue").select();
 $("zoomValue").onblur = () => updateZoom();
 new ResizeObserver(resize).observe($("viewport"));
+const MIN_ZOOM = 0.1, MAX_ZOOM = 12;
+const clampZoom = (value) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
 let pinch = null;
 $("viewport").addEventListener("wheel", (e) => {
   if (e.shiftKey && !e.ctrlKey && !e.metaKey && doc) {
@@ -3412,9 +3452,8 @@ function pinchBy(clientX, clientY, step) {
     $("pages").style.transformOrigin = `${pinch.cx}px ${pinch.cy}px`;
     $("pages").style.willChange = "transform";
   }
-  pinch.scale = Math.max(0.1 / pinch.base, Math.min(4 / pinch.base, pinch.scale * step));
+  pinch.scale = clampZoom(pinch.base * pinch.scale * step) / pinch.base;
   $("pages").style.transform = `scale(${pinch.scale})`;
-  $("zoomValue").value = Math.round(pinch.base * pinch.scale * 100) + "%";
   updateZoom();
   clearTimeout(pinch.timer);
   pinch.timer = setTimeout(() => {
@@ -3435,7 +3474,7 @@ function pinchBy(clientX, clientY, step) {
 function keyZoom(direction) {
   const box = $("viewport").getBoundingClientRect();
   const base = currentZoom();
-  const target = Math.max(0.1, Math.min(4, base + direction * 0.1));
+  const target = clampZoom(base + direction * Math.max(0.1, base * 0.1));
   pinchBy(box.left + box.width / 2, box.top + box.height / 3, target / base);
 }
 const glide = momentum({
@@ -3466,9 +3505,15 @@ touchGestures({
   undo: () => { if (!$("undo").disabled) $("undo").click(); },
   redo: () => { if (!$("redo").disabled) $("redo").click(); },
   menu: (x, y) => quick.open(x, y),
-  penBusy: () => performance.now() - lastPenWrote < 1500,
-  enabled: () => !!doc,
+  penBusy: penInContact,
+  blockSinglePan: () => penInContact() || penJustWrote() || (penActive() && FINGER_PANS.has(tool)),
+  enabled: (e) => !!doc && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link"),
 });
+const openTouchCalibration = setupTouchCalibration({
+  dialog: $("touchSetupDialog"), pad: $("touchSetupPad"), result: $("touchSetupResult"),
+  reset: $("touchSetupReset"), close: $("touchSetupClose"),
+});
+$("touchSetupOpen").onclick = () => { closeMenus(); openTouchCalibration(); };
 const QUICK_TOOLS = [["draw", "Pen"], ["highlight", "Highlighter"], ["erase", "Eraser"], ["select", "Select"], ["shape", "Shapes"], ["text", "Text"], ["tape", "Tape"], ["pan", "Pan"], ["grab", "Grab"], ["lock", "Lock in place"]];
 const chooseTool = (name) => selectTool(name, { fromMenu: true });
 let quickOrder = QUICK_TOOLS.map(([name]) => name);
@@ -3496,14 +3541,44 @@ function setColor(value) {
   $("color").dispatchEvent(new Event("change", { bubbles: true }));
 }
 function pickColor(value, chosen) {
-  const input = Object.assign(document.createElement("input"), { type: "color", value });
-  input.style.cssText = "position:fixed;opacity:0;pointer-events:none;left:50%;top:50%";
-  document.body.append(input);
-  input.addEventListener("input", () => chosen(input.value));
-  input.addEventListener("change", () => { chosen(input.value); input.remove(); });
-  input.addEventListener("blur", () => setTimeout(() => input.remove(), 1000));
-  input.click();
+  const dialog = $("editorColorDialog"), form = $("editorColorForm"), hex = $("editorColorHex");
+  const rgb = [...form.querySelectorAll('input[type="range"]')];
+  const valid = () => /^#?[0-9a-f]{6}$/i.test(hex.value.trim());
+  const color = () => "#" + hex.value.trim().replace(/^#/, "").toLowerCase();
+  const syncHex = () => {
+    hex.setCustomValidity(valid() ? "" : "Enter a six-digit hex colour.");
+    if (!valid()) return;
+    $("editorColorPreview").style.background = color();
+    rgb.forEach((slider, i) => { slider.value = parseInt(color().slice(1 + i * 2, 3 + i * 2), 16); });
+  };
+  if (dialog.open) return;
+  hex.value = value;
+  syncHex();
+  hex.oninput = syncHex;
+  for (const slider of rgb) slider.oninput = () => {
+    hex.value = "#" + rgb.map(input => Number(input.value).toString(16).padStart(2, "0")).join("");
+    syncHex();
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    dialog.close();
+    if (color() !== value.toLowerCase()) chosen(color());
+  };
+  dialog.showModal();
 }
+document.addEventListener("click", (e) => {
+  const input = e.target;
+  const id = input.dataset?.mirrorId || input.id;
+  if (!["color", "textColor", "selectedColor"].includes(id) || input.type !== "color" || input.disabled) return;
+  e.preventDefault();
+  const field = $(id);
+  pickColor(field.value, (value) => {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+});
+$("editorColorCancel").onclick = () => $("editorColorDialog").close();
 function editPaletteColor(name, index) {
   pickColor(palettes[name][index], (value) => {
     palettes[name] = palettes[name].map((c, i) => (i === index ? value : c));
@@ -3547,7 +3622,7 @@ const widthEntries = (name) => widthPresetsNow()[name].map((value, i) => ({
   label: `${widthLabel(value)} (hold or right-click to change it)`,
   icon: lineIcon(value),
   active: () => Number($("width").value) === Number(value),
-  run: () => { setWidthValue(value); $("width").dispatchEvent(new Event("change")); syncChoices(); },
+  run: () => chooseWidth(value),
   edit: () => editWidth(name, i),
   stay: () => true,
 }));
@@ -3660,8 +3735,16 @@ function quickSettings() {
   if (!settings) return {};
   const out = {};
   for (const [section, entries] of Object.entries(settings)) out[section] = section === "top" ? entries : ordered(tool, section, entries);
+  const width = Number($("width").value);
+  const widthSteps = TOOL_DEFAULTS[tool] ? [-1, 1].map((delta) => ({
+    key: delta < 0 ? "widthLess" : "widthMore",
+    label: `${delta < 0 ? "Decrease" : "Increase"} stroke width (currently ${widthLabel(width)})`,
+    icon: icon(delta < 0 ? "minus" : "plus"),
+    run: () => chooseWidth(stepStrokeWidth(width, delta)),
+    stay: () => true,
+  })) : [];
   out.right = ordered(tool, "right", [
-    ...(settings.right || []),
+    ...(settings.right || []), ...widthSteps,
     { key: "undo", label: "Undo", icon: icon("undo"), run: () => $("undo").disabled || $("undo").click(), stay: () => true },
     { key: "redo", label: "Redo", icon: icon("redo"), run: () => $("redo").disabled || $("redo").click(), stay: () => true },
   ]);
@@ -5206,14 +5289,19 @@ function currentZoom() {
 }
 function updateZoom() {
   const value = currentZoom();
-  if (document.activeElement !== $("zoomValue")) $("zoomValue").value = zoom === "fit" ? "Fit" : Math.round(value * 100) + "%";
+  if (document.activeElement !== $("zoomValue")) $("zoomValue").value = zoom === "fit" && !pinch ? "Fit" : Math.round(value * 100) + "%";
   $("zoomFit").setAttribute("aria-pressed", String(zoom === "fit"));
-  $("zoomOut").disabled = value <= 0.1;
-  $("zoomIn").disabled = value >= 4;
+  $("zoomOut").disabled = value <= MIN_ZOOM + 1e-8;
+  $("zoomIn").disabled = value >= MAX_ZOOM - 1e-8;
 }
 function setZoom(value) {
   cancelGesture();
-  zoom = value;
+  if (pinch) {
+    clearTimeout(pinch.timer);
+    pinch = null;
+    $("pages").style.transform = $("pages").style.transformOrigin = $("pages").style.willChange = "";
+  }
+  zoom = value === "fit" ? value : clampZoom(value);
   resize();
 }
 function stepZoom(direction) {
@@ -6965,6 +7053,7 @@ let grabbed = null;
 function showGrabMenu(p, rect, el) {
   grabbed?.el.remove();
   grabbed = { page: p.index, rect, el };
+  el.classList.add("grab-ready");
   const box = p.el.getBoundingClientRect(), work = document.querySelector(".workspace").getBoundingClientRect(), k = box.width / p.size[0];
   const menu = $("grabMenu");
   menu.hidden = false;
@@ -7041,13 +7130,20 @@ async function findItemsInGrab(p, rect) {
   }
   return matches;
 }
-async function selectGrab(targetGrab = grabbed) {
-  if (!targetGrab) return;
-  const currentGrab = targetGrab;
+async function selectGrab(currentGrab = grabbed, offset = null) {
+  if (!currentGrab) return;
   clearGrab();
 
-  const p = panels[currentGrab.page];
+  const p = panels[currentGrab.page], token = epoch;
   const [gx, gy, gw, gh] = currentGrab.rect;
+  const moveSelection = async () => {
+    const item = selection.item;
+    if (!offset || !item || item.page !== currentGrab.page || !selection.editable()) return;
+    await selection.commit({
+      ...item.adjustment,
+      translation: item.adjustment.translation.map((v, i) => v + offset[i]),
+    });
+  };
 
   if (tool !== "select") {
     const selectButton = document.querySelector('#toolbar [data-tool="select"]');
@@ -7055,10 +7151,12 @@ async function selectGrab(targetGrab = grabbed) {
   }
 
   const members = await findItemsInGrab(p, currentGrab.rect);
+  if (token !== epoch || tool !== "select") return;
   if (members.length > 0) {
     if (members.length === 1) {
       await selection.selectId(currentGrab.page, members[0].id);
-      status("Selected element. Drag to move, or drag handles to resize.");
+      if (selection.item?.id !== members[0].id) return;
+      if (!offset) status("Selected element. Drag to move, or drag handles to resize.");
     } else {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const m of members) {
@@ -7072,24 +7170,27 @@ async function selectGrab(targetGrab = grabbed) {
       }
       const bounds = isFinite(minX) ? [minX, minY, maxX - minX, maxY - minY] : currentGrab.rect;
       selection.selectGroup(currentGrab.page, members.map(({ el, ...m }) => m), bounds);
-      status(`Selected ${members.length} elements as a group. Drag to move or resize.`);
+      if (!offset) status(`Selected ${members.length} elements as a group. Drag to move or resize.`);
     }
+    if (token === epoch && tool === "select") await moveSelection();
     return;
   }
 
   try {
     status("Converting grab to editable selection…");
     const crop = await grabCanvas(currentGrab);
+    if (token !== epoch || tool !== "select") return;
     const dataUrl = crop.toDataURL("image/png");
     const base64 = dataUrl.split(",")[1];
 
     const image = {
       base64,
       mime: "image/png",
-      bounds: [gx, gy, gw, gh],
+      bounds: [gx + (offset?.[0] ?? 0), gy + (offset?.[1] ?? 0), gw, gh],
       layer: activeLayer,
     };
     const result = await mutate("image", { page: currentGrab.page, image });
+    if (token !== epoch) return;
     dirty = changed = true;
     revision++;
   projectModelController?.invalidate?.();

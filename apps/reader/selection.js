@@ -1,11 +1,12 @@
-import {matrix,point,inverse,multiply,corners,resizeAdjustment} from './selection-geometry.js';
+import {matrix,point,inverse,multiply,corners,resizeAdjustment,lineEndpoints,lineMetrics,resizeLine} from './selection-geometry.js';
 import {cropMode} from './crop.js';
+import {stepStrokeWidth} from './tool-widths.js';
 const $=id=>document.getElementById(id),ns='http://www.w3.org/2000/svg';
 const svg=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
 const plain=m=>{const {element,original,el,...rest}=m;return structuredClone(rest);};
 const clone=value=>value?.members?{...structuredClone({...value,members:[]}),members:value.members.map(plain)}:structuredClone(value);
 function scaledWidth(item,before,scale){
- if(!item.styled)return undefined;
+ if(!item.styled || item.endpoints)return undefined;
  const f=Math.sqrt(Math.abs(scale[0]*scale[1])/Math.abs(before.scale[0]*before.scale[1]));
  if(!Number.isFinite(f)||Math.abs(f-1)<1e-6)return undefined;
  return Math.min(100,Math.max(.1,(before.width??item.base_width)*f));
@@ -13,8 +14,16 @@ function scaledWidth(item,before,scale){
 export class SelectionController {
  constructor({call,patch,remove,removeWhole,panel,editable,changed,status,menu,redraw,dropTo=null,edit=null}){
   Object.assign(this,{call,patch,remove,removeWhole,panel,editable,changed,status,menu,redraw,dropTo,edit});this.token=0;this.item=null;this.active=null;
-  for(const id of ['selectedColor','selectedWidth','selectedW','selectedH','selectedAngle']){
+  for(const id of ['selectedColor','selectedWidth','selectedW','selectedH','selectedLength','selectedAngle']){
    $(id).onchange=()=>this.properties();$(id).onblur=()=>this.properties();$(id).onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();this.properties();}};
+  }
+  for(const [id,direction] of [['selectedWidthLess',-1],['selectedWidthMore',1]]){
+   $(id).onclick=()=>{
+    if(!this.item?.styled||!this.editable())return;
+    const field=$('selectedWidth');
+    field.value=stepStrokeWidth(field.valueAsNumber||this.item.base_width,direction);
+    this.properties();
+   };
   }
   $('clearSelection').onclick=()=>this.clear();$('cropSelection').onclick=()=>this.startCrop();$('deleteSelection').onclick=async()=>{if(this.item&&this.editable()){const item=this.item;this.clear();if(item.compound&&this.removeWhole){await this.removeWhole(item);}else if(item.kind==='group'){for(const m of item.members){try{await this.remove(m);}catch{}}}else{await this.remove(item);}}};
  }
@@ -44,6 +53,10 @@ export class SelectionController {
  }
  inspect(){
   const item=this.item;if(!item)return;const a=item.adjustment;
+  const line=item.endpoints && lineMetrics(lineEndpoints(item));
+  $('selectedW').parentElement.hidden=$('selectedH').parentElement.hidden=!!line;
+  $('selectedLength').parentElement.hidden=!line;
+  if(line)$('selectedLength').value=+line.length.toFixed(2);
   if(item.kind==='group'){
    $('selectionOptions').hidden=false;$('selectionKind').textContent=item.compound?({graph:'Graph',table:'Table',prefab:'Prefab'}[item.compound.kind]||'Object'):`Group (${item.members.length})`;
    $('editCompound').hidden=!item.compound;if(item.compound)$('editCompound').textContent={graph:'Edit graph…',table:'Edit table…',prefab:'Edit prefab…'}[item.compound.kind]||'Edit…';
@@ -53,14 +66,14 @@ export class SelectionController {
    $('selectedAngle').value=+(item.base_rotation+a.rotation).toFixed(2);
    return;
   }
-  $('selectionOptions').hidden=false;$('selectionKind').textContent={shape:'Shape',ink:'Stroke',image:'Image',text:'Text'}[item.kind];$('editCompound').hidden=true;
+  $('selectionOptions').hidden=false;$('selectionKind').textContent=line?'Line':{shape:'Shape',ink:'Stroke',image:'Image',text:'Text'}[item.kind];$('editCompound').hidden=true;
   $('selectedStyle').hidden=!item.styled;$('cropSelection').hidden=item.kind!=='image'||!item.crop;
   const rgba=a.rgba||item.base_rgba;
   $('selectedColor').value='#'+rgba.slice(0,3).map(n=>Math.round(n*255).toString(16).padStart(2,'0')).join('');
   $('selectedWidth').value=+(a.width??item.base_width).toFixed(2);
   $('selectedW').value=+(item.bounds[2]*a.scale[0]).toFixed(2);$('selectedW').disabled=item.bounds[2]<1e-6;
   $('selectedH').value=+(item.bounds[3]*a.scale[1]).toFixed(2);$('selectedH').disabled=item.bounds[3]<1e-6;
-  $('selectedAngle').value=+(item.base_rotation+a.rotation).toFixed(2);
+  $('selectedAngle').value=+(line?.angle ?? (item.base_rotation+a.rotation)).toFixed(2);
  }
  async properties(){
   if(!this.item||!this.editable())return;
@@ -77,8 +90,20 @@ export class SelectionController {
    const rgba=a.rgba||item.base_rgba,hex='#'+rgba.slice(0,3).map(n=>Math.round(n*255).toString(16).padStart(2,'0')).join('');
    if($('selectedColor').value!==hex)a.rgba=[...$('selectedColor').value.slice(1).match(/../g).map(c=>parseInt(c,16)/255),rgba[3]];
   }
-  for(let i=0;i<2;i++){const v=Number($(i?'selectedH':'selectedW').value);if(item.bounds[i+2]>1e-6&&v!==+(item.bounds[i+2]*a.scale[i]).toFixed(2))a.scale[i]=v/item.bounds[i+2];}
-  if(Number($('selectedAngle').value)!==+(item.base_rotation+a.rotation).toFixed(2))a.rotation=Number($('selectedAngle').value)-item.base_rotation;
+  if(item.endpoints){
+   const ends=lineEndpoints(item), before=lineMetrics(ends);
+   const length=$('selectedLength').valueAsNumber, angle=$('selectedAngle').valueAsNumber;
+   if(length>0&&Number.isFinite(angle)&&(length!==+before.length.toFixed(2)||angle!==+before.angle.toFixed(2))){
+    const radians=(angle%360)*Math.PI/180;
+    const target=[ends[0][0]+length*Math.cos(radians),ends[0][1]+length*Math.sin(radians)];
+    const next=resizeLine(item,1,target), end=lineEndpoints(item,next)[1];
+    a.scale=next.scale;a.rotation=next.rotation;
+    a.translation=next.translation.map((v,i)=>v+(ends[1][i]-end[i])/2);
+   }
+  }else{
+   for(let i=0;i<2;i++){const v=Number($(i?'selectedH':'selectedW').value);if(item.bounds[i+2]>1e-6&&v!==+(item.bounds[i+2]*a.scale[i]).toFixed(2))a.scale[i]=v/item.bounds[i+2];}
+   if(Number($('selectedAngle').value)!==+(item.base_rotation+a.rotation).toFixed(2))a.rotation=Number($('selectedAngle').value)-item.base_rotation;
+  }
   if(JSON.stringify(a)===JSON.stringify(item.adjustment))return;
   await this.commit(a);
  }
@@ -138,6 +163,12 @@ export class SelectionController {
   }
   const item=this.item,points=corners(item),unit=p.size[0]/p.el.getBoundingClientRect().width;
   const overlay=svg('svg',{viewBox:`0 0 ${p.size.join(' ')}`,class:'selection-overlay', 'aria-label':item.kind==='group'?'Selected group':'Selected item'});
+  const ends=item.endpoints && lineEndpoints(item);
+  if(ends){
+   const edge=svg('line',{'data-selection-handle':'move',stroke:'#1683ed','stroke-opacity':0.3,'stroke-width':Math.max(14*unit,(item.adjustment.width??item.base_width)+4*unit),'stroke-linecap':'round'});
+   edge.style.pointerEvents='stroke';edge.style.cursor='move';overlay.append(edge);
+   this.drawLineOverlay(overlay,ends);
+  }else{
   const polygon=svg('polygon',{points:points.map(p=>p.join(',')).join(' '),fill:'#1683ed0d',stroke:'#1683ed','stroke-width':unit,'stroke-dasharray':`${4*unit} ${3*unit}`,'data-selection-handle':'move'});
   polygon.style.pointerEvents='all';polygon.style.cursor='move';
   overlay.append(polygon);
@@ -147,14 +178,30 @@ export class SelectionController {
   const edges=[0,1,2,3].map(k=>[(points[k][0]+points[(k+1)%4][0])/2,(points[k][1]+points[(k+1)%4][1])/2]);
   const labels=['Corner 1','Corner 2','Corner 3','Corner 4','Rotate item','Top edge','Right edge','Bottom edge','Left edge'];
   const cursors=['nwse-resize','nesw-resize','nwse-resize','nesw-resize','grab','ns-resize','ew-resize','ns-resize','ew-resize'];
-  for(const [i,at] of [...points,rotate,...edges].entries()){
+  this.drawHandles(overlay,item,unit,[...points,rotate,...edges],labels,cursors);
+  }
+  if(ends)this.drawHandles(overlay,item,unit,ends,['Start of line','End of line'],['crosshair','crosshair']);
+  if(this.menu){
+   const [start,end]=ends||points;
+   const length=Math.hypot(end[0]-start[0],end[1]-start[1])||1;
+   const out=ends?[end[0]+(end[0]-start[0])/length*22*unit,end[1]+(end[1]-start[1])/length*22*unit]:[end[0]+(end[0]-start[0])/length*20*unit,end[1]+(end[1]-start[1])/length*20*unit];
+   this.drawItemMenu(overlay,unit,out);
+  }
+  p.el.append(overlay);this.overlay=overlay;
+ }
+ drawLineOverlay(overlay,ends){
+  const edge=overlay?.querySelector('line[data-selection-handle="move"]');if(!edge)return;
+  for(const [i,[x,y]] of ends.entries()){edge.setAttribute('x'+(i+1),x);edge.setAttribute('y'+(i+1),y);}
+ }
+ drawHandles(overlay,item,unit,positions,labels,cursors){
+  for(const [i,at] of positions.entries()){
    const handle=svg('circle',{cx:at[0],cy:at[1],r:(i>=5?6.5:8)*unit,fill:i===4?'#1683ed':'white',stroke:'#1683ed','stroke-width':1.5*unit,tabindex:0,role:'button','data-selection-handle':i,'aria-label':labels[i]});
    handle.style.pointerEvents='all';handle.style.cursor=cursors[i];
-   handle.onkeydown=event=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta||!this.editable())return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1;const a=i===4?{...clone(item.adjustment),rotation:item.adjustment.rotation+(delta[0]||delta[1])*step}:resizeAdjustment(item,i,[at[0]+delta[0]*step,at[1]+delta[1]*step],!event.shiftKey);this.commit(a);};
+   handle.onkeydown=event=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta||!this.editable())return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1;const to=[at[0]+delta[0]*step,at[1]+delta[1]*step];const a=item.endpoints?resizeLine(item,i,to):i===4?{...clone(item.adjustment),rotation:item.adjustment.rotation+(delta[0]||delta[1])*step}:resizeAdjustment(item,i,to,!event.shiftKey);this.commit(a);};
    overlay.append(handle);
   }
-  if(this.menu){
-   const out=[points[1][0]+(points[1][0]-points[0][0])/(Math.hypot(points[1][0]-points[0][0],points[1][1]-points[0][1])||1)*20*unit,points[1][1]+(points[1][1]-points[0][1])/(Math.hypot(points[1][0]-points[0][0],points[1][1]-points[0][1])||1)*20*unit];
+ }
+ drawItemMenu(overlay,unit,out){
    const more=svg('g',{class:'selection-menu',tabindex:0,role:'button','data-selection-handle':'menu','aria-label':'Item menu'});
    more.append(svg('circle',{cx:out[0],cy:out[1],r:8*unit,fill:'white',stroke:'#1683ed','stroke-width':1.5*unit}));
    for(const dx of [-3.2,0,3.2])more.append(svg('circle',{cx:out[0]+dx*unit,cy:out[1],r:1.3*unit,fill:'#1683ed'}));
@@ -162,8 +209,6 @@ export class SelectionController {
    more.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();if(this.item)this.menu(this.item,event.clientX,event.clientY);};
    more.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();const r=more.getBoundingClientRect();this.menu(this.item,r.right,r.bottom);}};
    overlay.append(more);
-  }
-  p.el.append(overlay);this.overlay=overlay;
  }
  coords(event,p){const r=p.el.getBoundingClientRect();return [(event.clientX-r.left)/r.width*p.size[0],(event.clientY-r.top)/r.height*p.size[1]];}
  down(event,p,tool){
@@ -225,6 +270,10 @@ export class SelectionController {
  adjustment(g){
   const a=clone(g.item.adjustment);
   if(g.mode==='move'){a.translation=[a.translation[0]+g.current[0]-g.start[0],a.translation[1]+g.current[1]-g.start[1]];return a;}
+  if(g.item.endpoints){
+   const at=lineEndpoints(g.item)[g.mode];
+   return resizeLine(g.item,g.mode,at.map((v,i)=>v+g.current[i]-g.start[i]),!g.free);
+  }
   if(g.mode===4){const [x,y,w,h]=g.item.bounds,c=[x+w/2+a.translation[0],y+h/2+a.translation[1]];a.rotation+=(Math.atan2(g.current[1]-c[1],g.current[0]-c[0])-Math.atan2(g.start[1]-c[1],g.start[0]-c[0]))*180/Math.PI;return a;}
   return resizeAdjustment(g.item,g.mode,g.current,g.free);
  }
@@ -247,8 +296,11 @@ export class SelectionController {
   if(!g.element)return;const delta=multiply(matrix(g.item,a),inverse(g.original));
   g.element.setAttribute('transform',`matrix(${delta.join(' ')})`);
   this.overlay?.setAttribute('style',`transform-origin:0 0;`);
-  const cs=corners(g.item,a);const polygon=this.overlay?.querySelector('polygon');if(polygon)polygon.setAttribute('points',cs.map(p=>p.join(',')).join(' '));
-  this.overlay?.querySelectorAll('circle,line').forEach(el=>el.style.visibility='hidden');
+  if(g.item.endpoints)this.drawLineOverlay(this.overlay,lineEndpoints(g.item,a));
+  else{
+   const cs=corners(g.item,a);const polygon=this.overlay?.querySelector('polygon');if(polygon)polygon.setAttribute('points',cs.map(p=>p.join(',')).join(' '));
+  }
+  this.overlay?.querySelectorAll('circle,line:not([data-selection-handle])').forEach(el=>el.style.visibility='hidden');
  }
  up(event){const g=this.active;if(!g||g.id!==event.pointerId)return false;g.free=!event.shiftKey;g.currentClient=[event.clientX,event.clientY];g.current=this.coords(event,g.p);g.ended=true;if(g.item)this.finish(g);return true;}
  finish(g){

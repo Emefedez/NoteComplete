@@ -1,4 +1,9 @@
 
+export function stepStrokeWidth(value, direction, min = 0.1) {
+  const size = value + direction * (value < 2 || (value === 2 && direction < 0) ? 0.1 : 0.5);
+  return Math.min(100, Math.max(min, Math.round(size * 10) / 10));
+}
+
 export function toolWidths({ $, ns, syncChoices, app }) {
   const WIDTH_DEFAULTS = {
     draw: [2, 3, 4, 7, 11, 16],
@@ -22,6 +27,13 @@ export function toolWidths({ $, ns, syncChoices, app }) {
     if (!$("width").querySelector(`option[value="${v}"]`)) $("width").append(new Option(widthLabel(v), v));
     $("width").value = v;
   }
+  function chooseWidth(value) {
+    setWidthValue(value);
+    $("width").dispatchEvent(new Event("change"));
+    syncChoices();
+  }
+  $("widthLess").onclick = () => chooseWidth(stepStrokeWidth(Number($("width").value), -1));
+  $("widthMore").onclick = () => chooseWidth(stepStrokeWidth(Number($("width").value), 1));
   function lineIcon(value) {
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -43,7 +55,7 @@ export function toolWidths({ $, ns, syncChoices, app }) {
       b.setAttribute("aria-label", widthLabel(value));
       b.append(lineIcon(value));
       let held = false;
-      b.onclick = () => { if (held) { held = false; return; } setWidthValue(value); $("width").dispatchEvent(new Event("change")); syncChoices(); };
+      b.onclick = () => { if (held) { held = false; return; } chooseWidth(value); };
       if (presets) {
         b.oncontextmenu = (e) => { e.preventDefault(); editWidth(app.tool, index); };
         b.addEventListener("pointerdown", (down) => {
@@ -76,6 +88,12 @@ export function toolWidths({ $, ns, syncChoices, app }) {
   }
   $("widthRange").oninput = () => { $("widthValue").value = $("widthRange").value; previewWidth(); };
   $("widthValue").oninput = () => { $("widthRange").value = $("widthValue").value; previewWidth(); };
+  for (const [id, delta] of [["widthPresetLess", -0.5], ["widthPresetMore", 0.5]]) {
+    $(id).onclick = () => {
+      $("widthValue").value = $("widthRange").value = Math.max(0.5, Math.min(100, (Number($("widthValue").value) || 0.5) + delta));
+      previewWidth();
+    };
+  }
   $("widthValue").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("widthSave").click(); } };
   $("widthCancel").onclick = () => $("widthDialog").close();
   $("widthReset").onclick = () => {
@@ -91,7 +109,7 @@ export function toolWidths({ $, ns, syncChoices, app }) {
     if (!name) return;
     widthPresets[name] = widthPresets[name].map((w, i) => (i === index ? v : w));
     saveWidths();
-    if (app.tool === name) { setWidthValue(v); $("width").dispatchEvent(new Event("change")); }
+    if (app.tool === name) chooseWidth(v);
     $("widthDialog").close();
   };
   function saveWidths() {
@@ -100,5 +118,5 @@ export function toolWidths({ $, ns, syncChoices, app }) {
     try { app.quick.redraw(); } catch {   }
   }
   buildWidthRow();
-  return { WIDTH_LADDER, buildWidthRow, editWidth, lineIcon, saveWidths, setWidthValue, widthLabel, widthPresetsNow };
+  return { WIDTH_LADDER, buildWidthRow, chooseWidth, editWidth, lineIcon, saveWidths, setWidthValue, widthLabel, widthPresetsNow };
 }

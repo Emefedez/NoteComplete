@@ -8,6 +8,32 @@ export function matrix(item, adjustment=item.adjustment) {
 }
 export function point(m,[x,y]){return [m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];}
 export function inverse([a,b,c,d,e,f]){const det=a*d-b*c;return [d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det];}
+export function lineEndpoints(item, adjustment = item.adjustment) {
+  const m = matrix(item, adjustment);
+  return item.endpoints.map(p => point(m, p));
+}
+export function lineMetrics([start, end]) {
+  const dx = end[0] - start[0], dy = end[1] - start[1];
+  return { length: Math.hypot(dx, dy), angle: Math.atan2(dy, dx) * 180 / Math.PI };
+}
+export function resizeLine(item, index, target, snap = false) {
+  const ends = lineEndpoints(item);
+  const fixed = ends[1 - index];
+  const before = lineMetrics(ends);
+  const after = lineMetrics(index === 0 ? [target, fixed] : [fixed, target]);
+  if (!before.length || !after.length) return item.adjustment;
+  const a = structuredClone(item.adjustment);
+  const min = Math.max(0.001 / a.scale[0], 0.001 / a.scale[1]);
+  const max = Math.min(1000 / a.scale[0], 1000 / a.scale[1]);
+  const factor = Math.min(max, Math.max(min, after.length / before.length));
+  const angle = snap ? Math.round(after.angle / 15) * 15 : after.angle;
+  a.scale = a.scale.map(s => s * factor);
+  a.rotation += ((angle - before.angle + 540) % 360) - 180;
+  // Keep the opposite endpoint fixed even for lines with earlier rotation or free scaling.
+  const moved = lineEndpoints(item, a)[1 - index];
+  a.translation = a.translation.map((v, i) => v + fixed[i] - moved[i]);
+  return a;
+}
 export function multiply(a,b){return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
 export function corners(item,a=item.adjustment){
  const [x,y,w,h]=item.bounds,angle=(item.base_rotation+a.rotation)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);

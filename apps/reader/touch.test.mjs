@@ -166,3 +166,26 @@ test('iPad: no hold right after the Pencil wrote', (t) => {
   t.mock.timers.tick(400);
   assert.deepEqual(menus, []);
 });
+
+test('a hold tolerates finger drift without moving the document or becoming an undo', () => {
+  const g = new TouchGesture();
+  g.start(t([100, 100], [150, 100]), 0);
+  assert.deepEqual(g.move(t([114, 106], [164, 106]), 110), []);
+  assert.deepEqual(g.hold(400), [{ type: 'menu', x: 139, y: 106 }]);
+  assert.deepEqual(g.move(t([140, 180], [190, 180]), 420), []);
+  assert.deepEqual(g.end([], 500), []);
+});
+
+test('palm contact cancels a pending menu and cannot pan or pinch with the fingers', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const view = pages(), actions = [];
+  touchGestures({ viewport: view, pinchBy: () => actions.push('zoom'), cancelGesture() {}, undo: () => actions.push('undo'), redo() {}, menu: () => actions.push('menu') });
+  const a = ipadFinger(100, 100), b = ipadFinger(180, 100), palm = ipadFinger(150, 200, 80);
+  view.fire('touchstart', [a, b], [a, b], 0);
+  view.fire('touchstart', [a, b, palm], [palm], 100);
+  view.fire('touchmove', [a, ipadFinger(220, 100), palm], [b], 150);
+  t.mock.timers.tick(450);
+  view.fire('touchend', [], [a, b, palm], 700);
+  assert.equal(view.scrollTop, 0);
+  assert.deepEqual(actions, []);
+});

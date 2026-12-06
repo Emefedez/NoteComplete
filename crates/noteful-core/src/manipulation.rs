@@ -1,7 +1,7 @@
 use crate::{
     editor::{edit_index, Edit},
     scene::Item,
-    Editor, Error, Line, Result, Stroke,
+    Editor, Error, Line, Result, ShapeKind, Stroke,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -381,10 +381,13 @@ impl Editor {
         }
         map
     }
-    fn closed_shape(&self, page: usize, id: &str) -> Option<Option<[f64; 4]>> {
+    fn added_shape(&self, page: usize, id: &str) -> Option<&crate::Shape> {
         self.additions(page)
             .find(|(key, _)| key == id)
             .and_then(|(_, l)| l.shape.as_ref())
+    }
+    fn closed_shape(&self, page: usize, id: &str) -> Option<Option<[f64; 4]>> {
+        self.added_shape(page, id)
             .filter(|s| s.closed())
             .map(|s| s.fill)
     }
@@ -608,6 +611,12 @@ impl Editor {
         let adjustments = self.adjustments(page);
         let a = adjustments.get(id).copied().cloned().unwrap_or_default();
         let mut out = json!({"id":id,"page":page,"bounds":g.bounds,"base_rotation":g.rotation,"base_width":g.width,"base_rgba":g.rgba,"styled":g.styled,"kind":g.kind,"adjustment":a});
+        if let Some(shape) = self
+            .added_shape(page, id)
+            .filter(|s| s.kind == ShapeKind::Line)
+        {
+            out["endpoints"] = json!([shape.start, shape.end]);
+        }
         if let Some(fill) = self.closed_shape(page, id) {
             out["fill"] =
                 json!(a

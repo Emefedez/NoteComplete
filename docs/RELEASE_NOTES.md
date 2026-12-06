@@ -1,3 +1,12 @@
+## What's new in 2.1.7
+
+- Notebook zoom now reaches 1200% through the toolbar, keyboard, and pinch.
+- Straight lines resize and rotate from either endpoint. Selection settings show length, angle, stroke width, and colour.
+- Hold two fingers to open the quick menu with more room for natural movement. Use **Touch gestures…** to calibrate the hold. Single-finger drags need more travel in Pan, and writing tools use two fingers to navigate after pen input.
+- The notebook's custom colour dialog accepts hex and RGB values, including on Linux Wayland.
+- Drag an existing Grab region to select and move its contents in one gesture.
+- Use touch-friendly − and + buttons to adjust stroke width in the toolbar, the quick menu, and selection settings. The eraser adds Precision and Wide sizes.
+
 ## What's new in 2.1.6
 
 - PDF-backed notes prioritize the first page before sidebar thumbnails. Markdown's brightness button switches between light and dark paper in either app theme, including split preview.

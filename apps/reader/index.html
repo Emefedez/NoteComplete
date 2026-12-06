@@ -121,6 +121,7 @@
           <button id="penSmoothToggle" data-icon="smooth" role="menuitemcheckbox" aria-checked="true" data-palette="Pen smoothing: on or off" title="Smooths the strokes of the Pen and the free highlighter while you draw (most for a finger or stylus, a little for a mouse). Off: the line follows the pen exactly as it moves.">Pen smoothing</button>
           <button id="shapeSnapMenu" data-icon="shape" role="menuitemcheckbox" aria-checked="true" data-palette="Shapes from the pen: on or off" title="With the Pen, a stroke held still for a moment becomes a clean line, arrow, rectangle, ellipse, triangle or star. The Pen's settings also offer making shapes on every lift">Shapes from the pen</button>
           <button id="penSetupOpen" data-icon="draw" title="Teach NoteComplete your pen's side button, or choose another way to open the quick menu">Pen button…</button>
+          <button id="touchSetupOpen" data-icon="settings" title="Calibrate the two-finger hold for the quick menu">Touch gestures…</button>
           <button id="penTestOpen" data-icon="draw">Test pen and stylus…</button>
           <button id="hoverToolsOpen" data-icon="select" data-palette="Pen hover cursor: which tools show it…" title="Choose which tools show a pen hover cursor on the page (Pan, Select, Pen, Eraser, …)">Hover cursor tools…</button>
           <button id="viewRubyToggle" data-icon="text" role="menuitemcheckbox" aria-checked="false" data-palette="Pinyin over Chinese characters (拼)" title="Show or hide Pinyin over Chinese characters across notes and Markdown">Pinyin over characters (拼)</button>
@@ -906,8 +907,9 @@
                   id="selectedColor"
                   type="color"
                   aria-label="Item color"
-                /><label
-                  >Stroke width
+                /><div class="stroke-width-stepper">
+                  <button type="button" id="selectedWidthLess" aria-label="Decrease selected stroke width">−</button>
+                  <label>Stroke width
                   <input
                     id="selectedWidth"
                     type="number"
@@ -915,7 +917,9 @@
                     max="100"
                     step="0.1"
                     aria-label="Stroke width"
-                /></label>
+                  /></label>
+                  <button type="button" id="selectedWidthMore" aria-label="Increase selected stroke width">+</button>
+                </div>
               </div>
               <label
                 >Width
@@ -933,6 +937,9 @@
                   min="0.01"
                   step="1"
                   aria-label="Item height" /></label
+              ><label hidden
+                >Length
+                <input id="selectedLength" type="number" min="0.01" step="1" aria-label="Line length" /></label
               ><label
                 >Angle
                 <input
@@ -1021,10 +1028,12 @@
             <div id="eraseOptions" class="option-group opt-section" data-caption="Eraser size" hidden>
               <div class="choice-row" data-for="eraserSize" role="radiogroup" aria-label="Eraser size"></div>
               <select id="eraserSize" data-native hidden aria-label="Eraser size">
+                <option value="1.5">Precision</option>
                 <option value="4">Small</option>
                 <option value="10" selected>Medium</option>
                 <option value="20">Large</option>
                 <option value="40">Extra large</option>
+                <option value="64">Wide</option>
               </select>
             </div>
             <div id="tapeOptions" class="option-group opt-section" data-caption="Tape" hidden>
@@ -1071,6 +1080,11 @@
                 aria-label="Custom color" /></label>
             </div>
             <div class="opt-section opt-width" data-caption="Width">
+            <div class="stroke-width-stepper" role="group" aria-label="Adjust stroke width">
+              <button type="button" id="widthLess" aria-label="Decrease stroke width">−</button>
+              <output id="currentStrokeWidth" aria-live="polite">2 px</output>
+              <button type="button" id="widthMore" aria-label="Increase stroke width">+</button>
+            </div>
             <div class="choice-row" data-for="width" role="radiogroup" aria-label="Stroke width"></div
             ><select id="width" data-native hidden aria-label="Stroke width">
               <option value="1">1 px</option>
@@ -2032,6 +2046,25 @@
   <div class="ocr-actions"><button id="penTestSetup" type="button">Set up the pen button…</button><button id="penTestCopy" type="button">Copy</button><button id="penTestClose" type="button" class="primary">Close</button></div>
 </dialog>
 
+<dialog id="editorColorDialog" class="deck-dialog" aria-labelledby="editorColorTitle">
+  <h2 id="editorColorTitle">Custom colour</h2>
+  <form id="editorColorForm" class="editor-color-form">
+    <div class="editor-color-value"><span id="editorColorPreview" aria-hidden="true"></span><label>Hex <input id="editorColorHex" type="text" maxlength="7" spellcheck="false" autocapitalize="off" required autofocus /></label></div>
+    <label>Red <input type="range" min="0" max="255" /></label>
+    <label>Green <input type="range" min="0" max="255" /></label>
+    <label>Blue <input type="range" min="0" max="255" /></label>
+    <div class="ocr-actions"><button type="button" id="editorColorCancel">Cancel</button><button type="submit" class="primary">Apply colour</button></div>
+  </form>
+</dialog>
+
+<dialog id="touchSetupDialog" class="deck-dialog" aria-labelledby="touchSetupTitle">
+  <h2 id="touchSetupTitle">Touch gestures</h2>
+  <p>Rest two fingers on the pad as you would to open the quick menu. Hold until the result appears.</p>
+  <div id="touchSetupPad" class="pen-test-pad">Hold two fingers here</div>
+  <p id="touchSetupResult" class="muted" aria-live="polite"></p>
+  <div class="ocr-actions"><button type="button" id="touchSetupReset">Reset</button><button type="button" id="touchSetupClose" class="primary">Done</button></div>
+</dialog>
+
 <dialog id="penSetupDialog" class="deck-dialog" aria-labelledby="penSetupTitle">
   <h2 id="penSetupTitle">Pen button</h2>
   <p id="penSetupStep" class="pen-setup-step">The pen's side button opens the quick menu. Press <b>Start</b> and follow the steps over the box, so NoteComplete learns what your pen sends in this browser.</p>
@@ -2162,7 +2195,7 @@
 <dialog id="widthDialog" class="ocr-dialog width-dialog" aria-labelledby="widthTitle">
   <h2 id="widthTitle">Width</h2>
   <svg id="widthPreview" class="width-preview" viewBox="0 0 200 60" aria-hidden="true"><path d="M20 30 C70 0, 130 60, 180 30" fill="none" stroke="currentColor" stroke-linecap="round" /></svg>
-  <div class="width-inputs"><input id="widthRange" type="range" min="0.5" max="100" step="0.5" aria-label="Width" /><label><input id="widthValue" type="number" min="0.5" max="100" step="0.5" /> px</label></div>
+  <div class="width-inputs"><input id="widthRange" type="range" min="0.5" max="100" step="0.5" aria-label="Width" /><div class="stroke-width-stepper"><button type="button" id="widthPresetLess" aria-label="Decrease preset width">−</button><label><input id="widthValue" type="number" min="0.5" max="100" step="0.5" aria-label="Preset width" /> px</label><button type="button" id="widthPresetMore" aria-label="Increase preset width">+</button></div></div>
   <div class="ocr-actions"><button id="widthReset" type="button">Default widths</button><span class="spacer"></span><button id="widthCancel" type="button">Cancel</button><button id="widthSave" type="button" class="primary">Save</button></div>
 </dialog>
 

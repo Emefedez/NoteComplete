@@ -6673,3 +6673,28 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 .chat-edit-bar > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chat-edit-bar > span { flex: 1; min-width: 0; }
 .chat-edit-bar > button { flex: none; min-height: 24px; padding: 2px 8px; font-size: 12px; }
+
+.editor-color-form { display: grid; gap: 12px; }
+.editor-color-form label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.editor-color-form input[type="range"] { width: 70%; }
+.editor-color-value { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#editorColorPreview { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: var(--radius); }
+#editorColorHex { width: 9ch; font-family: monospace; }
+.grab-rect.grab-ready { pointer-events: all; cursor: move; }
+.stroke-width-stepper { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.stroke-width-stepper output { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.stroke-width-stepper > button,
+:is(#selectionFields, [data-mirror-id="selectionFields"]) .stroke-width-stepper > button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 6px;
+  font-size: 19px;
+  touch-action: manipulation;
+}
+@media (any-pointer: coarse) {
+  .stroke-width-stepper > button,
+  :is(#selectionFields, [data-mirror-id="selectionFields"]) .stroke-width-stepper > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
