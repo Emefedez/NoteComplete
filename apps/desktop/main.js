@@ -32,6 +32,7 @@ import { diagramRenderer } from './diagrams.js';
 import { runCode } from './code-runner.js';
 import { createRBridge } from './r-bridge.js';
 import { createOfficeBridge } from './office-bridge.js';
+import { createIosSigner } from './ios-signer.js';
 import { systemOpenWith } from './system-open-with.js';
 import { pngClipboard, processRunner } from './png-clipboard.js';
 import { spawn } from 'node:child_process';
@@ -945,6 +946,11 @@ app.whenReady().then(async () => {
 
   let agentBridge = null;
   let agentRuntime = null;
+  const iosSigner = createIosSigner({ stateDir: app.getPath('userData') });
+  ipcMain.handle('ios-signer:status', guarded(() => iosSigner.status()));
+  ipcMain.handle('ios-signer:devices', guarded(() => iosSigner.listDevices()));
+  ipcMain.handle('ios-signer:fetch-ipa', guarded(() => iosSigner.fetchLatestIpa()));
+  ipcMain.handle('ios-signer:refresh', guarded((_event, udid, opts = {}) => iosSigner.refreshDevice(String(udid || ''), opts && typeof opts === 'object' ? opts : {})));
   async function ensureAgentRuntime(opts = {}) {
     if (!agentRuntime || (opts.kind && opts.kind !== agentRuntime.kind)) {
       const { createAgentRuntime } = await import('../../agent-runtime/runtimes/index.js');
@@ -987,10 +993,19 @@ app.whenReady().then(async () => {
   ipcMain.handle('bridge:start', guarded(async (_event, opts = {}) => {
     const rt = await ensureAgentRuntime(opts);
     if (!agentBridge) {
-      const { startAgentBridgeServer } = await import('../../agent-runtime/api/bridge-server.js');
+      const [{ startAgentBridgeServer }, { createDeviceSync }] = await Promise.all([
+        import('../../agent-runtime/api/bridge-server.js'),
+        import('../../agent-runtime/api/device-sync.js'),
+      ]);
+      const deviceSync = createDeviceSync({
+        notesDir: () => files.folder(),
+        stateDir: app.getPath('userData'),
+      });
       agentBridge = await startAgentBridgeServer({
         runtime: rt,
         port: Number(opts?.port) || 41239,
+        deviceSync,
+        iosSigner,
         onCodeRun: async ({ language, source } = {}) => {
           const output = await runCode(language, source, rBridge);
           return { ok: true, output: output ?? '' };

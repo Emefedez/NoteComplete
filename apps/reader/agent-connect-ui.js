@@ -1,4 +1,11 @@
 import { sharedRemoteRuntime } from './agent-bridge-client.js';
+import {
+  getIosSignerStatus,
+  loadDeviceSyncPrefs,
+  saveDeviceSyncPrefs,
+  syncBundleWithBridge,
+  triggerIosSignerRefresh,
+} from './device-sync-client.js';
 
 const COMPANION_APK_URL = 'https://github.com/Emefedez/NoteComplete-Companion/releases/latest';
 
@@ -7,6 +14,7 @@ const REMOTE_CAPABILITIES = [
   { id: 'office', label: 'Euro-Office' },
   { id: 'code', label: 'Code Runner' },
   { id: 'r', label: 'R Bridge' },
+  { id: 'sync', label: 'LAN Sync' },
 ];
 
 const mk = (tag, props = {}, ...kids) => {
@@ -105,7 +113,7 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
         const code = info.pairCode?.code || '—';
         box.append(mk('p', {
           className: 'wizard-hint',
-          textContent: `Bridge URL: ${lan}  ·  Pairing PIN: ${code}  ·  Bluetooth bootstrap ready (use on iPad / Android without shared Wi-Fi). Shares AI Agents, Euro-Office, Code Runner, and R Bridge.`,
+          textContent: `Bridge URL: ${lan}  ·  Pairing PIN: ${code}  ·  Bluetooth bootstrap ready (use on iPad / Android without shared Wi-Fi). Shares AI Agents, LAN Sync, Euro-Office, Code Runner, and R Bridge.`,
         }));
         if (info.devices?.length) {
           const devList = mk('div', { style: 'display:grid;gap:4px;' });
@@ -117,6 +125,37 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
           }
           box.append(devList);
         }
+      }
+      if (globalThis.notecompleteIosSigner) {
+        const iosRow = mk('div', {
+          className: 'ios-signer-row',
+          style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line);font-size:12px;',
+        });
+        const iosText = mk('span', { className: 'wizard-hint', textContent: 'iOS Signer: checking connected iPads…' });
+        const iosRefreshBtn = mk('button', { type: 'button', textContent: 'Refresh iPad IPA' });
+        iosRefreshBtn.onclick = async () => {
+          iosRefreshBtn.disabled = true;
+          iosText.textContent = 'iOS Signer: refreshing iPad IPA…';
+          try {
+            const res = await globalThis.notecompleteIosSigner.refreshDevice('');
+            iosText.textContent = res?.message || (res?.ok ? 'iPad IPA refreshed.' : 'Refresh unavailable.');
+            if (res?.installHint && !res?.ok) iosText.title = res.installHint;
+          } catch (err) {
+            iosText.textContent = `iOS Signer: ${err.message}`;
+          } finally {
+            iosRefreshBtn.disabled = false;
+          }
+        };
+        iosRow.append(iosText, iosRefreshBtn);
+        box.append(iosRow);
+        void globalThis.notecompleteIosSigner.status().then((st) => {
+          const count = st?.devices?.length || 0;
+          const devNames = count ? st.devices.map((d) => d.name || d.udid).join(', ') : 'No iPad detected';
+          const refreshNote = st?.needsRefresh ? ' · 7-day refresh due' : ' · 7-day cert OK';
+          iosText.textContent = `iOS Signer: ${count ? `${count} iPad (${devNames})` : devNames}${st?.signingHistory?.length ? refreshNote : ''}`;
+        }).catch(() => {
+          iosText.textContent = 'iOS Signer: ready (connect iPad via USB or Wi-Fi).';
+        });
       }
       mount.replaceChildren(box);
     } catch (e) {
@@ -156,15 +195,109 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
         capRow,
         mk('div', { className: 'wizard-inline-row' }, disc, makeApkLink()),
       );
+
+      // Device Sync & iOS Signer section
+      const prefs = loadDeviceSyncPrefs();
+      const syncSection = mk('div', {
+        className: 'device-sync-section',
+        style: 'margin-top:4px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:6px;',
+      });
+      const syncTitle = mk('strong', { textContent: 'Device Sync & iOS Signer', style: 'font-size:13px;' });
+      const syncStatus = mk('p', {
+        className: 'wizard-hint',
+        ariaLive: 'polite',
+        textContent: prefs.lastSyncedAt
+          ? `Last synced ${new Date(prefs.lastSyncedAt).toLocaleTimeString()}`
+          : 'Free LAN sync for notes and preferences over your paired bridge.',
+      });
+
+      const includeAuthInput = mk('input', { type: 'checkbox', checked: prefs.includeAuth });
+      const includeAuthLabel = mk('label', {
+        style: 'display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;',
+      }, includeAuthInput, mk('span', { textContent: 'Include cloud & AI auth tokens' }));
+
+      const autoSyncInput = mk('input', { type: 'checkbox', checked: prefs.autoSync });
+      const autoSyncLabel = mk('label', {
+        style: 'display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;',
+      }, autoSyncInput, mk('span', { textContent: 'Auto-sync on connect' }));
+
+      includeAuthInput.onchange = () => saveDeviceSyncPrefs({ includeAuth: includeAuthInput.checked });
+      autoSyncInput.onchange = () => saveDeviceSyncPrefs({ autoSync: autoSyncInput.checked });
+
+      const syncBtn = mk('button', { type: 'button', className: 'primary', textContent: 'Sync Settings & Notes' });
+      const runSync = async () => {
+        syncBtn.disabled = true;
+        syncStatus.textContent = 'Syncing settings & notes manifest…';
+        try {
+          const res = await syncBundleWithBridge(remote, { includeAuth: includeAuthInput.checked });
+          const noteSummary = typeof res.noteCount === 'number' ? ` · ${res.noteCount} note(s) indexed on host` : '';
+          const authSummary = includeAuthInput.checked ? `, ${res.applied.authApplied} auth key(s)` : '';
+          syncStatus.textContent = `Synced ${res.applied.settingsApplied} setting(s)${authSummary}${noteSummary}.`;
+          status('Device sync completed.');
+        } catch (err) {
+          syncStatus.textContent = `Sync failed: ${err.message}`;
+        } finally {
+          syncBtn.disabled = false;
+        }
+      };
+      syncBtn.onclick = runSync;
+
+      const iosRow = mk('div', {
+        className: 'ios-signer-row',
+        style: 'display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;font-size:12px;',
+      });
+      const iosLabel = mk('span', { className: 'wizard-hint', textContent: 'iOS Signer: checking…' });
+      const iosRefreshBtn = mk('button', { type: 'button', textContent: 'Refresh iPad IPA' });
+      let primaryUdid = '';
+      iosRefreshBtn.onclick = async () => {
+        iosRefreshBtn.disabled = true;
+        iosLabel.textContent = 'iOS Signer: refreshing iPad IPA…';
+        try {
+          const res = await triggerIosSignerRefresh(remote, primaryUdid);
+          iosLabel.textContent = res?.message || (res?.ok ? 'iPad IPA refreshed.' : 'Refresh needs setup.');
+          if (res?.installHint && !res?.ok) iosLabel.title = res.installHint;
+        } catch (err) {
+          iosLabel.textContent = `iOS Signer: ${err.message}`;
+        } finally {
+          iosRefreshBtn.disabled = false;
+        }
+      };
+      iosRow.append(iosLabel, iosRefreshBtn);
+
+      syncSection.append(
+        syncTitle,
+        mk('div', { className: 'wizard-inline-row' }, syncBtn),
+        mk('div', { style: 'display:flex;gap:12px;flex-wrap:wrap;' }, includeAuthLabel, autoSyncLabel),
+        syncStatus,
+        iosRow,
+      );
+      box.append(syncSection);
+
       mount.replaceChildren(box);
+      if (prefs.autoSync) {
+        void runSync();
+      }
       void Promise.all([
         remote.officeStatus().catch(() => null),
         remote.rStatus().catch(() => null),
-      ]).then(([office, r]) => {
+        getIosSignerStatus(remote).catch(() => null),
+      ]).then(([office, r, ios]) => {
         const officeChip = capChips.get('office');
         if (officeChip && office?.version) officeChip.title = `Euro-Office ${office.version}`;
         const rChip = capChips.get('r');
         if (rChip && r?.rVersion) rChip.title = `R ${r.rVersion}`;
+        if (ios && typeof ios === 'object') {
+          iosRow.style.display = 'flex';
+          const count = ios.devices?.length || 0;
+          primaryUdid = ios.devices?.[0]?.udid || '';
+          const devLabel = count
+            ? `${count} iPad connected (${ios.devices.map((d) => d.name || d.udid).join(', ')})`
+            : 'No iPad connected';
+          const certLabel = ios.needsRefresh
+            ? ' · 7-day refresh due'
+            : (ios.signingHistory?.length ? ' · 7-day cert active' : '');
+          iosLabel.textContent = `iOS Signer: ${devLabel}${certLabel}`;
+        }
       });
       return;
     }

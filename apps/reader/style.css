@@ -2541,6 +2541,47 @@ body.show-keys [data-key][data-key-icon]::after { position: absolute; top: -6px;
 .sheet > .render, .page-thumb img {
   filter: var(--page-filter, none);
 }
+.wizard-card-recommended {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+.wizard-card-discouraged {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #e5484d 50%, var(--line));
+  background: color-mix(in srgb, #e5484d 10%, var(--surface));
+}
+.wizard-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.wizard-badge-rec {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.wizard-badge-warn {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #e5484d 18%, transparent);
+  color: #e5484d;
+}
+.wizard-card-discouraged .wizard-hint { color: color-mix(in srgb, #e5484d 65%, var(--ink)); }
 #qualityDialog {
   color: var(--ink);
   background: var(--surface);

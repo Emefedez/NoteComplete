@@ -4521,6 +4521,11 @@ const openPencilShortcut = pencilShortcut({
     openDocumentQuickMenu();
   },
 });
+window.addEventListener("notecomplete:pencil-action", () => {
+  if (!doc || $("editor").hidden || gesture || editing || quick.isOpen ||
+      typingIn(document.activeElement) || document.querySelector("dialog[open]") || imeMenuOpen()) return;
+  openDocumentQuickMenu();
+});
 $("pencilShortcutOpen").onclick = () => { closeMenus(); openPencilShortcut(); };
 $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
 

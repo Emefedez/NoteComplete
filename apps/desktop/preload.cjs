@@ -353,6 +353,12 @@ contextBridge.exposeInMainWorld('notecompleteBridge', {
   revoke: (deviceId) => ipcRenderer.invoke('bridge:revoke', deviceId),
   bluetooth: () => ipcRenderer.invoke('bridge:bluetooth'),
 });
+contextBridge.exposeInMainWorld('notecompleteIosSigner', {
+  status: () => ipcRenderer.invoke('ios-signer:status'),
+  devices: () => ipcRenderer.invoke('ios-signer:devices'),
+  fetchLatestIpa: () => ipcRenderer.invoke('ios-signer:fetch-ipa'),
+  refreshDevice: (udid = '', opts = {}) => ipcRenderer.invoke('ios-signer:refresh', String(udid || ''), opts && typeof opts === 'object' ? opts : {}),
+});
 contextBridge.exposeInMainWorld('notecompleteLog', {
   get: () => ipcRenderer.invoke('log:get'),
   set: on => ipcRenderer.invoke('log:set', on === true),

@@ -1,1 +1,9 @@
-{"platforms":["android"],"android":{"modules":["expo.modules.readerserver.ReaderServerModule"]}}
+{
+  "platforms": ["android", "ios"],
+  "android": {
+    "modules": ["expo.modules.readerserver.ReaderServerModule"]
+  },
+  "apple": {
+    "modules": ["ReaderServerModule"]
+  }
+}

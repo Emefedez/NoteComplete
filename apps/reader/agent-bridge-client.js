@@ -257,6 +257,39 @@ export class RemoteAgentRuntime {
       body: req || {},
     });
   }
+
+  async syncManifest() {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/sync/manifest', { timeoutMs: 15000 });
+  }
+
+  async syncGetBundle({ includeAuth = false } = {}) {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson(`/sync/bundle?includeAuth=${includeAuth ? '1' : '0'}`, { timeoutMs: 10000 });
+  }
+
+  async syncPutBundle(payload = {}) {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/sync/bundle', {
+      method: 'PUT',
+      timeoutMs: 15000,
+      body: payload || {},
+    });
+  }
+
+  async iosSignerStatus() {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/ios-signer/status', { timeoutMs: 10000 });
+  }
+
+  async iosSignerRefresh(udid = '', opts = {}) {
+    if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
+    return this.#fetchJson('/ios-signer/refresh', {
+      method: 'POST',
+      timeoutMs: 120000,
+      body: { udid: String(udid || ''), ...(opts || {}) },
+    });
+  }
 }
 
 function decodeBase64Bytes(b64) {

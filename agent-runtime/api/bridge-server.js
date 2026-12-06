@@ -47,13 +47,28 @@ function readJson(req, maxBytes = 4 * 1024 * 1024) {
   });
 }
 
+function readRawBody(req, maxBytes = 128 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) { reject(Error('Request body too large.')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-NoteComplete-Base-Sha256, X-NoteComplete-Mtime',
+    'Access-Control-Expose-Headers': 'X-NoteComplete-Sha256, X-NoteComplete-Mtime',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   });
   res.end(body);
@@ -73,6 +88,8 @@ export async function startAgentBridgeServer({
   onOfficeStatus = null,
   onOfficeTemplate = null,
   onOfficeConvert = null,
+  deviceSync = null,
+  iosSigner = null,
 } = {}) {
   if (!runtime) throw Error('Agent bridge requires a runtime instance.');
   const bridgeId = `nc-bridge-${crypto.randomBytes(4).toString('hex')}`;
@@ -106,7 +123,8 @@ export async function startAgentBridgeServer({
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-NoteComplete-Base-Sha256, X-NoteComplete-Mtime',
+        'Access-Control-Expose-Headers': 'X-NoteComplete-Sha256, X-NoteComplete-Mtime',
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       });
       return res.end();
@@ -127,6 +145,8 @@ export async function startAgentBridgeServer({
             code: typeof onCodeRun === 'function',
             r: typeof onRStatus === 'function' || typeof onREval === 'function',
             office: typeof onOfficeStatus === 'function' || typeof onOfficeTemplate === 'function' || typeof onOfficeConvert === 'function',
+            ...(deviceSync ? { sync: true } : {}),
+            ...(iosSigner ? { iosSigner: true } : {}),
           },
         });
       }
@@ -334,6 +354,89 @@ export async function startAgentBridgeServer({
         if (typeof onOfficeConvert !== 'function') return sendJson(res, 501, { error: 'Euro-Office conversion is not available on this bridge.' });
         const body = await readJson(req, 32 * 1024 * 1024);
         return sendJson(res, 200, await onOfficeConvert(body));
+      }
+
+      if (req.method === 'GET' && pathname === '/sync/manifest') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (!deviceSync) return sendJson(res, 501, { error: 'Device sync is not available on this bridge.' });
+        return sendJson(res, 200, { notes: await deviceSync.listManifest() });
+      }
+
+      if (req.method === 'GET' && pathname === '/sync/note') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (!deviceSync) return sendJson(res, 501, { error: 'Device sync is not available on this bridge.' });
+        const relPath = url.searchParams.get('path');
+        if (!relPath) return sendJson(res, 400, { error: 'Missing path' });
+        try {
+          const note = await deviceSync.readNote(relPath);
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': String(note.bytes.length),
+            'Cache-Control': 'no-store',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Expose-Headers': 'X-NoteComplete-Sha256, X-NoteComplete-Mtime',
+            'X-NoteComplete-Sha256': note.sha256,
+            'X-NoteComplete-Mtime': String(note.mtimeMs),
+          });
+          return res.end(note.bytes);
+        } catch (err) {
+          if (err?.code === 'ENOENT') return sendJson(res, 404, { error: 'Note not found' });
+          throw err;
+        }
+      }
+
+      if (req.method === 'PUT' && pathname === '/sync/note') {
+        const check = auth(req, PERMISSIONS.WRITE);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
+        if (!deviceSync) return sendJson(res, 501, { error: 'Device sync is not available on this bridge.' });
+        const relPath = url.searchParams.get('path');
+        if (!relPath) return sendJson(res, 400, { error: 'Missing path' });
+        const raw = await readRawBody(req);
+        const baseSha256 = req.headers['x-notecomplete-base-sha256'] ? String(req.headers['x-notecomplete-base-sha256']) : null;
+        const mtimeHeader = req.headers['x-notecomplete-mtime'];
+        const mtimeMs = mtimeHeader != null ? Number(mtimeHeader) : null;
+        return sendJson(res, 200, await deviceSync.writeNote(relPath, raw, { baseSha256, mtimeMs }));
+      }
+
+      if (req.method === 'GET' && pathname === '/sync/bundle') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (!deviceSync) return sendJson(res, 501, { error: 'Device sync is not available on this bridge.' });
+        const inc = url.searchParams.get('includeAuth');
+        const includeAuth = inc === '1' || inc === 'true';
+        return sendJson(res, 200, await deviceSync.getBundle({ includeAuth }));
+      }
+
+      if (req.method === 'PUT' && pathname === '/sync/bundle') {
+        const check = auth(req, PERMISSIONS.WRITE);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
+        if (!deviceSync) return sendJson(res, 501, { error: 'Device sync is not available on this bridge.' });
+        const body = await readJson(req);
+        const includeAuth = body?.includeAuth === true;
+        return sendJson(res, 200, await deviceSync.mergeBundle(body, { includeAuth }));
+      }
+
+      if (req.method === 'GET' && pathname === '/ios-signer/status') {
+        const check = auth(req, PERMISSIONS.READ);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (!iosSigner) return sendJson(res, 501, { error: 'Desktop iOS Signer is not available on this bridge.' });
+        return sendJson(res, 200, await iosSigner.status());
+      }
+
+      if (req.method === 'POST' && pathname === '/ios-signer/refresh') {
+        const check = auth(req, PERMISSIONS.EXEC);
+        if (!check) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (check.forbidden) return sendJson(res, 403, { error: 'Forbidden' });
+        if (!iosSigner) return sendJson(res, 501, { error: 'Desktop iOS Signer is not available on this bridge.' });
+        const body = await readJson(req);
+        return sendJson(res, 200, await iosSigner.refreshDevice(body?.udid || '', {
+          appleId: body?.appleId || '',
+          password: body?.password || '',
+        }));
       }
 
       return sendJson(res, 404, { error: `Unknown endpoint: ${pathname}` });

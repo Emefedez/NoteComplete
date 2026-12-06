@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { ALTSTORE_SOURCE_URL, createIosSigner, SEVEN_DAYS_MS } from './ios-signer.js';
+import { startAgentBridgeServer } from '../../agent-runtime/api/bridge-server.js';
+import { MockAgentRuntime } from '../../agent-runtime/core/mock-runtime.js';
+
+async function makeTempState() {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nc-ios-signer-'));
+  return { stateDir: dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
+}
+
+test('detectTools and listDevices parse idevice_id and ideviceinfo cleanly', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  try {
+    const installedTools = new Map([
+      ['idevice_id', '/usr/bin/idevice_id'],
+      ['ideviceinfo', '/usr/bin/ideviceinfo'],
+      ['altserver', '/usr/local/bin/altserver'],
+      ['usbmuxd', '/usr/sbin/usbmuxd'],
+    ]);
+
+    const mockExec = async (cmd, args) => {
+      if (cmd === 'which' || cmd === 'where') {
+        const found = installedTools.get(args[0]);
+        if (!found) throw Error(`not found: ${args[0]}`);
+        return { stdout: `${found}\n`, stderr: '' };
+      }
+      if (cmd.endsWith('idevice_id') && args[0] === '-l') {
+        return { stdout: '00008110-0011223344556677\n00008110-0011223344556677\n', stderr: '' };
+      }
+      if (cmd.endsWith('ideviceinfo') && args.includes('DeviceName')) {
+        return { stdout: "Alex's iPad Pro\n", stderr: '' };
+      }
+      throw Error(`unexpected command: ${cmd} ${args.join(' ')}`);
+    };
+
+    const signer = createIosSigner({ stateDir, execFile: mockExec, platform: 'linux' });
+    const tools = await signer.detectTools();
+    assert.equal(tools.idevice_id.installed, true);
+    assert.equal(tools.altserver.installed, true);
+    assert.equal(tools.netmuxd.installed, false);
+    assert.equal(tools.SideServer.installed, false);
+
+    const devices = await signer.listDevices();
+    assert.deepEqual(devices, [{ udid: '00008110-0011223344556677', name: "Alex's iPad Pro" }]);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('status computes needsRefresh for 7-day expiry window and exposes altStoreSourceUrl', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  try {
+    let clock = 1_700_000_000_000;
+    const mockExec = async () => { throw Error('not installed'); };
+    const signer = createIosSigner({ stateDir, execFile: mockExec, now: () => clock, platform: 'linux' });
+
+    const initial = await signer.status();
+    assert.equal(initial.altStoreSourceUrl, ALTSTORE_SOURCE_URL);
+    assert.equal(initial.needsRefresh, false);
+    assert.deepEqual(initial.devices, []);
+
+    await signer.recordSign('UDID-IPAD-1', 'v2.1.22');
+
+    // 2 days later -> still healthy
+    clock += 2 * 24 * 60 * 60 * 1000;
+    const mid = await signer.status();
+    assert.equal(mid.needsRefresh, false);
+    assert.equal(mid.signingHistory.length, 1);
+    assert.equal(mid.signingHistory[0].needsRefresh, false);
+
+    // 5.5 days after sign (within 48h of 7-day expiry) -> needsRefresh = true
+    clock += 3.5 * 24 * 60 * 60 * 1000;
+    const due = await signer.status();
+    assert.equal(due.needsRefresh, true);
+    assert.equal(due.signingHistory[0].needsRefresh, true);
+    assert.equal(due.signingHistory[0].expiresAt - due.signingHistory[0].signedAt, SEVEN_DAYS_MS);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('fetchLatestIpa caches IPA and refreshDevice handles missing tools, missing creds, and successful sign', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  try {
+    // 1. Missing tools never crashes
+    const noToolsSigner = createIosSigner({
+      stateDir,
+      execFile: async () => { throw Error('not found'); },
+      platform: 'linux',
+    });
+    const noToolRes = await noToolsSigner.refreshDevice('UDID-1', { appleId: 'a@b.com', password: 'pw' });
+    assert.equal(noToolRes.ok, false);
+    assert.match(noToolRes.message, /AltServer/i);
+    assert.ok(noToolRes.installHint);
+
+    // 2. Fetch latest IPA with mocked GitHub API
+    const execCalls = [];
+    const mockExec = async (cmd, args) => {
+      execCalls.push({ cmd, args });
+      if (cmd === 'which') {
+        if (args[0] === 'altserver') return { stdout: '/usr/local/bin/altserver\n', stderr: '' };
+        if (args[0] === 'idevice_id') return { stdout: '/usr/bin/idevice_id\n', stderr: '' };
+        throw Error('missing');
+      }
+      if (cmd.endsWith('idevice_id')) return { stdout: 'UDID-IPAD-99\n', stderr: '' };
+      if (cmd.endsWith('altserver')) return { stdout: 'Signed and installed successfully\n', stderr: '' };
+      throw Error(`unexpected: ${cmd}`);
+    };
+
+    const mockFetch = async (url) => {
+      if (String(url).includes('releases/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: 'v2.1.23',
+            assets: [
+              { name: 'NoteComplete-Linux.AppImage', browser_download_url: 'https://example.invalid/appimage' },
+              { name: 'NoteComplete-iPad-2.1.23.ipa', browser_download_url: 'https://example.invalid/nc.ipa' },
+            ],
+          }),
+        };
+      }
+      if (String(url) === 'https://example.invalid/nc.ipa') {
+        return {
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => Uint8Array.from([0x50, 0x4b, 0x03, 0x04]).buffer,
+        };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const signer = createIosSigner({ stateDir, execFile: mockExec, fetchImpl: mockFetch, platform: 'linux' });
+    const fetched = await signer.fetchLatestIpa();
+    assert.equal(fetched.ok, true);
+    assert.equal(fetched.fileName, 'NoteComplete-iPad-2.1.23.ipa');
+    assert.equal(fetched.version, 'v2.1.23');
+    assert.equal((await readFile(fetched.path)).length, 4);
+
+    // 3. Missing credentials returns actionable hint without crashing
+    const noCredRes = await signer.refreshDevice('UDID-IPAD-99');
+    assert.equal(noCredRes.ok, false);
+    assert.equal(noCredRes.needsCredentials, true);
+    assert.ok(noCredRes.installHint);
+
+    // 4. Full non-interactive refresh runs altserver and records signing history
+    const okRes = await signer.refreshDevice('', { appleId: 'user@icloud.com', password: 'app-password' });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.udid, 'UDID-IPAD-99');
+    assert.equal(okRes.version, 'v2.1.23');
+    const altCall = execCalls.find((c) => c.cmd.endsWith('altserver'));
+    assert.ok(altCall);
+    assert.deepEqual(altCall.args, ['-u', 'UDID-IPAD-99', '-a', 'user@icloud.com', '-p', 'app-password', fetched.path]);
+
+    const st = await signer.status();
+    assert.equal(st.cachedIpa.fileName, 'NoteComplete-iPad-2.1.23.ipa');
+    assert.equal(st.signingHistory.length, 1);
+    assert.equal(st.needsRefresh, false);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Bridge exposes /ios-signer/status and /ios-signer/refresh behind paired bearer auth', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  const iosSigner = createIosSigner({
+    stateDir,
+    execFile: async () => { throw Error('not installed'); },
+    platform: 'linux',
+  });
+  const runtime = new MockAgentRuntime();
+  const bridge = await startAgentBridgeServer({
+    runtime,
+    host: '127.0.0.1',
+    port: 0,
+    allowLocalhostWithoutToken: false,
+    iosSigner,
+  });
+
+  try {
+    assert.equal((await fetch(`${bridge.origin}/ios-signer/status`)).status, 401);
+
+    const { code } = bridge.pairing.createPairingCode();
+    const paired = await (await fetch(`${bridge.origin}/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, deviceName: 'iPad Mini', platform: 'ios' }),
+    })).json();
+    const headers = { Authorization: `Bearer ${paired.token}`, 'Content-Type': 'application/json' };
+
+    const st = await (await fetch(`${bridge.origin}/ios-signer/status`, { headers })).json();
+    assert.equal(st.altStoreSourceUrl, ALTSTORE_SOURCE_URL);
+    assert.equal(st.needsRefresh, false);
+
+    const ref = await (await fetch(`${bridge.origin}/ios-signer/refresh`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ udid: 'UDID-TEST' }),
+    })).json();
+    assert.equal(ref.ok, false);
+    assert.ok(ref.installHint);
+  } finally {
+    await bridge.stop();
+    await cleanup();
+  }
+});

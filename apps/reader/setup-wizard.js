@@ -267,7 +267,36 @@ export function buildSteps(env) {
       id: 'pencil', label: 'Apple Pencil', optional: true,
       available: () => !!(env.ios && env.pencilShortcut?.bind),
       render(sec) {
-        const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari cannot read Apple Pencil squeeze directly, so NoteComplete uses a 1-action Apple Shortcut + lightweight relay (Cloudflare Worker for the standalone web app, or NoteComplete Desktop tablet link).', true);
+        const body = section(sec, 'Apple Pencil Pro squeeze & double-tap', 'Choose how you want Apple Pencil Pro squeeze/double-tap to open the Quick Menu on iPadOS.', true);
+
+        const ipaCard = make('div', { className: 'wizard-card-recommended' });
+        ipaCard.append(
+          make('div', { className: 'wizard-card-head' },
+            make('span', { textContent: 'Install standalone iPad app (.ipa)' }),
+            make('span', { className: 'wizard-badge-rec', textContent: 'Recommended' }),
+          ),
+          make('p', { className: 'wizard-hint', textContent: 'Uses native iPadOS UIPencilInteraction for instant 0 ms Apple Pencil Pro squeeze & double-tap with the bundled offline reader — no Shortcut or relay needed. In the EU, install AltStore Classic via AltStore PAL (or use SideStore) and add the NoteComplete source feed for automatic updates.' }),
+        );
+        const altSourceUrl = 'https://emefedez.github.io/NoteComplete/altstore-source.json';
+        const ipaReleaseUrl = 'https://github.com/Emefedez/NoteComplete/releases/latest';
+        const ipaStatus = make('p', { className: 'wizard-hint' });
+        const dlIpaBtn = make('button', { type: 'button', className: 'primary', textContent: 'Download iPad .ipa (Latest)' });
+        dlIpaBtn.onclick = () => { window.open(ipaReleaseUrl, '_blank', 'noopener'); };
+        const copyAltBtn = make('button', { type: 'button', textContent: 'Copy AltStore / SideStore Source' });
+        copyAltBtn.onclick = async () => {
+          try { await navigator.clipboard?.writeText(altSourceUrl); ipaStatus.textContent = `Copied AltStore source URL: ${altSourceUrl}`; }
+          catch { ipaStatus.textContent = altSourceUrl; }
+        };
+        ipaCard.append(make('div', { className: 'wizard-inline-row' }, dlIpaBtn, copyAltBtn), ipaStatus);
+
+        const scCard = make('div', { className: 'wizard-card-discouraged' });
+        scCard.append(
+          make('div', { className: 'wizard-card-head' },
+            make('span', { textContent: 'Web app Apple Shortcut relay' }),
+            make('span', { className: 'wizard-badge-warn', textContent: 'Discouraged' }),
+          ),
+          make('p', { className: 'wizard-hint', textContent: 'Limitations: Safari cannot read Apple Pencil squeeze natively. This workaround requires an external Cloudflare Worker relay or Desktop tablet link, iOS 15+ blocks unsigned .shortcut imports (manual 1-action setup required), and backgrounding may drop the live connection until you return.' }),
+        );
         const list = make('ol', { className: 'wizard-hint' },
           make('li', { textContent: 'For the standalone web app / iPad PWA, paste your Cloudflare Worker Relay URL below (optional on Desktop tablet links).' }),
           make('li', { textContent: 'Tap Turn on quick menu, then tap Open Shortcuts app (copies your URL) and add one action: Get Contents of URL → paste URL → Show More → Method: POST, named “NoteComplete Quick Menu”.' }),
@@ -278,14 +307,15 @@ export function buildSteps(env) {
         const address = make('input', { type: 'text', readOnly: true, autocomplete: 'off', spellcheck: false, style: 'width:100%;font-family:monospace;font-size:12px;' });
         const urlWrap = make('label', { hidden: true, style: 'display:grid;gap:4px;' }, make('span', { textContent: 'Shortcut URL' }), address);
         const statusEl = make('p', { className: 'wizard-hint', ariaLive: 'polite' });
-        const toggleBtn = make('button', { type: 'button', className: 'primary', textContent: 'Turn on quick menu' });
+        const toggleBtn = make('button', { type: 'button', textContent: 'Turn on quick menu' });
         const copyBtn = make('button', { type: 'button', textContent: 'Copy URL', hidden: true });
         const templateBtn = make('button', { type: 'button', textContent: 'Download shortcut', hidden: true });
-        const shareBtn = make('button', { type: 'button', className: 'primary', textContent: 'Import from iCloud', hidden: true });
+        const shareBtn = make('button', { type: 'button', textContent: 'Import from iCloud', hidden: true });
         const openBtn = make('button', { type: 'button', textContent: 'Open Shortcuts app', hidden: true });
         const hintEl = make('p', { className: 'wizard-hint' });
         const row = make('div', { className: 'wizard-inline-row' }, toggleBtn, shareBtn, openBtn, copyBtn, templateBtn);
-        body.append(list, relayWrap, urlWrap, statusEl, hintEl, row);
+        scCard.append(list, relayWrap, urlWrap, statusEl, hintEl, row);
+        body.append(ipaCard, scCard);
         env.pencilShortcut.bind({ toggle: toggleBtn, address, copy: copyBtn, template: templateBtn, status: statusEl, share: shareBtn, openApp: openBtn, hint: hintEl, relay: relayInput });
       },
     },
