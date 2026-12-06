@@ -1,3 +1,7 @@
+## What's new in 2.1.8
+
+- Corner handles preserve the selected object's proportions by default. Hold **Shift** to resize freely from a corner, or use an edge handle to resize one axis.
+
 ## What's new in 2.1.7
 
 - Notebook zoom now reaches 1200% through the toolbar, keyboard, and pinch.

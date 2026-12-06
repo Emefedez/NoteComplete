@@ -41,9 +41,9 @@ export function corners(item,a=item.adjustment){
  return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([x,y])=>[cx+c*x-s*y,cy+s*x+c*y]);
 }
 // A corner or edge dragged to `moving`, the opposite corner or edge staying.
-// By default (`free = true`), width and height follow the pointer independently;
-// pass `free = false` (Shift held) on corners to keep the current proportions.
-export function resizeAdjustment(item,index,moving,free=true){
+// Corner drags keep the current proportions. Shift lets width and height follow
+// the pointer independently. Edge drags always resize on their own axis.
+export function resizeAdjustment(item,index,moving,free=false){
  const a=structuredClone(item.adjustment),cs=corners(item);
  const angle=(item.base_rotation+a.rotation)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
  const w=Math.max(item.bounds[2],1),h=Math.max(item.bounds[3],1);

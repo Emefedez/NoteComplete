@@ -79,6 +79,25 @@ try {
   assert.equal(await added(), 5);
   assert.equal(await p.textContent('#selectionKind'), 'Shape');
   assert.equal(await p.locator('.selection-overlay circle[data-selection-handle]').count(), 9, 'four corners, four edges and the rotation handle');
+  const dimensions = () => p.evaluate(() => [
+    Number(document.getElementById('selectedW').value),
+    Number(document.getElementById('selectedH').value),
+  ]);
+  const resizeCorner = async (before, shift = false) => {
+    const corner = await p.locator('.selection-overlay [data-selection-handle="0"]').boundingBox();
+    const [x,y] = [corner.x + corner.width / 2, corner.y + corner.height / 2];
+    if (shift) await p.keyboard.down('Shift');
+    await p.mouse.move(x, y); await p.mouse.down();
+    await p.mouse.move(x - 60, y - 5, { steps: 8 }); await p.mouse.up();
+    if (shift) await p.keyboard.up('Shift');
+    await p.waitForFunction(w => Number(document.getElementById('selectedW').value) > w + 1, before[0]);
+    return dimensions();
+  };
+  const initial = await dimensions();
+  const proportional = await resizeCorner(initial);
+  assert.ok(Math.abs(proportional[0] / proportional[1] - initial[0] / initial[1]) < 0.001, 'the corner preserves aspect ratio');
+  const free = await resizeCorner(proportional, true);
+  assert.ok(free[0] / free[1] > proportional[0] / proportional[1] + 0.05, 'Shift lets the corner change aspect ratio');
   if (DIR) await p.screenshot({ path: DIR + 'star.png' });
   assert.deepEqual(errors, []);
   console.log('shapes e2e: ok');

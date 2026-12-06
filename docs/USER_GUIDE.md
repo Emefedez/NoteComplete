@@ -255,7 +255,7 @@ Open **☰ → Display quality**. Choose **Performance** (1×, 4 MP/page), **Bal
 | Tool | Behavior |
 |---|---|
 | Pan | Drag with a mouse or scroll with touch. |
-| Select | Select existing ink, supported shapes, images or text placement; drag to move, use four corners to resize (ink thickens or thins with the size, so a highlighter still covers what it covered), or the upper handle to rotate. The inspector changes dimensions/angle and ink/shape stroke color and width. |
+| Select | Drag existing ink, shapes, images or text to move them. Drag a corner to resize proportionally, hold **Shift** to resize freely from a corner, or drag an edge to resize one axis. The upper handle rotates the selection. Straight lines have two endpoint handles and an inspector for length, angle, stroke width and colour. |
 | Pen | Freehand ink. With a stylus that reports pressure, pressing harder draws wider (about a third of the width when light, 1.7× when firm); a mouse or finger draws the chosen width. |
 | Highlight | Straight segment by default; choose Freehand for sampled ink. Multiply at 50% preserves the appearance over images. |
 | Erase (**B**) | Remove whole strokes and shapes (lines, rectangles, ellipses, triangles, arrows) the eraser touches; choose its size (small to extra large) in the tool settings. Other selected objects can be deleted with Select. |

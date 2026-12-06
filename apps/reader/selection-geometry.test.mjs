@@ -8,19 +8,19 @@ test('transform and inverse preserve points and incremental preview matches fina
  close(point(inverse(before),point(before,[22,35])),[22,35]);
  close(point(multiply(after,inverse(before)),point(before,[22,35])),point(after,[22,35]));
 });
-test('resizing a rotated object is free by default, keeping its opposite corner fixed',()=>{
+test('Shift resizes a rotated object freely, keeping its opposite corner fixed',()=>{
  const old=corners(item),moving=[old[2][0]+30,old[2][1]+50];
- const a=resizeAdjustment(item,2,moving),next=corners(item,a);
+ const a=resizeAdjustment(item,2,moving,true),next=corners(item,a);
  close(next[0],old[0]);close(next[2],moving);
  assert.deepEqual(item.adjustment.scale,[1.4,.8]);
 });
-test('resizing with free=false (Shift) keeps proportions, the opposite corner fixed',()=>{
+test('corner resizing keeps proportions by default and anchors the opposite corner',()=>{
  const old=corners(item),moving=[old[2][0]+30,old[2][1]+50];
- const a=resizeAdjustment(item,2,moving,false),next=corners(item,a);
+ const a=resizeAdjustment(item,2,moving),next=corners(item,a);
  close(next[0],old[0]);
  assert.ok(Math.abs(a.scale[0]/a.scale[1]-1.4/.8)<1e-9,'same proportions');
  assert.ok(a.scale[0]>1.4,'grows toward the pointer');
- const tiny=resizeAdjustment(item,2,old[0],false);
+ const tiny=resizeAdjustment(item,2,old[0]);
  assert.ok(Math.abs(tiny.scale[0]/tiny.scale[1]-1.4/.8)<1e-9,'same proportions even when clamped small');
 });
 test('edge handles resize one axis and keep the opposite edge fixed',()=>{
