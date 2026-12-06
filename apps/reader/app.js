@@ -2930,9 +2930,14 @@ function liveCanvasFor(p, rect) {
 }
 function clearLiveCanvas(g) {
   if (!g?.live) return;
-  g.live.ctx.clearRect(0, 0, g.live.canvas.width, g.live.canvas.height);
-  g.live.canvas.style.opacity = "";
-  g.live.canvas.style.mixBlendMode = "";
+  const c = g.live.canvas;
+  g.live.ctx.clearRect(0, 0, c.width, c.height);
+  c.style.opacity = "";
+  c.style.mixBlendMode = "";
+  c.width = 0;
+  c.height = 0;
+  c.remove();
+  if (g.panel?.liveCanvas === c) g.panel.liveCanvas = null;
   g.live = null;
 }
 function drawLiveCanvas(g) {

@@ -30,7 +30,8 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
       }
       for (const p of far) dropDetail(p);
       near.sort((a, b) => a.dist - b.dist);
-      for (const { panel: p } of near) {
+      for (const { panel: p } of near.slice(2)) dropDetail(p);
+      for (const { panel: p } of near.slice(0, 2)) {
         if (token !== detailToken || app.pinch || !app.zoomDetail) break;
         await drawPageDetail(p).catch(() => {   });
       }
@@ -47,6 +48,10 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
   function dropDetail(p) {
     const old = pageDetail(p);
     if (!old) return;
+    if (old.localName === "canvas") {
+      old.width = 0;
+      old.height = 0;
+    }
     old.remove();
     if (old.localName === "image") URL.revokeObjectURL(old.getAttribute("href"));
     else if (old.localName === "img") URL.revokeObjectURL(old.getAttribute("src"));
@@ -68,7 +73,7 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const targetWidth = rasterWidthFor(width);
     const renderedWidth = p.rasterWidth > 0 ? Math.min(p.rasterWidth, targetWidth) : targetWidth;
     const capped = rasterTarget({ width: place.width, height: place.height }, renderedWidth * place.share, globalThis.devicePixelRatio || 1, app.displayQuality).capped;
-    if (width <= renderedWidth * 1.05 && !capped) return dropDetail(p);
+    if (width <= renderedWidth * 1.22 && !capped) return dropDetail(p);
     const r = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
     const kx = r.width / p.size[0], ky = r.height / p.size[1];
     const pdf = { left: r.left + place.x * kx, top: r.top + place.y * ky, width: place.width * kx, height: place.height * ky };
@@ -81,6 +86,7 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const tile = await app.backgrounds.region(background, pdf.width, detailBox(pdf, view, DETAIL_MARGIN), app.displayQuality, kind, () => p.render === render && render.isConnected && p.near);
     if (p.render !== render || !render.isConnected || p.el.clientWidth !== width || !app.zoomDetail) {
       if (typeof tile.raster === "string") URL.revokeObjectURL(tile.raster);
+      else if (tile.raster?.localName === "canvas") { tile.raster.width = 0; tile.raster.height = 0; }
       return;
     }
     const [x0, y0, x1, y1] = tile.box;
