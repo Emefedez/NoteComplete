@@ -320,6 +320,29 @@ export function buildSteps(env) {
       },
     },
     {
+      id: 'ios-signer', label: 'iPad & iOS Signer', optional: true,
+      available: () => !!(typeof window !== 'undefined' && window.notecompleteIosSigner),
+      render(sec) {
+        const body = section(sec, 'iPad standalone app (.ipa) & Linux AltServer', 'Keep the standalone NoteComplete iPad app (with native Apple Pencil Pro squeeze) signed and updated over USB or Wi-Fi.', true);
+        const altSourceUrl = 'https://emefedez.github.io/NoteComplete/altstore-source.json';
+        const linuxCmd = 'curl -fsSL https://raw.githubusercontent.com/Emefedez/NoteComplete/main/tools/setup_altserver_linux.sh | bash';
+        const statusEl = make('p', { className: 'wizard-hint', textContent: 'On Omarchy Asahi (ARM64 / 16 KB pages), the setup script detects 16 KB kernels and verifies binaries automatically; if prebuilt AltServer binaries are incompatible, SideStore on iPad works with zero Linux server.' });
+        const copyLinuxBtn = make('button', { type: 'button', className: 'primary', textContent: 'Copy Linux Setup Command' });
+        copyLinuxBtn.onclick = async () => {
+          try { await navigator.clipboard?.writeText(linuxCmd); statusEl.textContent = `Copied: ${linuxCmd}`; }
+          catch { statusEl.textContent = linuxCmd; }
+        };
+        const copySourceBtn = make('button', { type: 'button', textContent: 'Copy AltStore / SideStore Source' });
+        copySourceBtn.onclick = async () => {
+          try { await navigator.clipboard?.writeText(altSourceUrl); statusEl.textContent = `Copied AltStore source URL: ${altSourceUrl}`; }
+          catch { statusEl.textContent = altSourceUrl; }
+        };
+        const openDialogBtn = make('button', { type: 'button', textContent: 'Open iOS Signer…' });
+        openDialogBtn.onclick = () => { document.getElementById('iosSignerOpen')?.click(); };
+        body.append(statusEl, make('div', { className: 'wizard-inline-row' }, copyLinuxBtn, copySourceBtn, openDialogBtn));
+      },
+    },
+    {
       id: 'ai', label: 'AI', optional: true,
       available: () => true,
       render(sec, draft, refresh) {

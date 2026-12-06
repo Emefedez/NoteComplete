@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # NoteComplete iOS Signer / AltServer-Linux turnkey setup script
-# Installs libimobiledevice/usbmuxd, netmuxd, anisette-v3-server, and AltServer-Linux
+# Supports Arch / Omarchy / Asahi Linux (ARM64 + 16KB pages), Debian/Ubuntu, and Fedora.
+# Installs libimobiledevice/usbmuxd/avahi, netmuxd, anisette-v3-server, and AltServer-Linux
 # into ~/.local/bin with user systemd services so AltStore / iPad IPA signing works over USB & Wi-Fi.
 
 set -euo pipefail
@@ -10,6 +11,13 @@ SYSTEMD_DIR="${HOME}/.config/systemd/user"
 mkdir -p "$BIN_DIR" "$SYSTEMD_DIR"
 
 ARCH="$(uname -m)"
+PAGE_SIZE="$(getconf PAGESIZE 2>/dev/null || echo 4096)"
+KERNEL_REL="$(uname -r)"
+IS_ASAHI=0
+if [[ "$KERNEL_REL" == *asahi* ]] || [[ "$PAGE_SIZE" -eq 16384 ]] || grep -qiE "asahi|omarchy" /etc/os-release 2>/dev/null; then
+  IS_ASAHI=1
+fi
+
 case "$ARCH" in
   x86_64|amd64)  ALT_ARCH="x86_64"; NET_ARCH="x86_64"; ANI_ARCH="x86_64" ;;
   aarch64|arm64) ALT_ARCH="aarch64"; NET_ARCH="aarch64"; ANI_ARCH="aarch64" ;;
@@ -19,16 +27,23 @@ case "$ARCH" in
     ;;
 esac
 
-echo "[1/4] Installing libimobiledevice, usbmuxd, and avahi..."
+echo "Detected: ${ARCH} | kernel=${KERNEL_REL} | page_size=${PAGE_SIZE}B | asahi_or_omarchy=${IS_ASAHI}"
+if [ "$IS_ASAHI" -eq 1 ] && [ "$PAGE_SIZE" -eq 16384 ]; then
+  echo "Note: Apple Silicon / Asahi 16 KB kernel detected. Prebuilt 4 KB-aligned binaries may fail to exec;"
+  echo "      this script verifies each binary and explains fallback options (native build or on-device SideStore)."
+fi
+
+echo "[1/4] Installing libimobiledevice, usbmuxd, avahi, and nss-mdns..."
 if command -v pacman >/dev/null 2>&1; then
-  sudo pacman -S --needed --noconfirm libimobiledevice usbmuxd avahi curl
+  # Works on standard Arch, Arch Linux ARM, and Omarchy Asahi
+  sudo pacman -S --needed --noconfirm libimobiledevice usbmuxd avahi nss-mdns curl
 elif command -v apt-get >/dev/null 2>&1; then
   sudo apt-get update
-  sudo apt-get install -y libimobiledevice-utils usbmuxd avahi-daemon curl
+  sudo apt-get install -y libimobiledevice-utils usbmuxd avahi-daemon libnss-mdns curl
 elif command -v dnf >/dev/null 2>&1; then
-  sudo dnf install -y libimobiledevice-utils usbmuxd avahi curl
+  sudo dnf install -y libimobiledevice-utils usbmuxd avahi nss-mdns curl
 else
-  echo "Please install libimobiledevice, usbmuxd, and avahi with your package manager."
+  echo "Please install libimobiledevice, usbmuxd, avahi, and nss-mdns with your package manager."
 fi
 
 if command -v systemctl >/dev/null 2>&1; then
@@ -53,7 +68,14 @@ download_latest_asset() {
   fi
   curl -fL "$url" -o "$dest"
   chmod +x "$dest"
-  echo "  ✓ Installed $(basename "$dest") -> $dest"
+  if ! "$dest" --help >/dev/null 2>&1 && ! "$dest" -h >/dev/null 2>&1; then
+    if [ "$IS_ASAHI" -eq 1 ] && [ "$PAGE_SIZE" -eq 16384 ]; then
+      echo "  ! Warning: $(basename "$dest") could not execute cleanly on this 16 KB Asahi kernel (prebuilt ELF may be 4 KB aligned)."
+      echo "    On Omarchy Asahi, either build ${repo} natively from source OR use SideStore directly on iPad (zero Linux server needed)."
+    fi
+  else
+    echo "  ✓ Verified $(basename "$dest") -> $dest"
+  fi
 }
 
 echo "[2/4] Downloading AltServer-Linux, anisette-v3-server, and netmuxd (${ARCH})..."

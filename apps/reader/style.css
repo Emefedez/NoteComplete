@@ -4513,7 +4513,7 @@ body.pages-dark #penHover { filter: var(--page-filter, contrast(100%)) invert(0.
 #recoverDialog .recover-x { position: absolute; top: 6px; right: 8px; border: 0; background: transparent; min-width: 0; min-height: 0; padding: 2px 6px; color: var(--muted); font-size: 16px; line-height: 1; }
 
 .prefab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.prefab-picker { width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.prefab-picker { width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + 16px) - max(24px, env(safe-area-inset-bottom) + 16px)); margin-top: max(12px, env(safe-area-inset-top) + 10px); margin-bottom: max(12px, env(safe-area-inset-bottom) + 10px); overflow: auto; }
 .prefab-picker[open] { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
 .prefab-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 .prefab-filter .expand-mode-pills { max-width: 100%; flex-wrap: wrap; }
@@ -4560,7 +4560,7 @@ body.pages-dark #penHover { filter: var(--page-filter, contrast(100%)) invert(0.
 .prefab-picker .prefab-big .prefab-preview { height: 190px; }
 .prefab-picker .prefab-big .prefab-icon svg { width: 48px; height: 48px; }
 .prefab-picker > .ocr-actions { padding-top: 8px; }
-@media (max-width: 760px) { .prefab-split { grid-template-columns: 1fr; } .prefab-side { display: none; } }
+@media (max-width: 760px) { .prefab-split { grid-template-columns: 1fr; } .prefab-side { display: none; } .prefab-picker { margin: max(18px, env(safe-area-inset-top) + 14px) auto max(16px, env(safe-area-inset-bottom) + 12px); max-height: calc(100dvh - max(36px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 28px)); } .prefab-picker > .ocr-actions { position: sticky; bottom: 0; z-index: 4; background: var(--menu, var(--surface)); } }
 .prefab-card { display: grid; gap: 4px; align-content: start; text-align: left; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--surface); color: inherit; cursor: pointer; }
 .prefab-card:hover, .prefab-card:focus-visible { border-color: var(--accent); }
 .prefab-card strong { font-size: 13px; }
