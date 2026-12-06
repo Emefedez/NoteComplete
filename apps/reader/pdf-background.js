@@ -728,14 +728,6 @@ export class PdfBackgrounds {
     }, 2500);
     this.cleanupTimer?.unref?.();
   }
-      for (const slot of this._pool) {
-        if (!slot.dead && slot.inFlight === 0) {
-          try { slot.worker.postMessage({ type: "cleanup", id: resourceId }); } catch {}
-        }
-      }
-    }, 1500);
-    this.cleanupTimer?.unref?.();
-  }
   prefetch(background) {
     if (!background || this.closed) return;
     if (this._usePool("canvas")) {
