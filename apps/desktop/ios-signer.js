@@ -341,8 +341,12 @@ export function createIosSigner({
         };
       }
 
-      const altEnv = (!process.env.ALTSERVER_ANISETTE_SERVER && tools['anisette-v3-server']?.installed)
-        ? { ALTSERVER_ANISETTE_SERVER: 'http://127.0.0.1:6969' }
+      const altEnv = !process.env.ALTSERVER_ANISETTE_SERVER
+        ? {
+            ALTSERVER_ANISETTE_SERVER: tools['anisette-v3-server']?.installed
+              ? 'http://127.0.0.1:6969'
+              : 'https://ani.sidestore.io',
+          }
         : undefined;
       const { stdout, stderr } = await runExec(altBin, [
         '-u', targetUdid,

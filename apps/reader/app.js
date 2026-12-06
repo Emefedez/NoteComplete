@@ -4575,7 +4575,7 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         : "No local signer tools found yet. Install AltServer / AltServer-Linux + libimobiledevice (usbmuxd), or add the AltStore source URL directly in SideStore / AltStore Classic.";
       $("iosSignerDevices").textContent = devices.length
         ? `Devices: ${devices.map((d) => `${d.name || "iPad"} (${d.udid.slice(0, 8)}…)`).join(", ")}`
-        : "";
+        : "Tip: plug in your iPad via USB and tap Trust, or run the Linux setup script so netmuxd discovers paired Wi-Fi iPads automatically.";
     } catch (err) {
       $("iosSignerSummary").textContent = err?.message || "Could not check iOS Signer status.";
     }
@@ -4615,7 +4615,7 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       try {
         const res = await window.notecompleteIosSigner.fetchLatestIpa();
         $("iosSignerResult").textContent = res?.ok
-          ? `Downloaded ${res.name || "NoteComplete iPad IPA"} (${res.version || "latest"}).`
+          ? `Downloaded ${res.fileName || res.name || "NoteComplete iPad IPA"} (${res.version || "latest"}).`
           : (res?.message || "No iPad .ipa asset found on latest release yet.");
         renderIosSignerStatus();
       } catch (err) {
