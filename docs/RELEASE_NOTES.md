@@ -1,4 +1,9 @@
-## What's new in 2.1.42
+## What's new in 2.1.43
+
+- **iOS Signer / AltServer Apple ID login & on-demand AltStore sync**:
+  - Added an **Apple ID + Password** login form directly in **Help → iOS Signer / AltServer…** (sent only to local AltServer to sign with Apple, never saved to disk) that auto-downloads the latest available iPad `.ipa` and installs/refreshes it on your connected iPad.
+  - Added an on-demand **Start AltServer (AltStore sync)** / **Stop AltServer** toggle in the dialog so AltStore Classic on your iPad can sync the NoteComplete AltStore Source over Wi-Fi/USB without leaving AltServer running permanently (automatically stops when the dialog closes or NoteComplete quits).
+  - Updated `fetchLatestIpa()` to fall back to the newest GitHub Release that includes a built `NoteComplete-iPad-*.ipa` if the latest tag's macOS build is still in progress.
 
 - **Fixed PDF Edit unloading page previews**:
   - Kept the existing PDF background raster visible while `replacePdfText` renders the updated page background (preventing blank white flashes or permanently unloaded pages when moving extracted PDF content).

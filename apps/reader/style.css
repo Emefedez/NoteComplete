@@ -5001,6 +5001,29 @@ body.nc-full-editor header.chrome.command-bar { z-index: 3000; }
   text-overflow: ellipsis;
 }
 
+.ios-signer-creds {
+  margin: 8px 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--chrome);
+}
+.ios-signer-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.ios-signer-fields input {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
 .side-edge { position: absolute; top: 50%; z-index: 6; display: grid; place-items: center; width: 14px; height: 52px; margin-top: -26px; padding: 0; border: 1px solid var(--line); background: var(--chrome); color: var(--muted); cursor: pointer; opacity: .7; transition: opacity .15s, width .15s; }
 .side-edge.left { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
 .side-edge.right { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }

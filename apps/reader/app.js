@@ -4574,11 +4574,23 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       $("iosSignerDevices").textContent = devices.length
         ? `Devices: ${devices.map((d) => `${d.name || "iPad"} (${d.udid.slice(0, 8)}…)`).join(", ")}`
         : "Tip: plug in your iPad via USB and tap Trust, or run the Linux setup script so netmuxd discovers paired Wi-Fi iPads automatically.";
+      if ($("iosSignerToggleServer")) {
+        $("iosSignerToggleServer").textContent = st.altServerRunning
+          ? "Stop AltServer"
+          : "Start AltServer (AltStore sync)";
+      }
     } catch (err) {
       $("iosSignerSummary").textContent = err?.message || "Could not check iOS Signer status.";
     }
   }
   if (signerBtn && signerDialog) {
+    const cleanupOnClose = () => {
+      if ($("iosSignerPassword")) $("iosSignerPassword").value = "";
+      if (lastSignerStatus?.altServerRunning && window.notecompleteIosSigner?.stopAltServer) {
+        window.notecompleteIosSigner.stopAltServer().catch(() => {});
+      }
+    };
+    signerDialog.addEventListener("close", cleanupOnClose);
     signerBtn.onclick = () => {
       closeMenus();
       $("iosSignerResult").textContent = "";
@@ -4587,6 +4599,21 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
     };
     $("iosSignerClose").onclick = () => signerDialog.close();
     $("iosSignerReload").onclick = () => renderIosSignerStatus();
+    if ($("iosSignerToggleServer")) {
+      $("iosSignerToggleServer").onclick = async () => {
+        const api = window.notecompleteIosSigner;
+        if (!api?.startAltServer || !api?.stopAltServer) return;
+        const running = Boolean(lastSignerStatus?.altServerRunning);
+        $("iosSignerResult").textContent = running ? "Stopping AltServer…" : "Starting AltServer on demand for AltStore Wi-Fi/USB sync…";
+        try {
+          const res = running ? await api.stopAltServer() : await api.startAltServer();
+          $("iosSignerResult").textContent = res?.message || (res?.running ? "AltServer running." : "AltServer stopped.");
+          await renderIosSignerStatus();
+        } catch (err) {
+          $("iosSignerResult").textContent = err?.message || "Could not toggle AltServer.";
+        }
+      };
+    }
     $("iosSignerCopySource").onclick = async () => {
       const url = lastSignerStatus?.altStoreSourceUrl || altSourceDefault;
       try {
@@ -4622,10 +4649,26 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
     };
     $("iosSignerRefresh").onclick = async () => {
       if (!window.notecompleteIosSigner?.refreshDevice) return;
+      const appleId = $("iosSignerAppleId")?.value?.trim() || "";
+      const password = $("iosSignerPassword")?.value || "";
+      if (!appleId || !password) {
+        $("iosSignerResult").textContent = "Enter your Apple ID and password above to sign & install on your iPad (or click Start AltServer to sync via AltStore on iPad).";
+        (!appleId ? $("iosSignerAppleId") : $("iosSignerPassword"))?.focus();
+        return;
+      }
       const udid = lastSignerStatus?.devices?.[0]?.udid || "";
-      $("iosSignerResult").textContent = "Refreshing iPad IPA…";
+      if (!lastSignerStatus?.cachedIpa && window.notecompleteIosSigner?.fetchLatestIpa) {
+        $("iosSignerResult").textContent = "Downloading latest NoteComplete iPad .ipa first…";
+        const dl = await window.notecompleteIosSigner.fetchLatestIpa();
+        if (!dl?.ok) {
+          $("iosSignerResult").textContent = dl?.message || "Failed to download iPad .ipa.";
+          return;
+        }
+      }
+      $("iosSignerResult").textContent = "Signing and installing NoteComplete on your iPad via AltServer…";
       try {
-        const res = await window.notecompleteIosSigner.refreshDevice(udid, {});
+        const res = await window.notecompleteIosSigner.refreshDevice(udid, { appleId, password });
+        if (res?.ok && $("iosSignerPassword")) $("iosSignerPassword").value = "";
         $("iosSignerResult").textContent = res?.message || (res?.ok ? "iPad IPA refreshed." : "Could not refresh iPad IPA.");
         renderIosSignerStatus();
       } catch (err) {

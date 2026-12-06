@@ -358,6 +358,8 @@ contextBridge.exposeInMainWorld('notecompleteIosSigner', {
   devices: () => ipcRenderer.invoke('ios-signer:devices'),
   fetchLatestIpa: () => ipcRenderer.invoke('ios-signer:fetch-ipa'),
   refreshDevice: (udid = '', opts = {}) => ipcRenderer.invoke('ios-signer:refresh', String(udid || ''), opts && typeof opts === 'object' ? opts : {}),
+  startAltServer: () => ipcRenderer.invoke('ios-signer:altserver-start'),
+  stopAltServer: () => ipcRenderer.invoke('ios-signer:altserver-stop'),
 });
 contextBridge.exposeInMainWorld('notecompleteLog', {
   get: () => ipcRenderer.invoke('log:get'),

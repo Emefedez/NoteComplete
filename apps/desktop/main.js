@@ -951,6 +951,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('ios-signer:devices', guarded(() => iosSigner.listDevices()));
   ipcMain.handle('ios-signer:fetch-ipa', guarded(() => iosSigner.fetchLatestIpa()));
   ipcMain.handle('ios-signer:refresh', guarded((_event, udid, opts = {}) => iosSigner.refreshDevice(String(udid || ''), opts && typeof opts === 'object' ? opts : {})));
+  ipcMain.handle('ios-signer:altserver-start', guarded(() => iosSigner.startAltServer()));
+  ipcMain.handle('ios-signer:altserver-stop', guarded(() => iosSigner.stopAltServer()));
+  app.on('will-quit', () => { try { iosSigner.stopAltServer(); } catch {} });
   async function ensureAgentRuntime(opts = {}) {
     if (!agentRuntime || (opts.kind && opts.kind !== agentRuntime.kind)) {
       const { createAgentRuntime } = await import('../../agent-runtime/runtimes/index.js');

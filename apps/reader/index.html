@@ -2131,10 +2131,19 @@
   <p id="iosSignerSummary" aria-live="polite">Checking connected iPads and signing tools…</p>
   <p id="iosSignerTools" class="muted"></p>
   <p id="iosSignerDevices" class="muted"></p>
+  <form id="iosSignerCreds" class="ios-signer-creds" autocomplete="off">
+    <p class="muted" style="margin:0 0 6px"><strong>Direct install / refresh with Apple ID</strong> (or use <em>Start AltServer</em> below to sync the AltStore Source directly from AltStore on your iPad):</p>
+    <div class="ios-signer-fields">
+      <input id="iosSignerAppleId" type="email" placeholder="Apple ID (email)" autocomplete="username" />
+      <input id="iosSignerPassword" type="password" placeholder="Apple ID password" autocomplete="current-password" />
+    </div>
+    <p class="muted" style="margin:4px 0 0;font-size:11.5px">Sent only to local AltServer to sign with Apple; never saved to disk.</p>
+  </form>
   <p id="iosSignerResult" class="muted" aria-live="polite"></p>
   <div class="ocr-actions">
-    <button id="iosSignerFetchIpa" type="button" class="primary">Download Latest iPad .ipa</button>
-    <button id="iosSignerRefresh" type="button">Refresh Connected iPad</button>
+    <button id="iosSignerRefresh" type="button" class="primary">Install / Refresh on iPad</button>
+    <button id="iosSignerToggleServer" type="button">Start AltServer (AltStore sync)</button>
+    <button id="iosSignerFetchIpa" type="button">Download Latest iPad .ipa</button>
     <button id="iosSignerCopySource" type="button">Copy AltStore Source URL</button>
     <button id="iosSignerCopyLinuxSetup" type="button" title="Copy the 1-line Linux setup command for AltServer-Linux, anisette-v3-server &amp; usbmuxd">Copy Linux Setup Command</button>
     <button id="iosSignerReload" type="button">Recheck</button>

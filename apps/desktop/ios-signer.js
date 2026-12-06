@@ -9,6 +9,7 @@ const execFileAsync = promisify(nodeExecFile);
 
 export const ALTSTORE_SOURCE_URL = 'https://emefedez.github.io/NoteComplete/altstore-source.json';
 export const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases/latest';
+export const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases?per_page=15';
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const REFRESH_THRESHOLD_MS = 5 * 24 * 60 * 60 * 1000; // > 5 days since last sign (within 48h of 7-day expiry)
 
@@ -71,13 +72,25 @@ export function createIosSigner({
   const historyFile = path.join(signerDir, 'signing-history.json');
   const metaFile = path.join(signerDir, 'ipa-meta.json');
 
-  // On-demand netmuxd lifecycle (Linux only): starts only when checking/refreshing
-  // and shuts itself down after 45s of inactivity so nothing runs permanently.
+  // On-demand netmuxd + AltServer lifecycle: starts only when checking/refreshing
+  // or when the user explicitly toggles AltServer for AltStore sync, and shuts down
+  // automatically so nothing runs permanently in the background.
   let onDemandMuxProc = null;
   let onDemandMuxTimer = null;
   let onDemandMuxSock = '';
+  let onDemandAltProc = null;
+
+  function stopAltServer() {
+    if (onDemandAltProc) {
+      try { onDemandAltProc.kill('SIGTERM'); } catch {}
+      onDemandAltProc = null;
+    }
+    stopOnDemandNetmuxd();
+    return { ok: true, running: false, message: 'AltServer stopped.' };
+  }
 
   function stopOnDemandNetmuxd() {
+    if (onDemandAltProc) return; // keep netmuxd alive while on-demand AltServer is active
     if (onDemandMuxTimer) {
       clearTimeout(onDemandMuxTimer);
       onDemandMuxTimer = null;
@@ -95,8 +108,54 @@ export function createIosSigner({
   function touchOnDemandNetmuxd(idleMs = 45_000) {
     if (!onDemandMuxProc) return;
     if (onDemandMuxTimer) clearTimeout(onDemandMuxTimer);
+    if (onDemandAltProc) return; // don't auto-stop while AltServer session is active
     onDemandMuxTimer = setTimeout(stopOnDemandNetmuxd, idleMs);
     onDemandMuxTimer.unref?.();
+  }
+
+  async function startAltServer() {
+    if (onDemandAltProc) {
+      return { ok: true, running: true, message: 'AltServer is already running for AltStore sync.' };
+    }
+    const tools = await detectTools();
+    const altBin = tools.altserver?.installed
+      ? (tools.altserver.path || 'altserver')
+      : (tools.AltServer?.installed ? (tools.AltServer.path || 'AltServer') : null);
+    if (!altBin) {
+      return {
+        ok: false,
+        running: false,
+        message: 'AltServer was not found on this computer. Run the Linux setup command first.',
+      };
+    }
+    await ensureOnDemandNetmuxd(tools);
+    const anisette = process.env.ALTSERVER_ANISETTE_SERVER
+      || (tools['anisette-v3-server']?.installed ? 'http://127.0.0.1:6969' : 'https://ani.sidestore.io');
+    const env = buildToolEnv(platform, { ALTSERVER_ANISETTE_SERVER: anisette });
+    try {
+      const child = nodeSpawn(altBin, [], { stdio: 'ignore', env });
+      onDemandAltProc = child;
+      if (onDemandMuxTimer) { clearTimeout(onDemandMuxTimer); onDemandMuxTimer = null; }
+      child.once('exit', () => {
+        if (onDemandAltProc === child) {
+          onDemandAltProc = null;
+          touchOnDemandNetmuxd();
+        }
+      });
+      process.once('exit', stopAltServer);
+      await new Promise((r) => setTimeout(r, 600));
+      if (!onDemandAltProc) {
+        return { ok: false, running: false, message: 'AltServer exited immediately after starting.' };
+      }
+      return {
+        ok: true,
+        running: true,
+        message: 'AltServer is running on demand. Open AltStore on your iPad now to sync the NoteComplete source.',
+      };
+    } catch (err) {
+      onDemandAltProc = null;
+      return { ok: false, running: false, message: err?.message || String(err) };
+    }
   }
 
   async function ensureOnDemandNetmuxd(tools) {
@@ -315,6 +374,7 @@ export function createIosSigner({
       cachedIpa,
       signingHistory,
       needsRefresh,
+      altServerRunning: Boolean(onDemandAltProc),
       altStoreSourceUrl: ALTSTORE_SOURCE_URL,
     };
   }
@@ -333,11 +393,36 @@ export function createIosSigner({
       if (!relRes.ok) {
         return { ok: false, message: `GitHub Releases API returned HTTP ${relRes.status}.` };
       }
-      const release = await relRes.json();
-      const assets = Array.isArray(release?.assets) ? release.assets : [];
-      const ipaAsset = assets.find((a) => /^NoteComplete-iPad-.*\.ipa$/i.test(String(a?.name || '')));
+      let release = await relRes.json();
+      const findIpa = (rel) => {
+        const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+        return assets.find((a) => /^NoteComplete-iPad-.*\.ipa$/i.test(String(a?.name || '')) && a?.browser_download_url);
+      };
+      let ipaAsset = findIpa(release);
+      if (!ipaAsset) {
+        // Fallback: latest release may not have finished building its macOS/iOS .ipa yet
+        const listRes = await fetchImpl(GITHUB_RELEASES_LIST_URL, {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'NoteComplete-Desktop',
+          },
+        }).catch(() => null);
+        if (listRes?.ok) {
+          const list = await listRes.json().catch(() => []);
+          if (Array.isArray(list)) {
+            for (const rel of list) {
+              const found = findIpa(rel);
+              if (found) {
+                release = rel;
+                ipaAsset = found;
+                break;
+              }
+            }
+          }
+        }
+      }
       if (!ipaAsset || !ipaAsset.browser_download_url) {
-        return { ok: false, message: 'No NoteComplete-iPad-*.ipa asset found in the latest release.' };
+        return { ok: false, message: 'No NoteComplete-iPad-*.ipa asset found in recent releases.' };
       }
 
       const safeName = path.basename(String(ipaAsset.name)).replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -458,6 +543,8 @@ export function createIosSigner({
     fetchLatestIpa,
     recordSign,
     refreshDevice,
+    startAltServer,
+    stopAltServer,
     stopOnDemandNetmuxd,
   };
 }
