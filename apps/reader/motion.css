@@ -1,6 +1,8 @@
 :root { --motion-pop: 1; --motion-content: 1; --motion-ease: cubic-bezier(.2, .8, .2, 1); }
 @keyframes motion-fade { from { opacity: 0; } }
 @keyframes motion-pop { from { opacity: 0; scale: .96; } }
+@keyframes motion-menu-open { from { opacity: 0; transform: translateY(-4px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes motion-qm-in { from { opacity: 0; transform: scale(.88); } to { opacity: 1; transform: scale(1); } }
 @keyframes motion-drop { from { opacity: 0; translate: 0 -6px; } }
 @keyframes motion-rise { from { opacity: 0; translate: 0 8px; } }
 @keyframes motion-from-left { from { opacity: 0; translate: -14px 0; } }
@@ -10,7 +12,14 @@ html.motion dialog[open] { animation: motion-pop calc(200ms * var(--motion-pop))
 html.motion dialog[open]::backdrop { animation: motion-fade calc(200ms * var(--motion-pop)) ease-out; }
 html.motion .menu[open] > .menu-content,
 html.motion .select-menu:not([hidden]),
-html.motion .context-menu { animation: motion-drop calc(160ms * var(--motion-pop)) var(--motion-ease); }
+html.motion .context-menu,
+html.motion #toolOptions:not(.inline):not([hidden]),
+html.motion #findBar:not([hidden]) {
+  transform-origin: top center;
+  animation: motion-menu-open calc(160ms * var(--motion-pop)) var(--motion-ease);
+}
+html.motion .quick-menu.qm-anim-in { animation: motion-qm-in calc(170ms * var(--motion-pop)) var(--motion-ease) both; }
+html.motion .quick-menu .qm-item-menu { transform-origin: top center; animation: motion-pop calc(150ms * var(--motion-pop)) var(--motion-ease) both; }
 html.motion .context-menu button.context-added { animation: context-added calc(250ms * var(--motion-pop)) ease-out; }
 html.motion #status { transition-duration: calc(200ms * var(--motion-pop)); }
 
@@ -30,7 +39,20 @@ html.motion .chat-panel :is(.chat-user, .chat-assistant) { animation: motion-ris
 html.motion .wizard-body > *, html.motion .wizard-section { animation: motion-fade calc(220ms * var(--motion-content)) ease-out; }
 html.motion body { animation: motion-fade calc(220ms * var(--motion-content)) ease-out; }
 
-html:not(.motion) .context-menu button.context-added { animation: none; }
+html:not(.motion) .context-menu button.context-added,
+html:not(.motion) .quick-menu,
+html:not(.motion) .quick-menu .qm-disc,
+html:not(.motion) .quick-menu .qm-item,
+html:not(.motion) .quick-menu .qm-item-menu { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  html.motion .menu[open] > .menu-content,
+  html.motion .select-menu:not([hidden]),
+  html.motion .context-menu,
+  html.motion #toolOptions:not(.inline):not([hidden]),
+  html.motion #findBar:not([hidden]),
+  html.motion .quick-menu.qm-anim-in,
+  html.motion .quick-menu .qm-item-menu { animation: none; transition: none; }
+}
 
 .motion-scales { display: grid; gap: 10px; margin-top: 6px; }
 .motion-scale { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(120px, 200px) 3.5em; align-items: center; gap: 10px; font-size: 13px; }

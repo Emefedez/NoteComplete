@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packPages, IMAGE_TYPES, pageExporter, pageSvg, trimTextLines, lineLimitTexts, pagesPrintHtml } from './page-export.js';
+import { packPages, IMAGE_TYPES, pageExporter, pageSvg, trimTextLines, lineLimitTexts, pagesPrintHtml, pagesPreviewHtml } from './page-export.js';
 
 test('trimTextLines cuts the text at the requested line and leaves it alone otherwise', () => {
   assert.equal(trimTextLines('a\nb\nc', 2), 'a\nb');
@@ -20,17 +20,35 @@ test('lineLimitTexts drops the notes only when the document is actually cut', ()
   assert.deepEqual(lineLimitTexts(info, 2), { documentText: 'one\ntwo', notesText: '' });
 });
 
-test('pagesPrintHtml lays one page-broken image per ink page at its own paper size', () => {
+test('pagesPrintHtml defaults to full-page A4 with zero margins and fills each sheet', () => {
   const html = pagesPrintHtml([
     { src: 'data:image/jpeg;base64,AAA', widthPt: 595.2, heightPt: 841.8 },
     { src: 'data:image/jpeg;base64,BBB', widthPt: 841.8, heightPt: 595.2 },
   ], 'Sample <&>');
   assert.match(html, /<!doctype html>/);
   assert.match(html, /<title>Sample &lt;&amp;&gt;<\/title>/);
-  assert.match(html, /@page p0 \{ size: 595pt 842pt; margin: 5mm; \}/);
-  assert.match(html, /@page p1 \{ size: 842pt 595pt; margin: 5mm; \}/);
-  assert.equal((html.match(/<div class="ink-page"/g) || []).length, 2);
+  assert.match(html, /@page \{ size: A4; margin: 0; \}/);
+  assert.match(html, /@page p0 \{ size: A4; margin: 0; \}/);
+  assert.match(html, /@page p1 \{ size: A4 landscape; margin: 0; \}/);
+  assert.doesNotMatch(html, /margin:\s*5mm/);
+  assert.match(html, /\.ink-page \{[^}]*width: 210mm; height: 297mm; margin: 0; padding: 0; box-sizing: border-box;/);
+  assert.match(html, /\.ink-page\.landscape \{ width: 297mm; height: 210mm; \}/);
+  assert.match(html, /\.ink-page img \{[^}]*width: 100%; height: 100%; object-fit: contain; margin: 0; padding: 0;/);
+  assert.equal((html.match(/<div class="ink-page/g) || []).length, 2);
+  assert.match(html, /<div class="ink-page landscape" style="page:p1">/);
   assert.match(html, /<img src="data:image\/jpeg;base64,AAA" alt="" \/>/);
+});
+
+test('pagesPreviewHtml also uses full-page A4 zero-margin print rules', () => {
+  const html = pagesPreviewHtml([
+    { src: 'data:image/jpeg;base64,AAA', widthPt: 595.2, heightPt: 841.8 },
+    { src: 'data:image/jpeg;base64,BBB', widthPt: 841.8, heightPt: 595.2 },
+  ], 'Preview');
+  assert.match(html, /@page \{ size: A4; margin: 0; \}/);
+  assert.match(html, /@page p0 \{ size: A4; margin: 0; \}/);
+  assert.match(html, /@page p1 \{ size: A4 landscape; margin: 0; \}/);
+  assert.doesNotMatch(html, /margin:\s*5mm/);
+  assert.match(html, /\.ink-page img \{[^}]*width: 100%; height: 100%; object-fit: contain; margin: 0; padding: 0;/);
 });
 
 test('pageExporter print buttons dispatch pages or styled markdown and respect the line limit', async () => {

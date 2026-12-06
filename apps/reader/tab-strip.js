@@ -93,7 +93,8 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
   document.addEventListener('pointerdown', event => { if (!menu.hidden && !menu.contains(event.target) && event.target !== count) closeMenu(); }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) closeMenu(); });
   sortable(strip, { items: '.tab', ignore: '.tab-close', key: el => Number(el.dataset.id),
-    onReorder: (order, id) => bridge.move(id, order.indexOf(id)), onDetach: id => bridge.detach(id) });
+    allowSingleDetach: true,
+    onReorder: (order, id) => bridge.move(id, order.indexOf(id)), onDetach: (id, point) => bridge.detach(id, point) });
   strip.addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) { strip.scrollLeft += event.deltaY; event.preventDefault(); }
   }, { passive: false });

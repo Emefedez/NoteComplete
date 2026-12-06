@@ -1,4 +1,4 @@
-import { app, BaseWindow, BrowserWindow, ClipboardItem, Menu, WebContentsView, clipboard, dialog, nativeTheme, net, protocol, safeStorage, session, ipcMain, shell } from 'electron';
+import { app, BaseWindow, BrowserWindow, ClipboardItem, Menu, WebContentsView, clipboard, dialog, nativeTheme, net, protocol, safeStorage, screen, session, ipcMain, shell } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,7 +18,7 @@ import { agentSetup, readMcpSettings, stableBinary, writeMcpSettings } from './a
 import { transcriber } from './transcriber.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { tabStore } from './tabs.js';
+import { tabStore, findDropTarget } from './tabs.js';
 import { updater } from './updater.js';
 import { branchBuilder } from './branch-build.js';
 import { saveSession, takeSession, sessionOf, readLastDocuments, writeLastDocuments } from './session.js';
@@ -204,7 +204,8 @@ async function refreshDropboxSession({ force = false } = {}) {
   refreshingDropbox = task;
   return task;
 }
-const views = new Map(), windows = new Map();
+const views = new Map(), windows = new Map(), focusOrder = [];
+const markFocused = (id) => { const i = focusOrder.indexOf(id); if (i >= 0) focusOrder.splice(i, 1); focusOrder.unshift(id); };
 let tabGone = () => {};
 const launchPending = new Map();
 const restorePending = new Map();
@@ -375,16 +376,67 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
   contents.loadURL(home).catch(error => dialog.showErrorBox('Could not open NoteComplete', error.message));
   return id;
 }
-function detachTab(id) {
+function findDropWindow(from, point = null) {
+  let cursor = null;
+  try { cursor = screen.getCursorScreenPoint(); } catch { /* headless / Wayland fallback */ }
+  const sourceBounds = !from.isDestroyed() ? from.getBounds() : null;
+  const sourceContentBounds = !from.isDestroyed() ? from.getContentBounds() : null;
+  const candidates = [...windows.values()].map((win) => ({
+    id: win.id,
+    win,
+    destroyed: win.isDestroyed(),
+    closing: Boolean(win.closing),
+    minimized: !win.isDestroyed() && win.isMinimized(),
+    visible: !win.isDestroyed() && win.isVisible(),
+    bounds: !win.isDestroyed() ? win.getBounds() : null,
+  }));
+  const hit = findDropTarget(candidates, {
+    sourceId: from.id,
+    sourceBounds,
+    sourceContentBounds,
+    cursor,
+    eventPoint: point && typeof point === 'object' ? point : null,
+    focusOrder,
+  });
+  return hit?.win ?? null;
+}
+function mergeTab(id, target) {
   const from = windows.get(tabs.windowOf(id)), view = views.get(id);
-  if (!from || !view || tabs.list(from.id).length < 2) return false;
+  if (!from || !target || !view || from.id === target.id || target.isDestroyed()) return false;
+  from.contentView.removeChildView(view);
+  const result = tabs.transfer(id, target.id);
+  if (!result) return false;
+  target.contentView.addChildView(view);
+  layout(target);
+  if (!result.left) {
+    from.closing = true;
+    from.close();
+  } else {
+    activate(from, result.active);
+  }
+  if (target.isMinimized()) target.restore();
+  target.show();
+  target.focus();
+  markFocused(target.id);
+  activate(target, id);
+  return true;
+}
+function detachTab(id, point = null) {
+  const from = windows.get(tabs.windowOf(id)), view = views.get(id);
+  if (!from || !view) return false;
+  const target = point !== false ? findDropWindow(from, point) : null;
+  if (target) return mergeTab(id, target);
+  if (tabs.list(from.id).length < 2) return false;
   const win = createWindow({ tab: false });
   from.contentView.removeChildView(view);
   const result = tabs.transfer(id, win.id);
   win.contentView.addChildView(view);
   layout(win);
-  activate(win, id);
   activate(from, result.active);
+  win.show();
+  win.focus();
+  markFocused(win.id);
+  activate(win, id);
   return true;
 }
 let sharing = null;
@@ -445,8 +497,9 @@ function createWindow({ tab = true, files = [] } = {}) {
     title: 'NoteComplete', autoHideMenuBar: true });
   const id = win.id;
   windows.set(id, win);
+  markFocused(id);
   win.on('resize', () => layout(win));
-  win.on('focus', () => sendBridge?.focused(id));
+  win.on('focus', () => { markFocused(id); sendBridge?.focused(id); });
   sendBridge?.focused(id);
   win.on('app-command', (event, cmd) => {
     if (cmd !== 'browser-backward' && cmd !== 'browser-forward') return;
@@ -480,6 +533,8 @@ function createWindow({ tab = true, files = [] } = {}) {
       views.delete(tab.id);
     }
     windows.delete(id);
+    const fi = focusOrder.indexOf(id);
+    if (fi >= 0) focusOrder.splice(fi, 1);
   });
   if (tab) for (const file of files.length ? files : [null]) openTab(win, file);
   return win;
@@ -1162,7 +1217,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('collab:unshare-file', guarded((event, id) => (sharing?.owner === event.sender.id ? sharing.server.unshareFile(id) : false)));
   ipcMain.handle('collab:minimize', guarded((event) => windowOf(event.sender)?.minimize()));
   ipcMain.handle('ui:zoom', guarded((_event, step) => setUiZoom([-1, 0, 1].includes(step) ? step : 0)));
-  ipcMain.handle('tabs:detach', guarded((event, id) => tabs.windowOf(id) === tabs.windowOf(event.sender.id) && detachTab(id)));
+  ipcMain.handle('tabs:detach', guarded((event, id, point = null) => tabs.windowOf(id) === tabs.windowOf(event.sender.id) && detachTab(id, point)));
   nativeTheme.on('updated', () => {
     for (const win of windows.values()) win.setBackgroundColor(backdrop());
     for (const view of views.values()) view.setBackgroundColor(backdrop());

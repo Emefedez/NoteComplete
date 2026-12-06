@@ -189,3 +189,23 @@ test('palm contact cancels a pending menu and cannot pan or pinch with the finge
   assert.equal(view.scrollTop, 0);
   assert.deepEqual(actions, []);
 });
+
+test('single-finger scroll is blocked while pen is down, but allowed immediately after pen lifts', () => {
+  let penDown = true;
+  const view = pages();
+  touchGestures({
+    viewport: view,
+    pinchBy() {}, cancelGesture() {}, undo() {}, redo() {},
+    penBusy: () => penDown,
+    blockSinglePan: () => penDown,
+  });
+  const f1 = ipadFinger(200, 400);
+  assert.equal(view.fire('touchstart', [f1], [f1], 100).prevented, true, 'stray touch blocked while pen is down');
+  assert.equal(view.fire('touchmove', [ipadFinger(200, 350)], [ipadFinger(200, 350)], 116).prevented, true, 'move blocked while pen is down');
+  view.fire('touchend', [], [ipadFinger(200, 350)], 130);
+
+  penDown = false;
+  assert.equal(view.fire('touchstart', [f1], [f1], 200).prevented, false, 'single-finger start allowed after pen lifts');
+  assert.equal(view.fire('touchmove', [ipadFinger(200, 300)], [ipadFinger(200, 300)], 216).prevented, false, 'single-finger scroll allowed after pen lifts');
+  view.fire('touchend', [], [ipadFinger(200, 300)], 240);
+});

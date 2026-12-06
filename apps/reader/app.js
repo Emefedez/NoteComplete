@@ -135,12 +135,18 @@ import { ViewCache, READS, SINGLE_PAGE_OPS } from "./view-cache.js";
 import { createModelExplorer } from "./model-explorer.js";
 import { buildProjectModel, extractPrefabsFromPages, planRename } from "./project-model.js";
 import { installMotion, motion, motionScales } from "./motion.js";
+import { parsePageExpr, formatPageExpr, selectionRangeForPageExpr } from "./page-expr.js";
 const $ = (id) => document.getElementById(id),
   ns = "http://www.w3.org/2000/svg";
 function hideBootSplash() {
   const el = $("bootSplash");
   if (!el || el.dataset.hiding) return;
   el.dataset.hiding = "1";
+  if (window.notecompleteDesktop || /Electron/i.test(navigator.userAgent)) {
+    el.remove();
+    $("bootSplashStyle")?.remove();
+    return;
+  }
   el.classList.add("done");
   setTimeout(() => { el.remove(); $("bootSplashStyle")?.remove(); }, 260);
 }
@@ -1025,7 +1031,8 @@ async function load(file, preparedDocument = null) {
     document.title = `${$("title").textContent} — NoteComplete`;
     tabBar.update({ title: $("title").textContent, dirty: dirty && changed }); sendInbox?.publish();
     showDocument();
-    $("pageNumber").max = result.pages;
+    pageOffset = 0;
+    $("pageNumber").dataset.max = String(result.pages);
     documentControls();
     buildPages(result.page_sizes, { deferThumbnails: true });
     updateTools(result);
@@ -2052,14 +2059,24 @@ async function renderPage(p, provided) {
     }
   }
 }
+let pageOffset = 0;
+function syncPageNumberDisplay({ force = false } = {}) {
+  const input = $("pageNumber");
+  if (!input) return;
+  if (!force && document.activeElement === input) return;
+  const text = formatPageExpr(page + 1, pageOffset);
+  input.value = text;
+  const digits = Math.max(2, String(doc?.pages || 1).length, text.length);
+  input.style.setProperty("--digits", String(digits));
+  input.classList.toggle("has-expr", pageOffset !== 0);
+}
 function updateTools(result, { light = false } = {}) {
   if (!light) refreshSelects();
   $("undo").disabled = !doc.can_undo;
   $("redo").disabled = !doc.can_redo;
   if (!light) {
-    $("pageNumber").value = page + 1;
+    syncPageNumberDisplay();
     $("pageLabel").textContent = `of ${doc.pages}`;
-    $("pageNumber").style.setProperty("--digits", String(Math.max(2, String(doc.pages).length)));
   }
   if (result && result.visible_imported != null) {
     $("counts").textContent =
@@ -2084,7 +2101,7 @@ function setPage(index, { scrolling = false } = {}) {
   page = index;
   const p = panels[page];
   p.el.classList.add("active");
-  $("pageNumber").value = page + 1;
+  syncPageNumberDisplay();
   if (scrolling) {
     clearTimeout(pageSettleTimer);
     pageSettleTimer = setTimeout(() => { pageSettleTimer = 0; finishSetPage(page); }, SCROLL_SETTLE_MS);
@@ -2302,14 +2319,32 @@ function toolOptions() {
   placeToolOptions();
   if (!opts.hidden && !useInline && !toolOptionsPlace) {
     const anchor = document.querySelector(`#toolbar [data-tool="${tool}"]`), bar = $("toolbar").getBoundingClientRect();
-    if (anchor && !matchMedia("(max-width: 700px)").matches) {
-      const left = anchor.getBoundingClientRect().left - bar.left;
-      opts.style.left = `${Math.max(8, Math.min(left, bar.width - opts.offsetWidth - 8))}px`;
+    if (side) {
+      opts.style.left = "";
+    } else if (anchor && !matchMedia("(max-width: 700px)").matches) {
+      const z = uiZoom();
+      const left = (anchor.getBoundingClientRect().left - bar.left) / z;
+      const barWidth = bar.width / z;
+      opts.style.left = `${Math.max(8, Math.min(left, barWidth - opts.offsetWidth - 8))}px`;
     }
   }
   toolMirror.show(optionsPopped && fits && !opts.hidden && !chromeState.compact, ownRow);
   const mirror = $("toolOptionsMirror");
-  opts.style.top = !opts.classList.contains("placed") && !useInline && mirror && !mirror.hidden && ownRow ? `calc(100% + ${mirror.offsetHeight + 4}px)` : opts.classList.contains("placed") ? opts.style.top : "";
+  const bottomDock = document.body.dataset.landscapeDock === "bottom" || matchMedia("(max-width: 700px)").matches;
+  if (!opts.classList.contains("placed")) {
+    if (!useInline && !side && mirror && !mirror.hidden && ownRow) {
+      if (bottomDock) {
+        opts.style.top = "";
+        opts.style.bottom = `calc(100% + ${mirror.offsetHeight + 8}px)`;
+      } else {
+        opts.style.bottom = "";
+        opts.style.top = `calc(100% + ${mirror.offsetHeight + 8}px)`;
+      }
+    } else {
+      opts.style.top = "";
+      opts.style.bottom = "";
+    }
+  }
   const settingsLabel = opts.hidden ? "Show tool settings" : "Hide tool settings";
   $("toolbarToggle").setAttribute("aria-label", settingsLabel);
   $("toolbarToggle").title = settingsLabel;
@@ -2320,7 +2355,7 @@ try { const v = JSON.parse(localStorage.getItem(TOOL_PLACE_KEY) || "null"); if (
 function placeToolOptions() {
   const opts = $("toolOptions"), placed = !!toolOptionsPlace && !opts.classList.contains("inline");
   opts.classList.toggle("placed", placed);
-  if (!placed) { opts.style.top = ""; if (opts.style.position) opts.style.position = ""; return; }
+  if (!placed) { opts.style.top = ""; opts.style.bottom = ""; opts.style.left = ""; if (opts.style.position) opts.style.position = ""; return; }
   const z = uiZoom(), vw = innerWidth / z, vh = innerHeight / z;
   const w = opts.offsetWidth || 200, h = opts.offsetHeight || 40;
   opts.style.left = `${Math.max(4, Math.min(vw - w - 4, toolOptionsPlace.x))}px`;
@@ -2621,7 +2656,7 @@ function point(e, p, r = p.el.getBoundingClientRect()) {
     ),
   ];
 }
-const PEN_ACTIVE_MS = 10 * 60_000, TOUCH_PAN_SLOP = 18, PEN_TOUCH_GUARD_MS = 900;
+const PEN_ACTIVE_MS = 10 * 60_000, TOUCH_PAN_SLOP = 8, PEN_TOUCH_GUARD_MS = 60;
 installNativeHoverBridge();
 let lastPen = -Infinity, lastPenWrote = -Infinity;
 const penOnPage = new Set();
@@ -2697,7 +2732,6 @@ function pointerDown(e, p) {
   const sharedPan = collab?.touchPans(e);
   const touchPan = sharedPan || (e.pointerType === "touch" && (tool === "pan" || (penActive() && FINGER_PANS.has(tool))));
   const textTap = tool === "text" && e.pointerType !== "mouse" && !textBox.active;
-  if (touchPan && tool !== "pan" && !sharedPan) return;
   if (tool === "pdfedit" && !touchPan) {
     if (!e.target.closest?.(".text-editor, .text-discard")) pdfEdit.down(e, p);
     return;
@@ -3629,13 +3663,51 @@ function fillFor(kind, hex) {
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   return { fill: [...rgb, shapeFill === "tint" ? 0.25 : 1] };
 }
+function commitPageNumber() {
+  const input = $("pageNumber");
+  const parsed = parsePageExpr(input.value, doc?.pages || Infinity);
+  if (!parsed) {
+    syncPageNumberDisplay({ force: true });
+    return;
+  }
+  pageOffset = parsed.hasOp ? parsed.offset : 0;
+  jump(parsed.page - 1);
+  syncPageNumberDisplay({ force: true });
+}
+let pageNumberJustFocused = false;
+$("pageNumber").addEventListener("focus", () => {
+  pageNumberJustFocused = true;
+  const input = $("pageNumber");
+  const [start, end] = selectionRangeForPageExpr(input.value);
+  try { input.setSelectionRange(start, end); } catch {   }
+});
+$("pageNumber").addEventListener("mouseup", (e) => {
+  if (!pageNumberJustFocused) return;
+  pageNumberJustFocused = false;
+  e.preventDefault();
+  const input = $("pageNumber");
+  const [start, end] = selectionRangeForPageExpr(input.value);
+  try { input.setSelectionRange(start, end); } catch {   }
+});
+$("pageNumber").addEventListener("input", () => {
+  const input = $("pageNumber");
+  const digits = Math.max(2, String(doc?.pages || 1).length, input.value.length);
+  input.style.setProperty("--digits", String(digits));
+  input.classList.toggle("has-expr", /[+-−–—－＋]/.test(input.value));
+});
+$("pageNumber").addEventListener("blur", () => {
+  pageNumberJustFocused = false;
+  syncPageNumberDisplay({ force: true });
+});
 $("pageNumber").onchange = () => {
-  jump(Number($("pageNumber").value) - 1);
+  commitPageNumber();
   if (document.activeElement === $("pageNumber")) $("viewport").focus({ preventScroll: true });
 };
 $("pageNumber").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== "Escape") return;
-  if (e.key === "Enter") jump(Number($("pageNumber").value) - 1);
+  e.preventDefault();
+  if (e.key === "Enter") commitPageNumber();
+  else syncPageNumberDisplay({ force: true });
   $("viewport").focus({ preventScroll: true });
 });
 $("zoomFit").onclick = () => setZoom("fit");
@@ -3741,7 +3813,7 @@ touchGestures({
   redo: () => { if (!$("redo").disabled) $("redo").click(); },
   menu: (x, y) => quick.open(x, y),
   penBusy: penInContact,
-  blockSinglePan: () => penInContact() || penJustWrote() || (penActive() && FINGER_PANS.has(tool)),
+  blockSinglePan: () => penInContact() || penJustWrote(),
   enabled: (e) => !!doc && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link"),
 });
 const openTouchCalibration = setupTouchCalibration({
@@ -4024,6 +4096,14 @@ function quickSettings() {
 }
 const shown = (section, entries) => { const hidden = hiddenIn(section); return entries.filter((e) => !hidden.has(String(e.key))); };
 const quick = quickMenu({
+  onOpen() {
+    const qm = document.querySelector(".quick-menu");
+    const disc = qm?.querySelector(".qm-disc");
+    if (qm && disc) {
+      qm.style.transformOrigin = `${disc.style.left} ${disc.style.top}`;
+      qm.classList.add("qm-anim-in");
+    }
+  },
   onCentreHold: () => setToolsHidden(!document.body.classList.contains("tools-hidden")),
   inner: () => shown("inner", quickTools()),
   outer: () => Object.fromEntries(Object.entries(quickSettings()).map(([section, entries]) => [section, withMore(section, shown(section, entries))])),
@@ -7590,8 +7670,24 @@ let tapeAllLifted = false;
 $("tapeReveal").onclick = () => { tapeAllLifted = true; setTapeMode("revealed"); };
 $("tapeCover").onclick = () => { tapeAllLifted = false; setTapeMode("covered"); };
 $("tapeNote").onclick = () => setTapeMode("note");
-$("findOpen").onclick = () => { showDocument(); if (!doc && textView.hasDocument) textFinder.open(); else find.open(); };
-$("findToggle").onclick = () => { if (!doc) return; showDocument(); if ($("findBar").hidden) find.open(); else find.close(); };
+function setFindCollapsed(collapsed) {
+  const bar = $("findBar"), btn = $("findCollapse");
+  if (!bar || !btn) return;
+  bar.classList.toggle("collapsed", collapsed);
+  btn.setAttribute("aria-expanded", String(!collapsed));
+  const label = collapsed ? "Expand find bar" : "Collapse find bar";
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+$("findCollapse")?.addEventListener("click", () => {
+  setFindCollapsed(!$("findBar").classList.contains("collapsed"));
+});
+$("findInput")?.addEventListener("focus", () => {
+  if ($("findBar")?.classList.contains("collapsed")) setFindCollapsed(false);
+});
+$("findClose")?.addEventListener("click", () => setFindCollapsed(false));
+$("findOpen").onclick = () => { showDocument(); if (!doc && textView.hasDocument) textFinder.open(); else { setFindCollapsed(false); find.open(); } };
+$("findToggle").onclick = () => { if (!doc) return; showDocument(); if ($("findBar").hidden) { setFindCollapsed(false); find.open(); } else find.close(); };
 $("textFindToggle").onclick = () => { if (!textView.hasDocument) return; if ($("textFindBar").hidden) textFinder.open(); else textFinder.close(); };
 $("movePageUp").onclick = () => movePage(page, page - 1);
 $("movePageDown").onclick = () => movePage(page, page + 1);
@@ -7610,7 +7706,7 @@ function restructure(result, focus, message) {
   }
   $("pages").replaceChildren();
   buildPages(result.page_sizes);
-  $("pageNumber").max = result.pages;
+  $("pageNumber").dataset.max = String(result.pages);
   updateTools(result);
   layerPanel(result.layers);
   find.restructure();

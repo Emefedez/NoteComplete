@@ -66,3 +66,63 @@ export function tabStore() {
     },
   };
 }
+
+const isPoint = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
+
+function containsPoint(bounds, point) {
+  if (!bounds || !point) return false;
+  return point.x >= bounds.x
+    && point.x < bounds.x + bounds.width
+    && point.y >= bounds.y
+    && point.y < bounds.y + bounds.height;
+}
+
+export function resolveDropPoints({ cursor = null, eventPoint = null, sourceContentBounds = null } = {}) {
+  const points = [];
+  const push = (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!points.some(p => Math.abs(p.x - x) < 0.5 && Math.abs(p.y - y) < 0.5)) points.push({ x, y });
+  };
+  const evScreen = eventPoint && Number.isFinite(eventPoint.screenX) && Number.isFinite(eventPoint.screenY)
+    ? { x: eventPoint.screenX, y: eventPoint.screenY } : null;
+  const evClient = eventPoint && sourceContentBounds
+    && Number.isFinite(eventPoint.clientX) && Number.isFinite(eventPoint.clientY)
+    && Number.isFinite(sourceContentBounds.x) && Number.isFinite(sourceContentBounds.y)
+    ? { x: sourceContentBounds.x + eventPoint.clientX, y: sourceContentBounds.y + eventPoint.clientY } : null;
+  const cursorZero = isPoint(cursor) && cursor.x === 0 && cursor.y === 0;
+  const hasNonZeroEvent = (evScreen && (evScreen.x !== 0 || evScreen.y !== 0))
+    || (evClient && (evClient.x !== 0 || evClient.y !== 0));
+  if (isPoint(cursor) && !(cursorZero && hasNonZeroEvent)) push(cursor.x, cursor.y);
+  if (evScreen) push(evScreen.x, evScreen.y);
+  if (evClient) push(evClient.x, evClient.y);
+  if (cursorZero && hasNonZeroEvent) push(cursor.x, cursor.y);
+  return points;
+}
+
+export function findDropTarget(candidates, {
+  sourceId = null,
+  sourceBounds = null,
+  sourceContentBounds = null,
+  cursor = null,
+  eventPoint = null,
+  focusOrder = [],
+} = {}) {
+  if (!Array.isArray(candidates) || !candidates.length) return null;
+  const eligible = candidates.filter((w) => (
+    w && w.id !== sourceId && !w.destroyed && !w.closing && !w.minimized && w.visible !== false && w.bounds
+  ));
+  if (!eligible.length) return null;
+  const rank = new Map(focusOrder.map((id, index) => [id, index]));
+  const ordered = [...eligible].sort((a, b) => {
+    const ra = rank.has(a.id) ? rank.get(a.id) : Number.MAX_SAFE_INTEGER;
+    const rb = rank.has(b.id) ? rank.get(b.id) : Number.MAX_SAFE_INTEGER;
+    return ra - rb;
+  });
+  const points = resolveDropPoints({ cursor, eventPoint, sourceContentBounds });
+  for (const point of points) {
+    if (sourceBounds && containsPoint(sourceBounds, point)) continue;
+    const hit = ordered.find((w) => containsPoint(w.bounds, point));
+    if (hit) return hit;
+  }
+  return null;
+}

@@ -10,7 +10,7 @@ export function slotFor(x, centres) {
   return centres.filter(c => c < x).length;
 }
 
-export function sortable(container, { items, key, onReorder, onDetach = null, ignore = '' }) {
+export function sortable(container, { items, key, onReorder, onDetach = null, allowSingleDetach = false, ignore = '' }) {
   container.addEventListener('pointerdown', down => {
     const item = down.target.closest(items);
     if (!item || down.button !== 0 || !container.contains(item) || (ignore && down.target.closest(ignore))) return;
@@ -39,7 +39,11 @@ export function sortable(container, { items, key, onReorder, onDetach = null, ig
         return;
       }
       if (!dragging) {
-        if (!touch && Math.abs(at(event) - (vertical ? startY : startX)) < (down.pointerType === 'pen' ? THRESHOLD * 2 : THRESHOLD)) return;
+        const limit = down.pointerType === 'pen' ? THRESHOLD * 2 : THRESHOLD;
+        const dist = onDetach
+          ? Math.hypot(event.clientX - startX, event.clientY - startY)
+          : Math.abs(at(event) - (vertical ? startY : startX));
+        if (!touch && dist < limit) return;
         dragging = true;
         grab = (vertical ? startY : startX) - start(item.getBoundingClientRect());
         item.classList.add('dragging');
@@ -47,7 +51,7 @@ export function sortable(container, { items, key, onReorder, onDetach = null, ig
         try { item.setPointerCapture(pointer); } catch {   }
       }
       if (onDetach) {
-        out = siblings().length > 1 && pulledOut({ x: event.clientX, y: event.clientY }, container.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, vertical);
+        out = (allowSingleDetach || siblings().length > 1) && pulledOut({ x: event.clientX, y: event.clientY }, container.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, vertical);
         item.classList.toggle('detaching', out);
         if (out) return;
       }
@@ -97,8 +101,16 @@ export function sortable(container, { items, key, onReorder, onDetach = null, ig
       item.style.transform = '';
       swallowClick();
       if (event.type !== 'pointerup') return;
-      if (out) onDetach(key(item));
-      else onReorder(siblings().map(key), key(item));
+      if (onDetach && (allowSingleDetach || siblings().length > 1)) {
+        out = pulledOut({ x: event.clientX, y: event.clientY }, container.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, vertical);
+      }
+      if (out) onDetach(key(item), {
+        screenX: event.screenX,
+        screenY: event.screenY,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      });
+      else if (siblings().length > 1) onReorder(siblings().map(key), key(item));
     }
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);

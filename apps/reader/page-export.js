@@ -73,28 +73,32 @@ export function lineLimitTexts({ documentText = '', notesText = '' } = {}, upToL
 
 const escapeAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const isLandscapePage = (img) => Number(img?.widthPt) > Number(img?.heightPt);
+
 export function pagesPrintHtml(images, title = '') {
-  const css = images.map((_, i) => `@page p${i} { size: ${Math.round(images[i].widthPt || 595)}pt ${Math.round(images[i].heightPt || 842)}pt; margin: 5mm; }`).join('\n');
-  const pages = images.map((img, i) => `<div class="ink-page" style="page:p${i}"><img src="${escapeAttr(img.src)}" alt="" /></div>`).join('');
+  const css = images.map((img, i) => `@page p${i} { size: ${isLandscapePage(img) ? 'A4 landscape' : 'A4'}; margin: 0; }`).join('\n');
+  const pages = images.map((img, i) => `<div class="ink-page${isLandscapePage(img) ? ' landscape' : ''}" style="page:p${i}"><img src="${escapeAttr(img.src)}" alt="" /></div>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeAttr(title || 'Document')}</title><style>
-@page { margin: 5mm; }
-html, body { margin: 0; padding: 0; }
-.ink-page { page-break-after: always; break-after: page; text-align: center; }
+@page { size: A4; margin: 0; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
+.ink-page { width: 210mm; height: 297mm; margin: 0; padding: 0; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; justify-content: center; page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; }
+.ink-page.landscape { width: 297mm; height: 210mm; }
 .ink-page:last-child { page-break-after: auto; break-after: auto; }
-.ink-page img { max-width: 100%; max-height: 100%; }
+.ink-page img { display: block; width: 100%; height: 100%; object-fit: contain; margin: 0; padding: 0; }
 ${css}
 </style></head><body>${pages}</body></html>`;
 }
 
 export function pagesPreviewHtml(images, title = '') {
-  const css = images.map((_, i) => `@page p${i} { size: ${Math.round(images[i].widthPt || 595)}pt ${Math.round(images[i].heightPt || 842)}pt; margin: 5mm; }`).join('\n');
-  const pages = images.map((img, i) => `<div class="nc-print-section ink-page" data-nc-section="${i}" style="page:p${i}"><span class="ink-page-num">Page ${i + 1}</span><img src="${escapeAttr(img.src)}" alt="Page ${i + 1}" /></div>`).join('');
+  const css = images.map((img, i) => `@page p${i} { size: ${isLandscapePage(img) ? 'A4 landscape' : 'A4'}; margin: 0; }`).join('\n');
+  const pages = images.map((img, i) => `<div class="nc-print-section ink-page${isLandscapePage(img) ? ' landscape' : ''}" data-nc-section="${i}" style="page:p${i}"><span class="ink-page-num">Page ${i + 1}</span><img src="${escapeAttr(img.src)}" alt="Page ${i + 1}" /></div>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeAttr(title || 'Document')}</title><style>
-@page { margin: 5mm; }
-html, body { margin: 0; padding: 0; }
-.ink-page { page-break-after: always; break-after: page; text-align: center; }
+@page { size: A4; margin: 0; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
+.ink-page { width: 210mm; height: 297mm; margin: 0; padding: 0; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; justify-content: center; page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; }
+.ink-page.landscape { width: 297mm; height: 210mm; }
 .ink-page:last-child { page-break-after: auto; break-after: auto; }
-.ink-page img { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; }
+.ink-page img { display: block; width: 100%; height: 100%; object-fit: contain; margin: 0; padding: 0; }
 .ink-page-num { display: none; }
 ${css}
 </style><style id="nc-preview-only">
@@ -107,14 +111,15 @@ ${css}
   html::-webkit-scrollbar { width: 10px; height: 10px; }
   html::-webkit-scrollbar-track { background: transparent; }
   html::-webkit-scrollbar-thumb { background: rgba(100, 110, 130, 0.42); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
-  body { padding: 18px 16px 36px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-  .nc-print-section.ink-page {
-    position: relative; width: min(210mm, calc(100% - 16px)); background: #fff;
+  body { height: auto; padding: 18px 16px 36px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .nc-print-section.ink-page, .nc-print-section.ink-page.landscape {
+    position: relative; width: min(210mm, calc(100% - 16px)); height: auto; background: #fff;
     border-radius: 4px; padding: 8px; box-sizing: border-box;
     border: 2px solid transparent; cursor: pointer;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14), 0 10px 26px rgba(15, 23, 42, 0.14);
     transition: opacity 120ms ease, border-color 120ms ease, filter 120ms ease;
   }
+  .nc-print-section.ink-page img { width: 100%; height: auto; }
   .nc-print-section.ink-page:hover { border-color: rgba(36, 93, 196, 0.55); }
   .nc-print-section.ink-page[data-excluded="true"] { opacity: .32; filter: grayscale(1); }
   .nc-print-section.ink-page[data-excluded="true"]::after {
