@@ -311,16 +311,13 @@ export function editMenu(params, contents) {
   }
   return [];
 }
-function openTab(win, file = null, restore = null, { background = false } = {}) {
-  if (file) setLastDocuments(null);
+let spareTab = null, spareTabTimer = 0;
+function makeTabView() {
   const view = new WebContentsView({ webPreferences });
   view.setBackgroundColor(backdrop());
   const contents = view.webContents, id = contents.id;
   views.set(id, view);
   log.attach(contents, id);
-  if (file) launchPending.set(id, file);
-  if (restore) restorePending.set(id, restore);
-  tabs.add(win.id, id, { activate: !background });
   contents.setWindowOpenHandler(({ url }) => {
     if (ownPage(url, home)) { openPage(url.slice(home.length)); return { action: 'deny' }; }
     if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url).catch(() => {});
@@ -356,6 +353,7 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
     event.preventDefault();
   });
   contents.on('destroyed', () => {
+    if (spareTab?.id === id) spareTab = null;
     views.delete(id);
     launchPending.delete(id);
     restorePending.delete(id);
@@ -364,8 +362,47 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
     if (sharing?.owner === id) { sharing.server.stop(); sharing = null; }
   });
   view.setVisible(false);
+  return { view, contents, id };
+}
+function scheduleSpareTab() {
+  if (spareTab || spareTabTimer || !windows.size) return;
+  spareTabTimer = setTimeout(() => {
+    spareTabTimer = 0;
+    if (spareTab || !windows.size) return;
+    const entry = makeTabView();
+    entry.ready = false;
+    entry.contents.once('dom-ready', () => { entry.ready = true; });
+    entry.contents.loadURL(home).catch(() => {
+      if (spareTab?.id === entry.id) spareTab = null;
+      try { entry.contents.destroy(); } catch {}
+    });
+    spareTab = entry;
+  }, 1200);
+  spareTabTimer.unref?.();
+}
+function openTab(win, file = null, restore = null, { background = false } = {}) {
+  if (file) setLastDocuments(null);
+  const useSpare = !file && !restore && spareTab && !spareTab.contents.isDestroyed();
+  const { view, contents, id, ready } = useSpare ? (() => { const s = spareTab; spareTab = null; return s; })() : makeTabView();
+  if (file) launchPending.set(id, file);
+  if (restore) restorePending.set(id, restore);
+  tabs.add(win.id, id, { activate: !background });
+  view.setVisible(false);
   win.contentView.addChildView(view);
   layout(win);
+  if (useSpare) {
+    contents.setZoomFactor(uiZoom);
+    if (background) broadcast(win);
+    else if (ready) activate(win, id);
+    else {
+      let shown = false;
+      const show = () => { const here = windowOf(contents); if (shown || !here) return; shown = true; activate(here, id); };
+      contents.once('dom-ready', show);
+      setTimeout(show, 300);
+    }
+    scheduleSpareTab();
+    return id;
+  }
   if (background) broadcast(win);
   else {
     let shown = false;
@@ -374,6 +411,7 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
     setTimeout(show, 700);
   }
   contents.loadURL(home).catch(error => dialog.showErrorBox('Could not open NoteComplete', error.message));
+  scheduleSpareTab();
   return id;
 }
 function findDropWindow(from, point = null) {

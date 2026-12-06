@@ -32,8 +32,9 @@ export class TabList {
   list() { return this.tabs.map((t) => ({ ...t, current: t.id === this.current })); }
 }
 
-export function tabHost({ container, reader = './index.html', documentTitle = 'NoteComplete' }) {
+export function tabHost({ container, reader = './index.html', documentTitle = 'NoteComplete', prewarm = true }) {
   const list = new TabList(), frames = new Map(), listeners = new Map(), closers = new Map();
+  let spare = null, spareTimer = 0;
   const broadcast = () => {
     const tabs = list.list();
     for (const [id, callback] of listeners) if (frames.has(id)) callback(tabs.map((t) => ({ ...t, active: t.current, current: t.id === id })));
@@ -48,18 +49,45 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
     }
     broadcast();
   };
-  function open(params = {}, { activate = true } = {}) {
-    const tab = list.add({ title: params.title || 'Home', activate });
+  function makeFrame(id, title, params = {}) {
     const frame = document.createElement('iframe');
-    const query = new URLSearchParams({ tab: String(tab.id) });
+    const query = new URLSearchParams({ tab: String(id) });
     for (const [k, v] of Object.entries(params)) if (k !== 'title' && v != null) query.set(k, String(v));
     frame.src = `${reader}?${query}`;
-    frame.title = tab.title;
+    frame.title = title;
     frame.allow = 'clipboard-read; clipboard-write; fullscreen; microphone; camera';
     frame.hidden = true;
     container.append(frame);
+    return frame;
+  }
+  function scheduleSpare() {
+    if (!prewarm || spare || spareTimer) return;
+    spareTimer = setTimeout(() => {
+      spareTimer = 0;
+      if (spare || !frames.size) return;
+      const reservedId = list.next++;
+      spare = { id: reservedId, frame: makeFrame(reservedId, 'Home') };
+    }, 1200);
+    spareTimer?.unref?.();
+  }
+  function open(params = {}, { activate = true } = {}) {
+    const hasExtra = Object.keys(params).some((k) => k !== 'title' && params[k] != null);
+    let tab, frame;
+    if (!hasExtra && spare) {
+      const taken = spare;
+      spare = null;
+      tab = { id: taken.id, title: params.title || 'Home', dirty: false };
+      list.tabs.push(tab);
+      if (activate || list.current == null) list.current = tab.id;
+      frame = taken.frame;
+      frame.title = tab.title;
+    } else {
+      tab = list.add({ title: params.title || 'Home', activate });
+      frame = makeFrame(tab.id, tab.title, params);
+    }
     frames.set(tab.id, frame);
     show();
+    scheduleSpare();
     return tab.id;
   }
   function close(id) {
