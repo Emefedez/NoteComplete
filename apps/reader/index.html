@@ -2083,15 +2083,17 @@
 <dialog id="pencilShortcutDialog" class="deck-dialog" aria-labelledby="pencilShortcutTitle">
   <h2 id="pencilShortcutTitle">Apple Pencil Shortcut</h2>
   <ol>
-    <li>Connect this tab and copy the shortcut URL.</li>
-    <li>In Shortcuts, create a shortcut named <b>NoteComplete Quick Menu</b>. Add <b>Get Contents of URL</b>, paste the URL, and set Method to <b>POST</b>.</li>
-    <li>On your iPad, open <b>Settings → Apple Pencil → Squeeze → Shortcut</b> and choose <b>NoteComplete Quick Menu</b>.</li>
+    <li>Tap <b>Turn on quick menu</b>. This works in the browser and in the installed app.</li>
+    <li>Tap <b>Add to Shortcuts</b>. If iOS refuses the file, tap <b>Open Shortcuts app</b> (the URL is copied) and add <b>Get Contents of URL</b> with that URL and Method <b>POST</b>; name it <b>NoteComplete Quick Menu</b>.</li>
+    <li>In <b>Settings → Apple Pencil → Squeeze → Shortcut</b>, choose <b>NoteComplete Quick Menu</b>.</li>
   </ol>
-  <p>Close this dialog and leave the notebook open in this tab while you use the shortcut.</p>
   <label hidden>Shortcut URL <input id="pencilShortcutAddress" type="text" readonly autocomplete="off" spellcheck="false" /></label>
   <p id="pencilShortcutResult" class="muted" aria-live="polite"></p>
+  <p id="pencilShortcutHint" class="muted"></p>
   <div class="ocr-actions">
-    <button id="pencilShortcutToggle" type="button" class="primary">Connect this tab</button>
+    <button id="pencilShortcutToggle" type="button" class="primary">Turn on quick menu</button>
+    <button id="pencilShortcutShare" type="button" class="primary" hidden>Add to Shortcuts</button>
+    <button id="pencilShortcutOpenApp" type="button" hidden>Open Shortcuts app</button>
     <button id="pencilShortcutCopy" type="button" hidden>Copy URL</button>
     <button id="pencilShortcutTemplate" type="button" title="Download a workflow source file to sign with Shortcuts on macOS" hidden>Download for Mac signing</button>
     <button id="pencilShortcutOpenWizard" type="button" title="Open the step-by-step Apple Pencil Shortcut setup wizard">Open Shortcut Wizard…</button>

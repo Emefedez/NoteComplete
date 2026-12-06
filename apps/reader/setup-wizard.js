@@ -260,19 +260,22 @@ export function buildSteps(env) {
       render(sec) {
         const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari cannot read Apple Pencil squeeze directly, so NoteComplete pairs this tab with a one-action Apple Shortcut that opens the quick menu.', true);
         const list = make('ol', { className: 'wizard-hint' },
-          make('li', { textContent: 'Connect this tab (opened from a NoteComplete Desktop tablet link or self-hosted reader) and copy its shortcut URL.' }),
-          make('li', { textContent: 'In Apple Shortcuts, create “NoteComplete Quick Menu” with one action: Get Contents of URL, paste the URL, and set Method to POST.' }),
+          make('li', { textContent: 'Turn on the quick menu (works in the browser and the installed app; needs a NoteComplete Desktop tablet link or self-hosted reader).' }),
+          make('li', { textContent: 'Tap Add to Shortcuts. iOS only imports signed files, so if it refuses, tap Open Shortcuts app and add one action: Get Contents of URL, the copied URL, Method POST, named “NoteComplete Quick Menu”.' }),
           make('li', { textContent: 'In iPad Settings → Apple Pencil → Squeeze → Shortcut, choose “NoteComplete Quick Menu”.' }),
         );
         const address = make('input', { type: 'text', readOnly: true, autocomplete: 'off', spellcheck: false, style: 'width:100%;font-family:monospace;font-size:12px;' });
         const urlWrap = make('label', { hidden: true, style: 'display:grid;gap:4px;' }, make('span', { textContent: 'Shortcut URL' }), address);
         const statusEl = make('p', { className: 'wizard-hint', ariaLive: 'polite' });
-        const toggleBtn = make('button', { type: 'button', className: 'primary', textContent: 'Connect this tab' });
+        const toggleBtn = make('button', { type: 'button', className: 'primary', textContent: 'Turn on quick menu' });
         const copyBtn = make('button', { type: 'button', textContent: 'Copy URL', hidden: true });
         const templateBtn = make('button', { type: 'button', textContent: 'Download for Mac signing', hidden: true });
-        const row = make('div', { className: 'wizard-inline-row' }, toggleBtn, copyBtn, templateBtn);
-        body.append(list, urlWrap, statusEl, row);
-        env.pencilShortcut.bind({ toggle: toggleBtn, address, copy: copyBtn, template: templateBtn, status: statusEl });
+        const shareBtn = make('button', { type: 'button', className: 'primary', textContent: 'Add to Shortcuts', hidden: true });
+        const openBtn = make('button', { type: 'button', textContent: 'Open Shortcuts app', hidden: true });
+        const hintEl = make('p', { className: 'wizard-hint' });
+        const row = make('div', { className: 'wizard-inline-row' }, toggleBtn, shareBtn, openBtn, copyBtn, templateBtn);
+        body.append(list, urlWrap, statusEl, hintEl, row);
+        env.pencilShortcut.bind({ toggle: toggleBtn, address, copy: copyBtn, template: templateBtn, status: statusEl, share: shareBtn, openApp: openBtn, hint: hintEl });
       },
     },
     {

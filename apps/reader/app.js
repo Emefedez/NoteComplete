@@ -4193,6 +4193,7 @@ function openDocumentQuickMenu() {
 const openPencilShortcut = pencilShortcut({
   dialog: $("pencilShortcutDialog"), toggle: $("pencilShortcutToggle"), address: $("pencilShortcutAddress"),
   copy: $("pencilShortcutCopy"), template: $("pencilShortcutTemplate"), status: $("pencilShortcutResult"),
+  share: $("pencilShortcutShare"), openApp: $("pencilShortcutOpenApp"), hint: $("pencilShortcutHint"),
   openMenu: () => {
     if (!doc || $("editor").hidden || gesture || editing || quick.isOpen ||
         typingIn(document.activeElement) || document.querySelector("dialog[open]") || imeMenuOpen()) return;
