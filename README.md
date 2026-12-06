@@ -6,6 +6,7 @@
   <img src="https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-2b7a78?style=flat-square&logo=linux&logoColor=white" alt="Linux">
   <img src="https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows">
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?style=flat-square&logo=apple&logoColor=white" alt="macOS">
+  <a href="https://github.com/Emefedez/NoteComplete/releases/latest"><img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-IPA%20%C2%B7%20AltStore%20%C2%B7%20SideStore-0a84ff?style=flat-square&logo=ios&logoColor=white" alt="iOS and iPadOS"></a>
   <img src="https://img.shields.io/badge/Android-APK%20%7C%20PWA-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android">
   <a href="https://emefedez.github.io/NoteComplete/"><img src="https://img.shields.io/badge/Web%20%2F%20iOS%20%2F%20iPadOS-Offline%20PWA-245dc4?style=flat-square&logo=safari&logoColor=white" alt="Web and iOS/iPadOS"></a>
   <a href="https://github.com/Emefedez/NoteComplete-Companion"><img src="https://img.shields.io/badge/Companion-Android%20APK-087bff?style=flat-square&logo=android&logoColor=white" alt="NoteComplete Companion"></a>
@@ -132,7 +133,7 @@ NoteComplete saves natively as **`.nfedit`** — a non-destructive archive ([spe
 
 ## Get it
 
-- **Installers:** [GitHub Releases](https://github.com/Emefedez/NoteComplete/releases) (Linux AppImage, macOS DMG/ZIP, Windows installer, Android APK · [build notes](docs/BUILDS.md))
+- **Installers:** [GitHub Releases](https://github.com/Emefedez/NoteComplete/releases) (Linux AppImage, macOS DMG/ZIP, Windows installer, Android APK, iPad/iOS IPA for AltStore / SideStore (source: `https://emefedez.github.io/NoteComplete/altstore-source.json`) · [build notes](docs/BUILDS.md))
 - **Android Companion (AI Agents, Euro-Office & Linux Bridge):** [NoteComplete Companion Releases](https://github.com/Emefedez/NoteComplete-Companion/releases/latest) ([repository](https://github.com/Emefedez/NoteComplete-Companion))
 - **Build from source:**
 
