@@ -97,6 +97,13 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
       b.setAttribute('role', 'menuitem');
       if (entry.swatch) b.style.setProperty('--swatch', entry.swatch);
       else if (entry.icon) b.append(entry.icon.cloneNode(true));
+      if (entry.colourKey) {
+        b.title += ` · Alt+${entry.colourKey}`;
+        b.setAttribute('aria-keyshortcuts', `Alt+${entry.colourKey}`);
+        const number = Object.assign(document.createElement('span'), { className: 'qm-swatch-number', textContent: entry.colourKey });
+        number.setAttribute('aria-hidden', 'true');
+        b.append(number);
+      }
       if (entry.active?.()) b.setAttribute('aria-pressed', 'true');
       if (name === 'inner') b.dataset.key = String(index + 1);
       b.style.left = `${x + at.x - size / 2}px`;
@@ -199,7 +206,7 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
   function itemMenu(entry, group, anchor = null) {
     if (!root) return;
     panel?.remove();
-    const button = anchor || [...root.querySelectorAll('.qm-item')].find((b) => b.title === entry.label);
+    const button = anchor || [...root.querySelectorAll('.qm-item')].find((b) => b.getAttribute('aria-label') === entry.label);
     panel = document.createElement('div');
     panel.className = 'qm-item-menu';
     panel.setAttribute('role', 'dialog');
@@ -212,6 +219,7 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
     const head = Object.assign(document.createElement('strong'), { textContent: entry.label.replace(/ \(hold.*\)$/, '') });
     panel.append(head);
     if (entry.edit) panel.append(action('Change…', () => entry.edit()));
+    if (entry.reset) panel.append(action('Use most-used colour', () => entry.reset()));
     if (items && entry.key != null) {
       const visible = group.items.length;
       panel.append(action('Hide from this menu', () => { items.hide(group.key, entry.key); if (root) draw(); }, visible <= 1));
@@ -291,6 +299,12 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
     key(e) {
       if (!root) return false;
       if (e.key === 'Escape') { if (panel) closePanel(); else close(); return true; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const number = /^Digit([1-9])$/.exec(e.code)?.[1];
+        const colour = number && list(outer)?.top?.find(entry => entry.colourKey === number);
+        if (colour) { pick(colour); return true; }
+        return false;
+      }
       const tools = list(inner);
       if (/^[1-9]$/.test(e.key) && tools[Number(e.key) - 1]) { pick(tools[Number(e.key) - 1]); return true; }
       return false;

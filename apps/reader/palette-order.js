@@ -21,3 +21,16 @@ export function saveOrder(name, ids, storage = store()) {
 
 export const keyFor = (index) => (index < 9 ? String(index + 1) : index === 9 ? '0' : '');
 export const indexOfKey = (key) => (/^[1-9]$/.test(key) ? Number(key) - 1 : key === '0' ? 9 : -1);
+
+export function quickColours(defaults, palette, pinned, usage) {
+  const defaultRank = (hex) => {
+    const index = defaults.indexOf(hex);
+    return index < 0 ? defaults.length : index;
+  };
+  const ranked = Object.entries(usage)
+    .filter(([hex, count]) => /^#[0-9a-f]{6}$/.test(hex) && Number.isFinite(count) && count > 0)
+    .sort((a, b) => b[1] - a[1] || defaultRank(a[0]) - defaultRank(b[0]) || a[0].localeCompare(b[0]));
+  const reserved = new Set(palette.slice(0, 3).filter((_, i) => pinned[i]));
+  const choices = [...new Set([...ranked.map(([hex]) => hex), ...defaults, ...palette])].filter(hex => !reserved.has(hex));
+  return palette.map((value, i) => i < 3 && !pinned[i] ? choices.shift() ?? value : value);
+}

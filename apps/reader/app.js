@@ -1,4 +1,5 @@
 import { touchGestures, palmPointer, setupTouchCalibration } from "./touch.js";
+import { quickColours } from "./palette-order.js";
 import { followPoint, smoothStroke, pressureRadii, runOutline, nextPressureBase } from "./stroke-smoothing.js";
 import { textLines, selectedText } from "./text-layer.js";
 import { readingOrder, nearestWord, bandsFor, bandLine, distanceTo } from "./text-highlight.js";
@@ -92,7 +93,7 @@ import { indexTimedInk } from "./ink-timeline.js";
 import { shapePoints, CLOSED_SHAPES } from "./shapes.js";
 import { recognizeShape } from "./shape-recognize.js";
 import { typesetMath } from "./math-boxes.js";
-import { textBoxController, holdInk, letGo, keepHeld, boxText } from "./text-box.js";
+import { textBoxController, holdInk, letGo, keepHeld, boxText, hexColor } from "./text-box.js";
 import { pdfEditController } from "./pdf-edit.js";
 import { PREFABS, prefabName, recentPrefabs } from "./prefabs.js";
 import { syncStickyNotes, stickyAt } from "./sticky-notes.js";
@@ -2240,6 +2241,13 @@ async function action(op, args = {}, hold = null) {
   try {
     const result = await mutate(op, args);
     if (token !== epoch) return;
+    if (op === "draw") {
+      const line = args.line;
+      const name = line.shape && !args.recognized ? "shape" : line.tool === 1 ? "highlight" : line.tool === 2 ? "tape" : "draw";
+      recordColourUse(name, line.rgba);
+    } else if (op === "editText" || (op === "image" && args.image?.text)) {
+      recordColourUse("text", (args.text || args.image?.text)?.rgba);
+    }
     if (addedStore?.recording?.mode === "animation" && addedStore.recording.here) {
       if (op === "draw") {
         const drawnId = drawnItems.get(result)?.id ?? `new:${result.edit_count - 1}`;
@@ -3528,6 +3536,48 @@ const DEFAULT_PALETTES = {
   text: SWATCHES.slice(0, 5),
 };
 const palettes = { ...DEFAULT_PALETTES, ...remembered("notecomplete-palettes", {}) };
+const inheritedPins = Object.fromEntries(Object.entries(DEFAULT_PALETTES).map(([name, defaults]) =>
+  [name, defaults.slice(0, 3).map((hex, i) => palettes[name][i] !== hex)]));
+const colourPins = { ...inheritedPins, ...remembered("notecomplete-quick-colour-pins", {}) };
+const colourUsageKey = "notecomplete-quick-colour-uses";
+let colourUses = remembered(colourUsageKey, {});
+let pendingColourUses = {};
+let colourSaveTimer = 0;
+function combinedColourUses(saved, pending) {
+  const counts = { ...saved };
+  for (const [hex, added] of Object.entries(pending || {})) counts[hex] = (counts[hex] || 0) + added;
+  return counts;
+}
+function saveColourUses() {
+  clearTimeout(colourSaveTimer);
+  colourSaveTimer = 0;
+  colourUses = remembered(colourUsageKey, colourUses);
+  for (const [name, pending] of Object.entries(pendingColourUses)) {
+    const uses = combinedColourUses(colourUses[name], pending);
+    colourUses[name] = Object.fromEntries(Object.entries(uses).sort((a, b) => b[1] - a[1]).slice(0, 64));
+  }
+  pendingColourUses = {};
+  remember(colourUsageKey, colourUses);
+}
+addEventListener("pagehide", () => { if (colourSaveTimer) saveColourUses(); });
+addEventListener("storage", (e) => {
+  if (e.key === colourUsageKey) colourUses = remembered(colourUsageKey, {});
+});
+function recordColourUse(name, rgba) {
+  if (!rgba) return;
+  const hex = hexColor(rgba), counts = pendingColourUses[name] ||= {};
+  counts[hex] = (counts[hex] || 0) + 1;
+  clearTimeout(colourSaveTimer);
+  colourSaveTimer = setTimeout(saveColourUses, 800);
+}
+const quickPalette = (name) => quickColours(
+  DEFAULT_PALETTES[name], palettes[name], colourPins[name],
+  combinedColourUses(colourUses[name], pendingColourUses[name]),
+);
+function saveQuickPalette() {
+  remember("notecomplete-palettes", palettes);
+  remember("notecomplete-quick-colour-pins", colourPins);
+}
 const sectionOrder = remembered("notecomplete-quick-sections", {});
 const ordered = (name, section, entries) => {
   const order = sectionOrder[name]?.[section];
@@ -3540,7 +3590,7 @@ function setColor(value) {
   $("color").dispatchEvent(new Event("input", { bubbles: true }));
   $("color").dispatchEvent(new Event("change", { bubbles: true }));
 }
-function pickColor(value, chosen) {
+function pickColor(value, chosen, { applyUnchanged = false, automatic = null } = {}) {
   const dialog = $("editorColorDialog"), form = $("editorColorForm"), hex = $("editorColorHex");
   const rgb = [...form.querySelectorAll('input[type="range"]')];
   const valid = () => /^#?[0-9a-f]{6}$/i.test(hex.value.trim());
@@ -3552,6 +3602,9 @@ function pickColor(value, chosen) {
     rgb.forEach((slider, i) => { slider.value = parseInt(color().slice(1 + i * 2, 3 + i * 2), 16); });
   };
   if (dialog.open) return;
+  const autoButton = $("editorColorAutomatic");
+  autoButton.hidden = !automatic;
+  autoButton.onclick = automatic ? () => { dialog.close(); automatic(); } : null;
   hex.value = value;
   syncHex();
   hex.oninput = syncHex;
@@ -3562,7 +3615,7 @@ function pickColor(value, chosen) {
   form.onsubmit = (e) => {
     e.preventDefault();
     dialog.close();
-    if (color() !== value.toLowerCase()) chosen(color());
+    if (applyUnchanged || color() !== value.toLowerCase()) chosen(color());
   };
   dialog.showModal();
 }
@@ -3576,34 +3629,47 @@ document.addEventListener("click", (e) => {
     field.value = value;
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  }, { applyUnchanged: id === "selectedColor" && !$("selectedColorMixed").hidden });
 });
 $("editorColorCancel").onclick = () => $("editorColorDialog").close();
-function editPaletteColor(name, index) {
-  pickColor(palettes[name][index], (value) => {
-    palettes[name] = palettes[name].map((c, i) => (i === index ? value : c));
-    remember("notecomplete-palettes", palettes);
-    setColor(value);
-    quick.redraw();
-  });
+function paletteEntries(name) {
+  const text = name === "text", field = $(text ? "textColor" : "color");
+  const apply = text ? setTextColor : setColor;
+  const colours = quickPalette(name);
+  return [...colours.flatMap((value, i) => {
+    if (i >= 3 && colours.slice(0, 3).includes(value)) return [];
+    const pin = i < 3;
+    const automatic = pin && colourPins[name][i] ? () => {
+      colourPins[name][i] = false;
+      saveQuickPalette();
+      quick.redraw();
+    } : null;
+    return [{
+      key: String(i),
+      colourKey: String(i + 1),
+      label: `${text ? "Text colour" : "Colour"} ${value} (hold or right-click for settings)`,
+      swatch: value,
+      active: () => field.value.toLowerCase() === value,
+      run: () => apply(value),
+      edit: () => pickColor(value, (next) => {
+        palettes[name] = palettes[name].map((c, index) => index === i ? next : c);
+        if (pin) colourPins[name][i] = true;
+        saveQuickPalette();
+        apply(next);
+        quick.redraw();
+      }, { applyUnchanged: pin, automatic }),
+      reset: automatic,
+      stay: () => true,
+    }];
+  }), {
+    key: "custom",
+    label: text ? "Any text colour…" : "Any colour…",
+    swatch: "conic-gradient(#d13b2f, #ffdf38, #2a9d63, #246bce, #8a4fd0, #d13b2f)",
+    active: () => !colours.includes(field.value.toLowerCase()),
+    run: () => pickColor(field.value, (value) => { apply(value); quick.redraw(); }),
+    stay: () => true,
+  }];
 }
-const customColorEntry = (name) => ({
-  key: "custom",
-  label: "Any colour…",
-  swatch: "conic-gradient(#d13b2f, #ffdf38, #2a9d63, #246bce, #8a4fd0, #d13b2f)",
-  active: () => !palettes[name].some((c) => c.toLowerCase() === $("color").value.toLowerCase()),
-  run: () => pickColor($("color").value, (value) => { setColor(value); quick.redraw(); }),
-  stay: () => true,
-});
-const paletteEntries = (name) => [...palettes[name].map((value, i) => ({
-  key: String(i),
-  label: `Colour ${value} (hold or right-click to change it)`,
-  swatch: value,
-  active: () => $("color").value.toLowerCase() === value.toLowerCase(),
-  run: () => setColor(value),
-  edit: () => editPaletteColor(name, i),
-  stay: () => true,
-})), customColorEntry(name)];
 const fromRow = (id, values) => [...document.querySelectorAll(`.choice-row[data-for="${id}"] button`)]
   .filter((b) => !values || values.includes(b.dataset.value))
   .map((b) => ({
@@ -3659,27 +3725,6 @@ const setTextColor = (value) => {
   $("textColor").value = value;
   $("textColor").dispatchEvent(new Event("input", { bubbles: true }));
 };
-const textPaletteEntries = () => [...palettes.text.map((value, i) => ({
-  key: String(i),
-  label: `Text colour ${value} (hold or right-click to change it)`,
-  swatch: value,
-  active: () => ($("textColor")?.value || $("color").value).toLowerCase() === value.toLowerCase(),
-  run: () => setTextColor(value),
-  edit: () => pickColor(palettes.text[i], (val) => {
-    palettes.text = palettes.text.map((c, idx) => (idx === i ? val : c));
-    remember("notecomplete-palettes", palettes);
-    setTextColor(val);
-    quick.redraw();
-  }),
-  stay: () => true,
-})), {
-  key: "custom",
-  label: "Any text colour…",
-  swatch: "conic-gradient(#d13b2f, #ffdf38, #2a9d63, #246bce, #8a4fd0, #d13b2f)",
-  active: () => !palettes.text.some((c) => c.toLowerCase() === ($("textColor")?.value || "").toLowerCase()),
-  run: () => pickColor($("textColor")?.value || "#1f2328", (val) => { setTextColor(val); quick.redraw(); }),
-  stay: () => true,
-}];
 const textSizeEntries = () => [14, 18, 24, 36].map((sz) => ({
   key: `sz${sz}`,
   label: `Text size ${sz}`,
@@ -3707,7 +3752,7 @@ const QUICK_SETTINGS = {
   erase: () => ({ bottom: fromRow("eraserSize") }),
   shape: () => ({ top: paletteEntries("shape"), bottom: fromButtons("#shapePicker [data-shape]", "shape"), left: fromButtons("#shapeFill [data-fill]", "fill"), right: widthEntries("shape") }),
   tape: () => ({ top: paletteEntries("tape"), bottom: widthEntries("tape"), left: fromRow("tapeMode") }),
-  text: () => ({ top: textPaletteEntries(), bottom: textSizeEntries(), left: textModeEntries() }),
+  text: () => ({ top: paletteEntries("text"), bottom: textSizeEntries(), left: textModeEntries() }),
 };
 const QUICK_HIDDEN_DEFAULTS = { inner: ["lock"], "shape:right": ["w0", "w3"] };
 let quickHidden = { ...QUICK_HIDDEN_DEFAULTS, ...remembered("notecomplete-quick-hidden", {}) };
@@ -3781,10 +3826,14 @@ const quick = quickMenu({
       widthPresetsNow()[tool] = order.map((k) => widthPresetsNow()[tool][Number(k.slice(1))]);
       saveWidths();
     } else if (section === "top" && palettes[tool]) {
-      const shownColours = order.filter((k) => /^\d+$/.test(k)).map(Number);
-      const folded = palettes[tool].map((_, i) => i).filter((i) => !shownColours.includes(i));
-      palettes[tool] = [...shownColours, ...folded].map((i) => palettes[tool][i]).filter((c) => c != null);
-      remember("notecomplete-palettes", palettes);
+      const colours = quickPalette(tool);
+      const shownColours = [...new Set(order.filter((key) => /^\d+$/.test(key)).map(Number))].filter(i => i < colours.length);
+      const folded = colours.map((_, i) => i).filter(i => !shownColours.includes(i));
+      palettes[tool] = [...shownColours, ...folded].map((from, i) => {
+        if (i < 3 && from !== i) colourPins[tool][i] = true;
+        return from === i ? palettes[tool][i] : colours[from];
+      });
+      saveQuickPalette();
     } else {
       (sectionOrder[tool] ||= {})[section] = order;
       remember("notecomplete-quick-sections", sectionOrder);
@@ -3986,7 +4035,7 @@ $("toolsToggle").onclick = () => { closeMenus(); setToolsHidden(!document.body.c
 try { if (localStorage.getItem("notecomplete-tools-hidden") === "1") setToolsHidden(true, false); } catch {   }
 const SHORTCUTS = [
   ["V", "Pan tool"], ["S", "Select tool"], ["P", "Pen"], ["H", "Highlighter"], ["E", "Eraser"], ["T", "Tape"], ["R", "Shapes"], ["F", "Shapes: fill none / tint / solid"], ["G", "Grab: copy text or ask AI about a region"], ["W", "Text: click to type a text box, or click a text box to edit it (Esc keeps it, Shift Esc or × discards)"], ["O", "Lock: click an item to lock or unlock it in place"], ["1–9", "Pen, highlighter, shapes, tape or a selected text box: the colour with that number on its swatch (Ctrl 1–9 change tabs)"],
-  ["/", "Find in note"], ["D", "Dark pages"], ["Shift L", "Layers"], ["Shift P", "Page list"], ["Shift G", "Go to page"], ["Shift I", "Insert image"], ["Shift B", "Insert blank page"], ["Shift X", "Insert prefab: a function graph, histogram, bar chart, process states, CPU timeline, table, tree or node graph, or UML diagram (use case, class, state machine, activity, sequence)"], ["Right-click", "Menu for what is under the pointer: edit it (prefab, graph, table, text), crop, move, lock or delete; on the page, insert here. A finger held still, or a selection's ⋯, opens it too"], ["Shift + right-click", "Delete what is under the pointer at once"], ["Shift Y", "Insert table"], ["Shift O", "Recognize text (OCR)"], ["Shift E", "Export flashcards and quizzes to Anki"], ["Shift U", "Lift all tape / cover it again"], ["Shift T", "Show or hide the tool bar (the quick menu has the tools; holding its × does the same)"], ["N", "Notes (Markdown beside the pages)"], ["A", "Audio and transcript"], ["Shift A", "Go to the page where the recording starts"], ["Shift R", "Record audio into this note / stop and keep it"], ["I", "Dim ink not yet written at this point of the recording"], ["K", "Play / pause recording"], ["Shift K", "Text from part of the recording: choose a segment (scissors in the audio panel)"], ["J / L", "Back / forward 10 s"], ["[ / ]", "Audio slower / faster (0.5× to 3×)"], ["Q", "Resume quiz"], ["Shift Q", "New quiz"], ["Shift C", "New flashcards"], ["Shift F", "Fact check pages with AI (findings go into the notes)"], ["Shift D", "Saved decks and quizzes"], ["Shift S", "Quick menu: tools, and the chosen tool's colours, widths and modes (hold, point and let go, or tap and click; 1–9 choose a tool; hold a tool to move it). Also a pen's side button, or two fingers held still"], ["Shift + pen", "Quick menu at the pen: Shift held as the pen touches the page, or pressed while the pen hovers over it (a pen's button pressed again while hovering closes it)"], ["?", "Show keys on buttons (again to hide)"],
+  ["/", "Find in note"], ["D", "Dark pages"], ["Shift L", "Layers"], ["Shift P", "Page list"], ["Shift G", "Go to page"], ["Shift I", "Insert image"], ["Shift B", "Insert blank page"], ["Shift X", "Insert prefab: a function graph, histogram, bar chart, process states, CPU timeline, table, tree or node graph, or UML diagram (use case, class, state machine, activity, sequence)"], ["Right-click", "Menu for what is under the pointer: edit it (prefab, graph, table, text), crop, move, lock or delete; on the page, insert here. A finger held still, or a selection's ⋯, opens it too"], ["Shift + right-click", "Delete what is under the pointer at once"], ["Shift Y", "Insert table"], ["Shift O", "Recognize text (OCR)"], ["Shift E", "Export flashcards and quizzes to Anki"], ["Shift U", "Lift all tape / cover it again"], ["Shift T", "Show or hide the tool bar (the quick menu has the tools; holding its × does the same)"], ["N", "Notes (Markdown beside the pages)"], ["A", "Audio and transcript"], ["Shift A", "Go to the page where the recording starts"], ["Shift R", "Record audio into this note / stop and keep it"], ["I", "Dim ink not yet written at this point of the recording"], ["K", "Play / pause recording"], ["Shift K", "Text from part of the recording: choose a segment (scissors in the audio panel)"], ["J / L", "Back / forward 10 s"], ["[ / ]", "Audio slower / faster (0.5× to 3×)"], ["Q", "Resume quiz"], ["Shift Q", "New quiz"], ["Shift C", "New flashcards"], ["Shift F", "Fact check pages with AI (findings go into the notes)"], ["Shift D", "Saved decks and quizzes"], ["Shift S", "Quick menu: tools, and the chosen tool's colours, widths and modes (hold, point and let go, or tap and click; 1–9 choose a tool; Alt + number chooses a numbered colour; hold an item for its settings). Also a pen's side button, or two fingers held still"], ["Shift + pen", "Quick menu at the pen: Shift held as the pen touches the page, or pressed while the pen hovers over it (a pen's button pressed again while hovering closes it)"], ["?", "Show keys on buttons (again to hide)"],
   ["Ctrl Shift P", "Commands"], ["Ctrl F", "Find"], ["Ctrl J", "Ask AI"], ["Ctrl N", "New document"], ["Ctrl O", "Open"], ["Ctrl S", "Save"], ["Ctrl Shift N", "New window"], ["Ctrl Z / Ctrl Shift Z (or Ctrl Y)", "Undo / redo"], ["Ctrl Shift ] / Ctrl Shift [", "Selected item or group: bring to front / send to back"], ["Ctrl ] / Ctrl [", "Selected item: bring forward / send backward, past the next item it overlaps"], ["Ctrl + / − / 0", "Zoom in / out / fit"], ["Ctrl Shift + / − / 0", "Interface larger / smaller / 100% (desktop app)"], ["Ctrl + trackpad", "Zoom towards the pointer"], ["Shift + wheel", "Scroll fast"], ["Ctrl + drag on a window", "Move it (Ask AI, quiz, audio, flashcards; ⌘ on a Mac)"], ["Ctrl + right-drag on a window", "Resize it from the nearest corner"], ["Two fingers held still", "Quick menu (any touch screen; also a pen's side button)"], ["Two / three-finger tap", "Undo / redo"], ["Shift + arrows / Page Up, Down", "Scroll three times as far"],
   ["Space", "Flashcards: show answer"], ["1 / 2", "Flashcards: not yet / I knew it"], ["E / V", "Flashcards: edit / double check the card"], ["X (twice)", "Flashcards: discard the card"], ["C", "Flashcards: ask AI to explain the card (the last answer is kept)"], ["M", "Flashcards: minimize the practice window"],
   ["Shift W", "Retake wrong answers"], ["1–4", "Quiz: answer"], ["H", "Quiz: hint (1 point instead of 2)"], ["C", "Quiz: clarify with AI"], ["X (twice)", "Quiz: dispute a wrong question"], ["V", "Quiz: double check and correct"], ["Enter", "Quiz: next question"], ["M / Esc", "Quiz: minimize"],

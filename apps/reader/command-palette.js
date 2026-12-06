@@ -84,7 +84,13 @@ export function commandPalette({ dialog, input, list, commands, dynamic = () => 
       render(true);
     } else if (event.key === 'Enter') { event.preventDefault(); choose(); }
   };
-  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    const outside = event.clientX < box.left || event.clientX >= box.right ||
+      event.clientY < box.top || event.clientY >= box.bottom;
+    if (outside) { event.preventDefault(); dialog.close(); }
+  });
   return {
     open(query = '') {
       input.value = query; selected = 0;

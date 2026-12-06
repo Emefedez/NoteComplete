@@ -3,7 +3,7 @@ import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs'
 
 const shots = process.argv[2];
 const server = await startReader({ port: 0 });
-const b = await chromium.launch();
+const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sample = samplePath('Examen wuolah.noteful');
 const openNote = async (p) => {
@@ -51,8 +51,9 @@ try {
     const centre = document.querySelector('.quick-menu .qm-centre').getBoundingClientRect();
     const cy = centre.y + centre.height / 2;
     const ys = (sel) => [...document.querySelectorAll(sel)].map((b) => b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2 - cy);
-    const xs = [...document.querySelectorAll('.quick-menu .qm-outer[aria-label*=" px"]')].map((b) => b.getBoundingClientRect().x);
-    return { colours: ys('.quick-menu .qm-swatch'), widths: ys('.quick-menu .qm-outer[aria-label*=" px"]'), xs };
+    const widthButtons = '.quick-menu .qm-outer[aria-label*=" px"][aria-label*="hold or right-click"]';
+    const xs = [...document.querySelectorAll(widthButtons)].map((b) => b.getBoundingClientRect().x);
+    return { colours: ys('.quick-menu .qm-swatch'), widths: ys(widthButtons), xs };
   });
   assert.ok(layout.colours.every((y) => y < 0), 'colours on top');
   assert.ok(layout.widths.every((y) => y > 0), 'widths along the bottom');
@@ -67,10 +68,15 @@ try {
   assert.equal(JSON.parse(await p.evaluate(() => localStorage.getItem('notecomplete-palettes'))).highlight[2], firstColour.match(/#[0-9a-f]+/i)[0]);
   await p.click('.quick-menu .qm-swatch >> nth=1', { button: 'right' });
   await p.click('.quick-menu .qm-item-menu button:has-text("Change")');
-  assert.equal(await p.evaluate(() => !!document.querySelector('body > input[type=color]')), true, 'right-click opens the colour picker');
-  await p.evaluate(() => { const input = document.querySelector('body > input[type=color]'); input.value = '#123456'; input.dispatchEvent(new Event('change')); });
+  await p.waitForSelector('#editorColorDialog[open]');
+  await p.fill('#editorColorHex', '#123456');
+  await p.click('#editorColorForm button[type=submit]');
   assert.match(await p.getAttribute('.quick-menu .qm-swatch >> nth=1', 'aria-label'), /#123456/, 'the palette colour changed');
   assert.equal(await p.inputValue('#color'), '#123456');
+  assert.equal(await p.locator('.quick-menu [aria-keyshortcuts="Alt+2"] .qm-swatch-number').textContent(), '2');
+  await p.click('.quick-menu [aria-keyshortcuts="Alt+2"]', { button: 'right' });
+  await p.getByRole('button', { name: 'Use most-used colour', exact: true }).click();
+  assert.doesNotMatch(await p.getAttribute('.quick-menu [aria-keyshortcuts="Alt+2"]', 'aria-label'), /#123456/);
   await p.keyboard.press('Escape');
   console.log('· every tool’s colours on top and sizes below; colours can be moved and changed');
   await p.evaluate(() => localStorage.setItem('notecomplete-page-menu', JSON.stringify(['prefab', 'quick', 'undo'])));
@@ -353,12 +359,13 @@ try {
   await t.evaluate(() => document.querySelector('[data-tool=draw]').click());
   const tc = await ctx.newCDPSession(t);
   const touch = (type, pts) => tc.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
-  const before = await t.evaluate(() => document.querySelectorAll('.sheet [data-item]').length);
+  const firstPageItems = t.locator('.sheet[data-page="0"] [data-item]');
+  const before = await firstPageItems.count();
   await touch('touchStart', [[300, 600]]); await touch('touchStart', [[300, 600], [400, 600]]);
   await sleep(800);
   assert.equal(await t.locator('.quick-menu').count(), 1, 'two fingers held open it');
   await touch('touchEnd', []); await sleep(400);
-  assert.equal(await t.evaluate(() => document.querySelectorAll('.sheet [data-item]').length), before, 'no undo and no stroke');
+  assert.equal(await firstPageItems.count(), before, 'no undo and no stroke');
   if (shots) await t.screenshot({ path: `${shots}/quick-menu-touch.png` });
   await t.locator('.quick-menu [aria-label="Shapes"]').tap();
   assert.equal(await tool(t), 'shape');

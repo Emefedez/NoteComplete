@@ -3808,6 +3808,7 @@ body.guest-session.guest-mode #closeNotes, body.guest-session.guest-mode #notesT
 .quick-menu .qm-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .quick-menu .qm-item[aria-pressed="true"] { background-color: var(--accent-soft); color: var(--accent); }
 .quick-menu .qm-swatch::before { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 2px #fff6; }
+.quick-menu .qm-swatch-number { position: absolute; right: 0; bottom: 0; min-width: 13px; padding: 1px 2px; border-radius: 8px; background: var(--menu); color: var(--ink); font-size: 10px; line-height: 1; text-align: center; pointer-events: none; }
 .quick-menu .qm-swatch[aria-pressed="true"] { background-color: transparent; }
 .quick-menu .qm-swatch[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--menu), 0 0 0 4px var(--accent); }
 .quick-menu .qm-item.qm-compact svg { width: 18px; height: 18px; }

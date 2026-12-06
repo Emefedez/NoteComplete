@@ -2,6 +2,7 @@
 // a selection's ⋯ circle. The item menu restyles, edits, copies or exports what is under it;
 // the page menu inserts, pastes and acts on the page. Also pictures of items and pages
 // (PNG, JPEG, SVG, or sent by QR). app.js wires it in with itemMenus().
+import { groupStrokes } from "./selection.js";
 import { stickyAt } from "./sticky-notes.js";
 import { rgbaOf } from "./text-box.js";
 import { imageReady } from "./image-ready.js";
@@ -24,7 +25,25 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     return patchItem(item, adjustment);
   }
   function styleEntries(item) {
-    if (!item.styled) return [];
+    const strokes = groupStrokes(item);
+    if (!item.styled && !strokes.length) return [];
+    if (strokes.length) {
+      const current = strokes.map(stroke => hexOf(stroke.adjustment.rgba || stroke.base_rgba));
+      const colours = [...new Set([...palettes.draw, ...SWATCHES])].slice(0, 10);
+      const widths = [...new Set([...app.widthPresets.draw, ...WIDTH_LADDER.slice(0, 5)])].sort((a, b) => a - b);
+      const recolour = (hex) => selection.restyleGroup(item, { rgb: rgbaOf(hex).slice(0, 3) });
+      return [
+        { label: "Colour", icon: "draw", submenu: () => [
+          ...colours.map(c => ({ label: COLOUR_NAMES[c] || c.toUpperCase(), swatch: c, checked: current.every(hex => hex === c), run: () => recolour(c) })),
+          "-",
+          { label: "Other colour…", icon: "settings", run: () => pickColor(current[0], recolour, { applyUnchanged: true }) },
+        ] },
+        { label: "Thickness", icon: "minus", submenu: () => widths.map(width => ({
+          label: `${width} px`, icon: "minus", checked: strokes.every(stroke => (stroke.adjustment.width ?? stroke.base_width) === width),
+          run: () => selection.restyleGroup(item, { width }),
+        })) },
+      ];
+    }
     const rgba = item.adjustment?.rgba || item.base_rgba, width = item.adjustment?.width ?? item.base_width, now = hexOf(rgba);
     const tool = item.kind === "ink" ? "draw" : "shape";
     const colours = [...new Set([...palettes[tool], ...SWATCHES].map((c) => c.toLowerCase()))].slice(0, 10);

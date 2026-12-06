@@ -11,18 +11,31 @@ function scaledWidth(item,before,scale){
  if(!Number.isFinite(f)||Math.abs(f-1)<1e-6)return undefined;
  return Math.min(100,Math.max(.1,(before.width??item.base_width)*f));
 }
+export function groupStrokes(item) {
+ return item?.kind==='group' && !item.compound
+  ? item.members.filter(member=>member.styled && (member.kind==='ink' || member.kind==='shape'))
+  : [];
+}
+const strokeRgba=item=>item.adjustment.rgba||item.base_rgba;
+const strokeWidth=item=>item.adjustment.width??item.base_width;
+const hexColor=item=>'#'+strokeRgba(item).slice(0,3).map(n=>Math.round(n*255).toString(16).padStart(2,'0')).join('');
+
 export class SelectionController {
  constructor({call,patch,remove,removeWhole,panel,editable,changed,status,menu,redraw,dropTo=null,edit=null}){
   Object.assign(this,{call,patch,remove,removeWhole,panel,editable,changed,status,menu,redraw,dropTo,edit});this.token=0;this.item=null;this.active=null;
   for(const id of ['selectedColor','selectedWidth','selectedW','selectedH','selectedLength','selectedAngle']){
-   $(id).onchange=()=>this.properties();$(id).onblur=()=>this.properties();$(id).onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();this.properties();}};
+   $(id).onchange=()=>this.properties(id);
+   if(id!=='selectedColor')$(id).onblur=()=>this.properties(id);
+   $(id).onkeydown=event=>{if(event.key==='Enter'&&id!=='selectedColor'){event.preventDefault();this.properties(id);}};
   }
   for(const [id,direction] of [['selectedWidthLess',-1],['selectedWidthMore',1]]){
    $(id).onclick=()=>{
-    if(!this.item?.styled||!this.editable())return;
+    if(!this.editable())return;
+    if(groupStrokes(this.item).length)return this.restyleGroup(this.item,{widthStep:direction});
+    if(!this.item?.styled)return;
     const field=$('selectedWidth');
     field.value=stepStrokeWidth(field.valueAsNumber||this.item.base_width,direction);
-    this.properties();
+    this.properties('selectedWidth');
    };
   }
   $('clearSelection').onclick=()=>this.clear();$('cropSelection').onclick=()=>this.startCrop();$('deleteSelection').onclick=async()=>{if(this.item&&this.editable()){const item=this.item;this.clear();if(item.compound&&this.removeWhole){await this.removeWhole(item);}else if(item.kind==='group'){for(const m of item.members){try{await this.remove(m);}catch{}}}else{await this.remove(item);}}};
@@ -57,10 +70,21 @@ export class SelectionController {
   $('selectedW').parentElement.hidden=$('selectedH').parentElement.hidden=!!line;
   $('selectedLength').parentElement.hidden=!line;
   if(line)$('selectedLength').value=+line.length.toFixed(2);
+  $('selectedColorMixed').hidden=true;
+  $('selectedWidth').placeholder='';
   if(item.kind==='group'){
    $('selectionOptions').hidden=false;$('selectionKind').textContent=item.compound?({graph:'Graph',table:'Table',prefab:'Prefab'}[item.compound.kind]||'Object'):`Group (${item.members.length})`;
    $('editCompound').hidden=!item.compound;if(item.compound)$('editCompound').textContent={graph:'Edit graph…',table:'Edit table…',prefab:'Edit prefab…'}[item.compound.kind]||'Edit…';
-   $('selectedStyle').hidden=true;$('cropSelection').hidden=true;
+   const strokes=groupStrokes(item);
+   $('selectedStyle').hidden=!strokes.length;$('cropSelection').hidden=true;
+   if(strokes.length){
+    const sample=strokes[0], hex=hexColor(sample), width=strokeWidth(sample);
+    $('selectedColor').value=hex;
+    $('selectedColorMixed').hidden=strokes.every(stroke=>hexColor(stroke)===hex);
+    const sameWidth=strokes.every(stroke=>strokeWidth(stroke)===width);
+    $('selectedWidth').value=sameWidth?+width.toFixed(2):'';
+    $('selectedWidth').placeholder=sameWidth?'':'Mixed';
+   }
    $('selectedW').value=+(item.bounds[2]*a.scale[0]).toFixed(2);$('selectedW').disabled=false;
    $('selectedH').value=+(item.bounds[3]*a.scale[1]).toFixed(2);$('selectedH').disabled=false;
    $('selectedAngle').value=+(item.base_rotation+a.rotation).toFixed(2);
@@ -68,17 +92,30 @@ export class SelectionController {
   }
   $('selectionOptions').hidden=false;$('selectionKind').textContent=line?'Line':{shape:'Shape',ink:'Stroke',image:'Image',text:'Text'}[item.kind];$('editCompound').hidden=true;
   $('selectedStyle').hidden=!item.styled;$('cropSelection').hidden=item.kind!=='image'||!item.crop;
-  const rgba=a.rgba||item.base_rgba;
-  $('selectedColor').value='#'+rgba.slice(0,3).map(n=>Math.round(n*255).toString(16).padStart(2,'0')).join('');
-  $('selectedWidth').value=+(a.width??item.base_width).toFixed(2);
+  $('selectedColor').value=hexColor(item);
+  $('selectedWidth').value=+strokeWidth(item).toFixed(2);
   $('selectedW').value=+(item.bounds[2]*a.scale[0]).toFixed(2);$('selectedW').disabled=item.bounds[2]<1e-6;
   $('selectedH').value=+(item.bounds[3]*a.scale[1]).toFixed(2);$('selectedH').disabled=item.bounds[3]<1e-6;
   $('selectedAngle').value=+(line?.angle ?? (item.base_rotation+a.rotation)).toFixed(2);
  }
- async properties(){
-  if(!this.item||!this.editable())return;
+ async properties(field){
+  if(!this.item||!this.editable()||$('selectionFields').disabled)return;
   const item=this.item,a=clone(item.adjustment);
   if(item.kind==='group'){
+   const strokes=groupStrokes(item);
+   if(field==='selectedColor'){
+    const hex=$('selectedColor').value;
+    if(strokes.some(stroke=>hexColor(stroke)!==hex)){
+     const rgb=hex.slice(1).match(/../g).map(c=>parseInt(c,16)/255);
+     await this.restyleGroup(item,{rgb});
+    }
+    return;
+   }
+   if(field==='selectedWidth'){
+    const width=$('selectedWidth').valueAsNumber;
+    if(width>=0.1&&width<=100)await this.restyleGroup(item,{width});
+    return;
+   }
    for(let i=0;i<2;i++){const v=Number($(i?'selectedH':'selectedW').value);if(item.bounds[i+2]>1e-6&&v!==+(item.bounds[i+2]*a.scale[i]).toFixed(2))a.scale[i]=v/item.bounds[i+2];}
    if(Number($('selectedAngle').value)!==+(item.base_rotation+a.rotation).toFixed(2))a.rotation=Number($('selectedAngle').value)-item.base_rotation;
    if(JSON.stringify(a)===JSON.stringify(item.adjustment))return;
@@ -106,6 +143,29 @@ export class SelectionController {
   }
   if(JSON.stringify(a)===JSON.stringify(item.adjustment))return;
   await this.commit(a);
+ }
+ async restyleGroup(item,{rgb,width,widthStep}){
+  const strokes=groupStrokes(item);
+  if(this.item!==item||!strokes.length||!this.editable()||$('selectionFields').disabled)return;
+  $('selectionFields').disabled=true;
+  try{
+   let joined=false;
+   for(const stroke of strokes){
+    if(this.item!==item)break;
+    const adjustment={...stroke.adjustment};
+    if(rgb&&rgb.some((value,i)=>value!==strokeRgba(stroke)[i]))adjustment.rgba=[...rgb,strokeRgba(stroke)[3]];
+    const nextWidth=widthStep?stepStrokeWidth(strokeWidth(stroke),widthStep):width;
+    if(nextWidth!==undefined&&nextWidth!==strokeWidth(stroke))adjustment.width=nextWidth;
+    if(adjustment.rgba===stroke.adjustment.rgba&&adjustment.width===stroke.adjustment.width)continue;
+    const done=await this.patch(stroke,{...adjustment,joined});
+    if(!done)break;
+    joined=true;
+    stroke.adjustment=done.selection.adjustment;
+   }
+  }finally{
+   $('selectionFields').disabled=false;
+   if(this.item===item)this.inspect();
+  }
  }
  async commit(adjustment){
   const item=this.item;if(!item)return;

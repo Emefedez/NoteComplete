@@ -1,3 +1,9 @@
+## What's new in 2.1.9
+
+- Change the colour and thickness of ink selected with Grab from the selection toolbar or the item menu. Use − and + to adjust mixed widths while keeping each stroke's relative weight.
+- Click or tap outside the command palette to dismiss it.
+- The first three quick-menu colour slots follow your most-used colours for each tool. Hold or right-click a swatch to assign a colour or return it to automatic. Use **Alt** and the swatch’s number while the menu is open.
+
 ## What's new in 2.1.8
 
 - Corner handles preserve the selected object's proportions by default. Hold **Shift** to resize freely from a corner, or use an edge handle to resize one axis.

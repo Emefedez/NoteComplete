@@ -907,7 +907,7 @@
                   id="selectedColor"
                   type="color"
                   aria-label="Item color"
-                /><div class="stroke-width-stepper">
+                /><span id="selectedColorMixed" class="muted" hidden>Mixed colours</span><div class="stroke-width-stepper">
                   <button type="button" id="selectedWidthLess" aria-label="Decrease selected stroke width">−</button>
                   <label>Stroke width
                   <input
@@ -2053,7 +2053,7 @@
     <label>Red <input type="range" min="0" max="255" /></label>
     <label>Green <input type="range" min="0" max="255" /></label>
     <label>Blue <input type="range" min="0" max="255" /></label>
-    <div class="ocr-actions"><button type="button" id="editorColorCancel">Cancel</button><button type="submit" class="primary">Apply colour</button></div>
+    <div class="ocr-actions"><button type="button" id="editorColorAutomatic" hidden>Use most-used colour</button><button type="button" id="editorColorCancel">Cancel</button><button type="submit" class="primary">Apply colour</button></div>
   </form>
 </dialog>
 
@@ -2262,7 +2262,7 @@
   </div>
 </dialog>
 
-<dialog id="paletteDialog" class="palette" aria-label="Command palette">
+<dialog id="paletteDialog" class="palette" data-modal="native" aria-label="Command palette">
   <input id="paletteInput" type="search" role="combobox" aria-controls="paletteList" aria-expanded="true" autocomplete="off" placeholder="Type a command, a note name, or “page 12”" />
   <ul id="paletteList" role="listbox"></ul>
 </dialog>
