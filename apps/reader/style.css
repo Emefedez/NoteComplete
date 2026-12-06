@@ -750,7 +750,6 @@ body.guest-readonly #toolbar [data-tool]:not([data-tool="pan"]), body.guest-read
 }
 .sheet:not(.moving-items) {
   contain: layout style paint;
-  content-visibility: auto;
 }
 .sheet:not(.moving-items):is(
   [data-tool="lock"],

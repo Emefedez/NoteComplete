@@ -1,4 +1,6 @@
-## What's new in 2.1.36
+## What's new in 2.1.37
+
+- **Fixed repeated page refreshes on long PDFs** (e.g. pages 120+ of 195-page books): removed `content-visibility: auto` layout jitter on `.sheet` elements, protected the active page and its immediate neighbors from being unmounted or aborted by transient `IntersectionObserver` flickers, and widened the `resize()` re-raster deadband so scrollbar changes don't trigger unnecessary redraws.
 
 - **Standalone iPadOS / iOS `.ipa`, Native Apple Pencil Pro & AltStore / SideStore Feed**:
   - Added native iOS support in `apps/mobile` (`ReaderServerModule.swift`) with a local loopback reader server and native **`UIPencilInteraction`** for instant 0 ms Apple Pencil Pro squeeze & double-tap quick menu (no Shortcut relay needed).

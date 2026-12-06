@@ -367,7 +367,7 @@ function unmountFar(deadline) {
   for (const p of unmountDue) {
     if (done++ && !deadline?.didTimeout && !(deadline?.timeRemaining?.() > 8)) break;
     unmountDue.delete(p);
-    if (panels[p.index] !== p || p.kept || p.near || gesture?.panel === p) continue;
+    if (panels[p.index] !== p || p.kept || p.near || Math.abs(p.index - page) <= 1 || gesture?.panel === p) continue;
     if (p.view || p.render || p.loading) {
       keepParsed(p, deadline);
       unmountPage(p);
@@ -1943,8 +1943,8 @@ function resize() {
     if (!zoomRaster) break;
     if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
     const width = rasterWidthFor(Math.round(fit ? fitWidth : p.size[0] * zoom), viewportWidth);
-    if (Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.08) {
-      if (!p.near && p.index !== page && gesture?.panel !== p) unmountPage(p);
+    if (Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.12) {
+      if (!p.near && Math.abs(p.index - page) > 1 && gesture?.panel !== p) unmountPage(p);
       else reraster.push(p);
     }
   }
@@ -2186,7 +2186,7 @@ async function renderPage(p, provided) {
         displayWidth * place.share,
         displayQuality,
         kind,
-        () => note === epoch && token === p.token && version === revision && p.near,
+        () => note === epoch && token === p.token && version === revision && (p.near || Math.abs(p.index - page) <= 1),
       ));
       if (note !== epoch || token !== p.token || version !== revision) return;
       let nextEl;
