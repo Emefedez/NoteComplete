@@ -4591,6 +4591,17 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         $("iosSignerResult").textContent = url;
       }
     };
+    if ($("iosSignerCopyLinuxSetup")) {
+      $("iosSignerCopyLinuxSetup").onclick = async () => {
+        const cmd = "curl -fsSL https://raw.githubusercontent.com/Emefedez/NoteComplete/main/tools/setup_altserver_linux.sh | bash";
+        try {
+          await navigator.clipboard?.writeText(cmd);
+          $("iosSignerResult").textContent = `Copied Linux setup command. Run it in a terminal: ${cmd}`;
+        } catch {
+          $("iosSignerResult").textContent = cmd;
+        }
+      };
+    }
     $("iosSignerFetchIpa").onclick = async () => {
       if (!window.notecompleteIosSigner?.fetchLatestIpa) return;
       $("iosSignerResult").textContent = "Downloading latest NoteComplete iPad .ipa from GitHub Releases…";
