@@ -78,6 +78,7 @@ import { PdfBackgrounds, backgroundPlacement, openPdf, copyCanvas } from "./pdf-
 import { PRESETS, SPACE, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
 import { handwritingConverter } from "./convert.js";
 import { examController } from "./exam.js";
+import { cheatsheetController } from "./cheatsheet.js";
 import { batchNotesController } from "./batch-notes.js";
 import { expandController } from "./expand.js";
 import { agentConnector } from "./agents.js";
@@ -8261,6 +8262,25 @@ const batchNotes = batchNotesController({
   openGeneratedFile,
   refreshHome: () => home?.renderRecent?.(),
 });
+const cheatsheetMaker = cheatsheetController({
+  call,
+  openPdf,
+  library,
+  groups,
+  hasOpenDoc: () => !!doc || studyText(),
+  openDocTitle: () => (studyText() ? (textView.name || "Document") : (doc?.title || "Note")),
+  openDocPages: () => (studyText() ? textSource.count : (doc?.pages || 0)),
+  openDocResource: currentDocResource,
+  pageText: studyDeps.pageText,
+  pageCanvas: studyDeps.pageCanvas,
+  notesText: studyDeps.notesText,
+  jobs,
+  ai,
+  status,
+  download,
+  openGeneratedFile,
+  refreshHome: () => home?.renderRecent?.(),
+});
 const expandMaker = expandController({
   call,
   openPdf,
@@ -8335,6 +8355,7 @@ if (window.notecompleteLog && $("logItems")) {
 $("takeNotesAi").onclick = () => { closeMenus(); batchNotes.open({ preselectOpen: !!doc || studyText() }); };
 $("studyCreateExam").onclick = () => { closeMenus(); examMaker.open({ preselectOpen: !!doc || studyText(), mode: "create" }); };
 $("studySolveExam").onclick = () => { closeMenus(); examMaker.open({ preselectOpen: !!doc || studyText(), mode: "solve" }); };
+if ($("studyCheatsheet")) $("studyCheatsheet").onclick = () => { closeMenus(); cheatsheetMaker.open({ preselectOpen: !!doc || studyText() }); };
 if ($("studyExpandAi")) $("studyExpandAi").onclick = () => { closeMenus(); expandMaker.open({ mode: panels.some((p) => (p.view?.tapes || []).length > 0) ? "exam" : undefined }); };
 quizWindow = floatingWindow($("quizPanel"), { screen: screenArea, key: "notecomplete-quiz-window", head: $("quizPanel").querySelector(".quiz-panel-head"), close: $("quizPanelClose"), label: "Quiz", compact: { cls: "minimized", button: $("quizMinimize") }, minWidth: 300, minHeight: 200 });
 for (const [id, x, key, label, w, h] of [["scratchDialog", "scratchX", "scratch", "Scratchpad", 380, 240], ["allQuizzesDialog", "allQuizzesX", "saved", "Saved resources", 520, 320], ["shortcutsDialog", "shortcutsX", "shortcuts", "Shortcuts", 320, 220], ["hoverToolsDialog", "hoverToolsX", "hover-tools", "Pen hover", 340, 220], ["zipWindow", "zipX", "zip", "Archive", 420, 260]]) {

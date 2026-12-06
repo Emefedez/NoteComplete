@@ -10,6 +10,7 @@ const TAG_LABELS = {
   'expand-exam': 'Expand exam',
   'expand-note': 'Expand notes',
   'batch-notes': 'Take notes',
+  cheatsheet: 'Cheatsheet',
   study: 'Study',
   quiz: 'Quiz',
   cards: 'Flashcards',

@@ -1,3 +1,7 @@
+## What's new in 2.1.12
+
+- **Study → Create cheatsheet (AI)…**: generate ultra-compact, A4 print-optimized cheatsheets (chuletas) from your notes, PDFs, folders, or topics with a configurable maximum A4 page limit, topic priority instructions, live 1-column / 2-column toggle without regenerating, low-ink print-friendly pattern mode (distinct header patterns, single color dot, and color-coded syntax on white), live A4 page-budget meter with 1-click auto-fit, and interactive inline block editing (reorder, full-width span, hide from print, add/delete blocks and sections, copy code, and save standalone `.html`).
+
 ## What's new in 2.1.11
 
 - Eliminated PDF flashing when writing, erasing, or undoing on PDF pages by reusing the page host, PDF raster, and zoomed detail tile in place while swapping only the ink SVG.
