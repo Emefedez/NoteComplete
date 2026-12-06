@@ -155,3 +155,19 @@ test('groupAnalysisCandidates, makeClassFromAttribute, and syncDiagramWithAnalys
   const second = syncDiagramWithAnalysis(diag, analysis);
   assert.deepEqual(second, { addedElements: 0, addedMembers: 0 });
 });
+
+test('rendered textual-analysis lines use a single text element per line and wrap long table identifiers', () => {
+  const spec = {
+    title: 'AT',
+    text: '- Los usuarios pueden desempeñar los perfiles de paciente, cuidador, nutricionista y coordinador.',
+    candidates: [
+      { name: 'DocumentacionNutricionista', text: 'nutricionista', kind: 'class' },
+      { name: 'Paciente', text: 'paciente', kind: 'class' },
+      { name: 'Cuidador', text: 'cuidador', kind: 'class' },
+      { name: 'Coordinador', text: 'coordinador', kind: 'class' },
+    ],
+  };
+  const { svg } = render(spec);
+  assert.match(svg, /<text [^>]*xml:space="preserve">[^<]*paciente[^<]*cuidador/);
+  assert.doesNotMatch(svg, />DocumentacionNutricionista<\/text>/, 'long single-word class name wraps inside column');
+});

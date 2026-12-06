@@ -337,6 +337,17 @@ contextBridge.exposeInMainWorld('notecompleteAI', {
     return ipcRenderer.invoke('t3:install', opts).finally(() => ipcRenderer.removeListener('t3:install-progress', listener));
   },
 });
+contextBridge.exposeInMainWorld('notecompleteBridge', {
+  status: () => ipcRenderer.invoke('bridge:status'),
+  environment: (opts = {}) => ipcRenderer.invoke('bridge:environment', opts),
+  providers: () => ipcRenderer.invoke('bridge:providers'),
+  setWslDistro: (distro) => ipcRenderer.invoke('bridge:set-wsl-distro', distro),
+  start: (opts = {}) => ipcRenderer.invoke('bridge:start', opts),
+  stop: () => ipcRenderer.invoke('bridge:stop'),
+  pairCode: (opts = {}) => ipcRenderer.invoke('bridge:pair-code', opts),
+  revoke: (deviceId) => ipcRenderer.invoke('bridge:revoke', deviceId),
+  bluetooth: () => ipcRenderer.invoke('bridge:bluetooth'),
+});
 contextBridge.exposeInMainWorld('notecompleteLog', {
   get: () => ipcRenderer.invoke('log:get'),
   set: on => ipcRenderer.invoke('log:set', on === true),

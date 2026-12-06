@@ -849,6 +849,87 @@ app.whenReady().then(async () => {
   ipcMain.handle('agents:install-skills', guarded(async (_event, id) => agents.installSkills(String(id))));
   ipcMain.handle('agents:settings', guarded(() => readMcpSettings(mcpSettingsFile)));
   ipcMain.handle('agents:set-settings', guarded((_event, patch) => writeMcpSettings(mcpSettingsFile, patch && typeof patch === 'object' ? patch : {})));
+
+  let agentBridge = null;
+  let agentRuntime = null;
+  async function ensureAgentRuntime(opts = {}) {
+    if (!agentRuntime || (opts.kind && opts.kind !== agentRuntime.kind)) {
+      const { createAgentRuntime } = await import('../../agent-runtime/runtimes/index.js');
+      agentRuntime = createAgentRuntime({
+        kind: opts.kind || 'auto',
+        workspace: opts.workspace || path.join(app.getPath('documents'), 'NoteComplete'),
+        aiRunner: ai,
+        distro: opts.distro || '',
+      });
+    }
+    return agentRuntime;
+  }
+  ipcMain.handle('bridge:environment', guarded(async (_event, opts = {}) => {
+    const rt = await ensureAgentRuntime(opts);
+    return rt.getEnvironment();
+  }));
+  ipcMain.handle('bridge:providers', guarded(async () => {
+    const rt = await ensureAgentRuntime();
+    return rt.listProviders();
+  }));
+  ipcMain.handle('bridge:set-wsl-distro', guarded(async (_event, distro) => {
+    const rt = await ensureAgentRuntime({ kind: 'wsl' });
+    rt.setDistro?.(String(distro || ''));
+    return rt.getEnvironment();
+  }));
+  ipcMain.handle('bridge:status', guarded(async () => {
+    const rt = await ensureAgentRuntime();
+    const env = await rt.getEnvironment();
+    return {
+      running: Boolean(agentBridge),
+      bridgeId: agentBridge?.bridgeId || null,
+      port: agentBridge?.port || 41239,
+      origin: agentBridge?.origin || null,
+      lanUrls: agentBridge ? agentBridge.lanUrls() : [],
+      pairCode: agentBridge?.pairing?.currentCode() || null,
+      devices: agentBridge ? agentBridge.pairing.listDevices() : [],
+      environment: env,
+    };
+  }));
+  ipcMain.handle('bridge:start', guarded(async (_event, opts = {}) => {
+    const rt = await ensureAgentRuntime(opts);
+    if (!agentBridge) {
+      const { startAgentBridgeServer } = await import('../../agent-runtime/api/bridge-server.js');
+      agentBridge = await startAgentBridgeServer({ runtime: rt, port: Number(opts?.port) || 41239 });
+    }
+    const pairCode = agentBridge.pairing.currentCode() || agentBridge.pairing.createPairingCode();
+    return {
+      running: true,
+      bridgeId: agentBridge.bridgeId,
+      port: agentBridge.port,
+      origin: agentBridge.origin,
+      lanUrls: agentBridge.lanUrls(),
+      pairCode,
+      devices: agentBridge.pairing.listDevices(),
+      environment: await rt.getEnvironment(),
+      bluetooth: await agentBridge.bluetoothDescriptor(),
+    };
+  }));
+  ipcMain.handle('bridge:stop', guarded(async () => {
+    if (agentBridge) {
+      await agentBridge.stop();
+      agentBridge = null;
+    }
+    return { running: false };
+  }));
+  ipcMain.handle('bridge:pair-code', guarded(async (_event, opts = {}) => {
+    if (!agentBridge) throw Error('Start the AI Harness Bridge first.');
+    return agentBridge.pairing.createPairingCode(opts);
+  }));
+  ipcMain.handle('bridge:revoke', guarded(async (_event, deviceId) => {
+    if (!agentBridge) return false;
+    return agentBridge.pairing.revoke(String(deviceId));
+  }));
+  ipcMain.handle('bridge:bluetooth', guarded(async () => {
+    if (!agentBridge) throw Error('Start the AI Harness Bridge first.');
+    return agentBridge.bluetoothDescriptor();
+  }));
+  app.on('will-quit', () => { agentBridge?.stop?.().catch(() => {}); });
   ipcMain.handle('log:get', guarded(() => ({ on: log.on, file: log.file })));
   ipcMain.handle('log:set', guarded((_event, on) => ({ on: log.setOn(on === true), file: log.file })));
   ipcMain.handle('log:open', guarded(async event => {

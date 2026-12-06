@@ -571,6 +571,8 @@ async function manageDialog({ downloadedModels, remove, removeAll }) {
 }
 
 
+import { sharedRemoteRuntime } from './agent-bridge-client.js';
+
 export function withLocalAI(native = null, { gpu = globalThis.navigator?.gpu, nav = globalThis.navigator, runtime = null } = {}) {
   if (!gpu) return native || null;
   const local = runtime || createLocalRuntime({ gpu, nav });
@@ -609,7 +611,41 @@ export function withLocalAI(native = null, { gpu = globalThis.navigator?.gpu, na
 
 let shared;
 export function sharedAI() {
-  if (shared === undefined) shared = withLocalAI(globalThis.notecompleteAI || null);
+  if (shared === undefined) {
+    const remote = sharedRemoteRuntime();
+    const native = globalThis.notecompleteAI || null;
+    const composite = {
+      async providers() {
+        const [localList, remoteList] = await Promise.all([
+          native?.providers ? native.providers().catch(() => []) : [],
+          remote.connected ? remote.providers().catch(() => []) : [],
+        ]);
+        const seen = new Set(localList.map((p) => p.id));
+        return [...localList, ...remoteList.filter((p) => !seen.has(p.id))];
+      },
+      async models(provider, options) {
+        if (native?.models) {
+          const m = await native.models(provider, options).catch(() => []);
+          if (m.length) return m;
+        }
+        return remote.connected ? remote.models(provider, options) : [];
+      },
+      run(request, onDelta, onActivity) {
+        if (native?.run) return native.run(request, onDelta, onActivity);
+        if (remote.connected) return remote.run(request, onDelta, onActivity);
+        return Promise.reject(Error('No AI tool is available here. Pair a Desktop AI Bridge or Android Companion in Setup Wizard.'));
+      },
+      cancel(tag) {
+        native?.cancel?.(tag);
+        remote.cancel(tag);
+      },
+      t3Status: native?.t3Status ? () => native.t3Status() : null,
+      t3Start: native?.t3Start ? () => native.t3Start() : null,
+      t3Stop: native?.t3Stop ? () => native.t3Stop() : null,
+      t3Install: native?.t3Install ? (opts, onProgress) => native.t3Install(opts, onProgress) : null,
+    };
+    shared = withLocalAI(composite);
+  }
   return shared;
 }
 

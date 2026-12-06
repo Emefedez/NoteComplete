@@ -235,7 +235,8 @@ export function pageExporter({
     return { ...raw, documentText: filterMarkdownSections(raw.documentText, [...excludedSections]) };
   }
   function readReducedColor() {
-    return Boolean($?.('printReducedColor')?.checked);
+    const box = $?.('printReducedColor');
+    return box ? Boolean(box.checked) : true;
   }
   async function markdownPdf({ keepSource = true, upToLine = undefined, reducedColor = readReducedColor(), html = null } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
@@ -778,6 +779,9 @@ export function pageExporter({
         markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false, reducedColor: Boolean(preview?.reduced), html });
       };
       if ($('printDialogGo')) $('printDialogGo').onclick = () => {
+        const isIos = /iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent || '')
+          || (/Macintosh/i.test(globalThis.navigator?.userAgent || '') && Number(globalThis.navigator?.maxTouchPoints) > 1);
+        if (isIos && $('printDialogPdf')) return $('printDialogPdf').onclick();
         if (preview?.kind === 'pages') {
           const keptImages = preview.images.filter((_, i) => !preview.excluded.has(i));
           $('printDialog').close();

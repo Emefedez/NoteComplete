@@ -457,3 +457,27 @@ test('flowcharts: colored step cards with multiline body, decisions and terminal
   assert.ok(svg.includes('stroke="#2563eb"') && svg.includes('stroke="#dc2626"') && svg.includes('stroke="#059669"'));
   assert.ok(svg.includes('Line 5') && svg.includes('Continuous?') && svg.includes('Done'));
 });
+
+test('compact classes collapse empty compartments, packages clip to body top, and connector labels avoid multiplicities', () => {
+  const compact = makeElement('class', [0, 0], { name: 'Paciente', bounds: [0, 0, 90, 40] });
+  assert.deepEqual(fitBounds(compact), [0, 0, 90, 40], 'tight empty class does not inflate past 40px');
+  const compactSvg = renderUml({ type: 'uml', version: 1, diagram: 'class', elements: [compact], connectors: [] }).svg;
+  assert.equal((compactSvg.match(/<line /g) || []).length, 0, 'no empty compartment dividers in compact class');
+
+  const full = makeElement('class', [0, 0], { name: 'Paciente', bounds: [0, 0, 180, 100] });
+  const fullSvg = renderUml({ type: 'uml', version: 1, diagram: 'class', elements: [full], connectors: [] }).svg;
+  assert.equal((fullSvg.match(/<line /g) || []).length, 2, 'default-height class still draws both empty compartments');
+
+  const topPkg = makeElement('package', [0, 0], { name: 'Usuarios', bounds: [0, 0, 300, 120] });
+  const botPkg = makeElement('package', [0, 200], { name: 'Recetas', bounds: [0, 200, 300, 120] });
+  const dep = makeConnector('dependency', botPkg.id, topPkg.id);
+  const pkgPath = connectorPath({ type: 'uml', version: 1, diagram: 'package', elements: [topPkg, botPkg], connectors: [dep] }, dep);
+  assert.equal(pkgPath[0][1], 218, 'connector leaving package top right of tab attaches to body border y + 18');
+
+  const a = makeElement('class', [100, 0], { name: 'Receta', bounds: [100, 0, 100, 40] });
+  const b = makeElement('class', [100, 100], { name: 'Video', bounds: [100, 100, 100, 40] });
+  const v = makeConnector('association', a.id, b.id, { props: { name: 'tiene', fromEnd: { role: '', multiplicity: '0..1', navigable: false }, toEnd: { role: '', multiplicity: '0..*', navigable: false } } });
+  const vSvg = renderUml({ type: 'uml', version: 1, diagram: 'class', elements: [a, b], connectors: [v] }).svg;
+  const xOf = (s) => Number([...vSvg.matchAll(/<text x="([\d.-]+)"[^>]*>([^<]*)<\/text>/g)].find((m) => m[2] === s)?.[1]);
+  assert.ok(xOf('0..1') < 150 && xOf('0..*') < 150 && xOf('tiene') > 150, 'vertical multiplicities sit opposite the middle label');
+});

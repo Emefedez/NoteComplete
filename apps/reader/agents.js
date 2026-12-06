@@ -1,4 +1,5 @@
 import { renderSuccessionEditor, renderT3StatusCard } from "./ai-failover.js";
+import { renderAgentBridgeCard } from "./agent-connect-ui.js";
 
 const ASKED = "notecomplete-agents-asked";
 export const PREFER_MD_KEY = "notecomplete-ai-prefer-markdown";
@@ -102,6 +103,7 @@ export function agentConnector({ api = globalThis.notecompleteAgents, status = (
         </div>
         <span class="wizard-check-hint">Choose whether connected AI tools (MCP) can combine handwritten ink and Markdown in the same note, or stick to one format (always using prefabs for charts, R plots, and diagrams).</span>
       </div>
+      <div id="agentsBridgeMount" style="margin: 0 0 12px;"></div>
       <div id="agentsT3Mount" style="margin: 0 0 12px;"></div>
       <details class="agents-manual" style="margin: 0 0 12px;">
         <summary><strong>AI document failover priority</strong> — hand off orchestrator &amp; subagents on error / usage limit</summary>
@@ -132,6 +134,7 @@ export function agentConnector({ api = globalThis.notecompleteAgents, status = (
     const list = dialog.querySelector("#agentsList"), note = dialog.querySelector("#agentsStatus");
     const fmtSelect = dialog.querySelector("#agentsAiFormat");
     if (fmtSelect) syncAiFormat({ api, store }).then((v) => { fmtSelect.value = v; }, () => {});
+    renderAgentBridgeCard(dialog.querySelector("#agentsBridgeMount"), { status });
     const t3Mount = dialog.querySelector("#agentsT3Mount");
     if (t3Mount) renderT3StatusCard(t3Mount, { ai: globalThis.notecompleteAI, onInstalled: () => render() });
     const succMount = dialog.querySelector("#agentsSuccessionMount");

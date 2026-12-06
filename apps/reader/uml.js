@@ -446,6 +446,14 @@ function compartmentLines(e, key) {
   return (e.props?.[key] || []).map((r) => ({ text: formatLine(list, r, { keywords: false }), underline: !!r.static, italic: !!r.abstract, style: cleanStyle(r.style) }));
 }
 
+function shownCompartments(e, def, h0) {
+  const headCount = (def.keyword ? 1 : 0) + (e.props?.stereotypes?.length ? 1 : 0) + 1;
+  const all = (def.compartments || []).map((key) => ({ key, lines: compartmentLines(e, key) }));
+  const fullH = headCount * LINE + PAD + all.reduce((s, c) => s + Math.max(1, c.lines.length) * LINE + PAD, 0) + 4;
+  if (h0 >= fullH) return all;
+  return all.filter((c) => c.lines.length > 0);
+}
+
 function compartmentLayout(e) {
   const def = ELEMENTS[e?.type];
   if (def?.shape !== 'compartments') return null;
@@ -454,8 +462,8 @@ function compartmentLayout(e) {
   const heads = (def.keyword ? 1 : 0) + (e.props?.stereotypes?.length ? 1 : 0) + 1;
   let cy = y + PAD + FONT - 2 + heads * LINE + PAD / 2 - LINE + 4;
   const nameBottom = cy, parts = [];
-  for (const key of def.compartments || []) {
-    const rows = (e.props?.[key] || []).length, bottom = cy + Math.max(1, rows) * LINE + PAD;
+  for (const { key, lines: ls } of shownCompartments(e, def, h)) {
+    const rows = ls.length, bottom = cy + Math.max(1, rows) * LINE + PAD;
     parts.push({ key, list: { attributes: 'attribute', operations: 'operation', literals: 'literal' }[key], top: cy, bottom, rows });
     cy = bottom;
   }
@@ -504,8 +512,13 @@ function fitRaw(e) {
   let w = w0, h = h0;
   if (def?.shape === 'compartments') {
     const head = [def.keyword ? `«${def.keyword}»` : '', stereo(e.props?.stereotypes), e.name].filter(Boolean);
-    const comps = (def.compartments || []).map((k) => compartmentLines(e, k));
-    const widest = Math.max(...head.map((s) => textWidth(s) + 2 * PAD), ...comps.flat().map((l) => textWidth(l.text, FONT, l.style) + 2 * PAD), 60);
+    const shown = shownCompartments(e, def, h0);
+    const comps = shown.map((c) => c.lines);
+    const widest = Math.max(
+      ...head.map((s, i) => textWidth(s, FONT, i === head.length - 1 ? { bold: true } : null) + 2 * PAD),
+      ...comps.flat().map((l) => textWidth(l.text, FONT, l.style) + 2 * PAD),
+      60,
+    );
     w = Math.max(w, widest);
     h = Math.max(h, head.length * LINE + PAD + comps.reduce((s, c) => s + Math.max(1, c.length) * LINE + PAD, 0) + 4);
   } else if (def?.shape === 'state') {
@@ -527,7 +540,10 @@ function fitRaw(e) {
   } else if (def?.shape === 'pill') {
     const ls = wrap(e.name, w - 2 * PAD - 8);
     h = Math.max(h, ls.length * LINE + 2 * PAD);
-  } else if (def?.shape === 'ellipse' || def?.shape === 'rounded' || def?.shape === 'note' || def?.shape === 'box') {
+  } else if (def?.shape === 'note') {
+    const ls = wrap(e.name, w - 2 * PAD - 6, FONT - 1);
+    h = Math.max(h, ls.length * (LINE - 2) + 2 * PAD);
+  } else if (def?.shape === 'ellipse' || def?.shape === 'rounded' || def?.shape === 'box') {
     const tight = def.shape === 'rounded' || def.shape === 'box';
     const ls = wrap(e.name, w - (tight ? PAD : 2 * PAD) - (def.shape === 'ellipse' ? 20 : 0));
     h = Math.max(h, ls.length * LINE + (tight ? PAD : 2 * PAD) + (def.shape === 'ellipse' ? 16 : 0) + (e.props?.type ? LINE : 0));
@@ -548,6 +564,19 @@ function clip(e, b, toward) {
     const t = 1 / (Math.abs(dx) / (w / 2) + Math.abs(dy) / (h / 2));
     return [cx + dx * t, cy + dy * t];
   }
+  if (shape === 'folder') {
+    const k = textScale(e);
+    const th = 18 * k;
+    const tw = Math.min(w * 0.45, Math.max(50, textWidth(e.name, FONT) + 2 * PAD) * k);
+    const t = Math.min(Math.abs((w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
+    const px = cx + dx * t, py = cy + dy * t;
+    if (dy < 0 && Math.abs(py - y) < 0.5 && px > x + tw) {
+      const tb = (y + th - cy) / dy;
+      const bx = cx + dx * tb;
+      if (bx >= x + tw && bx <= x + w) return [bx, y + th];
+    }
+    return [px, py];
+  }
   if (shape === 'stickman') {
     const t = Math.min(Math.abs((w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
     return [cx + dx * t, cy + dy * t];
@@ -559,13 +588,18 @@ function clip(e, b, toward) {
 const SHAPES = {
   compartments(e, [x, y, w, h], def) {
     const head = [def.keyword ? { s: `«${def.keyword}»` } : null, e.props?.stereotypes?.length ? { s: stereo(e.props.stereotypes) } : null, { s: e.name, bold: true, italic: !!nameItalicReason(e), st: nameStyleOf(e) }].filter(Boolean);
+    const shown = shownCompartments(e, def, h);
     let out = `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${FILL}" stroke="${INK}" stroke-width="1.3"/>`;
+    if (!shown.length) {
+      const top = y + h / 2 - ((head.length - 1) * LINE) / 2 + 4.5;
+      head.forEach((l, i) => { out += text(x + w / 2, top + i * LINE, l.s, styled({ weight: l.bold ? 'bold' : '', style: l.italic ? 'italic' : '' }, l.st)); });
+      return out;
+    }
     let cy = y + PAD + FONT - 2;
     for (const l of head) { out += text(x + w / 2, cy, l.s, styled({ weight: l.bold ? 'bold' : '', style: l.italic ? 'italic' : '' }, l.st)); cy += LINE; }
     cy += PAD / 2 - LINE + 4;
-    for (const key of def.compartments || []) {
+    for (const { lines: ls } of shown) {
       out += `<line x1="${n(x)}" y1="${n(cy)}" x2="${n(x + w)}" y2="${n(cy)}" stroke="${INK}" stroke-width="1"/>`;
-      const ls = compartmentLines(e, key);
       ls.forEach((l, i) => { out += text(x + PAD, cy + LINE * (i + 1) - 2, l.text, styled({ anchor: 'start', deco: l.underline ? 'underline' : '', style: l.italic ? 'italic' : '' }, l.style)); });
       cy += Math.max(1, ls.length) * LINE + PAD;
     }
@@ -591,8 +625,8 @@ const SHAPES = {
     return `<path d="M${n(x)} ${n(y + th)}V${n(y)}H${n(x + tw)}V${n(y + th)}" fill="${FILL}" stroke="${INK}" stroke-width="1.3"/><rect x="${n(x)}" y="${n(y + th)}" width="${n(w)}" height="${n(h - th)}" fill="${FILL}" fill-opacity="0.6" stroke="${INK}" stroke-width="1.3"/>` + text(x + PAD, y + th - 5, e.name, styled({ anchor: 'start', weight: 'bold' }, nameStyleOf(e)));
   },
   note(e, [x, y, w, h]) {
-    const k = 12, ls = wrap(e.name, w - 2 * PAD - 6);
-    return `<path d="M${n(x)} ${n(y)}H${n(x + w - k)}L${n(x + w)} ${n(y + k)}V${n(y + h)}H${n(x)}Z" fill="${SOFT}" stroke="${INK}" stroke-width="1.1"/><path d="M${n(x + w - k)} ${n(y)}V${n(y + k)}H${n(x + w)}" fill="none" stroke="${INK}" stroke-width="1.1"/>` + lines(ls, x + PAD, y + PAD + FONT - 2, styled({ anchor: 'start', size: FONT - 1 }, nameStyleOf(e)));
+    const k = 12, ls = wrap(e.name, w - 2 * PAD - 6, FONT - 1), step = LINE - 2;
+    return `<path d="M${n(x)} ${n(y)}H${n(x + w - k)}L${n(x + w)} ${n(y + k)}V${n(y + h)}H${n(x)}Z" fill="${SOFT}" stroke="${INK}" stroke-width="1.1"/><path d="M${n(x + w - k)} ${n(y)}V${n(y + k)}H${n(x + w)}" fill="none" stroke="${INK}" stroke-width="1.1"/>` + ls.map((s, i) => text(x + PAD, y + PAD + (FONT - 1) - 1 + i * step, s, styled({ anchor: 'start', size: FONT - 1 }, nameStyleOf(e)))).join('');
   },
   state(e, [x, y, w, h]) {
     const acts = e.props?.actions || [];
@@ -951,10 +985,69 @@ export function renderUml(input, { ids = false, selected = [], margin = 16, badg
     let g = `<path d="${d}" fill="none" stroke="${sel.has(c.id) ? '#0a84ff' : tone || INK}" stroke-width="${sel.has(c.id) ? 2.4 : 1.3}"${heads.line === 'dashed' ? ' stroke-dasharray="7 5"' : ''}/>`;
     if (ids) g += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`;
     g += recolor(mark(endMark, tip, eu, ev) + mark(fromMark, tail, su, sv), tone, { fill: false });
+    const endBoxes = [];
+    if (def.ends) {
+      const fSize = Math.round((FONT - 1) * k * 10) / 10;
+      const fromLen = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+      const toLen = Math.hypot(pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]);
+      const overlap = (a, b) => a[0] + a[2] > b[0] && b[0] + b[2] > a[0] && a[1] + a[3] > b[1] && b[1] + b[3] > a[1];
+      for (const [end, at, u, v, segLen] of [[c.props?.fromEnd, pts[0], -su, -sv, fromLen], [c.props?.toEnd, pts[pts.length - 1], -eu, -ev, toLen]]) {
+        const s = [end?.role, end?.multiplicity].filter(Boolean).join('  ');
+        if (!s) continue;
+        const st = cleanStyle(end?.style);
+        const horiz = Math.abs(u) > Math.abs(v);
+        let nx = -v, ny = u;
+        if (horiz) {
+          if (ny < 0) { nx = -nx; ny = -ny; }
+        } else {
+          if (nx > 0) { nx = -nx; ny = -ny; }
+        }
+        const along = Math.min(14 * k, Math.max(4, segLen * 0.22));
+        const perp = 11 * k;
+        const w = textWidth(s, fSize, st);
+        const place = (sx, sy) => {
+          const ex = at[0] + u * along + sx * perp, ey = at[1] + v * along + sy * perp + 4 * k;
+          const anchor = horiz ? (u > 0 ? 'start' : 'end') : (sx < 0 ? 'end' : 'start');
+          const rx = anchor === 'start' ? ex : ex - w;
+          return { ex, ey, anchor, rx, box: [rx - 1, ey - fSize, w + 2, fSize + 3] };
+        };
+        let p = place(nx, ny);
+        if (endBoxes.some((b) => overlap(p.box, b))) p = place(-nx, -ny);
+        endBoxes.push(p.box);
+        g += text(p.ex, p.ey, s, styled({ size: fSize, anchor: p.anchor }, st));
+        grow(p.rx, p.ey - fSize - 1); grow(p.rx + w, p.ey + 2);
+      }
+    }
     const label = connectorLabel(c);
     if (label) {
       const reading = connectorReading(c), labelStyle = cleanStyle(c.props?.labelStyle);
       const at = labelBox(pts, label, c.props?.labelOffset, { style: labelStyle, extra: reading ? ARROW_ROOM : 0 });
+      if (!validOffset(c.props?.labelOffset)) {
+        const obstacles = [...endBoxes];
+        for (const eid of [c.from, c.to]) {
+          const el = model.elements.find((q) => q.id === eid);
+          if (el && !ELEMENTS[el.type]?.container && fitted.has(eid)) obstacles.push(fitted.get(eid));
+        }
+        const boxOf = (x, y) => {
+          const cx = x + at.w / 2, cy = y - FONT / 2;
+          return [cx - (at.w / 2 + 3) * k, cy - (FONT / 2) * k - 1, (at.w + 6) * k, (FONT + 3) * k];
+        };
+        const hits = (r) => obstacles.some((b) => r[0] + r[2] > b[0] && b[0] + b[2] > r[0] && r[1] + r[3] > b[1] && b[1] + b[3] > r[1]);
+        if (hits(boxOf(at.x, at.y))) {
+          const [dx, dy] = at.dir;
+          let nx = dy, ny = -dx;
+          if (ny > 0) { nx = -nx; ny = -ny; }
+          const candidates = [
+            [at.x + nx * 14 * k, at.y + ny * 14 * k],
+            [at.x + nx * 24 * k, at.y + ny * 24 * k],
+            [at.x - nx * 18 * k, at.y - ny * 18 * k],
+            [at.x - (at.w + 14) * k, at.y],
+            [at.x + (at.w + 14) * k, at.y],
+          ];
+          const clear = candidates.find(([cx, cy]) => !hits(boxOf(cx, cy)));
+          if (clear) { at.x = clear[0]; at.y = clear[1]; }
+        }
+      }
       const grown = k === 1 ? '' : ` transform="translate(${n(at.x + at.w / 2)} ${n(at.y - FONT / 2)}) scale(${n(k * 1000) / 1000}) translate(${n(-(at.x + at.w / 2))} ${n(-(at.y - FONT / 2))})"`;
       let words = text(at.x + at.w / 2, at.y, label, styled({ anchor: 'middle', size: FONT - 1, fill: tone || INK }, labelStyle));
       if (reading) {
@@ -976,18 +1069,6 @@ export function renderUml(input, { ids = false, selected = [], margin = 16, badg
         const at = endTextBox(pts, end, s, { style: st, offset: c.props?.[`${end}TextOffset`], under: !!(def.ends && (side?.role || side?.multiplicity)) });
         labels += `<g${ids ? ` data-uml-id="${esc(c.id)}" data-uml-kind="endText" data-uml-end="${end}"` : ''}><rect x="${n(at.left - 2)}" y="${n(at.y - FONT + 1)}" width="${n(at.w + 4)}" height="${FONT + 3}" rx="2" fill="${FILL}" fill-opacity="0.85"/>${text(at.x, at.y, s, styled({ anchor: at.anchor, size: FONT - 1, fill: tone || INK }, st))}</g>`;
         grow(at.left - 2, at.y - FONT); grow(at.left + at.w + 2, at.y + 3);
-      }
-    }
-    if (def.ends) {
-      for (const [end, at, u, v] of [[c.props?.fromEnd, pts[0], -su, -sv], [c.props?.toEnd, pts[pts.length - 1], -eu, -ev]]) {
-        const s = [end?.role, end?.multiplicity].filter(Boolean).join('  ');
-        if (!s) continue;
-        const st = cleanStyle(end?.style);
-        let nx = -v, ny = u;
-        if (ny < -0.1 || (Math.abs(ny) <= 0.1 && nx < 0)) { nx = -nx; ny = -ny; }
-        const ex = at[0] + u * 14 + nx * 12, ey = at[1] + v * 14 + ny * 12 + 4;
-        g += text(ex, ey, s, styled({ size: FONT - 1, anchor: Math.abs(u) > Math.abs(v) ? (u > 0 ? 'start' : 'end') : 'start' }, st));
-        grow(ex - textWidth(s, FONT - 1), ey - FONT); grow(ex + textWidth(s, FONT - 1), ey + 2);
       }
     }
     for (const p of pts) grow(p[0], p[1]);

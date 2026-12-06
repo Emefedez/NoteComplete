@@ -162,7 +162,7 @@ test('File → Print opens a scrollable preview with section toggles, ink-saver 
   els.get('printDoc').click();
   for (let i = 0; i < 40 && !els.get('printDialog').open; i++) await new Promise((r) => setTimeout(r, 25));
   assert.equal(els.get('printDialog').open, true);
-  assert.match(els.get('printFrame').srcdoc, /full/);
+  assert.match(els.get('printFrame').srcdoc, /reduced/);
   assert.equal(els.get('printSectionList').children.length, 3); // two sections + notes
   assert.equal(els.get('printSectionCount').textContent, '2 / 2');
   assert.equal(els.get('printDocName').textContent, 'Sample');
@@ -174,16 +174,16 @@ test('File → Print opens a scrollable preview with section toggles, ink-saver 
   assert.equal(els.get('printSectionList').children[0].dataset.excluded, 'true');
   assert.match(els.get('printStatus').textContent, /1 section excluded/);
 
-  // Reduced color re-renders the preview instead of just changing a label.
+  // Reduced color is on by default; toggling re-renders the preview in full color.
   els.get('printInkToggle').click();
-  assert.match(els.get('printFrame').srcdoc, /reduced/);
-  assert.equal(els.get('printInkToggle').getAttribute('aria-pressed'), 'true');
+  assert.match(els.get('printFrame').srcdoc, /full/);
+  assert.equal(els.get('printInkToggle').getAttribute('aria-pressed'), 'false');
 
   // Print uses the styled path with the chosen reduced-color setting.
   els.get('printDialogGo').click();
   assert.equal(els.get('printDialog').open, false);
   for (let i = 0; i < 40 && !statuses.length; i++) await new Promise((r) => setTimeout(r, 25));
-  assert.equal(built.at(-1).reducedColor, true);
+  assert.equal(built.at(-1).reducedColor, false);
   assert.doesNotMatch(statuses[0][0], /Preparing the print dialog/);
 });
 

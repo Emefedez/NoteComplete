@@ -1,3 +1,14 @@
+## What's new in 2.1.13
+
+- **Unified Agent Runtime, Desktop AI Harness Bridge & Bluetooth Bootstrap**:
+  - Added the cross-platform `agent-runtime/` abstraction (`NativeRuntime` for macOS/Linux, `WSLRuntime` with `WSL` badge and distro selector for Windows WSL2, `MockAgentRuntime`, plus `wsl/daemon/agent_daemon.py` & `wsl/bootstrap/bootstrap.sh`).
+  - Added Desktop AI Harness Bridge HTTP/WebSocket server (`:41239`) with explicit 6-digit pairing, revocable Bearer tokens, read/write/exec permissions, workspace path sandboxing, secret redaction, and Bluetooth BLE GATT bootstrap descriptors for connecting devices without shared Wi-Fi (e.g., in a library).
+  - Added Android Companion backend (`companion/backend/server.py`), Linux userspace bootstrap (`companion/linux-bootstrap/setup-alpine-proot.sh`), and KivyMD Control Panel (`companion/kivymd-ui/main.py`).
+  - Integrated **Agent Environment & Device Bridge** into the Setup Wizard and **Help → Connect AI tools…**, wired `RemoteAgentRuntime` into `sharedAI()` so Android/iPad/Web can use paired Desktop/WSL/Companion harnesses seamlessly.
+- **Mobile (`apps/mobile/`) parity upgrades**: added microphone & Bluetooth runtime permissions, Android `BackHandler` & `AppState` lifecycle hooks, Google Drive write scope support, and local Android Companion auto-probe (`127.0.0.1:41239`).
+- **UML, VPP & Textual Analysis rendering fixes**: fixed collapsed VP class hiding (`showAttributeType=0`), empty-compartment collapse, `DiagramOverview` connector bounding boxes, package top-border ray clipping, connector label/multiplicity collision avoidance, Textual Analysis Markdown unescaping, `<tspan>` pill alignment, and long-word wrapping. Fixed the **Edit diagram** button styling and click wiring.
+- **Printing defaults & iOS clarity**: enabled **Reduced color (ink-saver)** by default for prints, and on iOS labeled Print as **Save / Print PDF** routing directly to PDF export (which opens the iOS Share & Print sheet).
+
 ## What's new in 2.1.12
 
 - **Study → Create cheatsheet (AI)…**: generate ultra-compact, A4 print-optimized cheatsheets (chuletas) from your notes, PDFs, folders, or topics with a configurable maximum A4 page limit, topic priority instructions, live 1-column / 2-column toggle without regenerating, low-ink print-friendly pattern mode (distinct header patterns, single color dot, and color-coded syntax on white), live A4 page-budget meter with 1-click auto-fit, and interactive inline block editing (reorder, full-width span, hide from print, add/delete blocks and sections, copy code, and save standalone `.html`).

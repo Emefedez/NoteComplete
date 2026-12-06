@@ -7,25 +7,55 @@ export { normalize };
 const W = 760, PAD = 18, FONT = 14, INK = '#1f2733', MUTED = '#5b6573', RULE = '#d5dae1', HEAD = '#eef1f5';
 const FAMILY = 'system-ui, -apple-system, Segoe UI, sans-serif';
 
-const charWidth = (c) => (c === ' ' ? 0.32 : /[il.,:;'|!()[\]{}]/.test(c) ? 0.29 : /[mwMW@]/.test(c) ? 0.86 : /[A-Z]/.test(c) ? 0.66 : /[0-9]/.test(c) ? 0.56 : /[ftjr]/.test(c) ? 0.36 : /[\u3000-\u9fff]/.test(c) ? 1 : 0.53);
-export const textWidth = (s, size = FONT, bold = false) => [...String(s)].reduce((w, c) => w + charWidth(c), 0) * size * (bold ? 1.07 : 1);
+const charWidth = (c) => {
+  if (c === ' ') return 0.28;
+  if (/[\u3000-\u9fff]/.test(c)) return 1;
+  const b = c.normalize('NFD')[0] || c;
+  if (/[ilj.,:;'|!()[\]{}]/.test(b)) return 0.24;
+  if (/[ftrI\-/]/.test(b)) return 0.33;
+  if (/[cszvxyk]/.test(b)) return 0.50;
+  if (/[MW@%]/.test(b)) return 0.84;
+  if (/[mw]/.test(b)) return 0.80;
+  if (/[A-Z]/.test(b)) return 0.67;
+  if (/[0-9]/.test(b)) return 0.56;
+  return 0.55;
+};
+export const textWidth = (s, size = FONT, bold = false) => [...String(s)].reduce((w, c) => w + charWidth(c), 0) * size * (bold ? 1.08 : 1);
+
+function splitLongWord(word, maxWidth, size, bold) {
+  if (textWidth(word, size, bold) <= maxWidth) return [word];
+  const chunks = [];
+  let cur = '', cw = 0;
+  for (const ch of [...word]) {
+    const w = charWidth(ch) * size * (bold ? 1.08 : 1);
+    if (cur && cw + w > maxWidth) { chunks.push(cur); cur = ch; cw = w; }
+    else { cur += ch; cw += w; }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
 
 function layout(runs, width, size, boldAll = false, indent = 0) {
   const lines = [[]];
   let x = indent;
+  const maxLineW = Math.max(24, width - indent);
   runs.forEach((run, r) => {
-    for (const piece of run.text.split(/(\s+)/)) {
-      if (!piece) continue;
-      const space = /^\s+$/.test(piece);
-      const w = textWidth(space ? ' ' : piece, size, boldAll || run.bold);
-      if (!space && x + w > width && lines.at(-1).some((p) => !p.space)) {
-        while (lines.at(-1).at(-1)?.space) lines.at(-1).pop();
-        lines.push([]);
-        x = indent;
+    const bold = boldAll || run.bold;
+    for (const rawPiece of run.text.split(/(\s+)/)) {
+      if (!rawPiece) continue;
+      const space = /^\s+$/.test(rawPiece);
+      const parts = space ? [' '] : splitLongWord(rawPiece, maxLineW, size, bold);
+      for (const piece of parts) {
+        const w = textWidth(piece, size, bold);
+        if (!space && x + w > width && lines.at(-1).some((p) => !p.space)) {
+          while (lines.at(-1).at(-1)?.space) lines.at(-1).pop();
+          lines.push([]);
+          x = indent;
+        }
+        if (space && x === indent) continue;
+        lines.at(-1).push({ text: piece, x, w, run: r, space });
+        x += w;
       }
-      if (space && x === indent) continue;
-      lines.at(-1).push({ text: space ? ' ' : piece, x, w, run: r, space });
-      x += w;
     }
   });
   return lines.filter((l) => l.length);
@@ -45,25 +75,32 @@ function drawText(model, top) {
   for (const block of textBlocks(model)) {
     const size = block.heading ? FONT + 3 : FONT, indent = block.level * 18 + (block.bullet ? 18 : 0);
     const looks = block.runs.map((r) => look(model, r));
-    const lines = layout(block.runs, W - 2 * PAD, size, block.heading, indent);
+    const lines = layout(block.runs, W - 2 * PAD - 6, size, block.heading, indent);
     if (block.bullet) parts.push(`<text x="${PAD + block.level * 18 + 3}" y="${y + size}" font-size="${size}" fill="${INK}">${escapeHtml(block.bullet)}</text>`);
     for (const line of lines) {
       const spans = [];
       for (const p of line) {
         const last = spans.at(-1);
-        if (last && last.run === p.run) last.x1 = p.x + p.w; else spans.push({ run: p.run, x0: p.x, x1: p.x + p.w });
+        if (last && last.run === p.run) { last.x1 = p.x + p.w; last.text += p.text; }
+        else spans.push({ run: p.run, x0: p.x, x1: p.x + p.w, text: p.text });
       }
       for (const s of spans) {
         const l = looks[s.run], x0 = PAD + s.x0 - 2, w = s.x1 - s.x0 + 4;
         if (l.fill) parts.push(`<rect x="${x0.toFixed(1)}" y="${(y + 1.5).toFixed(1)}" width="${w.toFixed(1)}" height="${size + 4.5}" rx="4" fill="${l.fill}" fill-opacity="0.88"/>`);
         if (l.underline) parts.push(`<rect x="${x0.toFixed(1)}" y="${(y + size + 3).toFixed(1)}" width="${w.toFixed(1)}" height="2" rx="1" fill="${l.underline}"/>`);
       }
-      for (const s of spans) {
+      const lineWeight = block.heading ? ' font-weight="700"' : '';
+      const inner = spans.map((s) => {
         const run = block.runs[s.run], l = looks[s.run];
-        const words = line.filter((p) => p.run === s.run).map((p) => p.text).join('');
-        const weight = block.heading || run.bold ? ' font-weight="700"' : '';
-        parts.push(`<text x="${(PAD + s.x0).toFixed(1)}" y="${y + size}" font-size="${size}"${weight}${run.italic ? ' font-style="italic"' : ''} fill="${l.ink || INK}" xml:space="preserve">${escapeHtml(words)}</text>`);
-      }
+        const attrs = [
+          !block.heading && run.bold ? ' font-weight="700"' : '',
+          run.italic ? ' font-style="italic"' : '',
+          l.ink ? ` fill="${l.ink}"` : '',
+        ].join('');
+        const escaped = escapeHtml(s.text);
+        return attrs ? `<tspan${attrs}>${escaped}</tspan>` : escaped;
+      }).join('');
+      parts.push(`<text x="${(PAD + line[0].x).toFixed(1)}" y="${y + size}" font-size="${size}"${lineWeight} fill="${INK}" xml:space="preserve">${inner}</text>`);
       y += Math.round(size * 1.6);
     }
     y += block.bullet ? 2 : 8;
@@ -145,7 +182,7 @@ export function render(spec) {
     parts.push(t.svg);
     y += t.height;
   }
-  const height = Math.round(y + PAD);
+  const height = Math.round(y + PAD + 6);
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" font-family="${FAMILY}"><rect width="${W}" height="${height}" fill="#fff"/>${parts.join('')}</svg>`,
     width: W,

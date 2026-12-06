@@ -721,21 +721,24 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
             const rawSrc = img.getAttribute('src') || '';
             const spec = extractPrefabSpecFromDataUri(rawSrc);
             if (!spec || img.parentElement?.classList.contains('md-diagram-wrap')) continue;
-            const wrap = body.ownerDocument.createElement('span');
+            const wrap = body.ownerDocument.createElement('figure');
             wrap.className = 'md-diagram-wrap';
+            const bar = body.ownerDocument.createElement('figcaption');
+            bar.className = 'md-diagram-bar';
             const btn = body.ownerDocument.createElement('button');
             btn.type = 'button';
             btn.className = 'md-diagram-edit-btn';
             btn.textContent = 'Edit diagram';
             btn.title = 'Open this diagram in the visual editor';
+            const normalizedSpec = (!spec.type && spec.diagram) ? { type: 'uml', ...spec } : spec;
             const openEditor = async (e) => {
               e?.preventDefault?.();
               e?.stopPropagation?.();
               try {
-                const updated = await editPrefab(spec);
+                const updated = await editPrefab(normalizedSpec);
                 if (!updated) return;
                 let svg = updated.svg;
-                if (!svg && updated.type === 'uml') {
+                if (!svg && (updated.type === 'uml' || updated.diagram)) {
                   const { renderUml } = await import('./uml.js');
                   svg = renderUml(updated).svg;
                 } else if (!svg && updated.type === 'textual-analysis') {
@@ -747,12 +750,13 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
                 const escapedSrc = rawSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 const replaced = text.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escapedSrc}\\)`), () => nextMd);
                 if (replaced !== text) setPreviewText(replaced);
-              } catch {   }
+              } catch (err) { console.warn('Edit diagram failed:', err); }
             };
-            btn.onclick = openEditor;
-            img.ondblclick = openEditor;
+            btn.addEventListener('click', openEditor);
+            img.addEventListener('dblclick', openEditor);
+            bar.append(btn);
             img.replaceWith(wrap);
-            wrap.append(img, btn);
+            wrap.append(bar, img);
           }
         }).catch(() => {});
       }

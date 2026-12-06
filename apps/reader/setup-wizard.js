@@ -4,6 +4,7 @@ import { LOCAL_ID, LOCAL_LABEL } from './local-ai.js';
 import { moduleButton, registerBuiltInModules, showsSettings } from './setup-modules.js';
 import { describe as describeAgentTool, AI_FORMAT_OPTIONS, readAiFormat, syncAiFormat, writeAiFormat } from './agents.js';
 import { renderSuccessionEditor, renderT3StatusCard } from './ai-failover.js';
+import { renderAgentBridgeCard } from './agent-connect-ui.js';
 import { buildPackTree, renderPrefabsStep, hasPrefabChanges, applyPrefabDraft } from './setup-prefabs.js';
 import { PRESETS } from './themes.js';
 
@@ -304,7 +305,14 @@ export function buildSteps(env) {
           providers: draft.ai.choices.filter((c) => c.id !== 'none'),
           store: storage,
         });
+        const bridgeMount = make('div', { className: 'wizard-bridge-mount', style: 'margin:6px 0;' });
+        renderAgentBridgeCard(bridgeMount, {
+          status: env.status,
+          onConnected: () => { draft.ai = null; refresh('ai'); },
+        });
         body.append(label('Default assistant'), list,
+          label('Agent environment & device bridge (WSL / Linux / Companion / Bluetooth)'),
+          bridgeMount,
           ...(t3Mount.childNodes.length ? [label('T3 Code for AI documents'), t3Mount] : []),
           label('Harness failover priority'),
           make('p', { className: 'wizard-hint', textContent: 'If a harness errors out or hits usage limits while generating AI documents, NoteComplete hands off the orchestrator and remaining subagents to the next harness in this order without losing completed work.' }),

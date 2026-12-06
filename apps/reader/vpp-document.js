@@ -43,10 +43,10 @@ function classProps(definition, shapeDef = '') {
     const [, id, name, kind, body] = match;
     const type = field(body, 'type_string');
     if (kind === 'Attribute') {
-      if (showAttr === '2' || hiddenAttrs?.has(id)) continue;
+      if (showAttr === '0' || showAttr === '2' || hiddenAttrs?.has(id)) continue;
       props.attributes.push({ vppId: id, name: unquote(name), type });
     } else {
-      if (showOp === '2' || hiddenOps?.has(id)) continue;
+      if (showOp === '0' || showOp === '2' || hiddenOps?.has(id)) continue;
       props.operations.push({ vppId: id, name: unquote(name), returns: type, params: [] });
     }
   }
@@ -58,7 +58,17 @@ function fitClassTextScale(el) {
   const [, , wantW, wantH] = el.bounds;
   const [, , naturalW, naturalH] = fitBounds({ ...el, bounds: [0, 0, 1, 1], props: { ...el.props, textScale: 1 } });
   const ratio = Math.min(wantW / Math.max(1, naturalW), wantH / Math.max(1, naturalH));
-  if (ratio < 0.98) el.props.textScale = Math.max(0.55, Math.round(ratio * 100) / 100);
+  if (ratio < 0.98) el.props.textScale = Math.max(0.45, Math.round(ratio * 100) / 100);
+}
+
+function fitNoteTextScale(el) {
+  if (el.type !== 'note' || !(el.bounds?.[2] > 0 && el.bounds?.[3] > 0)) return;
+  const [, , wantW, wantH] = el.bounds;
+  const [, , , naturalH] = fitBounds({ ...el, bounds: [0, 0, wantW, 1], props: { ...el.props, textScale: 1 } });
+  if (naturalH > wantH * 1.12) {
+    const ratio = Math.sqrt(wantH / Math.max(1, naturalH));
+    el.props.textScale = Math.max(0.75, Math.round(ratio * 100) / 100);
+  }
 }
 
 function endProperties(definition, side) {
@@ -119,6 +129,12 @@ export function vppDiagramModel(diagram, models, diagramsById = null, visited = 
             minX = Math.min(minX, ex); minY = Math.min(minY, ey);
             maxX = Math.max(maxX, ex + ew); maxY = Math.max(maxY, ey + eh);
           }
+          for (const c of sub.connectors) {
+            for (const [wx, wy] of c.waypoints || []) {
+              minX = Math.min(minX, wx - 16); minY = Math.min(minY, wy - 16);
+              maxX = Math.max(maxX, wx + 16); maxY = Math.max(maxY, wy + 16);
+            }
+          }
           const srcW = Math.max(1, maxX - minX), srcH = Math.max(1, maxY - minY);
           const padX = 12, padTop = 30, padBottom = 12;
           const availW = Math.max(40, box[2] - padX * 2), availH = Math.max(40, box[3] - padTop - padBottom);
@@ -139,11 +155,15 @@ export function vppDiagramModel(diagram, models, diagramsById = null, visited = 
             elements.push(child);
           }
           for (const c of sub.connectors) {
+            const connProps = s < 0.98
+              ? { ...c.props, textScale: Math.max(0.65, Math.round((c.props?.textScale ?? 1) * s * 100) / 100) }
+              : c.props;
             connectors.push({
               ...c,
               id: mapId(c.id),
               from: mapId(c.from),
               to: mapId(c.to),
+              props: connProps,
               waypoints: (c.waypoints || []).map(([wx, wy]) => [Math.round(offX + wx * s), Math.round(offY + wy * s)]),
             });
           }
@@ -156,6 +176,7 @@ export function vppDiagramModel(diagram, models, diagramsById = null, visited = 
         bounds: [shape.x, shape.y, shape.width || 100, shape.height || 50],
         props: type === 'class' ? classProps(definition, shape.definition) : {} };
       if (type === 'class') fitClassTextScale(el);
+      else if (type === 'note') fitNoteTextScale(el);
       elements.push(el);
     }
   }
@@ -180,7 +201,10 @@ function analysisSpec(diagram, models) {
     return { vppId: shape.modelId, name: shape.name, text: field(model?.definition, 'candidateItemText') || shape.name,
       kind: models.get(ref)?.type.toLowerCase() || 'other', description: model?.documentation || '' };
   });
-  return { type: 'textual-analysis', title: diagram.name, text: diagram.documentHtml ? htmlToMarkdown(diagram.documentHtml) : '', candidates };
+  const text = diagram.documentHtml
+    ? htmlToMarkdown(diagram.documentHtml).replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1')
+    : '';
+  return { type: 'textual-analysis', title: diagram.name, text, candidates };
 }
 
 function ancestry(id, models) {

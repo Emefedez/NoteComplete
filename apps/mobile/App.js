@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View, Pressable, useColorScheme, Linking, Platform, PermissionsAndroid} from 'react-native';
+import {ActivityIndicator, AppState, BackHandler, StyleSheet, Text, View, Pressable, useColorScheme, Linking, Platform, PermissionsAndroid} from 'react-native';
 import {SafeAreaProvider, SafeAreaView, initialWindowMetrics} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import Constants from 'expo-constants';
@@ -19,7 +19,7 @@ async function readIncoming(uri, bundled) {
  try{return await FileSystem.readAsStringAsync(`${FileSystem.cacheDirectory}incoming/${token}`,{encoding:FileSystem.EncodingType.Base64});}
  finally{files.release(token);}
 }
-const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile })};document.documentElement.classList.add('nc-native-app');true;`;
+const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile, canMicPermission: true, canBluetooth: true, canBridge: true, canDriveWrite: true })};document.documentElement.classList.add('nc-native-app');true;`;
 export default function App() {
  const web = useRef(null), sharing = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
  const [notice, setNotice] = useState('');
@@ -40,7 +40,16 @@ export default function App() {
  if(!incoming.current)incoming.current=new IncomingFiles({read:uri=>readIncoming(uri,bundled),release:file=>{if(file.data?.token)files?.release?.(file.data.token);},post:message=>web.current?.postMessage(JSON.stringify(message)),error:e=>setNotice('Could not open that file: '+e.message),describe:files?.describe?uri=>files.describe(uri):null});
  useEffect(()=>{const subscription=Linking.addEventListener('url',event=>incoming.current.open(event.url));Linking.getInitialURL().then(url=>incoming.current.open(url)).catch(e=>setError(e.message));
   let shared;try{for(const u of files?.takeShared?.()||[])incoming.current.open(u);shared=files?.addListener?.('onShared',event=>{for(const u of event?.uris||[])incoming.current.open(u);});}catch(e){setNotice('Could not open the shared file: '+e.message);}
-  return()=>{subscription.remove();shared?.remove();};},[]);
+  const backSub = Platform.OS === 'android' ? BackHandler.addEventListener('hardwareBackPress', () => {
+    web.current?.postMessage(JSON.stringify({ type: 'notecomplete-back' }));
+    return true;
+  }) : null;
+  const appSub = AppState.addEventListener('change', (nextState) => {
+    if (nextState === 'background' || nextState === 'inactive') {
+      web.current?.postMessage(JSON.stringify({ type: 'notecomplete-app-background' }));
+    }
+  });
+  return()=>{subscription.remove();shared?.remove();backSub?.remove();appSub?.remove();};},[]);
  const reply = result => web.current?.postMessage(JSON.stringify({type:'noteful-export-result', ...result}));
  async function onMessage(event) {
   let request;
@@ -74,7 +83,7 @@ export default function App() {
     try {
      if(Constants.appOwnership==='expo')throw Error('Google sign-in requires an installed NoteComplete build; Expo Go does not include the native sign-in module.');
      const {GoogleSignin}=require('@react-native-google-signin/google-signin');
-     const token=await mobileDriveToken(GoogleSignin,{webClientId:process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,silent:Boolean(message.silent),clearToken:typeof message.clearToken==='string'?message.clearToken:''});
+     const token=await mobileDriveToken(GoogleSignin,{webClientId:process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,silent:Boolean(message.silent),write:Boolean(message.write),clearToken:typeof message.clearToken==='string'?message.clearToken:''});
      if(auth.generation===generation)send({token});
     }catch(error){send({error:error.message || 'Google sign-in failed. Check the OAuth app and signing certificate configuration.'});}
     finally{auth.busy=false;}
@@ -94,6 +103,43 @@ export default function App() {
      granted=res===PermissionsAndroid.RESULTS.GRANTED;
     }
     web.current?.postMessage(JSON.stringify({type:'notecomplete-camera-permission-result',id:message.id,granted}));
+    return;
+   }
+   if(message.type==='notecomplete-mic-permission'&&Number.isSafeInteger(message.id)){
+    let granted=Platform.OS!=='android';
+    if(!granted){
+     const res=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,{
+      title:'Microphone permission',
+      message:'NoteComplete needs microphone access to record audio synced with your notes.',
+      buttonPositive:'Allow',
+      buttonNegative:'Cancel',
+     });
+     granted=res===PermissionsAndroid.RESULTS.GRANTED;
+    }
+    web.current?.postMessage(JSON.stringify({type:'notecomplete-mic-permission-result',id:message.id,granted}));
+    return;
+   }
+   if(message.type==='notecomplete-bluetooth-permission'&&Number.isSafeInteger(message.id)){
+    let granted=Platform.OS!=='android';
+    if(!granted){
+     const perms=Platform.Version>=31
+      ?[PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT]
+      :[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION];
+     const res=await PermissionsAndroid.requestMultiple(perms);
+     granted=Object.values(res).every(v=>v===PermissionsAndroid.RESULTS.GRANTED);
+    }
+    web.current?.postMessage(JSON.stringify({type:'notecomplete-bluetooth-permission-result',id:message.id,granted}));
+    return;
+   }
+   if(message.type==='notecomplete-bridge-probe'&&Number.isSafeInteger(message.id)){
+    const target=typeof message.url==='string'&&/^https?:\/\//.test(message.url)?message.url:'http://127.0.0.1:41239';
+    try{
+     const r=await fetch(`${target.replace(/\/+$/,'')}/health`);
+     const data=r.ok?await r.json():null;
+     web.current?.postMessage(JSON.stringify({type:'notecomplete-bridge-probe-result',id:message.id,ok:Boolean(data?.ok),url:target,info:data}));
+    }catch(e){
+     web.current?.postMessage(JSON.stringify({type:'notecomplete-bridge-probe-result',id:message.id,ok:false,url:target,error:e.message}));
+    }
     return;
    }
    if(typeof message.type==='string'&&message.type.startsWith('notecomplete-share-')||message.type==='notecomplete-unshare'){

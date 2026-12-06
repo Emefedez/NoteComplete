@@ -5167,6 +5167,17 @@ function closeMenus() {
   $("exportPdfMenu").setAttribute("aria-expanded", "false");
   $("exportImage").setAttribute("aria-expanded", "false");
 }
+if (isIOSDevice(navigator)) {
+  const pd = $("printDoc");
+  if (pd) {
+    for (const node of pd.childNodes) if (node.nodeType === 3 && node.textContent.trim()) node.textContent = "Save / Print PDF…";
+    pd.title = "Save as PDF to open the iOS Share & Print sheet";
+  }
+  const pdg = $("printDialogGo");
+  if (pdg) { pdg.textContent = "Save / Print PDF"; pdg.title = "On iOS, saving as PDF opens the Share & Print sheet"; }
+  const pdp = $("printDialogPdf");
+  if (pdp) pdp.hidden = true;
+}
 const { exportRequest, exportRequested, pdf: exportPagesPdf, markdownPdf: exportTextPdf } = pageExporter({
   pageCanvas,
   call,
