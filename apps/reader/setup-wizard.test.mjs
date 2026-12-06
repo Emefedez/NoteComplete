@@ -17,9 +17,9 @@ const setting = (value) => ({ get: () => value, set: (v) => { value = v; } });
 test('the steps, in order, and only those with something to set here', () => {
   const all = { theme: setting('system'), darkPages: setting(false), quality: setting({}), markdownRate: setting('balanced'), pressure: setting(true), menuBarAutoHide: setting(false) };
   const steps = W.buildSteps({ settings: all, modules: [{ id: 'x' }] });
-  assert.deepEqual(steps.map((s) => s.id), ['look', 'performance', 'markdown', 'writing', 'pencil', 'ai', 'modules', 'prefabs', 'prefs']);
-  assert.deepEqual(steps.map((s) => s.label), ['Look', 'Performance', 'Markdown', 'Writing', 'Apple Pencil', 'AI', 'Modules', 'Prefabs', 'Preferences']);
-  assert.deepEqual(steps.filter((s) => s.optional).map((s) => s.id), ['markdown', 'pencil', 'ai', 'prefabs']);
+  assert.deepEqual(steps.map((s) => s.id), ['look', 'performance', 'markdown', 'writing', 'pencil', 'ios-signer', 'ai', 'modules', 'prefabs', 'prefs']);
+  assert.deepEqual(steps.map((s) => s.label), ['Look', 'Performance', 'Markdown', 'Writing', 'Apple Pencil', 'iPad & iOS Signer', 'AI', 'Modules', 'Prefabs', 'Preferences']);
+  assert.deepEqual(steps.filter((s) => s.optional).map((s) => s.id), ['markdown', 'pencil', 'ios-signer', 'ai', 'prefabs']);
   for (const s of steps) assert.equal(typeof s.render, 'function');
   assert.deepEqual(steps.filter((s) => s.available()).map((s) => s.id), ['look', 'performance', 'markdown', 'writing', 'ai', 'modules', 'prefabs', 'prefs']);
   assert.deepEqual(W.buildSteps({ settings: {}, modules: [], ios: true, pencilShortcut: { bind() {} } }).filter((s) => s.available()).map((s) => s.id), ['pencil', 'ai', 'prefabs']);
