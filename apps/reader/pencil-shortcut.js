@@ -33,17 +33,26 @@ export function shortcutPlist(url) {
 }
 
 export function pencilShortcut({ dialog, toggle, address, copy, template, status, openMenu }) {
-  let token = '', stream = null, pendingUntil = 0, checking = false;
+  let token = '', stream = null, pendingUntil = 0, checking = false, lastMessage = '';
+  const views = new Set();
   try { token = sessionStorage.getItem(key) || ''; } catch {}
   if (!tokenPattern.test(token)) token = '';
 
+  function syncView(v) {
+    v.address.value = token ? endpoint(token) : '';
+    v.address.parentElement.hidden = !token;
+    v.copy.hidden = v.template.hidden = !token;
+    v.toggle.textContent = token ? 'Disconnect' : 'Connect this tab';
+    v.toggle.disabled = checking;
+    v.status.textContent = lastMessage;
+  }
+
   function update(message) {
-    address.value = token ? endpoint(token) : '';
-    address.parentElement.hidden = !token;
-    copy.hidden = template.hidden = !token;
-    toggle.textContent = token ? 'Disconnect' : 'Connect this tab';
-    toggle.disabled = checking;
-    status.textContent = message;
+    lastMessage = message;
+    for (const v of views) {
+      if (v.toggle.isConnected === false && v !== primary) { views.delete(v); continue; }
+      syncView(v);
+    }
   }
 
   function connect() {
@@ -83,7 +92,7 @@ export function pencilShortcut({ dialog, toggle, address, copy, template, status
     }
   }
 
-  toggle.onclick = () => {
+  function handleToggle() {
     if (!token) return enable();
     stream?.close();
     stream = null;
@@ -91,27 +100,43 @@ export function pencilShortcut({ dialog, toggle, address, copy, template, status
     token = '';
     try { sessionStorage.removeItem(key); } catch {}
     update('Disconnected.');
-  };
-  copy.onclick = async () => {
+  }
+
+  async function handleCopy(v) {
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(address.value);
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(v.address.value);
       else {
-        address.select();
+        v.address.select();
         if (!document.execCommand('copy')) throw Error('Clipboard unavailable');
       }
-      status.textContent = 'Shortcut URL copied.';
+      update('Shortcut URL copied.');
     } catch {
-      address.select();
-      status.textContent = 'Use Copy to copy the selected URL.';
+      v.address.select();
+      update('Use Copy to copy the selected URL.');
     }
-  };
-  template.onclick = () => {
-    const url = URL.createObjectURL(new Blob([shortcutPlist(address.value)], { type: 'application/octet-stream' }));
+  }
+
+  function handleTemplate(v) {
+    const url = URL.createObjectURL(new Blob([shortcutPlist(v.address.value)], { type: 'application/octet-stream' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: 'NoteComplete Quick Menu.unsigned.shortcut' });
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  }
+
+  function bind(view) {
+    views.add(view);
+    view.toggle.onclick = handleToggle;
+    view.copy.onclick = () => handleCopy(view);
+    view.template.onclick = () => handleTemplate(view);
+    syncView(view);
+    return () => views.delete(view);
+  }
+
+  const primary = { toggle, address, copy, template, status };
+  lastMessage = token ? 'Connecting…' : 'Connect to get a shortcut URL for this tab.';
+  bind(primary);
   if (token) connect();
-  update(token ? 'Connecting…' : 'Connect to get a shortcut URL for this tab.');
-  return () => dialog.showModal();
+  const open = () => dialog.showModal();
+  open.bind = bind;
+  return open;
 }

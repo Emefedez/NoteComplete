@@ -197,13 +197,16 @@ async function tableMenu(table, event, { pageMenu, notify }) {
     { label: 'As written', icon: 'undo', checked: !sortNow, run: () => control().sort(column, 0) },
   ];
   const put = pageMenu ? await pageMenu(toPage(table)).catch(() => null) : null;
-  const entries = [
-    selected && { label: 'Copy selection', icon: 'copy', run: copy('the selection', () => selected) },
+  const copySubmenu = [
     { label: 'Copy table', icon: 'copy', run: copy('the table: it pastes into spreadsheets and documents', () => gridTsv(grid().grid), () => shownHtml(table)) },
     { label: 'Copy as Markdown', icon: 'copy', run: copy('the table as Markdown', () => { const g = grid(); return gridMarkdown(g.grid, g.merges, g.head); }) },
     { label: 'Copy as CSV', icon: 'copy', run: copy('the table as CSV', () => gridCsv(grid().grid)) },
-    cell && { label: 'Copy cell', icon: 'copy', run: copy('the cell', () => value) },
     row && { label: 'Copy row', icon: 'copy', run: copy('the row', () => { const g = grid(), i = g.trs.indexOf(row); return gridTsv([g.grid[i] || []]); }) },
+  ].filter(Boolean);
+  const entries = [
+    selected && { label: 'Copy selection', icon: 'copy', run: copy('the selection', () => selected) },
+    cell && { label: 'Copy cell', icon: 'copy', run: copy('the cell', () => value) },
+    { label: 'Copy table…', icon: 'copy', run: copy('the table: it pastes into spreadsheets and documents', () => gridTsv(grid().grid), () => shownHtml(table)), submenu: copySubmenu },
     '-',
     cell && (spanned
       ? { label: 'Sorting is off: rows share merged cells', icon: 'sort', disabled: true }

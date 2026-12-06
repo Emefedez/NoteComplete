@@ -1,6 +1,6 @@
 
 #modelExplorerPanel {
-  width: 276px;
+  width: var(--model-explorer-width, 276px);
   flex: none;
   display: flex;
   flex-direction: column;

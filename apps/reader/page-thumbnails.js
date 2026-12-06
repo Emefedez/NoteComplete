@@ -44,7 +44,7 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
           const canvas = document.createElement("canvas");
           canvas.width = width; canvas.height = height;
           canvas.getContext("2d").drawImage(image, 0, 0, width, height);
-          const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
+          const blob = await new Promise((done) => canvas.toBlob(done, "image/webp", 0.78));
           canvas.width = canvas.height = 0;
           if (!blob || note !== app.epoch || edits !== pageEdits(panel)) return;
           const preview = new Image();

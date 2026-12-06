@@ -208,6 +208,24 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   }
   function paint(p) {
     if (!p?.el || !p.render) return;
+    const rects = [];
+    if (!$('findBar').hidden && hits.length) {
+      hits.forEach((hit, i) => {
+        if (hit.page !== p.index) return;
+        for (const [x, y, w, h] of hit.boxes) {
+          const rect = document.createElementNS(ns, 'rect');
+          const pad = Math.max(2, h * 0.12);
+          for (const [k, v] of Object.entries({ x: x - pad, y: y - pad, width: w + pad * 2, height: h + pad * 2, rx: pad }))
+            rect.setAttribute(k, v);
+          rect.setAttribute('class', i === current ? 'find-hit current' : 'find-hit');
+          rects.push(rect);
+        }
+      });
+    }
+    if (!rects.length) {
+      if (p.findLayer) { p.findLayer.remove(); p.findLayer = null; }
+      return;
+    }
     let layer = p.findLayer;
     if (!layer || !layer.isConnected) {
       layer = document.createElementNS(ns, 'svg');
@@ -217,30 +235,33 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       p.el.append(layer);
       p.findLayer = layer;
     }
-    const rects = [];
-    hits.forEach((hit, i) => {
-      if (hit.page !== p.index || $('findBar').hidden) return;
-      for (const [x, y, w, h] of hit.boxes) {
-        const rect = document.createElementNS(ns, 'rect');
-        const pad = Math.max(2, h * 0.12);
-        for (const [k, v] of Object.entries({ x: x - pad, y: y - pad, width: w + pad * 2, height: h + pad * 2, rx: pad }))
-          rect.setAttribute(k, v);
-        rect.setAttribute('class', i === current ? 'find-hit current' : 'find-hit');
-        rects.push(rect);
-      }
-    });
     layer.replaceChildren(...rects);
   }
   const written = (view) => [...(view.ink_text || []), ...(view.recognized_text || [])].map((w) => ({ text: w.text, box: w.bounds, link: w.link }));
-  async function selectable(p) {
+  async function selectable(p, { immediate = false } = {}) {
     const view = p?.view, token = generation;
     if (!view) return;
+    clearTimeout(p.textLayerTimer);
+    if (!immediate && view.pdf_background) {
+      const slot = view.slot ?? p.index;
+      if (!(stored.pdf[slot] && stored.pdfFrom[slot] === pdfSource(view))) {
+        p.textLayerTimer = setTimeout(() => {
+          if (token === generation && p.view === view && p.near && p.el) selectable(p, { immediate: true });
+        }, 250);
+        return;
+      }
+    }
     await load();
+    if (token !== generation || p.view !== view || !p.el || !p.near) return;
     const slot = view.slot ?? p.index;
     if (view.pdf_background && await readPdfWords(slot, view) && token === generation) persistSoon();
-    if (token !== generation || p.view !== view || !p.el) return;
+    if (token !== generation || p.view !== view || !p.el || !p.near) return;
     const recognized = stored.ocr[slot] || written(view);
     const pdf = stored.pdf[slot], key = [view.size.join(), stored.ocr[slot] ? '' : JSON.stringify(recognized)].join('|');
+    if (!pdf?.length && !recognized.length) {
+      if (p.textLayer) { p.textLayer.remove(); p.textLayer = null; }
+      return;
+    }
     const layer = p.textLayer;
     if (layer && layer.pdf === pdf && layer.ocr === stored.ocr[slot] && layer.key === key) {
       if (layer.parentNode !== p.el) p.el.append(layer);

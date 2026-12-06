@@ -231,6 +231,27 @@ export function buildSteps(env) {
       },
     },
     {
+      id: 'pencil', label: 'Apple Pencil', optional: true,
+      available: () => !!(env.ios && env.pencilShortcut?.bind),
+      render(sec) {
+        const body = section(sec, 'Apple Pencil Pro squeeze', 'Safari cannot read Apple Pencil squeeze directly, so NoteComplete pairs this tab with a one-action Apple Shortcut that opens the quick menu.', true);
+        const list = make('ol', { className: 'wizard-hint' },
+          make('li', { textContent: 'Connect this tab (opened from a NoteComplete Desktop tablet link or self-hosted reader) and copy its shortcut URL.' }),
+          make('li', { textContent: 'In Apple Shortcuts, create “NoteComplete Quick Menu” with one action: Get Contents of URL, paste the URL, and set Method to POST.' }),
+          make('li', { textContent: 'In iPad Settings → Apple Pencil → Squeeze → Shortcut, choose “NoteComplete Quick Menu”.' }),
+        );
+        const address = make('input', { type: 'text', readOnly: true, autocomplete: 'off', spellcheck: false, style: 'width:100%;font-family:monospace;font-size:12px;' });
+        const urlWrap = make('label', { hidden: true, style: 'display:grid;gap:4px;' }, make('span', { textContent: 'Shortcut URL' }), address);
+        const statusEl = make('p', { className: 'wizard-hint', ariaLive: 'polite' });
+        const toggleBtn = make('button', { type: 'button', className: 'primary', textContent: 'Connect this tab' });
+        const copyBtn = make('button', { type: 'button', textContent: 'Copy URL', hidden: true });
+        const templateBtn = make('button', { type: 'button', textContent: 'Download for Mac signing', hidden: true });
+        const row = make('div', { className: 'wizard-inline-row' }, toggleBtn, copyBtn, templateBtn);
+        body.append(list, urlWrap, statusEl, row);
+        env.pencilShortcut.bind({ toggle: toggleBtn, address, copy: copyBtn, template: templateBtn, status: statusEl });
+      },
+    },
+    {
       id: 'ai', label: 'AI', optional: true,
       available: () => true,
       render(sec, draft, refresh) {

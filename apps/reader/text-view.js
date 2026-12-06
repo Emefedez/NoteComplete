@@ -7,6 +7,7 @@ import { fieldMode, setFieldMode } from './chinese/settings.js';
 import { rubyOn, setRuby, rubyElement } from './chinese/ruby.js';
 import { decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
 import { buildSourceMap } from './md-source-map.js';
+import { resizablePanels } from './panel-resize.js';
 
 export { isTextName, isMarkdownName, isDiagramName } from './text-types.js';
 
@@ -72,6 +73,32 @@ export function headingFor(headings, fragment) {
 export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, onRendered = () => {}, openLink = () => {}, openFragment = () => false, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   const turboButton = root?.querySelector?.('#textTurbo');
+  const vppPanel = root?.querySelector?.('#vppExplorerPanel');
+  const vppToggle = root?.querySelector?.('#textModelExplorerToggle');
+  const vppTab = root?.querySelector?.('#vppExplorerTab');
+  const VPP_OPEN_KEY = 'notecomplete-vpp-explorer-open';
+  let vppOpen = true;
+  try { if (localStorage.getItem(VPP_OPEN_KEY) === '0') vppOpen = false; } catch {   }
+  if (vppPanel && root?.querySelector?.('.side-body')) {
+    resizablePanels(root.querySelector('.side-body'), [{ panel: vppPanel, variable: '--vpp-explorer-width', side: 'left', key: 'vpp-explorer', min: 180, max: 560 }]);
+  }
+  function syncVppPanel() {
+    const active = Boolean(explorer && vppPanel);
+    if (vppToggle) {
+      vppToggle.hidden = !active;
+      vppToggle.setAttribute('aria-expanded', String(active && vppOpen));
+      vppToggle.setAttribute('aria-pressed', String(active && vppOpen));
+    }
+    if (vppPanel) vppPanel.hidden = !(active && vppOpen);
+    if (vppTab) vppTab.hidden = !(active && !vppOpen);
+  }
+  function setVppOpen(open) {
+    vppOpen = Boolean(open);
+    try { localStorage.setItem(VPP_OPEN_KEY, vppOpen ? '1' : '0'); } catch {   }
+    syncVppPanel();
+  }
+  if (vppToggle) vppToggle.onclick = () => setVppOpen(!vppOpen);
+  if (vppTab) vppTab.onclick = () => setVppOpen(true);
   let turboWorker = null, turbo = false, previewRate = MARKDOWN_PREVIEW_RATES[1];
   try {
     turbo = localStorage.getItem(TURBO_KEY) === '1';
@@ -647,7 +674,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       if (Array.isArray(entries) && entries.every(e => e && typeof e.id === 'string' && typeof e.type === 'string')) {
         if (explorer?.serialized !== serialized) {
           explorer?.control.destroy();
-          const host = document.createElement('section');
+          const host = vppPanel || document.createElement('section');
           const state = { host, entries, serialized };
           state.control = mountVppExplorer(host, entries, {
             change(next) {
@@ -660,11 +687,24 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
               const entry = state.entries.find(e => e.kind === 'diagram' && e.id === id);
               if (Number.isSafeInteger(entry?.page)) body.querySelector(`.md-page[data-page="${entry.page}"]`)?.scrollIntoView({ block: 'start' });
             },
+            onClose: vppPanel ? () => setVppOpen(false) : null,
           });
           explorer = state;
         }
-        explorerCode.closest('pre').replaceWith(explorer.host);
+        const pre = explorerCode.closest('pre');
+        if (vppPanel) {
+          const prev = pre?.previousElementSibling;
+          if (prev?.tagName === 'H2' && prev.textContent.trim() === 'Model Explorer') prev.remove();
+          pre?.remove();
+          syncVppPanel();
+        } else {
+          pre?.replaceWith(explorer.host);
+        }
       }
+    } else if (explorer) {
+      explorer.control.destroy();
+      explorer = null;
+      syncVppPanel();
     }
     if (!current()) return;
     const top = body.scrollTop, left = body.scrollLeft;
@@ -672,6 +712,51 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     const fragment = body.ownerDocument.createDocumentFragment();
     while (scratch.firstChild) fragment.append(scratch.firstChild);
     body.replaceChildren(fragment);
+    if (editPrefab && markdown && !isDiagram()) {
+      const imgs = [...body.querySelectorAll('img[src^="data:image/svg+xml"]')];
+      if (imgs.length) {
+        import('./chinese/zh-menu.js').then(({ extractPrefabSpecFromDataUri, renderedPrefabMarkdown }) => {
+          if (!current()) return;
+          for (const img of imgs) {
+            const rawSrc = img.getAttribute('src') || '';
+            const spec = extractPrefabSpecFromDataUri(rawSrc);
+            if (!spec || img.parentElement?.classList.contains('md-diagram-wrap')) continue;
+            const wrap = body.ownerDocument.createElement('span');
+            wrap.className = 'md-diagram-wrap';
+            const btn = body.ownerDocument.createElement('button');
+            btn.type = 'button';
+            btn.className = 'md-diagram-edit-btn';
+            btn.textContent = 'Edit diagram';
+            btn.title = 'Open this diagram in the visual editor';
+            const openEditor = async (e) => {
+              e?.preventDefault?.();
+              e?.stopPropagation?.();
+              try {
+                const updated = await editPrefab(spec);
+                if (!updated) return;
+                let svg = updated.svg;
+                if (!svg && updated.type === 'uml') {
+                  const { renderUml } = await import('./uml.js');
+                  svg = renderUml(updated).svg;
+                } else if (!svg && updated.type === 'textual-analysis') {
+                  const { render } = await import('./prefabs/textual-analysis/render.js');
+                  svg = render(updated).svg;
+                }
+                if (!svg) return;
+                const nextMd = renderedPrefabMarkdown(updated, svg, img.alt || updated.name || 'Diagram');
+                const escapedSrc = rawSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const replaced = text.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escapedSrc}\\)`), () => nextMd);
+                if (replaced !== text) setPreviewText(replaced);
+              } catch {   }
+            };
+            btn.onclick = openEditor;
+            img.ondblclick = openEditor;
+            img.replaceWith(wrap);
+            wrap.append(img, btn);
+          }
+        }).catch(() => {});
+      }
+    }
     sourceMap = null;
     previewText = renderedText;
     if (/\p{Script=Han}/u.test(text)) {
@@ -873,7 +958,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   return {
     open({ text: content, name: shown, markdown: formatted, key: id = shown, edit: openEdit = false, split: openSplit = false }) {
       stopEditing();
-      explorer?.control.destroy(); explorer = null;
+      explorer?.control.destroy(); explorer = null; syncVppPanel();
       text = content; name = shown; key = id; markdown = openEdit && formatted ? true : remembered(id, formatted);
       previewText = null;
       sourceMap = null;
@@ -930,7 +1015,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
-    close() { explorer?.control.destroy(); explorer = null; stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
+    close() { explorer?.control.destroy(); explorer = null; syncVppPanel(); stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
     get diagram() { return isDiagram(); },
     diagramModel: () => diagramDoc?.model?.() || null,
     diagramPlantuml: () => diagramDoc?.plantuml?.() || text,

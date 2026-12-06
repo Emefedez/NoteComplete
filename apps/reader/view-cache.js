@@ -1,6 +1,8 @@
 
 export const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "attachPdfSource", "composeNoteFile", "createPdfNoteWithTapes", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
 
+export const SINGLE_PAGE_OPS = new Set(["draw", "erase", "remove", "lock", "restack", "image", "editText", "adjust", "crop", "resize"]);
+
 export class ViewCache {
   constructor({ maxEntries = 24, maxChars = 12_000_000 } = {}) {
     this.maxEntries = maxEntries;
@@ -8,12 +10,23 @@ export class ViewCache {
     this.views = new Map();
     this.chars = 0;
     this.generation = 0;
+    this.pageGenerations = new Map();
   }
-  sending(op) {
-    if (!READS.has(op)) this.clear();
+  sending(op, page = null) {
+    if (READS.has(op)) return;
+    if (SINGLE_PAGE_OPS.has(op) && Number.isInteger(page)) {
+      this.pageGenerations.set(page, (this.pageGenerations.get(page) || 0) + 1);
+      this.drop(page);
+      return;
+    }
+    this.clear();
+  }
+  pageGeneration(page) {
+    return `${this.generation}:${this.pageGenerations.get(page) || 0}`;
   }
   clear() {
     this.generation++;
+    this.pageGenerations.clear();
     this.views.clear();
     this.chars = 0;
   }
@@ -25,7 +38,8 @@ export class ViewCache {
     return view;
   }
   put(page, view, generation) {
-    if (generation !== this.generation || !view || typeof view.svg !== "string") return;
+    const expected = typeof generation === "string" ? this.pageGeneration(page) : this.generation;
+    if (generation !== expected || !view || typeof view.svg !== "string") return;
     const size = view.svg.length;
     if (size > this.maxChars) return;
     this.drop(page);

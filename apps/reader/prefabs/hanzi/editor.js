@@ -493,7 +493,7 @@ export function open(root, { spec, editing, host }) {
   panel();
   shell.history(false, false);
   const mode = host.mode || 'author';
-  load(false).then(() => (mode === 'practice' ? showPractice() : showPlayer(mode === 'play' || true)));
+  load(false).then(() => (mode === 'practice' ? showPractice() : showPlayer(mode === 'play')));
   return {
     destroy() { clearTimeout(timer); loading++; charIme?.detach?.(); player?.destroy(); drill?.destroy(); shell.destroy(); root.classList.remove('hz-editor'); },
   };

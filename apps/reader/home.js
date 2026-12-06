@@ -389,12 +389,11 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         { label: 'Remove from Recent', icon: 'close', run: () => removeFromRecent(entry).catch(error => status(error.message, true)) },
         ...(canRemoveFile(entry) ? [{ label: entry.source === 'local' ? 'Remove file (Move to Trash)' : 'Remove file', icon: 'trash', run: () => removeFileEntry(entry).catch(error => status(error.message, true)) }] : []),
         '-',
-        { label: 'More…', icon: 'menu', run: () => confirmRemove(entry, remove) },
+        { label: 'Rename / Folder…', icon: 'menu', run: () => confirmRemove(entry, remove) },
       ];
       attachOpenWithMenu(button, entry.name || '', () => openEntry(entry), {
         extra,
         alwaysMenu: true,
-        fallback: () => confirmRemove(entry, remove),
       });
       button.note = { name: entry.name, title: entryTitle(entry), modified: Date.parse(entry.modifiedTime) || entry.openedAt, opened: entry.openedAt || 0, favourite: favourites.has(entry.key), size: Number(entry.size) || 0, facts: null, starred: !!entry.starred };
       if (!quick) {

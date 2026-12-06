@@ -1,3 +1,12 @@
+## What's new in 2.1.11
+
+- Eliminated PDF flashing when writing, erasing, or undoing on PDF pages by reusing the page host, PDF raster, and zoomed detail tile in place while swapping only the ink SVG.
+- Improved scrolling, drawing, and memory efficiency on large PDF notebooks (live 2D canvas ink preview during strokes, deferred off-screen text-layer extraction, single-page view cache invalidation, WebP sidebar thumbnails, and periodic PDF.js cache cleanup).
+- Visual Paradigm (`.vpp`) viewer: moved Model Explorer into a collapsible, resizable left side panel; rendered `DiagramOverview` package contents (including nested diagrams); filtered orphaned `Anchor` connectors; respected per-shape hidden attributes/operations and fitted class text scale to prevent overlap; added a 1-click **Edit diagram** button and `.vpp`/diagram Home thumbnails.
+- Fixed pressing **Esc** getting stuck in UML and prefab modal dialogs.
+- Added the Apple Pencil Pro squeeze shortcut setup step to the Setup Wizard when opened on iOS/iPadOS.
+- Reorganized the Import, Export, and Share dialog into three balanced tabs (**Open & Import**, **Export**, **Share & Collab**), reduced repetition in right-click context menus, and converted verbose toolbar buttons (such as Turbo → rocket icon) to compact icons.
+
 ## What's new in 2.1.10
 
 - Apple Pencil Pro squeeze can open the quick menu on a paired tablet tab through Apple Shortcuts. Set it up from the tablet dock or under **View → Apple Pencil Shortcut…**.

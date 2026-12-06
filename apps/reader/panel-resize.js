@@ -13,6 +13,7 @@ export function resizablePanels(grid, panels) {
     if (saved) grid.style.setProperty(variable, `${clampWidth(saved, min, max)}px`);
     const grip = document.createElement('div');
     grip.className = 'panel-grip';
+    grip.dataset.panel = key;
     grip.setAttribute('role', 'separator');
     grip.setAttribute('aria-orientation', 'vertical');
     grip.setAttribute('aria-label', 'Drag to resize this panel; double-click for its usual width');

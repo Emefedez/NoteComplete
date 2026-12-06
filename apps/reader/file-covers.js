@@ -15,6 +15,7 @@ const SLIDE_EXT = /\.(pptx|pptm|ppt|odp)$/i;
 const BOOK_EXT = /\.epub$/i;
 const NB_EXT = /\.ipynb$/i;
 const HTML_EXT = /\.html?$/i;
+const DIAGRAM_EXT = /\.(vpp|puml|plantuml|uml|xmi|mmd|mermaid)$/i;
 const ARCHIVE_EXT = /\.(zip|tar|tgz|tar\.gz|gz|7z|rar)$/i;
 
 const GLYPHS = {
@@ -65,6 +66,13 @@ const GLYPHS = {
     <path d="M126 124c14-2 22-34 34-34s20 32 34 34" stroke-width="4" opacity="0.55"/>
     <text x="160" y="114" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="800" fill="${accent}" stroke="none" text-anchor="middle">R</text>
   </g>`,
+  diagram: (accent) => `<g fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="106" y="60" width="54" height="36" rx="6" fill="${accent}" fill-opacity="0.14"/>
+    <path d="M106 74h54"/>
+    <rect x="168" y="108" width="52" height="36" rx="6" fill="${accent}" fill-opacity="0.10"/>
+    <path d="M168 122h52"/>
+    <path d="M160 78h28v30M182 102l6 6 6-6"/>
+  </g>`,
 };
 
 function describeCover(name) {
@@ -80,6 +88,10 @@ function describeCover(name) {
   if (BOOK_EXT.test(n)) return { glyph: 'book', bg: '#f5f3ff', card: '#ffffff', stroke: '#ddd6fe', accent: '#7c3aed', pill: 'EPUB', sub: 'E-book' };
   if (NB_EXT.test(n)) return { glyph: 'notebook', bg: '#fefce8', card: '#ffffff', stroke: '#fde68a', accent: '#d97706', pill: 'IPYNB', sub: 'Notebook' };
   if (HTML_EXT.test(n)) return { glyph: 'html', bg: '#f0f9ff', card: '#ffffff', stroke: '#bae6fd', accent: '#0284c7', pill: 'HTML', sub: 'Web Page' };
+  if (DIAGRAM_EXT.test(n)) {
+    const ext = extOf(n);
+    return { glyph: 'diagram', bg: '#eef2ff', card: '#ffffff', stroke: '#c7d2fe', accent: '#4338ca', pill: ext || 'UML', sub: ext === 'VPP' ? 'Visual Paradigm' : 'Diagram' };
+  }
   if (ARCHIVE_EXT.test(n) && !/\.(goodnotes|ntb)\.zip$/i.test(n)) {
     return { glyph: 'archive', bg: '#f8fafc', card: '#ffffff', stroke: '#cbd5e1', accent: '#475569', pill: extOf(n) || 'ZIP', sub: 'Archive' };
   }

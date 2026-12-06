@@ -24,7 +24,7 @@ export async function openModuleEditor(module, spec, { editing = false, mode = '
       dialog.append(root);
       document.body.append(dialog);
       kit.loadKitStyles();
-      dialog.addEventListener('cancel', (e) => e.preventDefault());
+      dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
       dialog.addEventListener('keydown', (e) => e.stopPropagation());
       dialog.showModal();
     }

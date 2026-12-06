@@ -28,7 +28,7 @@ export function hanAt(data, [x, y], minConfidence = MIN_CONFIDENCE) {
 async function pictureAt(root, x, y) {
   const inside = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   let best = null;
-  for (const el of root.querySelectorAll('canvas.pdf-raster, canvas.pdf-detail, image')) {
+  for (const el of root.querySelectorAll('canvas.pdf-raster, canvas.pdf-detail, img.pdf-raster, img.pdf-detail, image')) {
     const rect = el.getBoundingClientRect();
     if (!rect.width || !inside(rect)) continue;
     let source = el;

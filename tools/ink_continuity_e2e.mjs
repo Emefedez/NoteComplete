@@ -58,7 +58,7 @@ async function settle(p, what) {
 const pen = (p) => p.evaluate(() => { document.querySelector('#toolbar [data-tool="draw"], [data-tool="draw"]').click(); const o = document.getElementById('toolOptions'); if (!o.hidden && !o.classList.contains('inline')) document.getElementById('toolbarToggle').click(); });
 
 const server = await startReader({ notes: 'edit', port: 0 });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 try {
   for (const file of ['Examen wuolah.noteful', 'nota_vacia.noteful']) {
     const p = await browser.newPage({ viewport: { width: 1200, height: 900 } });

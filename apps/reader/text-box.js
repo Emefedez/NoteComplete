@@ -170,7 +170,7 @@ export function keepHeld(p, version, ink) {
   p.held = (p.held || []).filter((h) => {
     if (!!h.ink !== ink) return true;
     const keep = h.revision > version;
-    for (const el of h.els) if (keep) (ink ? p.overlay : p.el).append(el); else el.remove();
+    for (const el of h.els) if (keep) { const host = ink ? p.overlay : p.el; if (host && el.parentNode !== host) host.append(el); } else el.remove();
     if (keep && !ink) hideText(p, h.item);
     return keep;
   });

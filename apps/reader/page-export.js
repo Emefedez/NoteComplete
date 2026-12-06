@@ -35,8 +35,11 @@ export async function pageSvg(p, { pdfImage, backgroundPlacement, chinese = null
   }
   for (const detail of svg.querySelectorAll('.pdf-detail')) detail.remove();
   const raster = p.render.querySelector(':scope > canvas.pdf-raster');
+  const imgRaster = !raster && p.render.querySelector(':scope > img.pdf-raster');
   if (raster && p.view?.pdf_background && pdfImage && backgroundPlacement)
     svg.querySelector('[data-background]')?.append(pdfImage(raster.toDataURL('image/png'), backgroundPlacement(p.view.pdf_background, p.size)));
+  else if (imgRaster && p.view?.pdf_background && pdfImage && backgroundPlacement)
+    svg.querySelector('[data-background]')?.append(pdfImage(imgRaster.getAttribute('src'), backgroundPlacement(p.view.pdf_background, p.size)));
   for (const image of svg.querySelectorAll('image[href^="blob:"]')) {
     const blob = await (await fetch(image.getAttribute('href'))).blob();
     image.setAttribute('href', await new Promise((resolve, reject) => {

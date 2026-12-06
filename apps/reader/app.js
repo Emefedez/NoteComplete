@@ -53,7 +53,7 @@ import { readPosition, savePosition } from "./reading-position.js";
 import { euroOfficeMode, openOnceWith } from "./open-with.js";
 import { officeModule, setOfficeOpener } from "./office-module.js";
 import { officeViewer } from "./office-view.js";
-import { sharedAI as setupAI } from "./local-ai.js";
+import { sharedAI as setupAI, isIOSDevice } from "./local-ai.js";
 import { getAiFile } from "./rich-text.js";
 import { quizController } from "./quiz.js";
 import { jobChip } from "./jobs.js";
@@ -130,7 +130,7 @@ import { stepStrokeWidth, toolWidths } from "./tool-widths.js";
 import { layerPanelController } from "./layer-panel.js";
 import { pageThumbnails } from "./page-thumbnails.js";
 import { pdfDetail } from "./pdf-detail.js";
-import { ViewCache, READS } from "./view-cache.js";
+import { ViewCache, READS, SINGLE_PAGE_OPS } from "./view-cache.js";
 import { createModelExplorer } from "./model-explorer.js";
 import { buildProjectModel, extractPrefabsFromPages, planRename } from "./project-model.js";
 import { installMotion, motion, motionScales } from "./motion.js";
@@ -279,16 +279,16 @@ lagLog.start();
 }
 function preloadMarginPx() {
   const count = Math.max(0, Math.min(20, Math.round(Number(displayQuality?.preloadPages ?? 2))));
-  return count * 950;
+  return count * 350;
 }
 function preloadMargin() {
   return `${preloadMarginPx()}px 0px`;
 }
 function preloadCacheSize() {
   const count = Math.max(0, Math.min(20, Math.round(Number(displayQuality?.preloadPages ?? 2))));
-  return Math.max(6, Math.min(48, count * 2 + 4));
+  return Math.max(3, Math.min(24, count + 1));
 }
-const KEEP_EXTRA_PX = 950;
+const KEEP_EXTRA_PX = 300;
 function keepMargin() {
   return `${preloadMarginPx() + KEEP_EXTRA_PX}px 0px`;
 }
@@ -296,8 +296,12 @@ function unmountPage(p) {
   p.token++;
   p.pdfMissed = false;
   p.view = null;
+  p.shown = null;
+  p.pendingView = null;
   p.ink = null;
+  p.addedInk = [];
   p.pdfReady = false;
+  clearTimeout(p.textLayerTimer);
   placeholder(p);
 }
 const unmountDue = new Set();
@@ -722,8 +726,11 @@ function call(op, args = {}, transfer = null) {
     : (args.bytes instanceof ArrayBuffer || ArrayBuffer.isView(args.bytes) ? [args.bytes] : []);
   const list = [...new Set(raw.map((x) => (ArrayBuffer.isView(x) ? x.buffer : x)).filter((x) => x instanceof ArrayBuffer))];
   const answered = lagLog.call(op);
-  viewCache.sending(op);
-  if (!READS.has(op)) parsedPages.clear();
+  viewCache.sending(op, page);
+  if (!READS.has(op)) {
+    if (SINGLE_PAGE_OPS.has(op) && Number.isInteger(page)) parsedPages.delete(page);
+    else parsedPages.clear();
+  }
   const reply = engine.call({ op, page, ...args }, list);
   reply.then(answered, answered);
   return reply;
@@ -753,7 +760,7 @@ async function viewAfter(reply) {
 async function pageView(index) {
   const kept = viewCache.get(index);
   if (kept) return kept;
-  const generation = viewCache.generation;
+  const generation = viewCache.pageGeneration(index);
   const view = await call("view", { page: index });
   viewCache.put(index, view, generation);
   return view;
@@ -1526,11 +1533,12 @@ const pdfEdit = pdfEditController({
   isBusy: () => busy(),
 });
 function lockMarks(view) {
+  if (!view.locked?.length) return null;
   const svg = document.createElementNS(ns, "svg");
   svg.classList.add("lock-layer");
   svg.setAttribute("viewBox", `0 0 ${view.size.join(" ")}`);
   const unit = Math.max(view.size[0], view.size[1]) / 120;
-  for (const { bounds: [x, y, w, h] } of view.locked || []) {
+  for (const { bounds: [x, y, w, h] } of view.locked) {
     const rect = document.createElementNS(ns, "rect");
     for (const [k, v] of Object.entries({ x: x - unit / 2, y: y - unit / 2, width: w + unit, height: h + unit, rx: unit / 2, "stroke-width": unit / 4, "stroke-dasharray": `${unit} ${unit / 2}` }))
       rect.setAttribute(k, v);
@@ -1547,25 +1555,42 @@ function inkCount(svg) {
   for (let at = svg.indexOf('data-item="'); at >= 0; at = svg.indexOf('data-item="', at + 1)) count++;
   return count;
 }
-function placeRaster(canvas, place, size) {
-  canvas.className = "pdf-raster";
-  Object.assign(canvas.style, {
+function placeRaster(el, place, size) {
+  el.className = "pdf-raster";
+  Object.assign(el.style, {
     left: `${(place.x / size[0]) * 100}%`,
     top: `${(place.y / size[1]) * 100}%`,
     width: `${(place.width / size[0]) * 100}%`,
     height: `${(place.height / size[1]) * 100}%`,
   });
-  return canvas;
+  return el;
 }
-function underPaper(render) {
-  const svg = render.firstElementChild, paper = svg?.querySelector("[data-background] > rect");
-  if (!paper || render.dataset.paper) return;
-  render.dataset.paper = paper.getAttribute("fill") || "#ffffff";
-  render.style.backgroundColor = render.dataset.paper;
-  paper.setAttribute("fill", "none");
+function rasterImg(src, place, size) {
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  img.draggable = false;
+  img.decoding = "sync";
+  return placeRaster(img, place, size);
+}
+function underPaper(render, svg = render.querySelector(":scope > svg")) {
+  const paper = svg?.querySelector("[data-background] > rect");
+  if (!paper) return;
+  const fill = paper.getAttribute("fill");
+  if (fill && fill !== "none") {
+    render.dataset.paper = fill;
+    render.style.backgroundColor = fill;
+    paper.setAttribute("fill", "none");
+  } else if (render.dataset.paper) {
+    render.style.backgroundColor = render.dataset.paper;
+  }
   svg.style.isolation = "auto";
 }
-const shownRaster = (render) => render?.querySelector(":scope > canvas.pdf-raster") || render?.querySelector("[data-background] > image:not(.pdf-detail)")?.getAttribute("href");
+const shownRaster = (render) => {
+  const el = render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster");
+  if (el) return el.localName === "img" ? el.getAttribute("src") : el;
+  return render?.querySelector("[data-background] > image:not(.pdf-detail)")?.getAttribute("href");
+};
 let lastScrollAt = 0, lastViewportScrollAt = -Infinity;
 const { ZOOM_DETAIL_PAUSE_MS, dropDetail, pdfImage, rasterWidthFor, scheduleDetail } = pdfDetail({
   $,
@@ -1740,6 +1765,7 @@ function placeholder(p) {
   const raster = shownRaster(p.render);
   p.render = null;
   p.overlay = null;
+  if (p.liveCanvas) { p.liveCanvas.width = p.liveCanvas.height = 0; p.liveCanvas = null; }
   p.ink = null;
   p.textLayer = null;
   p.findLayer = null;
@@ -1817,76 +1843,135 @@ async function renderPage(p, provided) {
     const shows = provided && provided === p.view ? p.viewRevision : version;
     p.view = result;
     p.viewRevision = shows;
-    const render = document.createElement("div");
-    render.className = "render";
+    const reuseHost = Boolean(p.render && p.render.isConnected && p.render.parentNode === p.el && p.overlay && p.overlay.isConnected);
+    const render = reuseHost ? p.render : document.createElement("div");
+    if (!reuseHost) render.className = "render";
+    const stage = reuseHost ? document.createElement("div") : render;
     const parsed = parsedPages.get(p.index);
     if (parsed?.view === result) {
-      render.append(document.importNode(parsed.content, true));
+      stage.append(document.importNode(parsed.content, true));
       parsedPages.delete(p.index);
       parsedPages.set(p.index, parsed);
-    } else render.innerHTML = result.svg;
-    paintTapes(render, p.index);
-    if (await decodePictures(render) && (note !== epoch || token !== p.token || version !== revision || gesture?.panel === p)) {
+    } else stage.innerHTML = result.svg;
+    if (result.tapes?.length || result.svg.includes("ncTape")) paintTapes(stage, p.index);
+    if (result.svg.includes("data:image/") && await decodePictures(stage) && (note !== epoch || token !== p.token || version !== revision || gesture?.panel === p)) {
       if (gesture?.panel === p) p.stale = true;
       return;
     }
+    const newSvg = stage.querySelector(":scope > svg");
     const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
     const inkItems = result.pdf_background ? inkCount(result.svg) : null;
     const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
     const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
+    const pdfBgKey = result.pdf_background ? JSON.stringify([result.pdf_background, p.size]) : null;
     const pdfKey = result.pdf_background && JSON.stringify([result.pdf_background, p.size, displayWidth, rasterQual, globalThis.devicePixelRatio || 1, kind]);
-    const previous = result.pdf_background && p.pdfKey && JSON.stringify(JSON.parse(p.pdfKey).slice(0, 2)) === JSON.stringify([result.pdf_background, p.size])
-      ? p.render?.querySelector(":scope > canvas.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
-    if (kind === "canvas" || previous?.localName === "canvas") underPaper(render);
+    const sameBg = Boolean(result.pdf_background && p.pdfBgKey && p.pdfBgKey === pdfBgKey);
+    const previous = sameBg
+      ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
+    if (result.pdf_background) underPaper(render, newSvg);
     let kept = pdfKey === p.pdfKey ? previous : null;
-    if (kept) {
-      if (kept.localName === "canvas") render.prepend(kept);
-      else render.querySelector("[data-background]")?.append(kept);
-    } else if (result.pdf_background) {
-      const place = backgroundPlacement(result.pdf_background, p.size);
-      const cached = backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind);
-      if (cached) {
-        if (typeof cached === "string") render.querySelector("[data-background]")?.append(pdfImage(cached, place));
-        else {
-          underPaper(render);
-          const canvas = cached.isConnected && cached.parentNode !== render ? copyCanvas(cached) : cached;
-          render.prepend(placeRaster(canvas, place, p.size));
+    if (reuseHost) {
+      const oldSvg = render.querySelector(":scope > svg");
+      if (oldSvg && newSvg) oldSvg.replaceWith(newSvg);
+      else if (newSvg) render.append(newSvg);
+      if (!result.pdf_background) {
+        for (const old of render.querySelectorAll(":scope > canvas.pdf-raster, :scope > img.pdf-raster")) {
+          old.remove();
+          backgrounds?.release(old.localName === "img" ? old.getAttribute("src") : old);
         }
-        if (previous) backgrounds?.release(previous.localName === "canvas" ? previous : previous.getAttribute("href"));
-        p.pdfKey = pdfKey;
-        p.rasterWidth = displayWidth;
-        kept = cached;
-      } else if (previous) {
-        if (previous.localName === "canvas") render.prepend(previous);
-        else render.querySelector("[data-background]")?.append(previous);
+        delete render.dataset.paper;
+        render.style.removeProperty("background-color");
+        dropDetail(p);
+      } else if (!kept) {
+        dropDetail(p);
+        const place = backgroundPlacement(result.pdf_background, p.size);
+        const cached = backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind);
+        if (cached) {
+          if (typeof cached === "string") render.prepend(rasterImg(cached, place, p.size));
+          else {
+            const canvas = cached.isConnected && cached.parentNode !== render ? copyCanvas(cached) : cached;
+            render.prepend(placeRaster(canvas, place, p.size));
+          }
+          if (previous && previous !== cached) {
+            previous.remove();
+            backgrounds?.release(previous.localName === "canvas" ? previous : previous.getAttribute(previous.localName === "img" ? "src" : "href"));
+          }
+          p.pdfKey = pdfKey;
+          p.pdfBgKey = pdfBgKey;
+          p.rasterWidth = displayWidth;
+          kept = cached;
+        } else if (!sameBg) {
+          for (const old of render.querySelectorAll(":scope > canvas.pdf-raster, :scope > img.pdf-raster")) {
+            old.remove();
+            backgrounds?.release(old.localName === "img" ? old.getAttribute("src") : old);
+          }
+        }
       }
+      if (result.tapes?.length) applyTapes({ ...p, view: result }, render);
+      keepHeld(p, shows, true);
+      const typing = textBox.isTypingOn(p);
+      const oldLock = p.el.querySelector(":scope > .lock-layer");
+      const nextLock = lockMarks(result);
+      if (oldLock && nextLock) oldLock.replaceWith(nextLock);
+      else if (oldLock) oldLock.remove();
+      else if (nextLock) p.overlay.after(nextLock);
+      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems ?? inkCount(result.svg)} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
+      showHeic(render, result.svg);
+      p.shown = result;
+      p.inkItems = inkItems;
+      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .resize-frame")) p.el.append(resizeFrame(p));
+      textBox.restoreOnRender(p, shows, typing);
+    } else {
+      if (kept) {
+        if (kept.localName === "canvas" || kept.localName === "img") render.prepend(kept);
+        else render.querySelector("[data-background]")?.append(kept);
+      } else if (result.pdf_background) {
+        const place = backgroundPlacement(result.pdf_background, p.size);
+        const cached = backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind);
+        if (cached) {
+          if (typeof cached === "string") render.prepend(rasterImg(cached, place, p.size));
+          else {
+            const canvas = cached.isConnected && cached.parentNode !== render ? copyCanvas(cached) : cached;
+            render.prepend(placeRaster(canvas, place, p.size));
+          }
+          if (previous) backgrounds?.release(previous.localName === "canvas" ? previous : previous.getAttribute(previous.localName === "img" ? "src" : "href"));
+          p.pdfKey = pdfKey;
+          p.pdfBgKey = pdfBgKey;
+          p.rasterWidth = displayWidth;
+          kept = cached;
+        } else if (previous) {
+          if (previous.localName === "canvas" || previous.localName === "img") render.prepend(previous);
+          else render.querySelector("[data-background]")?.append(previous);
+        }
+      }
+      if (result.tapes?.length) applyTapes({ ...p, view: result }, render);
+      const overlay = document.createElementNS(ns, "svg");
+      overlay.classList.add("overlay");
+      overlay.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
+      if (p.overlay) overlay.append(...p.overlay.querySelectorAll(":scope > .remote-ink"));
+      dropDetail(p);
+      p.render = render;
+      p.overlay = overlay;
+      keepHeld(p, shows, true);
+      const typing = textBox.isTypingOn(p);
+      const locks = lockMarks(result);
+      p.el.replaceChildren(...(locks ? [render, overlay, locks] : [render, overlay]));
+      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems ?? inkCount(result.svg)} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
+      showHeic(render, result.svg);
+      p.shown = result;
+      p.inkItems = inkItems;
+      if (resizeMode?.page === p.index) p.el.append(resizeFrame(p));
+      textBox.restoreOnRender(p, shows, typing);
     }
-    applyTapes({ ...p, view: result }, render);
-    const overlay = document.createElementNS(ns, "svg");
-    overlay.classList.add("overlay");
-    overlay.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
-    if (p.overlay) overlay.append(...p.overlay.querySelectorAll(":scope > .remote-ink"));
-    dropDetail(p);
-    p.render = render;
-    p.overlay = overlay;
-    keepHeld(p, shows, true);
-    const typing = textBox.isTypingOn(p);
-    p.el.replaceChildren(render, overlay, lockMarks(result));
-    if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems ?? inkCount(result.svg)} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
-    showHeic(render, result.svg);
-    p.shown = result;
-    p.inkItems = inkItems;
-    if (resizeMode?.page === p.index) p.el.append(resizeFrame(p));
-    textBox.restoreOnRender(p, shows, typing);
     pdfEdit.fontsFor(p);
-    typesetMath(render, result.texts);
-    syncStickyNotes({ ...p, view: result }, render, `${epoch}`);
+    if (result.texts?.length) typesetMath(render, result.texts);
+    if (result.svg.includes("sticky")) syncStickyNotes({ ...p, view: result }, render, `${epoch}`);
     const svgEl = render.querySelector(":scope > svg");
     if (svgEl && /\p{Script=Han}/u.test(result.svg)) rubySvg(svgEl).catch(() => {});
     find.paint(p);
     find.selectable(p);
     p.pdfReady = !result.pdf_background || !!kept;
-    p.ink = indexTimedInk(render, result.timings);
+    p.ink = result.timings?.length ? indexTimedInk(render, result.timings) : [];
     p.inkRevision = revision;
     p.addedInkKey = "";
     p.addedInk = [];
@@ -1896,7 +1981,7 @@ async function renderPage(p, provided) {
       title.textContent = `Pan: click to seek audio to ${item.timing.start.toFixed(1)} seconds`;
       item.el.prepend(title);
     }
-    syncInk();
+    if (p.ink.length) syncInk();
     shapeHandles(p);
     if (p.index === page) updateTools(result);
     updatePagePreview(p);
@@ -1913,16 +1998,21 @@ async function renderPage(p, provided) {
         () => note === epoch && token === p.token && version === revision && p.near,
       );
       if (note !== epoch || token !== p.token || version !== revision) return;
-      if (typeof raster === "string") render.querySelector("[data-background]").append(pdfImage(raster, place));
-      else {
+      let nextEl;
+      if (typeof raster === "string") {
+        nextEl = rasterImg(raster, place, p.size);
+        render.prepend(nextEl);
+      } else {
         if (raster.isConnected && raster.parentNode !== render) raster = copyCanvas(raster);
-        render.prepend(placeRaster(raster, place, p.size));
+        nextEl = placeRaster(raster, place, p.size);
+        render.prepend(nextEl);
       }
-      if (previous && previous !== raster && render.contains(previous)) {
+      if (previous && previous !== nextEl && render.contains(previous)) {
         previous.remove();
-        backgrounds.release(previous.localName === "canvas" ? previous : previous.getAttribute("href"));
+        backgrounds.release(previous.localName === "canvas" ? previous : previous.getAttribute(previous.localName === "img" ? "src" : "href"));
       }
       p.pdfKey = pdfKey;
+      p.pdfBgKey = pdfBgKey;
       p.pdfReady = true;
       p.rasterWidth = displayWidth;
       updatePagePreview(p);
@@ -1948,19 +2038,21 @@ async function renderPage(p, provided) {
     }
   }
 }
-function updateTools(result) {
-  refreshSelects();
+function updateTools(result, { light = false } = {}) {
+  if (!light) refreshSelects();
   $("undo").disabled = !doc.can_undo;
   $("redo").disabled = !doc.can_redo;
-  $("pageNumber").value = page + 1;
-  $("pageLabel").textContent = `of ${doc.pages}`;
-  $("pageNumber").style.setProperty("--digits", String(Math.max(2, String(doc.pages).length)));
+  if (!light) {
+    $("pageNumber").value = page + 1;
+    $("pageLabel").textContent = `of ${doc.pages}`;
+    $("pageNumber").style.setProperty("--digits", String(Math.max(2, String(doc.pages).length)));
+  }
   if (result && result.visible_imported != null) {
     $("counts").textContent =
       `${result.visible_imported} ${result.visible_imported === 1 ? "item" : "items"} · ${result.visible_added} new`;
   }
-  if (Array.isArray(result?.warnings)) $("warnings").textContent = result.warnings.join(" ");
-  $("svg").disabled = !panels[page]?.pdfReady;
+  if (!light && Array.isArray(result?.warnings)) $("warnings").textContent = result.warnings.join(" ");
+  if (!light) $("svg").disabled = !panels[page]?.pdfReady;
 }
 function setPage(index) {
   if (index === page) return;
@@ -2016,15 +2108,11 @@ const SCROLL_SETTLE_MS = 150, SCROLL_WAIT_MAX_MS = 400;
 async function scrollPause(p) {
   const start = performance.now();
   for (;;) {
+    const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
+    if (box.bottom > view.top && box.top < view.bottom) return;
     const now = performance.now();
-    // Initial layout also updates lastScrollAt. A visible first raster only
-    // needs to settle when the viewport actually moved.
-    const since = now - (p.index === page && !p.rasterWidth ? lastViewportScrollAt : lastScrollAt);
-    if (since >= SCROLL_SETTLE_MS) return;
-    if (now - start >= SCROLL_WAIT_MAX_MS) {
-      const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
-      if (box.bottom > view.top && box.top < view.bottom) return;
-    }
+    const since = now - lastScrollAt;
+    if (since >= SCROLL_SETTLE_MS || now - start >= SCROLL_WAIT_MAX_MS) return;
     await new Promise((resolve) => setTimeout(resolve, Math.max(16, SCROLL_SETTLE_MS - since)));
   }
 }
@@ -2277,10 +2365,15 @@ async function action(op, args = {}, hold = null) {
     mutationPending--;
     letGo(hold);
     if (token === epoch) {
-      for (const p of panels) {
+      const targets = Number.isInteger(args.page) && panels[args.page]
+        ? new Set([panels[args.page], panels[selection.item?.page]].filter(Boolean))
+        : panels;
+      for (const p of targets) {
         if (gesture?.panel !== p) {
-          for (const child of [...(p.overlay?.children || [])]) if (!kept(child)) child.remove();
-          shapeHandles(p);
+          if (p.overlay?.childElementCount) {
+            for (const child of [...p.overlay.children]) if (!kept(child)) child.remove();
+          }
+          if (selection.item?.page === p.index || p.el?.querySelector(":scope > .selection-overlay")) shapeHandles(p);
         }
       }
     }
@@ -2341,15 +2434,15 @@ function edited(op, args, result) {
   return false;
 }
 function showEdit(op, args, result) {
-  updateTools(result);
-  if (Array.isArray(result.layers)) layerPanel(result.layers);
+  updateTools(result, { light: op === "draw" });
+  if (op !== "draw" && Array.isArray(result.layers)) layerPanel(result.layers);
   const only = ["draw", "drawMany", "erase", "remove", "lock", "restack", "image", "editText", "adjust", "crop", "resize"].includes(op) ? args.page : null;
   const fullView = Boolean(result?.size && Array.isArray(result?.layers));
   const newBackground = op === "setPageBackgrounds" || op === "replacePdfText";
   const affected = newBackground && Array.isArray(args.pages) ? new Set(args.pages.map((p) => p.page)) : null;
   const bgDirty = newBackground || op === "undo" || op === "redo";
-  for (const p of panels) {
-    if (only != null && p.index !== only) continue;
+  const list = only != null ? (panels[only] ? [panels[only]] : []) : panels;
+  for (const p of list) {
     if (affected && !affected.has(p.index)) continue;
     p.edits = pageEdits(p) + 1;
     p.token++;
@@ -2372,9 +2465,9 @@ function showEdit(op, args, result) {
 }
 function addDrawn(p, view) {
   const made = drawnItems.get(view);
-  if (!made?.drawn || made.base !== p.view || p.shown !== p.view || p.loading || gesture?.panel === p) return false;
+  if (!made?.drawn || made.base !== p.view || p.shown !== p.view || p.loading) return false;
   const svg = p.render?.isConnected && p.render.parentNode === p.el ? p.render.querySelector(":scope > svg") : null;
-  if (!svg || (view.pdf_background && p.inkItems === INK_HEAVY)) return false;
+  if (!svg) return false;
   const holder = document.createElementNS(ns, "g");
   holder.innerHTML = made.drawn.item;
   if (holder.childElementCount !== 1 || !placeDrawnItem(svg, made.drawn, holder.firstElementChild)) return false;
@@ -2382,13 +2475,14 @@ function addDrawn(p, view) {
   p.viewRevision = revision;
   clearTimeout(p.renderTimer);
   p.pendingView = null;
+  viewCache.put(p.index, p.view, viewCache.pageGeneration(p.index));
   if (p.inkItems != null) p.inkItems++;
   if (made.drawn.tape) {
     paintTapes(p.render, p.index);
     applyTapes(p);
   }
   keepHeld(p, revision, true);
-  shapeHandles(p);
+  if (gesture?.panel !== p) shapeHandles(p);
   updatePagePreview(p);
   return true;
 }
@@ -2438,6 +2532,7 @@ function cancelGesture() {
   selection.cancel();
   const g = gesture;
   gesture = null;
+  clearLiveCanvas(g);
   if (!g) return;
   if (g.tool === "pan") { cancelAnimationFrame(g.frame); pagesScroll.end(); }
   clearTimeout(g.holdTimer);
@@ -2694,6 +2789,7 @@ function pointerDown(e, p) {
     id: e.pointerId,
     tool,
     box,
+    rect: p.el.getBoundingClientRect(),
     straight: tool === "tape" || (tool === "highlight" && $("highlightMode").value === "straight"),
     panel: p,
     points: [start],
@@ -2720,6 +2816,11 @@ function pointerDown(e, p) {
     gesture.stripes.setAttribute("fill", "#fff");
     gesture.stripes.setAttribute("fill-opacity", "0.42");
     p.overlay.append(gesture.stripes);
+  }
+  if (!gesture.ink && !box && !gesture.straight && (tool === "draw" || tool === "highlight" || tool === "erase")) {
+    gesture.live = { ...liveCanvasFor(p, gesture.rect), drawn: 0 };
+    dot.style.display = "none";
+    gesture.dotHidden = true;
   }
   if (tool === "highlight" && $("highlightMode").value === "text") startTextHighlight(gesture);
   p.el.setPointerCapture(e.pointerId);
@@ -2756,6 +2857,51 @@ function showTextBands(g) {
   }));
 }
 let previewFrame = 0;
+function liveCanvasFor(p, rect) {
+  let canvas = p.liveCanvas;
+  if (!canvas || !canvas.isConnected || canvas.parentNode !== p.el) {
+    canvas = document.createElement("canvas");
+    canvas.className = "live-ink";
+    p.overlay.before(canvas);
+    p.liveCanvas = canvas;
+  }
+  const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  return { canvas, ctx: canvas.getContext("2d"), sx: w / p.size[0], sy: h / p.size[1] };
+}
+function clearLiveCanvas(g) {
+  if (!g?.live) return;
+  g.live.ctx.clearRect(0, 0, g.live.canvas.width, g.live.canvas.height);
+  g.live = null;
+}
+function drawLiveCanvas(g) {
+  const l = g.live;
+  if (!l) return false;
+  const pts = g.points, n = pts.length;
+  if (n <= l.drawn) return true;
+  const ctx = l.ctx;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = g.color;
+  ctx.globalAlpha = g.tool === "highlight" ? 0.5 : g.tool === "erase" ? 0.3 : 1;
+  ctx.lineWidth = Math.max(1, g.width * l.sx);
+  ctx.beginPath();
+  if (n === 1) {
+    const x = pts[0][0] * l.sx, y = pts[0][1] * l.sy;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 0.01, y);
+  } else {
+    const start = Math.max(0, l.drawn - 1);
+    ctx.moveTo(pts[start][0] * l.sx, pts[start][1] * l.sy);
+    for (let i = start + 1; i < n; i++) ctx.lineTo(pts[i][0] * l.sx, pts[i][1] * l.sy);
+  }
+  ctx.stroke();
+  ctx.restore();
+  l.drawn = n;
+  return true;
+}
 function previewSoon() {
   if (!previewFrame) previewFrame = requestAnimationFrame(() => { previewFrame = 0; preview(); });
 }
@@ -2802,6 +2948,7 @@ function preview() {
     for (const [k, v] of Object.entries({ x, y, width: w, height: h })) g.el.setAttribute(k, v);
     return;
   }
+  if (g.live && drawLiveCanvas(g)) return;
   showPoints(g);
   if (g.stripes) g.stripes.setAttribute("d", tapeStripes(g.points, g.width));
   if (g.ink && showInk(g)) return;
@@ -2810,7 +2957,11 @@ function preview() {
     g.el.setAttribute("fill", fill ? g.color : "none");
     g.el.setAttribute("fill-opacity", fill ? fill[3] : 0);
   }
-  g.dot.style.display = g.points.length > 1 ? "none" : "";
+  const hideDot = g.points.length > 1;
+  if (g.dotHidden !== hideDot) {
+    g.dotHidden = hideDot;
+    g.dot.style.display = hideDot ? "none" : "";
+  }
   g.dot.setAttribute("cx", g.points[0][0]);
   g.dot.setAttribute("cy", g.points[0][1]);
 }
@@ -2848,7 +2999,7 @@ function appendPoint(e) {
   } else {
     g.lastClient = [e.clientX, e.clientY];
     const samples = e.getCoalescedEvents?.() || [];
-    const box = g.panel.el.getBoundingClientRect();
+    const box = g.rect || (g.rect = g.panel.el.getBoundingClientRect());
     for (const sample of samples.length ? samples : [e]) {
       if (g.pen && !(sample.pressure > 0)) continue;
       const raw = point(sample, g.panel, box),
@@ -2917,6 +3068,7 @@ function watchHold(g, e) {
 }
 const SHAPE_NAMES = { line: "Line", arrow: "Arrow", rectangle: "Rectangle", ellipse: "Ellipse", triangle: "Triangle", star: "Star" };
 function snapTo(g, shape, lifted = false) {
+  clearLiveCanvas(g);
   const [x0, y0] = shape.start, [x1, y1] = shape.end;
   const square = ["rectangle", "ellipse"].includes(shape.kind) && Math.abs(Math.abs(x1 - x0) - Math.abs(y1 - y0)) < 1e-6;
   g.snapped = { ...shape, from: g.raw || g.points.at(-1), end0: shape.end };
@@ -3094,6 +3246,7 @@ function pointerUp(e) {
   flushPreview();
   const g = gesture;
   gesture = null;
+  clearLiveCanvas(g);
   const lift = point(e, g.panel), tapeTap = g.tool === "tape" && Math.hypot(lift[0] - g.start[0], lift[1] - g.start[1]) < 8;
   collab?.drawn(g, tapeTap);
   g.panel.stale = false;
@@ -7055,6 +7208,7 @@ function documentControls() {
   if ($("printSelectParts")) $("printSelectParts").hidden = !canStylePdf;
   $("printDoc").disabled = !canStylePdf;
   $("exportPdfMenu").disabled = !canStylePdf;
+  if ($("cloudSave")) $("cloudSave").disabled = !canStylePdf;
   for (const id of ["native", "nativeMarkdown"]) {
     $(id).dataset.title ??= $(id).title;
     $(id).disabled ||= !!doc?.canvas;
@@ -8408,6 +8562,8 @@ $("uiReset").onclick = () => applyUiSize(0);
     status,
     ai: setupAI(),
     mobile: isPhoneOrTablet({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, coarse: matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches }),
+    ios: isIOSDevice(navigator),
+    pencilShortcut: openPencilShortcut,
     openExternal: (url) => window.open(url, "_blank", "noopener,noreferrer"),
     settings: {
       theme: { get: () => savedTheme(), set: (v) => theme.set(v) },
@@ -8640,27 +8796,17 @@ $("hubOpen").onclick = () => $("open").click();
 {
   const tabs = [...document.querySelectorAll("#exportDialog [data-export-tab]")];
   const panels = [...document.querySelectorAll("#exportDialog [data-export-panel]")];
-  const subTabs = [...document.querySelectorAll("#exportDialog [data-export-subtab]")];
-  const subPanels = [...document.querySelectorAll("#exportDialog [data-export-subpanel]")];
-  const setExportSubTab = (name) => {
-    const active = name === "resources" ? "resources" : "notes";
-    for (const t of subTabs) t.setAttribute("aria-selected", String(t.dataset.exportSubtab === active));
-    for (const p of subPanels) p.hidden = p.dataset.exportSubpanel !== active;
-    numberExportItems();
-  };
+  const VIEWS = ["open", "export", "share"];
   const setExportTab = (name) => {
     const mapped = (name === "notes" || name === "resources") ? "export" : name;
-    const active = mapped === "export" ? "export" : "open";
+    const active = VIEWS.includes(mapped) ? mapped : "open";
     for (const t of tabs) t.setAttribute("aria-selected", String(t.dataset.exportTab === active));
     for (const p of panels) p.hidden = p.dataset.exportPanel !== active;
-    if (name === "notes" || name === "resources") setExportSubTab(name);
     try { localStorage.setItem("notecomplete-export-tab", active); } catch {   }
     numberExportItems();
   };
-  const VIEWS = ["open", "notes", "resources"];
-  const currentView = () => ($("exportTabOpen").getAttribute("aria-selected") === "true" ? "open"
-    : subTabs.find((t) => t.getAttribute("aria-selected") === "true")?.dataset.exportSubtab || "notes");
-  const viewTab = (view) => (view === "open" ? $("exportTabOpen") : subTabs.find((t) => t.dataset.exportSubtab === view));
+  const currentView = () => tabs.find((t) => t.getAttribute("aria-selected") === "true")?.dataset.exportTab || "open";
+  const viewTab = (view) => tabs.find((t) => t.dataset.exportTab === view);
   const exportItems = () => [...$("exportDialog").querySelectorAll(".export-item")].filter((b) => !b.closest("[hidden]"));
   function numberExportItems() {
     for (const b of $("exportDialog").querySelectorAll(".export-item[data-num]")) { delete b.dataset.num; b.removeAttribute("aria-keyshortcuts"); }
@@ -8669,11 +8815,9 @@ $("hubOpen").onclick = () => $("open").click();
   const submenus = new MutationObserver(numberExportItems);
   for (const id of ["pdfKinds", "imageTypes"]) submenus.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
   for (const t of tabs) t.onclick = () => setExportTab(t.dataset.exportTab);
-  for (const t of subTabs) t.onclick = () => setExportSubTab(t.dataset.exportSubtab);
-  setExportSubTab("notes");
   try { setExportTab(localStorage.getItem("notecomplete-export-tab") || "open"); } catch { setExportTab("open"); }
   $("exportOpen").addEventListener("click", () => {
-    setExportSubTab("notes");
+    if (!doc && !textView.hasDocument && !htmlView.hasDocument && currentView() === "export") setExportTab("open");
     requestAnimationFrame(() => { if ($("exportDialog").open) viewTab(currentView())?.focus(); });
   });
   $("exportDialog").addEventListener("keydown", (e) => {

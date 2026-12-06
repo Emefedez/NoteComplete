@@ -28,7 +28,7 @@ try {
   });
   await openReader(page, server.origin);
   await page.setInputFiles('#file', nativeFile);
-  const tree = page.locator('#textBody [role=tree]');
+  const tree = page.locator('#vppExplorerPanel [role=tree]');
   const row = id => tree.locator(`[role=treeitem][data-id="${id}"]`);
   async function expand(id) {
     if (await row(id).getAttribute('aria-expanded') === 'false') await row(id).press('ArrowRight');

@@ -204,8 +204,11 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     // "Edit histogram…", "Edit UML class diagram…": words in capitals stay so; a "Topic: Name"
     // (an algorithm, "Greedy: Dijkstra") is kept as it is.
     const lower = name.includes(": ") ? name : name.split(" ").map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(" ");
+    const zhShown = figure?.type === "hanzi" ? zh.filter((e) => !/^Stroke order of /.test(e?.label || "")) : zh;
+    const modMenu = ((figure && moduleOf(figure)?.manifest.menu) || []).filter((m) => m?.label && m.mode);
+    const arrange = arrangeEntries(item);
     openContextMenu(x, y, [
-      ...zh,
+      ...zhShown,
       ...tapeEntries(p, tape),
       tape && "-",
       ...stickyEntries(sticky),
@@ -213,7 +216,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       solvable && { label: `${exercise ? "Fill in" : "Solve"} ${lower}…`, icon: "draw", run: () => editCompound(item, "answer") },
       // A module's own entries (module.json "menu": [{ label, icon, mode }]): its editor opens
       // in that mode (host.mode), as "Play…" for an algorithm.
-      ...((figure && moduleOf(figure)?.manifest.menu) || []).filter((m) => m?.label && m.mode).map((m) => ({ label: String(m.label), icon: m.icon || "graph", run: () => editCompound(item, String(m.mode)) })),
+      ...modMenu.map((m) => ({ label: String(m.label), icon: m.icon || "graph", run: () => editCompound(item, String(m.mode)) })),
       c && { label: `Edit ${lower}…`, icon: uml ? "uml" : c.kind === "table" ? "table" : "graph", run: () => editCompound(item) },
       chart && { label: "Edit its data as JSON…", icon: "note", run: () => editCompound(item, "json") },
       item.kind === "text" && { label: "Edit text", icon: "text", run: () => editTextItem(item) },
@@ -222,7 +225,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       { label: "Move, resize or rotate", icon: "select", key: "S", run: () => { document.querySelector('#toolbar [data-tool="select"]')?.click(); selection.show(item); } },
       { label: "Cut", icon: "scissors", key: "Ctrl X", run: () => copyItem(item, { cut: true }) },
       { label: "Copy", icon: "copy", key: "Ctrl C", run: () => copyItem(item) },
-      ...arrangeEntries(item),
+      arrange.length && { label: "Arrange", icon: "layers", submenu: arrange },
       !c && item.kind !== "group" && { label: "Lock in place", icon: "lock", run: () => action("lock", { page: item.page, itemId: item.id, locked: true }).then(() => status("Locked: Select passes over it. Right-click it to unlock it.")) },
       "-",
       exportEntries(`${app.doc.title || "Note"} - ${name}`, (scale, type, quality) => itemPicture(item, scale, type, quality)),
@@ -244,7 +247,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     { id: "undo", label: "Undo", icon: "undo" },
     { id: "redo", label: "Redo", icon: "redo" },
   ];
-  function pageEntry(id, p, at, x, y) {
+  function pageEntry(id, p, at, x, y, { hasTape = false } = {}) {
     const box = [at[0], at[1], 0, 0];
     if (id === "-") return "-";
     if (id.startsWith("prefab:")) {
@@ -264,7 +267,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       case "uml": return { label: "Insert UML diagram here…", icon: "uml", run: () => insertUml(p, box) };
       case "table": return { label: "Insert table here…", icon: "table", run: () => insertCompound(p, "table", box) };
       case "export": return { ...exportEntries(`${app.doc.title || "Note"} - page ${p.index + 1}`, (scale, type, quality) => pagePicture(p.index, scale, type, quality)), label: "Export this page" };
-      case "tape": return p.view?.tapes?.length ? { label: "Tape", icon: "tape", submenu: tapeEntries(p, p.view.tapes[0])[1].submenu } : null;
+      case "tape": return !hasTape && p.view?.tapes?.length ? { label: "Tape", icon: "tape", submenu: tapeEntries(p, p.view.tapes[0])[1].submenu } : null;
       case "quick": return { label: "Quick menu", icon: "menu", key: "⇧S", run: () => quick.open(x, y) };
       case "undo": return { label: "Undo", icon: "undo", key: "Ctrl Z", disabled: $("undo").disabled, run: () => $("undo").click() };
       case "redo": return { label: "Redo", icon: "redo", key: "Ctrl Shift Z", disabled: $("redo").disabled, run: () => $("redo").click() };
@@ -289,7 +292,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
   function customizePageMenuNow() {
     import("./menu-config.js").then(({ customizePageMenu }) => customizePageMenu({
       actions: PAGE_ACTIONS,
-      prefabs: PREFABS.map((q) => ({ id: q.id, label: q.label, icon: q.icon })),
+      prefabs: PREFABS.filter((q) => q.id !== "table").map((q) => ({ id: q.id, label: q.label, icon: q.icon })),
     })).then((order) => order && status("Page menu saved. Right-click the page to see it.")).catch((e) => status(e.message, true));
   }
   // What is at page point `at` of `p`: its menu (and it selected), or the page's.
@@ -350,7 +353,7 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       sticky && "-",
       { label: "Paste here", icon: "copy", key: "Ctrl V", run: runPagePaste },
       "-",
-      ...pairUp(pageMenuOrder(), (id) => pageEntry(id, p, at, x, y)),
+      ...pairUp(pageMenuOrder(), (id) => pageEntry(id, p, at, x, y, { hasTape: Boolean(tape) })),
       "-",
       ...(app.doc.canvas ? [] : [...blankPageEntries(p.index), "-"]),
       { label: "Customize this menu…", icon: "settings", run: customizePageMenuNow },

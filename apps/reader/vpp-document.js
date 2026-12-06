@@ -1,4 +1,4 @@
-import { CONNECTORS, DIAGRAMS, ELEMENTS, normalizeModel, renderUml } from './uml.js';
+import { CONNECTORS, DIAGRAMS, ELEMENTS, fitBounds, normalizeModel, renderUml } from './uml.js';
 import { htmlToMarkdown } from './office.js';
 import { render as renderAnalysis } from './prefabs/textual-analysis/render.js';
 import { extractPrefabSpecFromDataUri, renderedPrefabMarkdown } from './chinese/zh-menu.js';
@@ -21,15 +21,44 @@ function field(definition, key) {
 }
 const safeId = id => id && Array.from(new TextEncoder().encode(id), b => b.toString(16).padStart(2, '0')).join('');
 
-function classProps(definition) {
+function hiddenMemberIds(shapeDef, key) {
+  const match = shapeDef?.match(new RegExp(`^\\s*${key}=\\(([^)]*)\\);`, 'm'));
+  if (!match) return new Set();
+  const ids = new Set();
+  for (const part of match[1].matchAll(/<([^>]+)>/g)) {
+    const token = part[1].split(':').at(-1);
+    if (token) ids.add(token);
+  }
+  for (const part of match[1].matchAll(/"([^"]+)"/g)) ids.add(part[1]);
+  return ids;
+}
+
+function classProps(definition, shapeDef = '') {
+  const showAttr = shapeDef?.match(/^\s*showAttributeType=(\d+);/m)?.[1];
+  const showOp = shapeDef?.match(/^\s*showOperationType=(\d+);/m)?.[1];
+  const hiddenAttrs = showAttr === '3' ? hiddenMemberIds(shapeDef, 'hiddenAttributes') : null;
+  const hiddenOps = showOp === '3' ? hiddenMemberIds(shapeDef, 'hiddenOperations') : null;
   const props = { abstract: /^\tabstract=T;/m.test(definition), attributes: [], operations: [] };
   for (const match of definition.matchAll(/\{([^:{}\s]+):"((?:[^"\\]|\\.)*)":(Attribute|Operation) \{([\s\S]*?)^\s*\}\}/gm)) {
     const [, id, name, kind, body] = match;
     const type = field(body, 'type_string');
-    if (kind === 'Attribute') props.attributes.push({ vppId: id, name: unquote(name), type });
-    else props.operations.push({ vppId: id, name: unquote(name), returns: type, params: [] });
+    if (kind === 'Attribute') {
+      if (showAttr === '2' || hiddenAttrs?.has(id)) continue;
+      props.attributes.push({ vppId: id, name: unquote(name), type });
+    } else {
+      if (showOp === '2' || hiddenOps?.has(id)) continue;
+      props.operations.push({ vppId: id, name: unquote(name), returns: type, params: [] });
+    }
   }
   return props;
+}
+
+function fitClassTextScale(el) {
+  if (el.type !== 'class' || !(el.bounds?.[2] > 0 && el.bounds?.[3] > 0)) return;
+  const [, , wantW, wantH] = el.bounds;
+  const [, , naturalW, naturalH] = fitBounds({ ...el, bounds: [0, 0, 1, 1], props: { ...el.props, textScale: 1 } });
+  const ratio = Math.min(wantW / Math.max(1, naturalW), wantH / Math.max(1, naturalH));
+  if (ratio < 0.98) el.props.textScale = Math.max(0.55, Math.round(ratio * 100) / 100);
 }
 
 function endProperties(definition, side) {
@@ -38,13 +67,15 @@ function endProperties(definition, side) {
   return { aggregation, role: body?.[1]?.startsWith('"') ? unquote(body[1].slice(1, -1)) : '', multiplicity: field(body?.[2], 'multiplicity') };
 }
 
-export function vppDiagramModel(diagram, models) {
+export function vppDiagramModel(diagram, models, diagramsById = null, visited = new Set()) {
   const elements = [], connectors = [];
-  const shapeIds = new Set(diagram.shapes.filter(s => !s.fromId && !s.toId).map(s => s.id));
+  const shapeIds = new Set(diagram.shapes.filter(s => !s.fromId && !s.toId && !lines.has(s.type) && s.type !== 'Constraint').map(s => s.id));
+  visited.add(diagram.id);
   for (const shape of diagram.shapes) {
     const model = models.get(shape.modelId);
     const definition = model?.definition || '';
-    if (shape.fromId || shape.toId) {
+    if (shape.fromId || shape.toId || lines.has(shape.type) || shape.type === 'Constraint') {
+      if (!shape.fromId || !shape.toId) continue;
       let type = lines.get(shape.type) || (shape.type === 'Constraint' ? 'anchor' : 'line');
       let from = shape.fromId, to = shape.toId;
       const waypoints = shape.points.slice(1, -1).map(p => [p.x, p.y]);
@@ -69,13 +100,75 @@ export function vppDiagramModel(diagram, models) {
         }
       }
       connectors.push({ id: shape.id, from, to, type, props, waypoints });
+    } else if (shape.type === 'DiagramOverview') {
+      const box = [shape.x, shape.y, shape.width || 240, shape.height || 160];
+      elements.push({
+        type: 'package', id: shape.id, modelId: safeId(shape.modelId), parent: shape.parentId,
+        name: shape.name || model?.name || '',
+        bounds: box,
+        props: {},
+      });
+      const targetId = field(definition, 'diagramId');
+      const targetDiagram = targetId && diagramsById?.get(targetId);
+      if (targetDiagram && !visited.has(targetDiagram.id) && targetDiagram.shapes?.length) {
+        const sub = vppDiagramModel(targetDiagram, models, diagramsById, new Set(visited));
+        if (sub.elements.length) {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (const e of sub.elements) {
+            const [ex, ey, ew, eh] = fitBounds(e);
+            minX = Math.min(minX, ex); minY = Math.min(minY, ey);
+            maxX = Math.max(maxX, ex + ew); maxY = Math.max(maxY, ey + eh);
+          }
+          const srcW = Math.max(1, maxX - minX), srcH = Math.max(1, maxY - minY);
+          const padX = 12, padTop = 30, padBottom = 12;
+          const availW = Math.max(40, box[2] - padX * 2), availH = Math.max(40, box[3] - padTop - padBottom);
+          const s = Math.min(1, availW / srcW, availH / srcH);
+          const offX = box[0] + padX + (availW - srcW * s) / 2 - minX * s;
+          const offY = box[1] + padTop + (availH - srcH * s) / 2 - minY * s;
+          const prefix = `${shape.id}__`;
+          const mapId = (id) => (id ? `${prefix}${id}` : id);
+          for (const e of sub.elements) {
+            const [ex, ey, ew, eh] = e.bounds;
+            const child = {
+              ...e,
+              id: mapId(e.id),
+              parent: e.parent ? mapId(e.parent) : shape.id,
+              bounds: [Math.round(offX + ex * s), Math.round(offY + ey * s), Math.max(24, Math.round(ew * s)), Math.max(18, Math.round(eh * s))],
+              props: { ...e.props, textScale: Math.max(0.45, Math.round((e.props?.textScale ?? 1) * s * 100) / 100) },
+            };
+            elements.push(child);
+          }
+          for (const c of sub.connectors) {
+            connectors.push({
+              ...c,
+              id: mapId(c.id),
+              from: mapId(c.from),
+              to: mapId(c.to),
+              waypoints: (c.waypoints || []).map(([wx, wy]) => [Math.round(offX + wx * s), Math.round(offY + wy * s)]),
+            });
+          }
+        }
+      }
     } else {
       const type = nodes.get(shape.type) || aliases[shape.type] || 'boxNode';
-      elements.push({ type, id: shape.id, modelId: safeId(shape.modelId), parent: shape.parentId,
+      const el = { type, id: shape.id, modelId: safeId(shape.modelId), parent: shape.parentId,
         name: field(shape.definition, 'plainText') || shape.name || model?.documentation || (type === 'boxNode' ? shape.type : ''),
         bounds: [shape.x, shape.y, shape.width || 100, shape.height || 50],
-        props: type === 'class' ? classProps(definition) : {} });
+        props: type === 'class' ? classProps(definition, shape.definition) : {} };
+      if (type === 'class') fitClassTextScale(el);
+      elements.push(el);
     }
+  }
+  const byId = new Map(elements.map(e => [e.id, e]));
+  for (const el of elements) {
+    if (!el.parent) continue;
+    const parent = byId.get(el.parent);
+    if (parent?.type !== 'package') continue;
+    const [ex, ey, ew, eh] = fitBounds(el);
+    const pad = 10;
+    const right = ex + ew + pad, bottom = ey + eh + pad;
+    if (right > parent.bounds[0] + parent.bounds[2]) parent.bounds[2] = Math.ceil(right - parent.bounds[0]);
+    if (bottom > parent.bounds[1] + parent.bounds[3]) parent.bounds[3] = Math.ceil(bottom - parent.bounds[1]);
   }
   return normalizeModel({ diagram: diagramTypes.get(diagram.type) || 'full', name: diagram.name, elements, connectors });
 }
@@ -131,6 +224,7 @@ function documentDetails(diagram, models) {
 
 export function vppMarkdown(project) {
   const models = new Map(project.models.map(m => [m.id, m]));
+  const diagramsById = new Map(project.diagrams.map(d => [d.id, d]));
   const pages = [];
   for (const diagram of project.diagrams) {
     const page = [`<!-- page ${pages.length + 1} -->`, `## ${label(diagram.name || diagram.type)}`];
@@ -140,10 +234,7 @@ export function vppMarkdown(project) {
       const spec = analysisSpec(diagram, models);
       page.push(renderedPrefabMarkdown(spec, renderAnalysis(spec).svg, diagram.name));
     } else if (diagram.shapes.length && (diagramTypes.has(diagram.type) || !diagram.preview)) {
-      const spec = vppDiagramModel(diagram, models);
-      if (diagram.preview && diagram.shapes.some(s => s.type === 'DiagramOverview')) {
-        page.push(`![Visual Paradigm overview](${diagram.preview})`);
-      }
+      const spec = vppDiagramModel(diagram, models, diagramsById);
       page.push(renderedPrefabMarkdown(spec, renderUml(spec).svg, diagram.name));
     } else if (diagram.preview) {
       page.push(`![Diagram preview](${diagram.preview})`);

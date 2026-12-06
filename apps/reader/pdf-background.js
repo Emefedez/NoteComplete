@@ -337,6 +337,7 @@ export class PdfBackgrounds {
     this.drawing = new Map();
     this.wants = new Map();
     this.maxKept = Math.max(RASTERS_KEPT, Number(maxKept) || RASTERS_KEPT);
+    this.rendersSinceCleanup = 0;
     this.closed = false;
   }
   setMaxKept(limit) {
@@ -382,6 +383,10 @@ export class PdfBackgrounds {
       } finally {
         if (shown !== canvas) canvas.width = canvas.height = 0;
         page.cleanup();
+        if (++this.rendersSinceCleanup >= 16) {
+          this.rendersSinceCleanup = 0;
+          this.documents.get(background.resource_id)?.then((doc) => doc.cleanup?.()).catch(() => {});
+        }
       }
       if (this.closed) {
         this.release(shown);
@@ -399,7 +404,7 @@ export class PdfBackgrounds {
     try { return await job; } finally { this.drawing.delete(key); this.wants.delete(key); }
   }
   oneAtATime(work) {
-    const run = (this.turn || Promise.resolve()).then(() => new Promise((resolve) => setTimeout(resolve, 0))).then(async () => {
+    const run = (this.turn || Promise.resolve()).then(async () => {
       const done = lagLog.begin("drawing a PDF page");
       try { return await work(); } finally { done(); }
     });
@@ -439,7 +444,7 @@ export class PdfBackgrounds {
     if (!raster) return;
     for (const kept of this.rasters.values()) if (kept === raster) return;
     if (typeof raster === "string") {
-      if (!raster.startsWith("blob:") || globalThis.document?.querySelector?.(`image[href="${raster}"]`)) return;
+      if (!raster.startsWith("blob:") || globalThis.document?.querySelector?.(`image[href="${raster}"], img.pdf-raster[src="${raster}"], img.pdf-detail[src="${raster}"]`)) return;
       URL.revokeObjectURL(raster);
     } else if (!raster.isConnected) {
       wipe(raster);

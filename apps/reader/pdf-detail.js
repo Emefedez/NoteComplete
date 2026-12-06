@@ -45,6 +45,7 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     if (!old) return;
     old.remove();
     if (old.localName === "image") URL.revokeObjectURL(old.getAttribute("href"));
+    else if (old.localName === "img") URL.revokeObjectURL(old.getAttribute("src"));
   }
   function detailBox(pdf, view, margin) {
     const mx = view.width * margin, my = view.height * margin;
@@ -82,8 +83,17 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const at = { x: place.x + x0 * place.width, y: place.y + y0 * place.height, width: (x1 - x0) * place.width, height: (y1 - y0) * place.height };
     let el;
     if (typeof tile.raster === "string") {
-      el = pdfImage(tile.raster, at);
-      el.classList.add("pdf-detail");
+      if (render.dataset.paper) {
+        const img = document.createElement("img");
+        img.src = tile.raster;
+        img.alt = "";
+        img.draggable = false;
+        el = placeRaster(img, at, p.size);
+        el.className = "pdf-detail";
+      } else {
+        el = pdfImage(tile.raster, at);
+        el.classList.add("pdf-detail");
+      }
     } else {
       el = placeRaster(tile.raster, at, p.size);
       el.className = "pdf-detail";

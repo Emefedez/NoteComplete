@@ -2221,8 +2221,10 @@ export function openUmlEditor(model, { editing = false, markdown = null, view = 
     const host = make('div', { className: 'uml-host' });
     dialog.append(host);
     document.body.append(dialog);
-    let editor = null, ws = null;
+    let editor = null, ws = null, done = false;
     const finish = (value) => {
+      if (done) return;
+      done = true;
       if (ws) {
         const all = ws.tabs();
         workspace.remember?.(ws.openKeys());
@@ -2232,13 +2234,13 @@ export function openUmlEditor(model, { editing = false, markdown = null, view = 
           value = mine ? mine.output : value;
         }
         ws.destroy();
-      } else editor.destroy();
+      } else editor?.destroy();
       dialog.close();
       dialog.remove();
       resolve(value);
     };
     dialog.addEventListener('keydown', (e) => e.stopPropagation());
-    dialog.addEventListener('cancel', (e) => { e.preventDefault(); });
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     dialog.showModal();
     const wrap = (p) => (p ? {
       ...p,
@@ -2260,10 +2262,12 @@ export function openUmlEditor(model, { editing = false, markdown = null, view = 
       return;
     }
     import('./uml-workspace.js').then(({ mountUmlWorkspace }) => {
+      if (done) return;
       const list = workspace.catalog();
       const tabs = [{ key, spec: model, where: list.find((e) => e.key === key)?.where }, ...(workspace.open || []).filter((k) => k !== key).map((k) => list.find((e) => e.key === k)).filter(Boolean)];
       ws = mountUmlWorkspace(host, { tabs, active: key, options, catalog: () => workspace.catalog().filter((e) => e.key !== key) });
     }).catch((e) => {
+      if (done) return;
       console.warn(e);
       editor = mountUmlEditor(host, model, { ...options({ key }), onApply: (m) => finish(m) });
     });

@@ -74,7 +74,7 @@ export class SelectionController {
   $('selectedWidth').placeholder='';
   if(item.kind==='group'){
    $('selectionOptions').hidden=false;$('selectionKind').textContent=item.compound?({graph:'Graph',table:'Table',prefab:'Prefab'}[item.compound.kind]||'Object'):`Group (${item.members.length})`;
-   $('editCompound').hidden=!item.compound;if(item.compound)$('editCompound').textContent={graph:'Edit graph…',table:'Edit table…',prefab:'Edit prefab…'}[item.compound.kind]||'Edit…';
+   $('editCompound').hidden=!item.compound;if(item.compound){const lbl={graph:'Edit graph…',table:'Edit table…',prefab:'Edit prefab…'}[item.compound.kind]||'Edit…';$('editCompound').title=lbl;$('editCompound').setAttribute('aria-label',lbl);}
    const strokes=groupStrokes(item);
    $('selectedStyle').hidden=!strokes.length;$('cropSelection').hidden=true;
    if(strokes.length){

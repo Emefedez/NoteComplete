@@ -41,7 +41,7 @@ const browserPid = (b) => {
 
 async function once(file) {
   const server = await startServer({ root: fileURLToPath(new URL('apps/reader/', root)), host: '127.0.0.1', address: '127.0.0.1', notes: null });
-  const b = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+  const b = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
   const pid = browserPid(b);
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
   const p = await ctx.newPage();

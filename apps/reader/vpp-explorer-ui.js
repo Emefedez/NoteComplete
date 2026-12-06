@@ -43,7 +43,7 @@ function editValue(title, action, field, control, submit) {
   control.select?.();
 }
 
-export function mountVppExplorer(host, entries, { change, openDiagram }) {
+export function mountVppExplorer(host, entries, { change, openDiagram, onClose = null }) {
   if (!document.querySelector('link[data-vpp-explorer]')) {
     const css = element('link');
     css.rel = 'stylesheet';
@@ -53,6 +53,21 @@ export function mountVppExplorer(host, entries, { change, openDiagram }) {
   }
   const panel = element('section');
   panel.className = 'vpp-explorer';
+  if (onClose) {
+    const head = element('div');
+    head.className = 'vpp-head';
+    const heading = element('h2');
+    heading.textContent = 'Model Explorer';
+    const closeBtn = element('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'vpp-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = 'Collapse Model Explorer';
+    closeBtn.setAttribute('aria-label', 'Collapse Model Explorer');
+    closeBtn.onclick = () => onClose();
+    head.append(heading, closeBtn);
+    panel.append(head);
+  }
   const filter = element('input');
   filter.type = 'search';
   filter.placeholder = 'Filter model and diagrams…';
