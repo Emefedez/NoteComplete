@@ -53,6 +53,7 @@ export function loadQuality() {
 const detailKey = "notecomplete-zoom-detail-v1";
 const rasterKey = "notecomplete-pdf-raster-zoom-v1";
 const fastInkKey = "notecomplete-fast-live-ink-v1";
+const multiCorePdfKey = "notecomplete-multicore-pdf-v1";
 export function rasterOnZoomFrom(stored) {
   return stored === true || stored === "1";
 }
@@ -74,11 +75,19 @@ export function loadFastLiveInk() {
   try { return fastLiveInkFrom(localStorage.getItem(fastInkKey)); }
   catch { return true; }
 }
+export function multiCorePdfFrom(stored) {
+  return stored === null || stored === undefined || stored === true || stored === "1";
+}
+export function loadMultiCorePdf() {
+  try { return multiCorePdfFrom(localStorage.getItem(multiCorePdfKey)); }
+  catch { return true; }
+}
 export function qualitySettings(onApply) {
   const dialog = document.getElementById("qualityDialog");
   const form = dialog.querySelector("form");
   const fastInkEl = () => form.elements.fastLiveInk || dialog.querySelector("#qualityFastInk") || document.getElementById("qualityFastInk");
-  let current = loadQuality(), detail = loadZoomDetail(), rasterOnZoom = loadRasterOnZoom(), fastLiveInk = loadFastLiveInk();
+  const multiCoreEl = () => form.elements.multiCorePdf || dialog.querySelector("#qualityMultiCorePdf");
+  let current = loadQuality(), detail = loadZoomDetail(), rasterOnZoom = loadRasterOnZoom(), fastLiveInk = loadFastLiveInk(), multiCorePdf = loadMultiCorePdf();
   const read = () => normalizeQuality(Object.fromEntries(Object.keys(current).map(key => [key, Number(form.elements[key]?.value)])));
   function formatValue(key, n) {
     if (key === "scale") return `${n}×`;
@@ -108,6 +117,8 @@ export function qualitySettings(onApply) {
     if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = rasterOnZoom;
     const fastInk = fastInkEl();
     if (fastInk) fastInk.checked = fastLiveInk;
+    const mc = multiCoreEl();
+    if (mc) mc.checked = multiCorePdf;
     dialog.showModal();
   };
   dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
@@ -119,6 +130,8 @@ export function qualitySettings(onApply) {
       if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = presetRasterOnZoom("balanced");
       const fastInk = fastInkEl();
       if (fastInk) fastInk.checked = presetFastLiveInk("balanced");
+      const mc = multiCoreEl();
+      if (mc) mc.checked = true;
     };
   }
   for (const button of dialog.querySelectorAll("[data-preset]")) button.onclick = () => {
@@ -130,38 +143,43 @@ export function qualitySettings(onApply) {
     if (fastInk) fastInk.checked = presetFastLiveInk(name);
   };
   form.oninput = update;
-  function save(next, nextDetail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk) {
+  function save(next, nextDetail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk, nextMultiCore = multiCorePdf) {
     const rasterOn = nextRaster === true;
     const fastInkOn = nextFastInk !== false;
+    const multiCoreOn = nextMultiCore !== false;
     const rasterChanged = next.scale !== current.scale || next.megapixels !== current.megapixels || nextDetail !== detail || rasterOn !== rasterOnZoom;
     const preloadChanged = next.preloadPages !== current.preloadPages || next.keptPages !== current.keptPages;
     current = next;
     detail = nextDetail;
     rasterOnZoom = rasterOn;
     fastLiveInk = fastInkOn;
+    multiCorePdf = multiCoreOn;
     try {
       localStorage.setItem(storageKey, JSON.stringify(current));
       localStorage.setItem(detailKey, detail ? "1" : "0");
       localStorage.setItem(rasterKey, rasterOnZoom ? "1" : "0");
       localStorage.setItem(fastInkKey, fastLiveInk ? "1" : "0");
+      localStorage.setItem(multiCorePdfKey, multiCorePdf ? "1" : "0");
     } catch {   }
-    onApply(current, rasterChanged, detail, preloadChanged, rasterOnZoom, fastLiveInk);
+    onApply(current, rasterChanged, detail, preloadChanged, rasterOnZoom, fastLiveInk, multiCorePdf);
   }
   form.onsubmit = event => {
     event.preventDefault();
     const fastInk = fastInkEl();
+    const mc = multiCoreEl();
     save(
       read(),
       form.elements.zoomDetail.checked,
       form.elements.rasterOnZoom?.checked ?? rasterOnZoom,
       fastInk ? fastInk.checked : fastLiveInk,
+      mc ? mc.checked : multiCorePdf,
     );
     dialog.close();
   };
-  onApply(current, false, detail, false, rasterOnZoom, fastLiveInk);
+  onApply(current, false, detail, false, rasterOnZoom, fastLiveInk, multiCorePdf);
   return {
-    get: () => ({ quality: { ...current }, detail, rasterOnZoom, fastLiveInk }),
-    set: (next, nextDetail = detail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk) =>
-      save(normalizeQuality(next), nextDetail === true, nextRaster, nextFastInk),
+    get: () => ({ quality: { ...current }, detail, rasterOnZoom, fastLiveInk, multiCorePdf }),
+    set: (next, nextDetail = detail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk, nextMultiCore = multiCorePdf) =>
+      save(normalizeQuality(next), nextDetail === true, nextRaster, nextFastInk, nextMultiCore),
   };
 }

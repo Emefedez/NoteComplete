@@ -6766,6 +6766,16 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 #pencilShortcutDialog label { display: grid; gap: 5px; }
 #pencilShortcutAddress { width: 100%; }
 #pencilShortcutDialog li + li { margin-top: 6px; }
+.pdf-detail {
+  animation: ncDetailIn 120ms ease-out both;
+}
+@keyframes ncDetailIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-detail { animation: none; }
+}
 .md-diagram-wrap {
   margin: 8px 0 14px;
   display: flex;

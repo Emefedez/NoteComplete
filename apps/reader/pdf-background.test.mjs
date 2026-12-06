@@ -231,13 +231,13 @@ test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cle
     assert.equal(transferredBitmap, 8, "uses synchronous transferToImageBitmap -> transferFromImageBitmap");
     assert.ok(transferredNull >= 5, "evicted bitmaprenderer canvases release their ImageBitmap");
     await Promise.resolve();
-    assert.equal(cleanups, 1, "doc.cleanup() runs every 8 renders");
+    assert.equal(cleanups, 0, "doc.cleanup() is deferred during rapid renders so shared fonts stay warm");
     const last = backgrounds.peekRaster(page(7));
     assert.ok(last && last.width > 0, "peekRaster(background) returns cached canvas without re-rendering");
     backgrounds.hibernate();
     await Promise.resolve();
     assert.equal(backgrounds.rasters.size, 0);
-    assert.equal(cleanups, 2, "hibernate() runs doc.cleanup() on open docs");
+    assert.equal(cleanups, 1, "hibernate() runs doc.cleanup() on open docs");
     assert.equal(destroyed, 0, "hibernate() keeps docs open unless destroyDocs is set");
     backgrounds.hibernate({ destroyDocs: true });
     await Promise.resolve();
@@ -250,5 +250,147 @@ test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cle
     else globalThis.document.createElement = saved.create;
     if (saved.OffscreenCanvas === undefined) delete globalThis.OffscreenCanvas;
     else globalThis.OffscreenCanvas = saved.OffscreenCanvas;
+  }
+});
+
+test("pdf-background: multi-core worker pool lazy spawn, LIFO stale drop, zero-copy bitmap transfer, setMultiCore & hibernate", async () => {
+  const ownDoc = !globalThis.document;
+  globalThis.document ??= {};
+  const saved = {
+    create: globalThis.document.createElement,
+    OffscreenCanvas: globalThis.OffscreenCanvas,
+    Worker: globalThis.Worker,
+  };
+  let transferredBitmaps = 0;
+  let workersCreated = 0;
+  let workersTerminated = 0;
+  const workerMessages = [];
+  const pendingRenderResolvers = [];
+
+  class FakeOffscreenCanvas {
+    constructor(w, h) { this.width = w; this.height = h; }
+    getContext() { return {}; }
+    transferToImageBitmap() { return { width: this.width, height: this.height, close() {} }; }
+  }
+  class FakeWorker {
+    constructor(url, opts) {
+      this.id = ++workersCreated;
+      this.url = String(url);
+      this.opts = opts;
+      this.terminated = false;
+      this.onmessage = null;
+      this.onerror = null;
+    }
+    postMessage(msg) {
+      workerMessages.push({ worker: this.id, type: msg.type, id: msg.id, pageIndex: msg.pageIndex });
+      if (msg.type === "open") {
+        queueMicrotask(() => {
+          if (this.terminated) return;
+          this.onmessage?.({ data: { reqId: msg.reqId, ok: true, numPages: msg.id === "small" ? 2 : 20 } });
+        });
+      } else if (msg.type === "render") {
+        pendingRenderResolvers.push(() => {
+          if (this.terminated) return;
+          this.onmessage?.({
+            data: {
+              reqId: msg.reqId,
+              bitmap: { width: 200, height: 300, close() {} },
+              width: 200,
+              height: 300,
+              box: msg.box || null,
+            },
+          });
+        });
+      }
+    }
+    terminate() {
+      if (!this.terminated) {
+        this.terminated = true;
+        workersTerminated++;
+      }
+    }
+  }
+  const flushRenders = async () => {
+    for (let spin = 0; spin < 10; spin++) {
+      while (pendingRenderResolvers.length) pendingRenderResolvers.shift()();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+
+  globalThis.OffscreenCanvas = FakeOffscreenCanvas;
+  globalThis.Worker = FakeWorker;
+  globalThis.document.createElement = () => {
+    const bm = {
+      transferFromImageBitmap(b) {
+        if (b !== null) transferredBitmaps++;
+      },
+    };
+    return { width: 0, height: 0, isConnected: false, getContext: (type) => (type === "bitmaprenderer" ? bm : {}) };
+  };
+
+  try {
+    const bg = new PdfBackgrounds(async () => new Uint8Array([1, 2, 3, 4]), { maxKept: 8 });
+    bg._poolMaxWorkers = 3;
+
+    // 1. Single render spawns only 1 worker (lazy spawning).
+    const singleP = bg.raster({ resource_id: "big", page_index: 0 }, [100, 150], 100);
+    await flushRenders();
+    const c0 = await singleP;
+    assert.equal(c0.width, 200);
+    assert.equal(workersCreated, 1, "single page render spawns only 1 worker");
+    assert.equal(transferredBitmaps, 1);
+
+    // 2. Concurrent burst spawns up to poolMaxWorkers (3) and drops stale off-screen jobs before dispatch.
+    let visibleFrom = 4;
+    const burst = [];
+    for (let i = 1; i <= 6; i++) {
+      const idx = i;
+      burst.push(
+        bg.raster({ resource_id: "big", page_index: idx }, [100, 150], 100, undefined, "canvas", () => idx >= visibleFrom)
+          .then(() => ({ idx, ok: true }))
+          .catch((e) => ({ idx, err: e.message }))
+      );
+    }
+    await flushRenders();
+    const burstRes = await Promise.all(burst);
+    assert.equal(workersCreated, 3, "concurrent burst scales up to 3 workers");
+    assert.equal(burstRes.filter((r) => r.err === "No longer shown").length, 3, "off-screen pages dropped before dispatch");
+    assert.equal(burstRes.filter((r) => r.ok).length, 3, "all 3 visible pages rendered");
+
+    // 3. hibernate() sends cleanup to workers without terminating them; hibernate({ destroyDocs: true }) terminates all.
+    bg.hibernate();
+    assert.ok(workerMessages.some((m) => m.type === "cleanup"), "hibernate() sends cleanup to workers");
+    assert.equal(workersTerminated, 0, "hibernate() keeps workers alive unless destroyDocs is set");
+    bg.hibernate({ destroyDocs: true });
+    assert.equal(workersTerminated, 3, "hibernate({ destroyDocs: true }) terminates all pool workers");
+    assert.equal(bg._pool.length, 0);
+
+    // 4. Small PDF (<4 pages) stays capped at 1 worker even under concurrent requests.
+    const smallBefore = workersCreated;
+    const smallFirst = bg.raster({ resource_id: "small", page_index: 0 }, [100, 150], 100);
+    await flushRenders();
+    await smallFirst;
+    const smallPair = Promise.all([
+      bg.raster({ resource_id: "small", page_index: 1 }, [100, 150], 100),
+      bg.raster({ resource_id: "small", page_index: 2 }, [100, 150], 100),
+    ]);
+    await flushRenders();
+    await smallPair;
+    assert.equal(workersCreated - smallBefore, 1, "PDF with <4 pages caps worker pool to 1 worker");
+
+    // 5. setMultiCore(false) terminates active workers immediately.
+    const termBefore = workersTerminated;
+    bg.setMultiCore(false);
+    assert.equal(bg.multiCore, false);
+    assert.equal(bg._pool.length, 0);
+    assert.equal(workersTerminated - termBefore, 1, "setMultiCore(false) terminates active workers immediately");
+    bg.close();
+  } finally {
+    if (ownDoc) delete globalThis.document;
+    else globalThis.document.createElement = saved.create;
+    if (saved.OffscreenCanvas === undefined) delete globalThis.OffscreenCanvas;
+    else globalThis.OffscreenCanvas = saved.OffscreenCanvas;
+    if (saved.Worker === undefined) delete globalThis.Worker;
+    else globalThis.Worker = saved.Worker;
   }
 });

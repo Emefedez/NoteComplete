@@ -331,6 +331,29 @@ function wipe(canvas) {
   }
   canvas.width = canvas.height = 0;
 }
+function bitmapToCanvas(bitmap, width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width || bitmap.width;
+  canvas.height = height || bitmap.height;
+  const ctx = canvas.getContext("bitmaprenderer");
+  if (ctx) {
+    ctx.transferFromImageBitmap(bitmap);
+    return canvas;
+  }
+  const ctx2d = canvas.getContext("2d");
+  if (ctx2d) ctx2d.drawImage(bitmap, 0, 0);
+  bitmap.close?.();
+  return canvas;
+}
+function canUseWorkerPool() {
+  return typeof Worker === "function"
+    && typeof OffscreenCanvas === "function"
+    && typeof globalThis.document === "object"
+    && typeof globalThis.document?.createElement === "function";
+}
+function defaultPoolLimit() {
+  return Math.min(3, Math.max(2, Math.floor((globalThis.navigator?.hardwareConcurrency || 4) / 2)));
+}
 let encoder = null, encodes = 0, encoderIdleTimer = 0;
 const waiting = new Map();
 function clearEncoderIdleTimer() {
@@ -411,7 +434,7 @@ export async function pngOf(canvas) {
 }
 
 export class PdfBackgrounds {
-  constructor(read, { maxKept = RASTERS_KEPT } = {}) {
+  constructor(read, { maxKept = RASTERS_KEPT, multiCore = true } = {}) {
     this.read = read;
     this.documents = new Map();
     this.images = new Map();
@@ -420,7 +443,315 @@ export class PdfBackgrounds {
     this.wants = new Map();
     this.maxKept = Math.max(RASTERS_KEPT, Number(maxKept) || RASTERS_KEPT);
     this.rendersSinceCleanup = 0;
+    this.cleanupTimer = 0;
+    this.prefetched = new Map();
+    this.queue = [];
+    this.pumping = false;
     this.closed = false;
+    this.multiCore = multiCore !== false;
+    this._pool = [];
+    this._poolQueue = [];
+    this._poolReqId = 0;
+    this._poolBroken = false;
+    this._poolEverSucceeded = false;
+    this._poolMaxWorkers = defaultPoolLimit();
+    this._rawDocs = new Map();
+    this._docPages = new Map();
+  }
+  setMultiCore(enabled = true) {
+    this.multiCore = enabled !== false;
+    if (!this.multiCore) this._terminatePool();
+  }
+  _usePool(kind) {
+    return this.multiCore
+      && !this.closed
+      && !this._poolBroken
+      && kind === "canvas"
+      && canUseWorkerPool()
+      && this.document === PdfBackgrounds.prototype.document;
+  }
+  _rawDoc(id) {
+    if (!this._rawDocs.has(id)) {
+      const p = (async () => {
+        const raw = await this.read(id);
+        if (this.closed) throw Error("Document closed");
+        const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+        if (typeof SharedArrayBuffer === "function" && globalThis.crossOriginIsolated) {
+          const sab = new SharedArrayBuffer(bytes.byteLength);
+          const shared = new Uint8Array(sab);
+          shared.set(bytes);
+          return shared;
+        }
+        return bytes;
+      })().catch((err) => {
+        this._rawDocs.delete(id);
+        throw err;
+      });
+      this._rawDocs.set(id, p);
+    }
+    return this._rawDocs.get(id);
+  }
+  _spawnPoolWorker() {
+    const worker = new Worker(new URL("./pdf-render-worker.js", import.meta.url), { type: "module" });
+    const slot = {
+      worker,
+      inFlight: 0,
+      openedDocs: new Map(),
+      pending: new Map(),
+      dead: false,
+    };
+    worker.onmessage = ({ data }) => {
+      if (!data || data.reqId === undefined) return;
+      const job = slot.pending.get(data.reqId);
+      if (!job) {
+        data.bitmap?.close?.();
+        return;
+      }
+      slot.pending.delete(data.reqId);
+      if (data.error) job.reject(Error(data.error));
+      else job.resolve(data);
+    };
+    worker.onerror = (err) => {
+      slot.dead = true;
+      const idx = this._pool.indexOf(slot);
+      if (idx >= 0) this._pool.splice(idx, 1);
+      try { worker.terminate(); } catch {}
+      const reason = Error(err?.message || "PDF render worker failed");
+      reason._poolWorkerError = true;
+      for (const job of slot.pending.values()) job.reject(reason);
+      slot.pending.clear();
+      if (!this._poolEverSucceeded && this._pool.length === 0) {
+        this._poolBroken = true;
+      }
+      this._pumpPool();
+    };
+    this._pool.push(slot);
+    return slot;
+  }
+  _workerCall(slot, msg, transfer = []) {
+    if (slot.dead) {
+      const err = Error("PDF render worker stopped");
+      err._poolWorkerError = true;
+      return Promise.reject(err);
+    }
+    const reqId = ++this._poolReqId;
+    return new Promise((resolve, reject) => {
+      slot.pending.set(reqId, { resolve, reject });
+      try {
+        slot.worker.postMessage({ ...msg, reqId }, transfer);
+      } catch (err) {
+        slot.pending.delete(reqId);
+        reject(err);
+      }
+    });
+  }
+  _ensureWorkerDoc(slot, id) {
+    if (!slot.openedDocs.has(id)) {
+      const p = (async () => {
+        const bytes = await this._rawDoc(id);
+        if (this.closed || slot.dead) throw Error("Document closed");
+        const isShared = typeof SharedArrayBuffer === "function" && bytes.buffer instanceof SharedArrayBuffer;
+        const payload = isShared ? bytes : bytes.slice();
+        const transfer = isShared ? [] : [payload.buffer];
+        const res = await this._workerCall(slot, { type: "open", id, data: payload }, transfer);
+        if (Number.isFinite(res?.numPages)) this._docPages.set(id, res.numPages);
+        return res;
+      })().catch((err) => {
+        slot.openedDocs.delete(id);
+        throw err;
+      });
+      slot.openedDocs.set(id, p);
+    }
+    return slot.openedDocs.get(id);
+  }
+  _targetPoolSize(id) {
+    const pages = this._docPages.get(id);
+    if (Number.isFinite(pages) && pages < 4) return 1;
+    return this._poolMaxWorkers;
+  }
+  _enqueuePool(item) {
+    return new Promise((resolve, reject) => {
+      this._poolQueue.push({ ...item, resolve, reject });
+      this._pumpPool();
+    });
+  }
+  _pumpPool() {
+    if (this._poolBroken || !this.multiCore || this.closed) {
+      while (this._poolQueue.length) {
+        const item = this._poolQueue.pop();
+        if (item.isWanted && !item.isWanted()) {
+          item.reject(Error("No longer shown"));
+        } else if (!this.closed && item.fallback) {
+          item.fallback().then(item.resolve, item.reject);
+        } else {
+          item.reject(Error("Document closed"));
+        }
+      }
+      return;
+    }
+    // Drop stale off-screen items before dispatching or spawning workers.
+    for (let i = this._poolQueue.length - 1; i >= 0; i--) {
+      const item = this._poolQueue[i];
+      if (item.isWanted && !item.isWanted()) {
+        this._poolQueue.splice(i, 1);
+        item.reject(Error("No longer shown"));
+      }
+    }
+    while (this._poolQueue.length > 0) {
+      let slot = null;
+      for (const candidate of this._pool) {
+        if (!candidate.dead && candidate.inFlight === 0) {
+          slot = candidate;
+          break;
+        }
+      }
+      if (!slot) {
+        const nextItem = this._poolQueue[this._poolQueue.length - 1];
+        const limit = this._targetPoolSize(nextItem.background.resource_id);
+        if (this._pool.length < limit) {
+          try {
+            slot = this._spawnPoolWorker();
+          } catch {
+            this._poolBroken = true;
+            this._pumpPool();
+            return;
+          }
+        } else {
+          break;
+        }
+      }
+      const item = this._poolQueue.pop();
+      if (item.isWanted && !item.isWanted()) {
+        item.reject(Error("No longer shown"));
+        continue;
+      }
+      this._runOnWorker(slot, item);
+    }
+  }
+  async _runOnWorker(slot, item) {
+    slot.inFlight++;
+    try {
+      await this._ensureWorkerDoc(slot, item.background.resource_id);
+      if (this.closed) throw Error("Document closed");
+      if (item.isWanted && !item.isWanted()) throw Error("No longer shown");
+      const res = await this._workerCall(slot, {
+        type: "render",
+        id: item.background.resource_id,
+        pageIndex: item.background.page_index,
+        displayWidth: item.displayWidth,
+        pixelRatio: globalThis.devicePixelRatio || 1,
+        settings: item.settings,
+        box: item.box || null,
+      });
+      this._poolEverSucceeded = true;
+      let shown;
+      if (res.bitmap) {
+        if (this.closed) {
+          res.bitmap.close?.();
+          throw Error("Document closed");
+        }
+        shown = bitmapToCanvas(res.bitmap, res.width, res.height);
+      } else if (res.blob) {
+        if (this.closed) throw Error("Document closed");
+        shown = URL.createObjectURL(res.blob);
+      } else {
+        throw Error("Worker returned empty render result");
+      }
+      if (this.closed) {
+        this.release(shown);
+        throw Error("Document closed");
+      }
+      this.rendersSinceCleanup++;
+      this.scheduleDocCleanup(item.background.resource_id);
+      if (item.box) {
+        item.resolve({ raster: shown, box: res.box });
+      } else {
+        this.rasters.set(item.key, shown);
+        while (this.rasters.size > this.maxKept) {
+          const [oldest, old] = this.rasters.entries().next().value;
+          this.rasters.delete(oldest);
+          this.release(old);
+        }
+        item.resolve(shown);
+      }
+    } catch (err) {
+      if (err?._poolWorkerError && !this.closed && item.fallback && (!item.isWanted || item.isWanted())) {
+        item.fallback().then(item.resolve, item.reject);
+      } else {
+        item.reject(err);
+      }
+    } finally {
+      slot.inFlight = Math.max(0, slot.inFlight - 1);
+      if (this._poolQueue.length > 0) this._pumpPool();
+    }
+  }
+  _terminatePool() {
+    const slots = this._pool.splice(0, this._pool.length);
+    for (const slot of slots) {
+      slot.dead = true;
+      try { slot.worker.terminate(); } catch {}
+      const reason = Error(this.closed ? "Document closed" : "PDF render worker stopped");
+      if (!this.closed) reason._poolWorkerError = true;
+      for (const job of slot.pending.values()) job.reject(reason);
+      slot.pending.clear();
+      slot.openedDocs.clear();
+    }
+    this._rawDocs.clear();
+    this._docPages.clear();
+    while (this._poolQueue.length) {
+      const item = this._poolQueue.pop();
+      if (!this.closed && item.fallback && (!item.isWanted || item.isWanted())) {
+        item.fallback().then(item.resolve, item.reject);
+      } else {
+        item.reject(Error(this.closed ? "Document closed" : "No longer shown"));
+      }
+    }
+  }
+  scheduleDocCleanup(resourceId) {
+    clearTimeout(this.cleanupTimer);
+    this.cleanupTimer = setTimeout(() => {
+      this.cleanupTimer = 0;
+      if (this.closed || this.drawing.size > 0 || this._poolQueue.length > 0) return;
+      this.documents.get(resourceId)?.then((doc) => doc.cleanup?.()).catch(() => {});
+      // Scale down extra multi-core workers back to 1 when idle so worker RAM returns to OS immediately.
+      while (this._pool.length > 1) {
+        const extra = this._pool[this._pool.length - 1];
+        if (!extra || extra.inFlight > 0) break;
+        this._pool.pop();
+        extra.dead = true;
+        try { extra.worker.terminate(); } catch {}
+        extra.openedDocs.clear();
+      }
+      if (this._pool[0] && !this._pool[0].dead && this._pool[0].inFlight === 0) {
+        try { this._pool[0].worker.postMessage({ type: "cleanup", id: resourceId }); } catch {}
+      }
+    }, 2500);
+    this.cleanupTimer?.unref?.();
+  }
+      for (const slot of this._pool) {
+        if (!slot.dead && slot.inFlight === 0) {
+          try { slot.worker.postMessage({ type: "cleanup", id: resourceId }); } catch {}
+        }
+      }
+    }, 1500);
+    this.cleanupTimer?.unref?.();
+  }
+  prefetch(background) {
+    if (!background || this.closed) return;
+    if (this._usePool("canvas")) {
+      this._rawDoc(background.resource_id).catch(() => {});
+      return;
+    }
+    const pkey = `${background.resource_id}:${background.page_index}`;
+    if (this.prefetched.has(pkey)) return;
+    if (this.prefetched.size >= 4) {
+      const oldest = this.prefetched.keys().next().value;
+      this.prefetched.delete(oldest);
+    }
+    const work = this.document(background.resource_id)
+      .then((doc) => doc.getPage(background.page_index + 1));
+    work.catch(() => { this.prefetched.delete(pkey); });
+    this.prefetched.set(pkey, work);
   }
   setMaxKept(limit) {
     this.maxKept = Math.max(RASTERS_KEPT, Math.min(48, Math.round(Number(limit) || RASTERS_KEPT)));
@@ -476,49 +807,110 @@ export class PdfBackgrounds {
     wants.push(wanted || (() => true));
     this.wants.set(key, wants);
     if (this.drawing.has(key)) return this.drawing.get(key);
-    const job = this.oneAtATime(async () => {
-      if (!wants.some((w) => w())) throw Error("No longer shown");
-      const { page, target, viewport, canvas } = await this.blankCanvas(background, displayWidth, settings, { pooled: true });
-      let shown;
-      try {
-        await page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport }).promise;
-        shown = rasterKind(kind, target) === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
-      } finally {
-        releaseScratchCanvas(canvas, shown);
-        page.cleanup();
-        if (++this.rendersSinceCleanup >= 8) {
-          this.rendersSinceCleanup = 0;
-          this.documents.get(background.resource_id)?.then((doc) => doc.cleanup?.()).catch(() => {});
+    const isWanted = () => wants.some((w) => w());
+    const runMainThread = () => {
+      const pkey = `${background.resource_id}:${background.page_index}`;
+      let pagePromise = this.prefetched.get(pkey);
+      if (!pagePromise) {
+        pagePromise = this.document(background.resource_id)
+          .then((doc) => doc.getPage(background.page_index + 1));
+        pagePromise.catch(() => {});
+      } else {
+        this.prefetched.delete(pkey);
+      }
+      return this.oneAtATime(async () => {
+        if (!isWanted()) throw Error("No longer shown");
+        const page = await pagePromise;
+        if (!isWanted()) {
+          page.cleanup?.();
+          throw Error("No longer shown");
         }
-      }
-      if (this.closed) {
-        this.release(shown);
-        throw Error("Document closed");
-      }
-      this.rasters.set(key, shown);
-      while (this.rasters.size > this.maxKept) {
-        const [oldest, old] = this.rasters.entries().next().value;
-        this.rasters.delete(oldest);
-        this.release(old);
-      }
-      return shown;
-    });
+        const target = rasterTarget(page.getViewport({ scale: 1 }), displayWidth, undefined, settings);
+        const viewport = page.getViewport({ scale: target.scale });
+        const canvas = acquireScratchCanvas(target.width, target.height);
+        let shown;
+        try {
+          await page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport, intent: "display", annotationMode: 0 }).promise;
+          shown = rasterKind(kind, target) === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
+        } finally {
+          releaseScratchCanvas(canvas, shown);
+          page.cleanup?.();
+          this.rendersSinceCleanup++;
+          this.scheduleDocCleanup(background.resource_id);
+        }
+        if (this.closed) {
+          this.release(shown);
+          throw Error("Document closed");
+        }
+        this.rasters.set(key, shown);
+        while (this.rasters.size > this.maxKept) {
+          const [oldest, old] = this.rasters.entries().next().value;
+          this.rasters.delete(oldest);
+          this.release(old);
+        }
+        return shown;
+      }, isWanted);
+    };
+    const job = this._usePool(kind)
+      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, isWanted, fallback: runMainThread })
+      : runMainThread();
     this.drawing.set(key, job);
     try { return await job; } finally { this.drawing.delete(key); this.wants.delete(key); }
   }
-  oneAtATime(work) {
-    const run = (this.turn || Promise.resolve()).then(async () => {
-      const done = lagLog.begin("drawing a PDF page");
-      try { return await work(); } finally { done(); }
+  oneAtATime(work, isWanted = null) {
+    return new Promise((resolve, reject) => {
+      this.queue.push({ work, isWanted, resolve, reject });
+      if (!this.pumping) this._pumpQueue();
     });
-    this.turn = run.catch(() => {   });
-    return run;
+  }
+  async _pumpQueue() {
+    if (this.pumping) return;
+    this.pumping = true;
+    try {
+      while (this.queue.length) {
+        // LIFO: render the most recently requested still-visible page first, dropping stale off-screen jobs immediately.
+        let picked = null;
+        while (this.queue.length) {
+          const item = this.queue.pop();
+          if (item.isWanted && !item.isWanted()) {
+            item.reject(Error("No longer shown"));
+            continue;
+          }
+          picked = item;
+          break;
+        }
+        if (!picked) break;
+        const done = lagLog.begin("drawing a PDF page");
+        try {
+          picked.resolve(await picked.work());
+        } catch (err) {
+          picked.reject(err);
+        } finally {
+          done();
+        }
+      }
+    } finally {
+      this.pumping = false;
+      if (this.queue.length) this._pumpQueue();
+    }
   }
   region(background, cssWidth, box, settings, kind = "canvas", wanted = null) {
-    return this.oneAtATime(() => {
+    const runMainThread = () => this.oneAtATime(() => {
       if (wanted && !wanted()) throw Error("No longer shown");
       return this.drawRegion(background, cssWidth, box, settings, kind);
-    });
+    }, wanted);
+    if (this._usePool(kind)) {
+      return this._enqueuePool({
+        background,
+        displayWidth: cssWidth,
+        box,
+        settings,
+        kind,
+        isWanted: wanted,
+        fallback: runMainThread,
+      });
+    }
+    return runMainThread();
   }
   async drawRegion(background, cssWidth, box, settings, kind) {
     const doc = await this.document(background.resource_id);
@@ -529,7 +921,7 @@ export class PdfBackgrounds {
       const target = regionTarget(page.getViewport({ scale: 1 }), cssWidth, box, undefined, settings);
       const viewport = page.getViewport({ scale: target.scale, offsetX: -target.left, offsetY: -target.top });
       canvas = acquireScratchCanvas(target.width, target.height);
-      await page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport }).promise;
+      await page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport, intent: "display", annotationMode: 0 }).promise;
       shown = kind === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
       if (this.closed) throw Error("Document closed");
       return { raster: shown, box: target.box };
@@ -553,6 +945,9 @@ export class PdfBackgrounds {
     }
   }
   clear() {
+    clearTimeout(this.cleanupTimer);
+    this.cleanupTimer = 0;
+    this.prefetched.clear();
     this.images.clear();
     const old = [...this.rasters.values()];
     this.rasters.clear();
@@ -631,10 +1026,16 @@ export class PdfBackgrounds {
     terminateIdleEncoder();
     this.rendersSinceCleanup = 0;
     if (destroyDocs) {
+      this._terminatePool();
       for (const task of this.documents.values())
         task.then((d) => d.loadingTask?.destroy?.() ?? d.destroy?.()).catch(() => {});
       this.documents.clear();
     } else {
+      for (const slot of this._pool) {
+        if (!slot.dead) {
+          try { slot.worker.postMessage({ type: "cleanup" }); } catch {}
+        }
+      }
       for (const task of this.documents.values())
         task.then((d) => d.cleanup?.()).catch(() => {});
     }
@@ -644,6 +1045,7 @@ export class PdfBackgrounds {
     this.clear();
     shrinkScratchNow();
     terminateIdleEncoder();
+    this._terminatePool();
     for (const task of this.documents.values())
       task.then((d) => d.loadingTask?.destroy?.() ?? d.destroy?.()).catch(() => {   });
     this.documents.clear();

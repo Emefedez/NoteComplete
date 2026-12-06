@@ -5,7 +5,7 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
   let detailTimer = 0, detailBusy = false, detailAgain = false, detailToken = 0;
   const rasterWidthFor = (width, viewportWidth) =>
     (app.zoomDetail && !app.zoomRaster ? Math.min(width, Math.max(1, viewportWidth ?? $("viewport").clientWidth)) : width);
-  const ZOOM_DETAIL_PAUSE_MS = 220;
+  const ZOOM_DETAIL_PAUSE_MS = 320;
   let zoomHoldUntil = 0;
   function scheduleDetail(pause = DETAIL_PAUSE_MS) {
     if (!app.zoomDetail || !app.doc) return;

@@ -208,6 +208,14 @@ export function buildSteps(env) {
           },
         }, 'Re-render PDF pages on zoom',
           'Sharper at high zoom, but much slower. Off: the existing page image is scaled and only the visible part is sharpened.');
+        const multiCoreToggle = toggle({
+          get: () => s.quality.get().multiCorePdf !== false,
+          set: (on) => {
+            const cur = s.quality.get();
+            s.quality.set(cur.quality, cur.detail, cur.rasterOnZoom, cur.fastLiveInk, on);
+          },
+        }, 'Multi-core PDF rendering (parallel background workers)',
+          'Renders PDF pages off the main thread across multiple CPU cores for faster scrolling. On by default; turn off to save worker RAM on low-memory devices.');
         body.append(choiceGrid([
           { value: 'performance', title: 'Battery / Lite', sub: '1× PDFs, lowest RAM & battery, fast 2D live ink, no zoom detail pass', badge: suggested === 'performance' ? 'Suggested' : '' },
           { value: 'balanced', title: 'Balanced', sub: '2× PDFs, idle zoom sharpening, fast 2D live ink', badge: suggested === 'balanced' ? 'Suggested' : '' },
@@ -217,7 +225,8 @@ export function buildSteps(env) {
           const detailOn = presetZoomDetail(v);
           const rasterOn = presetRasterOnZoom(v);
           const fastInkOn = presetFastLiveInk(v);
-          s.quality.set(presets[v], detailOn, rasterOn, fastInkOn);
+          const cur = s.quality.get();
+          s.quality.set(presets[v], detailOn, rasterOn, fastInkOn, cur.multiCorePdf);
           const fastInkInput = fastInkToggle.querySelector('input');
           const detailInput = detailToggle.querySelector('input');
           const rasterInput = rasterToggle.querySelector('input');
@@ -226,7 +235,7 @@ export function buildSteps(env) {
           if (rasterInput) rasterInput.checked = rasterOn;
         }, 2));
         if (!current) body.append(make('p', { className: 'wizard-hint', textContent: 'Now: your own settings from Display quality…. Picking a preset replaces them.' }));
-        body.append(fastInkToggle, detailToggle, rasterToggle);
+        body.append(multiCoreToggle, fastInkToggle, detailToggle, rasterToggle);
       },
     },
     {

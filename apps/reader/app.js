@@ -285,7 +285,7 @@ let panels = [],
   thumbnailObserver = null,
   scrollFrame = 0,
   zoom = "fit";
-let displayQuality, zoomDetail = true, zoomRaster = false, fastLiveInk = true;
+let displayQuality, zoomDetail = true, zoomRaster = false, fastLiveInk = true, multiCorePdf = true;
 lagLog.start();
 {
   const dialog = $("lagLogDialog");
@@ -478,13 +478,14 @@ function nextFrame() {
 }
 async function offscreenPause(p) {
   const start = performance.now();
+  const vp = $("viewport");
   for (;;) {
     if (!wantsRender(p)) return;
     const now = performance.now();
     if (now - lastScrollAt >= SCROLL_SETTLE_MS || now - start >= OFFSCREEN_WAIT_MAX_MS) return;
-    const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect(), reach = view.height / 2;
-    if (box.bottom > view.top - reach && box.top < view.bottom + reach) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    const top = p.el.offsetTop, bottom = top + p.el.offsetHeight, reach = vp.clientHeight * 1.5;
+    if (bottom > vp.scrollTop - reach && top < vp.scrollTop + vp.clientHeight + reach) return;
+    await new Promise((resolve) => setTimeout(resolve, 32));
   }
 }
 async function pumpRenders() {
@@ -509,18 +510,20 @@ async function pumpRenders() {
       if (note !== epoch) continue;
       if (!wantsRender(next)) continue;
       renderPage(next, view && version === revision ? view : undefined);
-      await nextFrame();
+      if (Math.abs(next.index - page) > 2) await nextFrame();
     }
   } finally {
     renderPumping = false;
     if (renderQueue.size) queueMicrotask(pumpRenders);
   }
 }
-const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, rasterOnZoom, fastInk) => {
+const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, rasterOnZoom, fastInk, multiCore) => {
   displayQuality = value;
   zoomDetail = detail;
   zoomRaster = rasterOnZoom;
   fastLiveInk = fastInk !== false;
+  multiCorePdf = multiCore !== false;
+  backgrounds?.setMultiCore?.(multiCorePdf);
   if (value.contrast === 100 && value.brightness === 100) document.documentElement.style.removeProperty("--page-filter");
   else document.documentElement.style.setProperty("--page-filter", `contrast(${value.contrast}%) brightness(${value.brightness}%)`);
   if (preloadChanged) {
@@ -1094,7 +1097,7 @@ async function load(file, preparedDocument = null) {
     backgrounds = new PdfBackgrounds((resource) => {
       if (token !== epoch) throw Error("Document closed");
       return call("pdf", { resource });
-    }, { maxKept: preloadCacheSize() });
+    }, { maxKept: preloadCacheSize(), multiCore: multiCorePdf });
     $("title").textContent = result.title || "Untitled note";
     document.title = `${$("title").textContent} — NoteComplete`;
     tabBar.update({ title: $("title").textContent, dirty: dirty && changed }); sendInbox?.publish();
@@ -1980,7 +1983,9 @@ async function renderPage(p, provided) {
     p.view = result;
     p.viewRevision = shows;
     const itemCount = (result.visible_imported || 0) + (result.visible_added || 0);
-    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
+    const fullDisplayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
+    const rapidScroll = lastScrollAt > 0 && performance.now() - lastScrollAt < 180 && zoomDetail && !zoomRaster;
+    const displayWidth = rapidScroll ? Math.max(320, Math.round(fullDisplayWidth * 0.45)) : fullDisplayWidth;
     const inkItems = result.pdf_background ? itemCount : null;
     const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
     const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
@@ -1992,21 +1997,35 @@ async function renderPage(p, provided) {
     let kept = pdfKey === p.pdfKey ? previous : null;
     const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
     const cached = result.pdf_background && !kept
-      ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind)
+      ? (backgrounds?.peekRaster(result.pdf_background, p.size, fullDisplayWidth * place.share, displayQuality, kind)
+        || (displayWidth !== fullDisplayWidth ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind) : null))
       : null;
     let earlyRaster = null;
-    if (result.pdf_background && !kept && !cached && backgrounds) {
-      const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
-      if (box.bottom > view.top && box.top < view.bottom) {
-        earlyRaster = backgrounds.raster(
-          result.pdf_background,
-          p.size,
-          displayWidth * place.share,
-          displayQuality,
-          kind,
-          () => note === epoch && token === p.token && version === revision && p.near,
-        );
-        earlyRaster.catch(() => {});
+    const stillNearNow = () => {
+      if (note !== epoch || token !== p.token || version !== revision) return false;
+      const vp = $("viewport");
+      const top = p.el.offsetTop, bottom = top + p.el.offsetHeight, reach = vp.clientHeight * 1.5;
+      return bottom > vp.scrollTop - reach && top < vp.scrollTop + vp.clientHeight + reach;
+    };
+    if (result.pdf_background && !kept && !cached && backgrounds && stillNearNow()) {
+      earlyRaster = backgrounds.raster(
+        result.pdf_background,
+        p.size,
+        displayWidth * place.share,
+        displayQuality,
+        kind,
+        stillNearNow,
+      );
+      earlyRaster.catch(() => {});
+    }
+    // Lookahead prefetch next 2 pages' WASM view + PDF.js operator list in background
+    for (let ahead = 1; ahead <= 2; ahead++) {
+      const nextIdx = p.index + ahead;
+      if (nextIdx >= panels.length || panels[nextIdx].view) continue;
+      if (!viewCache.get(nextIdx)) {
+        pageView(nextIdx).then((v) => {
+          if (note === epoch && v?.pdf_background) backgrounds?.prefetch?.(v.pdf_background);
+        }).catch(() => {});
       }
     }
     const reuseHost = Boolean(p.render && p.render.isConnected && p.render.parentNode === p.el && p.overlay && p.overlay.isConnected);
@@ -2141,7 +2160,7 @@ async function renderPage(p, provided) {
       item.el.prepend(title);
     }
     if (p.ink.length) syncInk();
-    shapeHandles(p);
+    if (tool === "select" || result.shapes?.length) shapeHandles(p);
     if (p.index === page) updateTools(result);
     updatePagePreview(p);
     if (result.pdf_background && !kept) {
@@ -2316,9 +2335,10 @@ function scheduleSelectableSettle() {
 }
 async function scrollPause(p) {
   const start = performance.now();
+  const vp = $("viewport");
   for (;;) {
-    const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
-    if (box.bottom > view.top && box.top < view.bottom) return;
+    const top = p.el.offsetTop, bottom = top + p.el.offsetHeight;
+    if (bottom > vp.scrollTop && top < vp.scrollTop + vp.clientHeight) return;
     const now = performance.now();
     const since = now - lastScrollAt;
     if (since >= SCROLL_SETTLE_MS || now - start >= SCROLL_WAIT_MAX_MS) return;
@@ -2352,34 +2372,35 @@ $("viewport").onscroll = () => {
   scheduleDetail();
   scheduleSelectableSettle();
   scheduleSavePosition();
-  cancelAnimationFrame(scrollFrame);
-  scrollFrame = requestAnimationFrame(() => {
-    if (!doc || !panels.length) return;
-    const bottoms = getPageBottoms();
-    const top = $("viewport").scrollTop + 80;
-    const rowBottom = (i) => {
-      if (spread !== 2) return bottoms[i];
-      const start = i & ~1;
-      const a = bottoms[start];
-      const b = start + 1 < bottoms.length ? bottoms[start + 1] : -Infinity;
-      return Math.max(a, b);
-    };
-    const hereBottom = bottoms[page];
-    if (spread === 2) {
-      const prevRowStart = (page & ~1) - 2;
-      if (hereBottom >= top && (prevRowStart < 0 || rowBottom(prevRowStart) < top)) return;
-    } else if (hereBottom >= top && (page === 0 || bottoms[page - 1] < top)) {
-      return;
-    }
-    let low = 0,
-      high = panels.length - 1;
+  if (!doc || !panels.length) return;
+  const bottoms = getPageBottoms();
+  const top = $("viewport").scrollTop + 80;
+  const rowBottom = (i) => {
+    if (spread !== 2) return bottoms[i];
+    const start = i & ~1;
+    const a = bottoms[start];
+    const b = start + 1 < bottoms.length ? bottoms[start + 1] : -Infinity;
+    return Math.max(a, b);
+  };
+  let low = page;
+  const hereBottom = bottoms[page];
+  const needSearch = spread === 2
+    ? !(hereBottom >= top && ((page & ~1) - 2 < 0 || rowBottom((page & ~1) - 2) < top))
+    : !(hereBottom >= top && (page === 0 || bottoms[page - 1] < top));
+  if (needSearch) {
+    low = 0;
+    let high = panels.length - 1;
     while (low < high) {
       const mid = (low + high) >> 1;
       if (rowBottom(mid) < top) low = mid + 1;
       else high = mid;
     }
     setPage(low, { scrolling: true });
-  });
+  }
+  for (let i = low; i <= Math.min(panels.length - 1, low + 2); i++) {
+    const q = panels[i];
+    if (q && !q.view && !q.loading) renderPage(q);
+  }
 };
 let toolSettingsAuto = true, optionsOpen = true;
 let optionsPopped = false;
@@ -9010,7 +9031,7 @@ $("uiReset").onclick = () => applyUiSize(0);
           return webUiZoom;
         },
       },
-      quality: { get: () => quality.get(), set: (value, detail, raster, fastInk) => quality.set(value, detail, raster, fastInk) },
+      quality: { get: () => quality.get(), set: (value, detail, raster, fastInk, multiCore) => quality.set(value, detail, raster, fastInk, multiCore) },
       markdownRate: { get: () => textView.previewRate, set: (rate) => textView.setPreviewRate(rate), choices: MARKDOWN_PREVIEW_RATES },
       markdownTurbo: { get: () => textView.turbo, set: (on) => textView.setTurbo(on) },
       pressure: { get: () => pressureOn(), set: (on) => { $("pressure").value = on ? "on" : "off"; $("pressure").dispatchEvent(new Event("change")); } },
