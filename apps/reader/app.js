@@ -1920,8 +1920,9 @@ function placeholder(p) {
 }
 function spreadFitWidth(space, colGap, spreadMode, pageCount) {
   const gap = Number.isFinite(colGap) && colGap >= 0 ? colGap : 24;
-  if (spreadMode === 2 && pageCount > 1) return Math.max(1, (space - gap) / 2);
-  return Math.max(1, space);
+  const FIT_ZOOM_BOOST = 1.03;
+  if (spreadMode === 2 && pageCount > 1) return Math.max(1, ((space - gap) / 2) * FIT_ZOOM_BOOST);
+  return Math.max(1, space * FIT_ZOOM_BOOST);
 }
 function resize() {
   if (!doc) return;
