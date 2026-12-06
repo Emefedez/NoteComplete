@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { CollabHub } from './collab-hub.js';
+import { pencilShortcutRelay } from './pencil-shortcut.js';
 import { ensureCloudflared, startTunnel } from './tunnel.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.traineddata': 'application/octet-stream' };
@@ -144,10 +145,15 @@ export async function startServer({ root, notes = 'edit', host = '0.0.0.0', port
       onlineLink: onlineUrl ? `${onlineUrl}/share/${entry.id}/${entry.token}/${encoded}` : '',
     };
   };
+  const pencilRelay = pencilShortcutRelay();
   const server = http.createServer(async (req, res) => {
     const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'self'" };
-    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, headers); return res.end(); }
     const pathname = new URL(req.url, 'http://x').pathname;
+    if (pathname.startsWith('/pen-shortcut/') && cameFromTunnel(req) && !tunnel) {
+      res.writeHead(404, headers); return res.end();
+    }
+    if (pencilRelay.handle(req, res, pathname)) return;
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, headers); return res.end(); }
     const shareMatch = /^\/share\/([a-f0-9]+)\/([a-f0-9]+)(?:\/([^/]+))?$/.exec(pathname);
     if (shareMatch) {
       if (cameFromTunnel(req) && !tunnel) { res.writeHead(404, { ...headers, 'Content-Type': 'text/plain' }); return res.end('Not found'); }
@@ -255,6 +261,7 @@ export async function startServer({ root, notes = 'edit', host = '0.0.0.0', port
     stopOnline();
     stopping ||= new Promise((resolve) => {
       hub.dispose();
+      pencilRelay.close();
       for (const sockets of [guestSockets, hostSockets]) {
         for (const ws of sockets.clients) ws.terminate();
         sockets.close();

@@ -59,7 +59,7 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET'||url.origin!==location.origin||!url.href.startsWith(base())||url.pathname.includes('/samples/')||request.headers.has('range'))return;
  let name;
  try{name=decodeURIComponent(url.pathname.slice(new URL(base()).pathname.length));}catch{return;}
- if(name==='precache.json')return;
+ if(name==='precache.json'||name.startsWith('pen-shortcut/'))return;
  if(request.mode==='navigate'){
   manifest=readManifest().catch(()=>null);
   return event.respondWith(fetch(request).then(r=>{

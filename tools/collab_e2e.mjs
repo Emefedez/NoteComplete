@@ -9,7 +9,7 @@ const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.
 const step = (text) => console.log('·', text);
 
 const server = await startReader({ notes: 'edit' });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 try {
   const info = { hostUrl: server.hostUrl, hostToken: server.hostToken, guestLink: server.guestLink, tabletLink: server.tabletLink(), address: server.address, port: server.port, ...server.code() };
   const hostContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -57,6 +57,17 @@ try {
   await shot(tablet, 'tablet-joined');
   await host.waitForFunction(() => document.querySelectorAll('#collabPeopleBar .collab-chip').length === 2);
   step('tablet joined with the code; host shows it in the bar');
+
+  await tablet.getByRole('button', { name: 'Apple Pencil Shortcut', exact: true }).click();
+  await tablet.click('#pencilShortcutToggle');
+  await tablet.waitForFunction(() => document.getElementById('pencilShortcutResult').textContent.startsWith('Connected.'));
+  const pencilURL = await tablet.inputValue('#pencilShortcutAddress');
+  await tablet.click('#pencilShortcutClose');
+  assert.equal((await fetch(pencilURL, { method: 'POST' })).status, 204);
+  await tablet.waitForSelector('.quick-menu');
+  assert.equal(await host.locator('.quick-menu').count(), 0);
+  await tablet.keyboard.press('Escape');
+  step('Pencil Shortcut opens the quick menu only on the paired tablet');
 
   const added = (page) => page.evaluate(() => document.querySelectorAll('.sheet [data-item^="new:"]').length);
   const box = await tablet.locator('.sheet').first().boundingBox();

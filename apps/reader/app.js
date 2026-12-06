@@ -120,6 +120,7 @@ import { embedChineseFont } from "./chinese/fonts.js";
 import { pageDialogs } from "./page-dialogs.js";
 import { studyImport } from "./study-import.js";
 import { penSetup } from "./pen-setup.js";
+import { pencilShortcut } from "./pencil-shortcut.js";
 import { penHoverAndTips } from "./pen-hover.js";
 import { figureInserts } from "./figures.js";
 import { itemClipboard } from "./item-clipboard.js";
@@ -3956,6 +3957,25 @@ document.addEventListener("keydown", (e) => {
   const at = penHover && Date.now() - penHover.at < 1500 ? penHover : { x: innerWidth / 2, y: innerHeight / 2 };
   penMenu({ clientX: at.x, clientY: at.y });
 }, true);
+function openDocumentQuickMenu() {
+  const box = $("viewport").getBoundingClientRect();
+  const recentPen = penHover && Date.now() - penHover.at < 1500 ? [penHover.x, penHover.y] : lastPointer;
+  const [x, y] = recentPen && recentPen[0] >= box.left && recentPen[0] <= box.right && recentPen[1] >= box.top && recentPen[1] <= box.bottom
+    ? recentPen : [box.left + box.width / 2, box.top + box.height / 2];
+  quick.open(x, y);
+}
+const openPencilShortcut = pencilShortcut({
+  dialog: $("pencilShortcutDialog"), toggle: $("pencilShortcutToggle"), address: $("pencilShortcutAddress"),
+  copy: $("pencilShortcutCopy"), template: $("pencilShortcutTemplate"), status: $("pencilShortcutResult"),
+  openMenu: () => {
+    if (!doc || $("editor").hidden || gesture || editing || quick.isOpen ||
+        typingIn(document.activeElement) || document.querySelector("dialog[open]") || imeMenuOpen()) return;
+    openDocumentQuickMenu();
+  },
+});
+$("pencilShortcutOpen").onclick = () => { closeMenus(); openPencilShortcut(); };
+$("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
+
 let quickKeyAt = 0;
 const quickKeyAllowed = (e) => doc && !$("editor").hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target) && !document.querySelector("dialog[open]") && !imeMenuOpen();
 document.addEventListener("keydown", (e) => {
@@ -3971,9 +3991,7 @@ document.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (quick.isOpen) { if (Date.now() - quickKeyAt > 400) quick.close(); return; }
   quickKeyAt = Date.now();
-  const box = $("viewport").getBoundingClientRect();
-  const [x, y] = lastPointer && lastPointer[0] >= box.left && lastPointer[0] <= box.right && lastPointer[1] >= box.top && lastPointer[1] <= box.bottom ? lastPointer : [box.left + box.width / 2, box.top + box.height / 2];
-  quick.open(x, y);
+  openDocumentQuickMenu();
 }, true);
 document.addEventListener("keyup", (e) => {
   if (e.key.toLowerCase() === "s" && quick.isOpen && Date.now() - quickKeyAt > 150) quick.release();

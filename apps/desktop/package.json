@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.1.9",
+  "version": "2.1.10",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -60,6 +60,7 @@
       "agent-setup.js",
       "collab-hub.js",
       "collab-server.js",
+      "pencil-shortcut.js",
       "tunnel.js",
       "package.json",
       "reader/**/*",

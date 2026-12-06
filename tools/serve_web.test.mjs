@@ -18,3 +18,34 @@ test('static host serves reader assets and rejects writes and private paths',asy
   assert.equal((await fetch(root+'/missing')).status,404);
  } finally {server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('pencil shortcut POST signals only the paired reader and stops on disconnect', async () => {
+ const server = readerServer();
+ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+ const base = `http://127.0.0.1:${server.address().port}/pen-shortcut/`;
+ const address = base + 'a'.repeat(32), other = base + 'b'.repeat(32);
+ const controller = new AbortController();
+ try {
+  const probe = await fetch(address, { method: 'HEAD' });
+  assert.equal(probe.status, 204);
+  assert.equal(probe.headers.get('x-notecomplete-shortcut'), 'open-menu');
+  assert.equal((await fetch(address, { method: 'POST' })).status, 409);
+  assert.equal((await fetch(address)).status, 405);
+  const stream = await fetch(address, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
+  assert.match(stream.headers.get('content-type'), /text\/event-stream/);
+  const reader = stream.body.getReader(), decoder = new TextDecoder();
+  assert.match(decoder.decode((await reader.read()).value), /connected/);
+  assert.equal((await fetch(other, { method: 'POST' })).status, 409);
+  assert.equal((await fetch(address, { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  const accepted = await fetch(address, { method: 'POST', body: '{}' });
+  assert.equal(accepted.status, 204);
+  assert.match(decoder.decode((await reader.read()).value), /event: open-menu/);
+  await reader.cancel();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal((await fetch(address, { method: 'POST' })).status, 409);
+ } finally {
+  controller.abort();
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+ }
+});

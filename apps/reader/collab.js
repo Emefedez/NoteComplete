@@ -1546,6 +1546,7 @@ class Session {
       action('Fit the page width', 'fit', () => this.host.setZoom('fit')),
       action(this.host.doc?.canvas ? 'New canvas after this one' : 'New page after this one', 'plus', () => this.host.addPage()),
       el('span', { className: 'dock-spacer' }),
+      action('Apple Pencil Shortcut', 'settings', () => $('pencilShortcutOpen').click()),
       action('Move this bar to the other side', 'swap', () => this.flipDock()),
       action('Disconnect', 'close', () => this.leave()),
       this.dot);

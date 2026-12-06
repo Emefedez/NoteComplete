@@ -1,3 +1,7 @@
+## What's new in 2.1.10
+
+- Apple Pencil Pro squeeze can open the quick menu on a paired tablet tab through Apple Shortcuts. Set it up from the tablet dock or under **View → Apple Pencil Shortcut…**.
+
 ## What's new in 2.1.9
 
 - Change the colour and thickness of ink selected with Grab from the selection toolbar or the item menu. Use − and + to adjust mixed widths while keeping each stroke's relative weight.

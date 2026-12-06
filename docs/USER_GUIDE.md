@@ -271,6 +271,23 @@ Arrow keys on selection handles adjust geometry; Shift uses larger steps. Right-
 **Layers** selects where to draw, creates/renames layers, controls visibility/opacity and locks them. Hidden or locked layers cannot be edited. New strokes inherit the selected layer.
 
 
+### Apple Pencil Pro squeeze
+
+Open the notebook on your iPad from NoteComplete Desktop’s tablet link or a self-hosted reader served with `node tools/serve_web.mjs 8767 --lan`. Open **Apple Pencil Shortcut** from the tablet dock or the **View** menu, connect the tab, and copy its shortcut URL.
+
+1. In Apple Shortcuts, create **NoteComplete Quick Menu** with one action, **Get Contents of URL**.
+2. Paste the copied URL and set **Method** to **POST**.
+3. On the iPad, choose it under **Settings → Apple Pencil → Squeeze → Shortcut**. Close the setup dialog and return to the notebook.
+
+The shortcut opens the quick menu on the paired tab. Reloading that tab keeps the pairing. Closing the tab or choosing **Disconnect** ends it, so create a new URL when you reconnect. Keep the URL private because it authorizes opening that tab’s menu. The static GitHub Pages reader needs a server-backed tablet link for this feature.
+
+On a Mac you can also download the workflow source from the setup dialog. Convert it to a binary property list and sign it before importing. Apple's signing service receives a copy of the workflow, which includes the paired URL.
+
+```sh
+plutil -convert binary1 "NoteComplete Quick Menu.unsigned.shortcut"
+shortcuts sign --mode anyone --input "NoteComplete Quick Menu.unsigned.shortcut" --output "NoteComplete Quick Menu.shortcut"
+```
+
 ### Quick menu
 
 **View → Tool bar** (**Shift + T**) hides the row of tools and their settings for more room; the quick menu has the same tools. Holding the × in the middle of the quick menu also shows or hides it. **View → Tool names in the tool bar** off shows the tools as icons only (their names are in the tooltips).

@@ -5,6 +5,7 @@ import {createReadStream} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {frameAncestors,strictHeader} from './reader-csp.mjs';
+import {pencilShortcutRelay} from '../apps/desktop/pencil-shortcut.js';
 export const root=fileURLToPath(new URL('../apps/reader/',import.meta.url));
 const mime={'.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
  '.css':'text/css; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.noteful':'application/octet-stream'};
@@ -20,10 +21,13 @@ async function currentManifest(file){
  }
  return Buffer.from(JSON.stringify(manifest));
 }
-export function readerServer(){return http.createServer(async(req,res)=>{
- if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end();}
+export function readerServer(){
+ const relay = pencilShortcutRelay();
+ const server = http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
+  if(relay.handle(req,res,url.pathname))return;
+  if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end();}
   const rel=decodeURIComponent(url.pathname)==='/'?'index.html':decodeURIComponent(url.pathname).slice(1);
   const file=path.resolve(root,rel);
   if(!file.startsWith(root)||rel.split(/[\\/]/).some(p=>p.startsWith('.')||p==='node_modules')||rel.endsWith('.map')){res.writeHead(403);return res.end();}
@@ -34,7 +38,10 @@ export function readerServer(){return http.createServer(async(req,res)=>{
   if(req.method==='HEAD'||body)return res.end(req.method==='HEAD'?undefined:body);
   const stream=createReadStream(file);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
  }catch{res.writeHead(404);res.end('Not found');}
-});}
+ });
+ server.on('close', () => relay.close());
+ return server;
+}
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.argv[2]||8767),host=process.argv.includes('--lan')?'0.0.0.0':'127.0.0.1';
  readerServer().listen(port,host,()=>console.log(`NoteComplete: http://${host}:${port}/`));

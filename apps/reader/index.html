@@ -121,6 +121,7 @@
           <button id="penSmoothToggle" data-icon="smooth" role="menuitemcheckbox" aria-checked="true" data-palette="Pen smoothing: on or off" title="Smooths the strokes of the Pen and the free highlighter while you draw (most for a finger or stylus, a little for a mouse). Off: the line follows the pen exactly as it moves.">Pen smoothing</button>
           <button id="shapeSnapMenu" data-icon="shape" role="menuitemcheckbox" aria-checked="true" data-palette="Shapes from the pen: on or off" title="With the Pen, a stroke held still for a moment becomes a clean line, arrow, rectangle, ellipse, triangle or star. The Pen's settings also offer making shapes on every lift">Shapes from the pen</button>
           <button id="penSetupOpen" data-icon="draw" title="Teach NoteComplete your pen's side button, or choose another way to open the quick menu">Pen button…</button>
+          <button id="pencilShortcutOpen" data-icon="draw">Apple Pencil Shortcut…</button>
           <button id="touchSetupOpen" data-icon="settings" title="Calibrate the two-finger hold for the quick menu">Touch gestures…</button>
           <button id="penTestOpen" data-icon="draw">Test pen and stylus…</button>
           <button id="hoverToolsOpen" data-icon="select" data-palette="Pen hover cursor: which tools show it…" title="Choose which tools show a pen hover cursor on the page (Pan, Select, Pen, Eraser, …)">Hover cursor tools…</button>
@@ -2063,6 +2064,24 @@
   <div id="touchSetupPad" class="pen-test-pad">Hold two fingers here</div>
   <p id="touchSetupResult" class="muted" aria-live="polite"></p>
   <div class="ocr-actions"><button type="button" id="touchSetupReset">Reset</button><button type="button" id="touchSetupClose" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="pencilShortcutDialog" class="deck-dialog" aria-labelledby="pencilShortcutTitle">
+  <h2 id="pencilShortcutTitle">Apple Pencil Shortcut</h2>
+  <ol>
+    <li>Connect this tab and copy the shortcut URL.</li>
+    <li>In Shortcuts, create a shortcut named <b>NoteComplete Quick Menu</b>. Add <b>Get Contents of URL</b>, paste the URL, and set Method to <b>POST</b>.</li>
+    <li>On your iPad, open <b>Settings → Apple Pencil → Squeeze → Shortcut</b> and choose <b>NoteComplete Quick Menu</b>.</li>
+  </ol>
+  <p>Close this dialog and leave the notebook open in this tab while you use the shortcut.</p>
+  <label hidden>Shortcut URL <input id="pencilShortcutAddress" type="text" readonly autocomplete="off" spellcheck="false" /></label>
+  <p id="pencilShortcutResult" class="muted" aria-live="polite"></p>
+  <div class="ocr-actions">
+    <button id="pencilShortcutToggle" type="button" class="primary">Connect this tab</button>
+    <button id="pencilShortcutCopy" type="button" hidden>Copy URL</button>
+    <button id="pencilShortcutTemplate" type="button" title="Download a workflow source file to sign with Shortcuts on macOS" hidden>Download for Mac signing</button>
+    <button id="pencilShortcutClose" type="button">Done</button>
+  </div>
 </dialog>
 
 <dialog id="penSetupDialog" class="deck-dialog" aria-labelledby="penSetupTitle">
