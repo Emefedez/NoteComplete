@@ -2011,9 +2011,9 @@ async function renderPage(p, provided) {
     const pdfBgKey = result.pdf_background ? JSON.stringify([result.pdf_background, p.size]) : null;
     const pdfKey = result.pdf_background && JSON.stringify([result.pdf_background, p.size, displayWidth, rasterQual, globalThis.devicePixelRatio || 1, kind]);
     const sameBg = Boolean(result.pdf_background && p.pdfBgKey && p.pdfBgKey === pdfBgKey);
-    const previous = sameBg
+    const previous = result.pdf_background
       ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
-    let kept = pdfKey === p.pdfKey ? previous : null;
+    let kept = sameBg && pdfKey === p.pdfKey ? previous : null;
     const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
     const cached = result.pdf_background && !kept
       ? (backgrounds?.peekRaster(result.pdf_background, p.size, fullDisplayWidth * place.share, displayQuality, kind)
@@ -2092,11 +2092,6 @@ async function renderPage(p, provided) {
           p.pdfBgKey = pdfBgKey;
           p.rasterWidth = displayWidth;
           kept = cached;
-        } else if (!sameBg) {
-          for (const old of render.querySelectorAll(":scope > canvas.pdf-raster, :scope > img.pdf-raster")) {
-            old.remove();
-            backgrounds?.release(old.localName === "img" ? old.getAttribute("src") : old);
-          }
         }
       }
       if (result.tapes?.length) applyTapes({ ...p, view: result }, render);
@@ -2743,11 +2738,14 @@ function showEdit(op, args, result) {
     p.token++;
     if (bgDirty) {
       p.el.querySelector(":scope > .pdf-edit-layer")?.remove();
-      if (!(p.near || p.index === page)) p.view = null;
-      p.thumbnailReady = false;
-      updatePagePreview(p, true);
+      const keepLoaded = p.near || Math.abs(p.index - page) <= 1;
+      if (!keepLoaded) p.view = null;
+      if (newBackground || p.thumbnailReady || p.thumbUrl || keepLoaded) {
+        p.thumbnailReady = false;
+        updatePagePreview(p, true);
+      }
     }
-    if (!(p.near || p.index === page)) {
+    if (!(p.near || Math.abs(p.index - page) <= 1)) {
       if (p.render && gesture?.panel !== p) unmountPage(p);
       continue;
     }
@@ -5910,6 +5908,8 @@ async function patchItem(item, adjustment, crop = null) {
     }
     $("undo").disabled = !result.can_undo;
     $("redo").disabled = !result.can_redo;
+    p.edits = pageEdits(p) + 1;
+    updatePagePreview(p);
     status("Item updated. You can undo this change.");
     return result;
   } catch (e) {

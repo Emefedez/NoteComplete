@@ -1,4 +1,8 @@
-## What's new in 2.1.41
+## What's new in 2.1.42
+
+- **Fixed PDF Edit unloading page previews**:
+  - Kept the existing PDF background raster visible while `replacePdfText` renders the updated page background (preventing blank white flashes or permanently unloaded pages when moving extracted PDF content).
+  - Scoped undo/redo thumbnail refreshes to already-rendered or nearby pages instead of queueing every page in the document (which overflowed the 40-thumbnail LRU and evicted sidebar page previews), protected adjacent pages (`±1`) from being unmounted during edits, and refreshed the edited page's thumbnail after moving an item.
 
 - **On-demand iOS Signer / AltServer & Wi-Fi iPad detection**:
   - `ios-signer.js` now starts `netmuxd` **on demand** only when checking or refreshing an iPad (and automatically stops it after 45 s of inactivity or on app exit), rather than leaving `AltServer` or `netmuxd` running continuously in the background.
