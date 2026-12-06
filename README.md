@@ -8,6 +8,7 @@
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?style=flat-square&logo=apple&logoColor=white" alt="macOS">
   <img src="https://img.shields.io/badge/Android-APK%20%7C%20PWA-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android">
   <a href="https://emefedez.github.io/NoteComplete/"><img src="https://img.shields.io/badge/Web%20%2F%20iOS%20%2F%20iPadOS-Offline%20PWA-245dc4?style=flat-square&logo=safari&logoColor=white" alt="Web and iOS/iPadOS"></a>
+  <a href="https://github.com/Emefedez/NoteComplete-Companion"><img src="https://img.shields.io/badge/Companion-Android%20APK-087bff?style=flat-square&logo=android&logoColor=white" alt="NoteComplete Companion"></a>
 </p>
 
 <p align="center">
@@ -119,6 +120,7 @@ All AI features run through **your own AI subscription** on desktop (Claude Code
 
 - **Live sessions & Drawing Tablet:** Share notes live over local Wi-Fi or an encrypted Cloudflare link, or scan a QR code to turn any phone/tablet into a low-latency pen tablet.
 - **Cross-platform workspace:** Multi-tab/multi-window desktop app, first-run Setup wizard, custom themes, command palette (`Ctrl+K`), automatic updates, and an adaptive offline PWA for mobile/tablets.
+- **[NoteComplete Companion](https://github.com/Emefedez/NoteComplete-Companion) (Android APK):** Standalone Android Linux runtime & dark-mode KivyMD control panel (with sticky Foreground Service, autoplay, and in-app update checks) that unlocks **AI agents** (Claude Code, Codex, OpenCode, Gemini CLI), **Euro-Office**, **Code Runner**, and **R** on Android, iPad, and Web — over localhost, LAN, Wi-Fi Direct, Tailscale, or **Bluetooth pairing** without needing shared Wi-Fi. Desktop NoteComplete can also act as a bridge for mobile/iPad devices.
 
 ---
 
@@ -131,6 +133,7 @@ NoteComplete saves natively as **`.nfedit`** — a non-destructive archive ([spe
 ## Get it
 
 - **Installers:** [GitHub Releases](https://github.com/Emefedez/NoteComplete/releases) (Linux AppImage, macOS DMG/ZIP, Windows installer, Android APK · [build notes](docs/BUILDS.md))
+- **Android Companion (AI Agents, Euro-Office & Linux Bridge):** [NoteComplete Companion Releases](https://github.com/Emefedez/NoteComplete-Companion/releases/latest) ([repository](https://github.com/Emefedez/NoteComplete-Companion))
 - **Build from source:**
 
 ```sh
