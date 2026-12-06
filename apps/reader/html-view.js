@@ -9,6 +9,25 @@ function shim(seed, zoom = 1) {
   return `<script>(function(){var seed=${JSON.stringify(seed).replace(/</g, '\\u003c')},zoom=${Number(zoom) || 1};
 function z(){document.documentElement.style.zoom=zoom}z();
 addEventListener('message',function(e){if(e.source===parent&&e.data&&typeof e.data.noteCompleteZoom==='number'){zoom=e.data.noteCompleteZoom;z()}});
+addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();try{parent.postMessage({noteCompleteHtmlWheelZoom:e.deltaY},'*')}catch(err){}}},{passive:false});
+addEventListener('mousedown',function(e){if(e.button===3||e.button===4){e.preventDefault()}},true);
+addEventListener('mouseup',function(e){if(e.button===3||e.button===4){e.preventDefault();try{parent.postMessage({noteCompleteNavButton:e.button===3?'back':'forward'},'*')}catch(err){}}},true);
+addEventListener('auxclick',function(e){if(e.button===3||e.button===4){e.preventDefault()}},true);
+document.addEventListener('click',function(e){
+  var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+  if(!a)return;
+  var href=a.getAttribute('href')||'';
+  if(!href)return;
+  if(href.charAt(0)==='#'){
+    e.preventDefault();
+    var id=decodeURIComponent(href.slice(1));
+    var target=id?(document.getElementById(id)||document.getElementsByName(id)[0]):document.documentElement;
+    if(target&&target.scrollIntoView)target.scrollIntoView({behavior:'smooth',block:'start'});
+    return;
+  }
+  e.preventDefault();
+  try{parent.postMessage({noteCompleteHtmlLink:href},'*')}catch(err){}
+},true);
 function make(init,report){var d=Object.assign({},init);var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},
 setItem:function(k,v){d[String(k)]=String(v);report(d)},removeItem:function(k){delete d[k];report(d)},clear:function(){d={};report(d)},
 key:function(i){return Object.keys(d)[i]||null}};Object.defineProperty(s,'length',{get:function(){return Object.keys(d).length}});return s}
@@ -46,7 +65,7 @@ export function prepareHtml(source, seed = {}, dark = null, zoom = 1, tailwind =
   return tag + page;
 }
 
-export function htmlViewer({ root, frame, title, reload, clear, status, darkScript = null, tailwindScript = null, darkColors = () => ({}), onOwnDark = () => {}, editorHost = null, edit = null, onChange = () => {} }) {
+export function htmlViewer({ root, frame, title, reload, clear, status, darkScript = null, tailwindScript = null, darkColors = () => ({}), onOwnDark = () => {}, editorHost = null, edit = null, onChange = () => {}, onLink = null, onWheelZoom = null, onNavButton = null }) {
   let key = '', source = '', currentTitle = '', dark = false, darkInFrame = false, renders = 0, zoom = 1, editing = false, code = null;
   const read = () => {
     try {
@@ -83,6 +102,9 @@ export function htmlViewer({ root, frame, title, reload, clear, status, darkScri
     window.addEventListener('message', (event) => {
       if (root.hidden || event.source !== frame.contentWindow || !key) return;
       if (typeof event.data?.noteCompleteOwnDark === 'boolean') return onOwnDark(event.data.noteCompleteOwnDark);
+      if (typeof event.data?.noteCompleteHtmlLink === 'string') return onLink?.(event.data.noteCompleteHtmlLink);
+      if (typeof event.data?.noteCompleteHtmlWheelZoom === 'number') return onWheelZoom?.(event.data.noteCompleteHtmlWheelZoom);
+      if (event.data?.noteCompleteNavButton === 'back' || event.data?.noteCompleteNavButton === 'forward') return onNavButton?.(event.data.noteCompleteNavButton);
       const state = event.data?.noteCompleteHtmlState;
       if (!state || typeof state !== 'object') return;
       try {

@@ -2276,8 +2276,10 @@ function setPage(index, { scrolling = false } = {}) {
 function jump(index, box) {
   if (!doc || !Number.isInteger(index) || index < 0 || index >= doc.pages)
     return;
-  if (!home?.visible && index !== page)
+  if (!home?.visible && index !== page) {
     navHistory.record(currentStop(), { view: "doc", key: docMember?.key || noteEntryKey || find.fingerprint || "open", member: docMember, page: index });
+    syncHistoryNavButtons();
+  }
   cancelGesture();
   setPage(index);
   const viewport = $("viewport"), rect = panels[index].el.getBoundingClientRect();
@@ -6535,6 +6537,68 @@ const loadTailwind = () => (tailwindScript ||= fetch("vendor/tailwind/tailwind.j
   return r.text();
 }).catch((error) => { tailwindScript = null; status(error.message, true); throw error; }));
 let embeddedExam = null;
+function resolveRelativeLocalPath(baseFilePath, rawHref) {
+  const hashIdx = rawHref.indexOf("#");
+  const rawPath = hashIdx >= 0 ? rawHref.slice(0, hashIdx) : rawHref;
+  const fragment = hashIdx >= 0 ? rawHref.slice(hashIdx + 1) : "";
+  const pageMatch = /(?:^|&)page=(\d+)(?:&|$)/i.exec(fragment);
+  const pageNum = pageMatch ? Math.max(1, parseInt(pageMatch[1], 10)) : null;
+  let decodedPath = rawPath;
+  try { decodedPath = decodeURIComponent(rawPath); } catch {}
+  if (!decodedPath) return { path: "", pageNum, fragment };
+  const sep = baseFilePath.includes("\\") && !baseFilePath.includes("/") ? "\\" : "/";
+  const parts = baseFilePath.replace(/\\/g, "/").split("/");
+  parts.pop(); // drop current filename
+  for (const seg of decodedPath.replace(/\\/g, "/").split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (parts.length > 1) parts.pop();
+    } else {
+      parts.push(seg);
+    }
+  }
+  const joined = parts.join("/");
+  return { path: sep === "\\" ? joined.replace(/\//g, "\\") : joined, pageNum, fragment };
+}
+async function openHtmlRelativeLink(rawHref) {
+  const href = String(rawHref || "").trim();
+  if (!href) return;
+  if (/^(https?:|mailto:)/i.test(href)) {
+    window.open(href, "_blank", "noopener");
+    return;
+  }
+  const basePath = notePath || (docMember?.source === "local" ? docMember.path : "");
+  if (!basePath || !window.notecompleteFiles?.readLocalNote) {
+    status("Open this HTML file from disk in NoteComplete Desktop to follow local file links.", true);
+    return;
+  }
+  const { path: targetPath, pageNum } = resolveRelativeLocalPath(basePath, href);
+  if (!targetPath) return;
+  try {
+    const res = await window.notecompleteFiles.readLocalNote(targetPath);
+    if (!res) {
+      status(`Linked file not found: ${targetPath}`, true);
+      return;
+    }
+    const targetMember = localMember(res.path, res.name);
+    const targetPage = pageNum ? pageNum - 1 : 0;
+    navHistory.record(currentStop(), { view: "doc", key: targetMember.key, member: targetMember, page: targetPage });
+    const file = new File([res.bytes], res.name);
+    if (await openMediaFile(file, { path: res.path })) { syncHistoryNavButtons(); return; }
+    if (busy()) return;
+    if (await openArchiveFile(file, { path: res.path })) { syncHistoryNavButtons(); return; }
+    if (!canReplace()) return;
+    await load(file);
+    await openedLocal(res.path, res.name, file);
+    if (doc && pageNum && targetPage >= 0 && targetPage < doc.pages) {
+      navHistory.navigating = true;
+      try { jump(targetPage); } finally { navHistory.navigating = false; }
+    }
+    syncHistoryNavButtons();
+  } catch (error) {
+    status(error.message || "Could not open linked file.", true);
+  }
+}
 const htmlView = htmlViewer({
   root: $("htmlView"),
   frame: $("htmlFrame"),
@@ -6543,6 +6607,15 @@ const htmlView = htmlViewer({
   clear: $("htmlClear"),
   status,
   editorHost: $("htmlEditor"), edit: $("htmlEdit"),
+  onLink: openHtmlRelativeLink,
+  onWheelZoom: (deltaY) => {
+    const btn = deltaY < 0 ? $("htmlZoomIn") : $("htmlZoomOut");
+    btn?.click();
+  },
+  onNavButton: (dir) => {
+    navigateHistory(dir === "back" ? -1 : 1, $("htmlView"));
+    syncHistoryNavButtons();
+  },
   onChange: () => {
     dirty = changed = true;
     $("htmlSave").hidden = false;
@@ -7557,15 +7630,20 @@ function navigateHistory(direction, target = null) {
   const stop = direction < 0 ? navHistory.back(currentStop()) : navHistory.forward(currentStop());
   if (stop) {
     navHistory.navigating = true;
+    let pendingAsync = false;
     try {
       if (stop.view === "home") {
         showHome();
       } else if (stop.view === "doc") {
         const activeKey = docMember?.key || noteEntryKey || find.fingerprint || sideFp || "open";
         if (stop.member && stop.key && stop.key !== activeKey && (!doc && !sideView() || stop.member.key !== docMember?.key)) {
+          pendingAsync = true;
           openMember(stop.member).then(() => {
             if (doc && Number.isInteger(stop.page)) jump(stop.page);
-          }).catch((e) => status(e.message, true));
+          }).catch((e) => status(e.message, true)).finally(() => {
+            navHistory.navigating = false;
+            syncHistoryNavButtons();
+          });
         } else if (doc || sideView()) {
           showDocument();
           if (doc && Number.isInteger(stop.page) && stop.page !== page) jump(stop.page);
@@ -7573,13 +7651,32 @@ function navigateHistory(direction, target = null) {
         }
       }
     } finally {
-      navHistory.navigating = false;
+      if (!pendingAsync) {
+        navHistory.navigating = false;
+        syncHistoryNavButtons();
+      }
     }
     return true;
   }
-  if (direction < 0 && !home.visible && (doc || sideView())) return showHome(), true;
-  if (direction > 0 && home.visible && (doc || sideView())) return showDocument(), true;
+  if (direction < 0 && !home.visible && (doc || sideView())) return showHome(), syncHistoryNavButtons(), true;
+  if (direction > 0 && home.visible && (doc || sideView())) return showDocument(), syncHistoryNavButtons(), true;
   return false;
+}
+function syncHistoryNavButtons() {
+  const canBack = Boolean(navHistory.canBack || (!home?.visible && (doc || sideView())));
+  const canForward = Boolean(navHistory.canForward || (home?.visible && (doc || sideView())));
+  for (const id of ["htmlBack", "navBack", "textBack"]) {
+    const el = $(id);
+    if (el) el.disabled = !canBack;
+  }
+  for (const id of ["htmlForward", "navForward", "textForward"]) {
+    const el = $(id);
+    if (el) el.disabled = !canForward;
+  }
+}
+for (const [id, dir] of [["htmlBack", -1], ["htmlForward", 1], ["navBack", -1], ["navForward", 1], ["textBack", -1], ["textForward", 1]]) {
+  const el = $(id);
+  if (el) el.onclick = () => { navigateHistory(dir, el); syncHistoryNavButtons(); };
 }
 for (const type of ["mousedown", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
@@ -7587,7 +7684,7 @@ for (const type of ["mousedown", "mouseup", "auxclick"]) {
     if (!dir) return;
     e.preventDefault();
     e.stopPropagation();
-    if (type === "mouseup") navigateHistory(dir, e.target);
+    if (type === "mouseup") { navigateHistory(dir, e.target); syncHistoryNavButtons(); }
   }, true);
 }
 $("driveOpen").onclick = () => {
@@ -7616,6 +7713,7 @@ if ($("webdavOpen")) $("webdavOpen").onclick = () => {
 };
 function documentControls() {
   const open = !!doc;
+  syncHistoryNavButtons();
   $("findOpen").disabled = !open && !textView.hasDocument;
   if ($("textIntoNote")) $("textIntoNote").hidden = !(textView.hasDocument && textView.diagram);
   if ($("textOpenRStudio")) $("textOpenRStudio").hidden = !(textView.hasDocument && isRScriptName(docMember?.name || textView.key || textView.name));
