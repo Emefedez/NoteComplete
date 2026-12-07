@@ -4580,6 +4580,20 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
           ? "Stop AltServer"
           : "Start AltServer (AltStore sync)";
       }
+      if ($("iosSignerTogglePortal")) {
+        $("iosSignerTogglePortal").textContent = st.portalRunning
+          ? "Stop iPad Web Portal"
+          : "Start iPad Web Portal";
+      }
+      if ($("iosSignerPortalInfo")) {
+        if (st.portalRunning && st.portalUrl) {
+          $("iosSignerPortalInfo").hidden = false;
+          $("iosSignerPortalInfo").textContent = `iPad Web Portal live: open ${st.portalUrl} in Safari on your iPad (1-tap SideStore/AltStore install + direct .ipa download).`;
+        } else {
+          $("iosSignerPortalInfo").hidden = true;
+          $("iosSignerPortalInfo").textContent = "";
+        }
+      }
       const saved = st.savedCredentials;
       if (saved?.saved) {
         if ($("iosSignerAppleId") && !$("iosSignerAppleId").value) $("iosSignerAppleId").value = saved.appleId || "";
@@ -4606,6 +4620,9 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       if (lastSignerStatus?.altServerRunning && window.notecompleteIosSigner?.stopAltServer) {
         window.notecompleteIosSigner.stopAltServer().catch(() => {});
       }
+      if (lastSignerStatus?.portalRunning && window.notecompleteIosSigner?.stopWebPortal) {
+        window.notecompleteIosSigner.stopWebPortal().catch(() => {});
+      }
     };
     signerDialog.addEventListener("close", cleanupOnClose);
     signerBtn.onclick = () => {
@@ -4622,20 +4639,48 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         const appleId = $("iosSignerAppleId")?.value?.trim() || "";
         const password = $("iosSignerPassword")?.value || "";
         if (!appleId || !password) {
-          $("iosSignerResult").textContent = "Enter both your Apple ID and password first, then click Save login.";
+          $("iosSignerResult").textContent = "Enter both your Apple ID and password first, then click Save & Sign In.";
           (!appleId ? $("iosSignerAppleId") : $("iosSignerPassword"))?.focus();
           return;
         }
+        $("iosSignerResult").textContent = "Saving login securely and signing in with Apple (plumesign)…";
         try {
-          const res = await window.notecompleteIosSigner?.saveCredentials?.(appleId, password);
+          const api = window.notecompleteIosSigner;
+          const res = api?.loginAppleAccount
+            ? await api.loginAppleAccount(appleId, password)
+            : await api?.saveCredentials?.(appleId, password);
+          if (res?.needsTwoFactor) {
+            if ($("iosSignerTwoFactorRow")) $("iosSignerTwoFactorRow").hidden = false;
+            $("iosSignerTwoFactorCode")?.focus();
+            $("iosSignerResult").textContent = res.message || "Enter the 6-digit Apple 2FA code.";
+            return;
+          }
           if (res?.ok) {
             if ($("iosSignerPassword")) $("iosSignerPassword").value = "";
             if ($("iosSignerRemember")) $("iosSignerRemember").checked = true;
           }
-          $("iosSignerResult").textContent = res?.message || (res?.ok ? "Apple ID login saved securely in OS keychain." : "Could not save login.");
+          $("iosSignerResult").textContent = res?.message || (res?.ok ? "Apple ID login saved securely." : "Could not save login.");
           renderIosSignerStatus();
         } catch (err) {
           $("iosSignerResult").textContent = err?.message || "Could not save login.";
+        }
+      };
+    }
+    if ($("iosSignerTogglePortal")) {
+      $("iosSignerTogglePortal").onclick = async () => {
+        const api = window.notecompleteIosSigner;
+        if (!api?.startWebPortal || !api?.stopWebPortal) return;
+        const running = Boolean(lastSignerStatus?.portalRunning);
+        $("iosSignerResult").textContent = running ? "Stopping iPad Web Portal…" : "Starting local iPad Web Portal…";
+        try {
+          const res = running ? await api.stopWebPortal() : await api.startWebPortal();
+          if (res?.url) {
+            navigator.clipboard?.writeText?.(res.url).catch(() => {});
+          }
+          $("iosSignerResult").textContent = res?.message || (res?.running ? `Portal live at ${res.url}` : "Portal stopped.");
+          await renderIosSignerStatus();
+        } catch (err) {
+          $("iosSignerResult").textContent = err?.message || "Could not toggle iPad Web Portal.";
         }
       };
     }

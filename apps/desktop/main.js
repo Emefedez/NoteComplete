@@ -959,13 +959,16 @@ app.whenReady().then(async () => {
   ipcMain.handle('ios-signer:fetch-ipa', guarded(() => iosSigner.fetchLatestIpa()));
   ipcMain.handle('ios-signer:refresh', guarded((_event, udid, opts = {}) => iosSigner.refreshDevice(String(udid || ''), opts && typeof opts === 'object' ? opts : {})));
   ipcMain.handle('ios-signer:two-factor', guarded((_event, code) => iosSigner.submitTwoFactor(String(code || ''))));
+  ipcMain.handle('ios-signer:login', guarded((_event, appleId, password) => iosSigner.loginAppleAccount(String(appleId || ''), String(password || ''))));
   ipcMain.handle('ios-signer:save-creds', guarded(async (_event, appleId, password) => {
     const saved = await iosSigner.saveCredentials(String(appleId || ''), String(password || ''));
     return saved
-      ? { ok: true, message: 'Apple ID login saved securely in OS keychain.' }
-      : { ok: false, message: 'Could not save login (enter both Apple ID and password, and ensure OS keychain encryption is available).' };
+      ? { ok: true, message: 'Apple ID login saved securely.' }
+      : { ok: false, message: 'Enter both Apple ID and password to save.' };
   }));
   ipcMain.handle('ios-signer:clear-creds', guarded(() => iosSigner.clearSavedCredentials()));
+  ipcMain.handle('ios-signer:portal-start', guarded(() => iosSigner.startWebPortal()));
+  ipcMain.handle('ios-signer:portal-stop', guarded(() => iosSigner.stopWebPortal()));
   ipcMain.handle('ios-signer:altserver-start', guarded(() => iosSigner.startAltServer()));
   ipcMain.handle('ios-signer:altserver-stop', guarded(() => iosSigner.stopAltServer()));
   app.on('will-quit', () => { try { iosSigner.stopAltServer(); } catch {} });

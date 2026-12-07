@@ -359,8 +359,11 @@ contextBridge.exposeInMainWorld('notecompleteIosSigner', {
   fetchLatestIpa: () => ipcRenderer.invoke('ios-signer:fetch-ipa'),
   refreshDevice: (udid = '', opts = {}) => ipcRenderer.invoke('ios-signer:refresh', String(udid || ''), opts && typeof opts === 'object' ? opts : {}),
   submitTwoFactor: (code = '') => ipcRenderer.invoke('ios-signer:two-factor', String(code || '')),
+  loginAppleAccount: (appleId = '', password = '') => ipcRenderer.invoke('ios-signer:login', String(appleId || ''), String(password || '')),
   saveCredentials: (appleId = '', password = '') => ipcRenderer.invoke('ios-signer:save-creds', String(appleId || ''), String(password || '')),
   clearSavedCredentials: () => ipcRenderer.invoke('ios-signer:clear-creds'),
+  startWebPortal: () => ipcRenderer.invoke('ios-signer:portal-start'),
+  stopWebPortal: () => ipcRenderer.invoke('ios-signer:portal-stop'),
   startAltServer: () => ipcRenderer.invoke('ios-signer:altserver-start'),
   stopAltServer: () => ipcRenderer.invoke('ios-signer:altserver-stop'),
 });

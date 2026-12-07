@@ -118,11 +118,12 @@ download_latest_asset() {
   fi
 }
 
-echo "[2/4] Downloading AltServer-Linux, anisette-v3-server, and netmuxd (${ARCH})..."
+echo "[2/4] Downloading plumesign (Impactor CLI), netmuxd, and optional AltServer (${ARCH})..."
+download_latest_asset "khcrysalis/PlumeImpactor" "plumesign-linux-${ALT_ARCH}$" "${BIN_DIR}/plumesign" "plumesign" || true
+download_latest_asset "jkcoxson/netmuxd" "netmuxd-${NET_ARCH}-unknown-linux-gnu\.tar\.gz$|${NET_ARCH}-linux-netmuxd$" "${BIN_DIR}/netmuxd" "netmuxd" || true
 download_latest_asset "NyaMisty/AltServer-Linux" "AltServer-${ALT_ARCH}$" "${BIN_DIR}/AltServer" || true
 ln -sf "${BIN_DIR}/AltServer" "${BIN_DIR}/altserver" 2>/dev/null || true
 download_latest_asset "Dadoum/Provision" "anisette[-_]server-${ANI_ARCH}$" "${BIN_DIR}/anisette-v3-server" "anisette-v3-server" || true
-download_latest_asset "jkcoxson/netmuxd" "netmuxd-${NET_ARCH}-unknown-linux-gnu\.tar\.gz$|${NET_ARCH}-linux-netmuxd$" "${BIN_DIR}/netmuxd" "netmuxd" || true
 
 ANISETTE_URL="https://ani.846969.xyz"
 if [ -x "${BIN_DIR}/anisette-v3-server" ]; then

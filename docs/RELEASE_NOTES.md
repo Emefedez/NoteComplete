@@ -1,4 +1,9 @@
-## What's new in 2.1.47
+## What's new in 2.1.48
+
+- **Modern Linux/Cross-Platform iOS Signer (`plumesign`) + On-Demand Local iPad Web Portal**:
+  - Replaced legacy 2022 `AltServer-Linux` as the primary signer with **`plumesign`** (Impactor CLI v2.7.3 — native ARM64/x64 Rust binary with modern Apple GSA + Anisette v3 and built-in Apple Developer session login), eliminating Apple's HTTP 503 auth rejections.
+  - **Save & Sign In** in **Help → iOS Signer / AltServer…** now signs into `plumesign` (with interactive 6-digit 2FA support) and encrypts credentials with OS keychain or AES-256-GCM vault fallback.
+  - Added an on-demand **Start iPad Web Portal** button serving a local LAN Safari portal with 1-tap SideStore (`sidestore://`), 1-tap AltStore (`altstore://`), direct `.ipa` download, and Web App links — automatically stopping when closed.
 
 - **AES-256-GCM encrypted vault fallback for iOS Signer saved login**:
   - When Electron's OS keychain (`safeStorage`) is unavailable (e.g. Hyprland/Omarchy Linux without `gnome-keyring-daemon`), **Save login** now encrypts credentials locally with AES-256-GCM and a per-user `0600` vault key instead of failing.

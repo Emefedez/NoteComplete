@@ -2,7 +2,8 @@ import { execFile as nodeExecFile, spawn as nodeSpawn } from 'node:child_process
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, unlinkSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import http from 'node:http';
+import { homedir, networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -19,6 +20,7 @@ export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const REFRESH_THRESHOLD_MS = 5 * 24 * 60 * 60 * 1000; // > 5 days since last sign (within 48h of 7-day expiry)
 
 export const IOS_SIGNER_TOOLS = [
+  'plumesign',
   'idevice_id',
   'ideviceinfo',
   'altserver',
@@ -210,9 +212,117 @@ export function createIosSigner({
   let onDemandMuxTimer = null;
   let onDemandMuxSock = '';
   let onDemandAltProc = null;
+  let portalServer = null;
+  let portalUrl = '';
   let altServerLog = [];
   let activeAnisetteUrl = '';
   let pendingTwoFactor = null;
+
+  function getLanIp() {
+    const nets = networkInterfaces();
+    for (const entries of Object.values(nets)) {
+      for (const info of entries || []) {
+        if (info.family === 'IPv4' && !info.internal) return info.address;
+      }
+    }
+    return '127.0.0.1';
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function portalHtml({ version, hasIpa, lanUrl }) {
+    const sourceUrl = ALTSTORE_SOURCE_URL;
+    const encodedSource = encodeURIComponent(sourceUrl);
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NoteComplete iPad Portal</title>
+<style>
+  :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  body { margin: 0; padding: 24px 16px; background: #0f1117; color: #f3f5f8; display: flex; justify-content: center; }
+  .card { width: min(520px, 100%); background: #181c24; border: 1px solid #2b3240; border-radius: 16px; padding: 22px; display: grid; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 0; color: #a7b0be; font-size: 14px; line-height: 1.5; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border-radius: 10px; font-weight: 600; font-size: 15px; text-decoration: none; border: 1px solid #30394a; background: #222836; color: #f3f5f8; }
+  .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .btn:active { opacity: 0.85; }
+  .meta { font-size: 12px; color: #8c96a6; word-break: break-all; }
+  code { background: #10141c; padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>NoteComplete iPad Portal</h1>
+    <p>Install or update NoteComplete (${escapeHtml(version || 'latest')}) on your iPad over local Wi-Fi.</p>
+    <a class="btn primary" href="sidestore://source?url=${encodedSource}">Add to SideStore (1-Tap)</a>
+    <a class="btn" href="altstore://source?url=${encodedSource}">Add to AltStore (1-Tap)</a>
+    ${hasIpa ? `<a class="btn" href="/notecomplete.ipa">Download NoteComplete .ipa (${escapeHtml(version || 'latest')})</a>` : ''}
+    <a class="btn" href="https://emefedez.github.io/NoteComplete/">Open NoteComplete Web App</a>
+    <p class="meta">Source URL: <code>${escapeHtml(sourceUrl)}</code><br/>Portal: <code>${escapeHtml(lanUrl)}</code></p>
+  </main>
+</body>
+</html>`;
+  }
+
+  async function startWebPortal() {
+    if (portalServer && portalUrl) {
+      return { ok: true, running: true, url: portalUrl, message: `iPad Web Portal running at ${portalUrl}` };
+    }
+    const server = http.createServer(async (req, res) => {
+      try {
+        const reqPath = (req.url || '/').split('?')[0];
+        const cachedIpa = await getCachedIpa();
+        if (reqPath === '/notecomplete.ipa' && cachedIpa?.path && existsSync(cachedIpa.path)) {
+          const bytes = await readFile(cachedIpa.path);
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream',
+            'Content-Disposition': `attachment; filename="${cachedIpa.fileName}"`,
+            'Content-Length': bytes.length,
+          });
+          res.end(bytes);
+          return;
+        }
+        if (reqPath === '/altstore-source.json') {
+          res.writeHead(302, { Location: ALTSTORE_SOURCE_URL });
+          res.end();
+          return;
+        }
+        const html = portalHtml({
+          version: cachedIpa?.version || 'latest',
+          hasIpa: Boolean(cachedIpa?.path && existsSync(cachedIpa.path)),
+          lanUrl: portalUrl,
+        });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(err?.message || 'Portal error');
+      }
+    });
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '0.0.0.0', resolve);
+    });
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    portalServer = server;
+    portalUrl = `http://${getLanIp()}:${port}`;
+    process.once('exit', stopWebPortal);
+    return { ok: true, running: true, url: portalUrl, message: `Open ${portalUrl} on your iPad Safari.` };
+  }
+
+  function stopWebPortal() {
+    if (portalServer) {
+      try { portalServer.close(); } catch {}
+      portalServer = null;
+    }
+    portalUrl = '';
+    return { ok: true, running: false, url: '', message: 'iPad Web Portal stopped.' };
+  }
 
   function appendAltLog(chunk) {
     const lines = String(chunk || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -232,6 +342,7 @@ export function createIosSigner({
       }
       onDemandAltProc = null;
     }
+    stopWebPortal();
     stopOnDemandNetmuxd();
     return { ok: true, running: false, message: 'AltServer stopped.' };
   }
@@ -528,6 +639,8 @@ export function createIosSigner({
       signingHistory,
       needsRefresh,
       altServerRunning: Boolean(onDemandAltProc),
+      portalRunning: Boolean(portalServer),
+      portalUrl: portalUrl || null,
       anisetteUrl: activeAnisetteUrl || null,
       altServerLog: altServerLog.slice(-6),
       savedCredentials: savedCreds,
@@ -608,14 +721,14 @@ export function createIosSigner({
     }
   }
 
-  function runInteractiveAltServer(altBin, args, env, targetUdid, cachedIpa) {
+  function runInteractiveProcess(bin, args, env, { onSuccess, label = 'Signer' } = {}) {
     return new Promise((resolve) => {
       if (pendingTwoFactor) {
         try { pendingTwoFactor.child.kill('SIGTERM'); } catch {}
         clearTimeout(pendingTwoFactor.timer);
         pendingTwoFactor = null;
       }
-      const child = nodeSpawn(altBin, args, { stdio: ['pipe', 'pipe', 'pipe'], env });
+      const child = nodeSpawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], env });
       let out = '';
       let err = '';
       let settled = false;
@@ -634,14 +747,16 @@ export function createIosSigner({
         try { child.kill('SIGTERM'); } catch {}
         finish({
           ok: false,
-          udid: targetUdid,
-          message: (err || out).trim() || 'AltServer timed out after 120s.',
+          message: (err || out).trim() || `${label} timed out after 120s.`,
         });
       }, 120_000);
 
-      const checkTwoFactor = (text) => {
+      const checkPrompts = (text) => {
+        if (/press any key to continue/i.test(text)) {
+          try { child.stdin.write('\n'); } catch {}
+        }
         if (settled) return;
-        if (/2fa|two[- ]factor|verification code|enter.*code|authentication code/i.test(text)) {
+        if (/2fa|two[- ]factor|verification code|enter.*code|authentication code|sms code/i.test(text)) {
           const timer = setTimeout(() => {
             if (pendingTwoFactor?.child === child) {
               try { child.kill('SIGTERM'); } catch {}
@@ -658,7 +773,7 @@ export function createIosSigner({
                 try {
                   child.stdin.write(`${String(code).trim()}\n`);
                 } catch (e) {
-                  res2({ ok: false, message: e?.message || 'Failed to send 2FA code to AltServer.' });
+                  res2({ ok: false, message: e?.message || `Failed to send 2FA code to ${label}.` });
                 }
               });
             },
@@ -667,53 +782,76 @@ export function createIosSigner({
           resolve({
             ok: false,
             needsTwoFactor: true,
-            udid: targetUdid,
             message: 'Apple requested a 6-digit Two-Factor Authentication code. Check your iPad/iPhone and enter it below.',
           });
         }
       };
 
       child.stdout?.on('data', (chunk) => {
-        const s = String(chunk);
-        out += s;
-        checkTwoFactor(out + '\n' + err);
+        out += String(chunk);
+        checkPrompts(out + '\n' + err);
       });
       child.stderr?.on('data', (chunk) => {
-        const s = String(chunk);
-        err += s;
-        checkTwoFactor(out + '\n' + err);
+        err += String(chunk);
+        checkPrompts(out + '\n' + err);
       });
       child.on('error', (e) => {
         clearTimeout(timeout);
         if (pendingTwoFactor?.child === child) { clearTimeout(pendingTwoFactor.timer); pendingTwoFactor = null; }
-        finish({ ok: false, udid: targetUdid, message: e?.message || String(e) });
+        finish({ ok: false, message: e?.message || String(e) });
       });
       child.on('close', async (code) => {
         clearTimeout(timeout);
         if (pendingTwoFactor?.child === child) { clearTimeout(pendingTwoFactor.timer); pendingTwoFactor = null; }
         if (code === 0) {
-          const record = await recordSign(targetUdid, cachedIpa.version);
-          finish({
-            ok: true,
-            udid: targetUdid,
-            version: cachedIpa.version,
-            signedAt: record.signedAt,
-            expiresAt: record.expiresAt,
-            message: `Installed / refreshed NoteComplete (${cachedIpa.version}) on device ${targetUdid}.`,
-            stdout: out.trim(),
-            stderr: err.trim(),
-          });
+          finish(await onSuccess({ stdout: out.trim(), stderr: err.trim() }));
         } else {
-          const detail = (err || out).trim().split(/\r?\n/).slice(-4).join(' · ');
+          const detail = (err || out).trim().split(/\r?\n/).filter((l) => !/press any key/i.test(l)).slice(-4).join(' · ');
           finish({
             ok: false,
-            udid: targetUdid,
-            message: detail || `AltServer exited with code ${code}.`,
+            message: detail || `${label} exited with code ${code}.`,
             installHint: 'Check that your iPad is unlocked, trusted, and your Apple ID / password is valid.',
           });
         }
       });
     });
+  }
+
+  async function plumesignHasAccount(plumeBin) {
+    try {
+      const { stdout, stderr } = await runExec(plumeBin, ['account', 'list'], { timeout: 10_000 });
+      const combined = `${stdout}\n${stderr}`;
+      return Boolean(combined.trim()) && !/no accounts found/i.test(combined);
+    } catch {
+      return false;
+    }
+  }
+
+  async function loginAppleAccount(appleId, password) {
+    const tools = await detectTools();
+    const plumeBin = tools.plumesign?.installed ? (tools.plumesign.path || 'plumesign') : null;
+    const cleanId = String(appleId || '').trim();
+    const cleanPw = String(password || '');
+    if (!cleanId || !cleanPw) {
+      return { ok: false, message: 'Enter both your Apple ID and password.' };
+    }
+    await saveCredentials(cleanId, cleanPw).catch(() => {});
+    if (!plumeBin) {
+      return { ok: true, message: 'Apple ID login saved securely (encrypted local vault).' };
+    }
+    const env = buildToolEnv(platform, { TZ: 'UTC' });
+    return await runInteractiveProcess(
+      plumeBin,
+      ['account', 'login', '-u', cleanId, '-p', cleanPw],
+      env,
+      {
+        label: 'plumesign',
+        onSuccess: async () => ({
+          ok: true,
+          message: `Signed in to Apple Developer account (${cleanId}) via plumesign & saved securely.`,
+        }),
+      },
+    );
   }
 
   async function submitTwoFactor(code) {
@@ -730,15 +868,16 @@ export function createIosSigner({
   async function refreshDevice(udid = '', { appleId = '', password = '', remember = false, useSaved = false } = {}) {
     try {
       const tools = await detectTools();
+      const plumeBin = tools.plumesign?.installed ? (tools.plumesign.path || 'plumesign') : null;
       const altBin = tools.altserver?.installed
         ? (tools.altserver.path || 'altserver')
         : (tools.AltServer?.installed ? (tools.AltServer.path || 'AltServer') : null);
 
-      if (!altBin) {
+      if (!plumeBin && !altBin) {
         return {
           ok: false,
-          message: 'AltServer CLI was not found on this computer.',
-          installHint: `Install AltServer / altserver-linux (or use SideStore on iPad with ${ALTSTORE_SOURCE_URL}) to refresh NoteComplete every 7 days for free.`,
+          message: 'No iOS signer CLI (plumesign or AltServer) was found on this computer.',
+          installHint: `Run the Linux setup script to install plumesign (Impactor CLI), or use SideStore on iPad with ${ALTSTORE_SOURCE_URL}.`,
         };
       }
 
@@ -764,6 +903,62 @@ export function createIosSigner({
         };
       }
 
+      // Preferred modern signer: plumesign (Impactor CLI with modern Apple GSA + Anisette v3)
+      if (plumeBin && typeof execFile !== 'function') {
+        await ensureOnDemandNetmuxd(tools);
+        const alreadyLoggedIn = await plumesignHasAccount(plumeBin);
+        let finalAppleId = String(appleId || '').trim();
+        let finalPassword = String(password || '');
+        if (!alreadyLoggedIn && (!finalAppleId || !finalPassword) && (useSaved || !finalPassword)) {
+          const saved = await readSavedPassword();
+          if (saved && (!finalAppleId || finalAppleId === saved.appleId)) {
+            finalAppleId = saved.appleId;
+            finalPassword = saved.password;
+          }
+        }
+        if (!alreadyLoggedIn) {
+          if (!finalAppleId || !finalPassword) {
+            return {
+              ok: false,
+              needsCredentials: true,
+              udid: targetUdid,
+              ipaPath: cachedIpa.path,
+              message: 'Sign in with your Apple ID first (enter Apple ID + password and click Save & Sign In).',
+            };
+          }
+          if (remember) await saveCredentials(finalAppleId, finalPassword).catch(() => {});
+          const loginRes = await runInteractiveProcess(
+            plumeBin,
+            ['account', 'login', '-u', finalAppleId, '-p', finalPassword],
+            buildToolEnv(platform, { TZ: 'UTC' }),
+            { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
+          );
+          if (!loginRes?.ok) return loginRes;
+        }
+        return await runInteractiveProcess(
+          plumeBin,
+          ['sign', '--package', cachedIpa.path, '--apple-id', '--register-and-install', '--udid', targetUdid],
+          buildToolEnv(platform, { TZ: 'UTC' }),
+          {
+            label: 'plumesign',
+            onSuccess: async ({ stdout, stderr }) => {
+              const record = await recordSign(targetUdid, cachedIpa.version);
+              return {
+                ok: true,
+                udid: targetUdid,
+                version: cachedIpa.version,
+                signedAt: record.signedAt,
+                expiresAt: record.expiresAt,
+                message: `Signed and installed NoteComplete (${cachedIpa.version}) on device ${targetUdid} via plumesign.`,
+                stdout,
+                stderr,
+              };
+            },
+          },
+        );
+      }
+
+      // Fallback legacy signer: AltServer CLI
       let finalAppleId = String(appleId || '').trim();
       let finalPassword = String(password || '');
       if ((!finalAppleId || !finalPassword) && (useSaved || !finalPassword)) {
@@ -792,7 +987,7 @@ export function createIosSigner({
       await ensureOnDemandNetmuxd(tools);
       const anisette = await resolveAnisetteServer(tools);
       activeAnisetteUrl = anisette;
-      const altEnv = { ALTSERVER_ANISETTE_SERVER: anisette };
+      const altEnv = { ALTSERVER_ANISETTE_SERVER: anisette, TZ: 'UTC' };
       const altArgs = [
         '-u', targetUdid,
         '-a', finalAppleId,
@@ -815,7 +1010,27 @@ export function createIosSigner({
         };
       }
 
-      return await runInteractiveAltServer(altBin, altArgs, buildToolEnv(platform, altEnv), targetUdid, cachedIpa);
+      return await runInteractiveProcess(
+        altBin,
+        altArgs,
+        buildToolEnv(platform, altEnv),
+        {
+          label: 'AltServer',
+          onSuccess: async ({ stdout, stderr }) => {
+            const record = await recordSign(targetUdid, cachedIpa.version);
+            return {
+              ok: true,
+              udid: targetUdid,
+              version: cachedIpa.version,
+              signedAt: record.signedAt,
+              expiresAt: record.expiresAt,
+              message: `Installed / refreshed NoteComplete (${cachedIpa.version}) on device ${targetUdid}.`,
+              stdout,
+              stderr,
+            };
+          },
+        },
+      );
     } catch (err) {
       return {
         ok: false,
@@ -833,10 +1048,13 @@ export function createIosSigner({
     fetchLatestIpa,
     recordSign,
     refreshDevice,
+    loginAppleAccount,
     submitTwoFactor,
     getSavedCredentials,
     saveCredentials,
     clearSavedCredentials,
+    startWebPortal,
+    stopWebPortal,
     startAltServer,
     stopAltServer,
     stopOnDemandNetmuxd,
