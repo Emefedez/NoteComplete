@@ -124,17 +124,18 @@ export function buildPaperPdf({ sizes = [], template = 'blank', color = '#ffffff
     }
     ops.push('S');
   } else if (tpl === 'staff') {
-    // Musical staves (pentagramas): 5 evenly spaced lines per staff with clean side margins
-    const lineGap = 6.2; // ~2.2 mm between staff lines
-    const staffHeight = lineGap * 4;
-    const staffGap = 34; // space between consecutive staves
+    // Standard 12-stave A4 handwritten manuscript paper (pentagramas):
+    // 3.0 mm (~8.5 pt) per staff space -> 12 mm (~34 pt) staff height, ~10 mm (~28 pt) inter-staff gap
+    const lineGap = 8.5; // 3.0 mm between staff lines
+    const staffHeight = lineGap * 4; // 34 pt (~12 mm)
+    const staffGap = 28; // ~9.9 mm between staves (room for ledger lines without wasted space)
     const staffPitch = staffHeight + staffGap;
-    const marginX = Math.min(36, wPt * 0.07);
-    const topMargin = 54;
-    const bottomMargin = 32;
+    const marginX = Math.min(34, wPt * 0.06);
+    const topMargin = 48;
+    const bottomMargin = 34;
     const x1 = marginX;
     const x2 = wPt - marginX;
-    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 0.65 w`);
+    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 0.75 w`);
     for (let topY = hPt - topMargin; topY - staffHeight >= bottomMargin; topY -= staffPitch) {
       for (let i = 0; i < 5; i++) {
         const y = topY - i * lineGap;

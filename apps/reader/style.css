@@ -3286,14 +3286,14 @@ dialog.new-doc-dialog {
 .nd-paper-thumb[data-template="staff"] {
   background-image: linear-gradient(
     to bottom,
-    var(--nd-paper-line) 0 1px, transparent 1px 4px,
-    var(--nd-paper-line) 4px 5px, transparent 5px 8px,
-    var(--nd-paper-line) 8px 9px, transparent 9px 12px,
-    var(--nd-paper-line) 12px 13px, transparent 13px 16px,
-    var(--nd-paper-line) 16px 17px, transparent 17px 30px
+    var(--nd-paper-line) 0 1px, transparent 1px 4.5px,
+    var(--nd-paper-line) 4.5px 5.5px, transparent 5.5px 9px,
+    var(--nd-paper-line) 9px 10px, transparent 10px 13.5px,
+    var(--nd-paper-line) 13.5px 14.5px, transparent 14.5px 18px,
+    var(--nd-paper-line) 18px 19px, transparent 19px 30px
   );
-  background-size: calc(100% - 14px) 30px;
-  background-position: 7px 11px;
+  background-size: calc(100% - 12px) 30px;
+  background-position: 6px 10px;
   background-repeat: repeat-y;
 }
 .nd-fields-col {
