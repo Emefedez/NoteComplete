@@ -782,6 +782,18 @@ export function createIosSigner({
       }
 
       const safeName = path.basename(String(ipaAsset.name)).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const version = String(release?.tag_name || extractVersionFromIpaName(safeName));
+      const existing = await getCachedIpa();
+      if (existing && existing.version === version && existing.fileName === safeName && existsSync(existing.path)) {
+        return {
+          ok: true,
+          alreadyLatest: true,
+          version,
+          fileName: safeName,
+          path: existing.path,
+          message: `Already have latest ${safeName} (${version}).`,
+        };
+      }
       const dlRes = await fetchImpl(ipaAsset.browser_download_url, {
         headers: { 'User-Agent': 'NoteComplete-Desktop' },
       });
@@ -792,7 +804,6 @@ export function createIosSigner({
       await mkdir(signerDir, { recursive: true });
       const destPath = path.join(signerDir, safeName);
       await writeFile(destPath, bytes);
-      const version = String(release?.tag_name || extractVersionFromIpaName(safeName));
       const downloadedAt = Number(now());
       await writeFile(metaFile, JSON.stringify({ fileName: safeName, version, downloadedAt }, null, 2), 'utf8');
       return {

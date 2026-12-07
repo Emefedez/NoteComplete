@@ -4803,15 +4803,15 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         return;
       }
       const udid = lastSignerStatus?.devices?.[0]?.udid || "";
-      if (!lastSignerStatus?.cachedIpa && window.notecompleteIosSigner?.fetchLatestIpa) {
-        $("iosSignerResult").textContent = "Downloading latest NoteComplete iPad .ipa first…";
-        const dl = await window.notecompleteIosSigner.fetchLatestIpa();
-        if (!dl?.ok) {
+      if (window.notecompleteIosSigner?.fetchLatestIpa) {
+        $("iosSignerResult").textContent = "Checking for latest NoteComplete iPad .ipa…";
+        const dl = await window.notecompleteIosSigner.fetchLatestIpa().catch(() => null);
+        if (!dl?.ok && !lastSignerStatus?.cachedIpa) {
           $("iosSignerResult").textContent = dl?.message || "Failed to download iPad .ipa.";
           return;
         }
       }
-      $("iosSignerResult").textContent = "Signing and installing NoteComplete on your iPad via AltServer…";
+      $("iosSignerResult").textContent = "Signing and installing NoteComplete on your iPad…";
       try {
         const res = await window.notecompleteIosSigner.refreshDevice(udid, { appleId, password, remember, useSaved });
         if (res?.needsTwoFactor) {
