@@ -286,7 +286,7 @@ export class RemoteAgentRuntime {
     if (!this.connected) throw Error('Not connected to an AI Bridge or Companion.');
     return this.#fetchJson('/ios-signer/refresh', {
       method: 'POST',
-      timeoutMs: 120000,
+      timeoutMs: 300000,
       body: { udid: String(udid || ''), ...(opts || {}) },
     });
   }
@@ -303,13 +303,24 @@ function capabilityTarget() {
   return typeof window !== 'undefined' ? window : globalThis;
 }
 
+function notifyBridgeCapabilities(target, connected) {
+  try {
+    if (typeof target?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      target.dispatchEvent(new CustomEvent('notecomplete:bridge-capabilities', { detail: { connected: Boolean(connected) } }));
+    }
+  } catch { /* non-DOM test environment */ }
+}
+
 function uninstallRemoteCapabilityBridges(target = capabilityTarget()) {
   if (!target) return;
+  let removed = false;
   for (const key of ['notecompleteCode', 'notecompleteRBridge', 'notecompleteOffice']) {
     if (target[key]?.__remoteBridge) {
       try { delete target[key]; } catch { target[key] = undefined; }
+      removed = true;
     }
   }
+  if (removed) notifyBridgeCapabilities(target, false);
 }
 
 export function installRemoteCapabilityBridges(runtime, target = capabilityTarget()) {
@@ -362,6 +373,7 @@ export function installRemoteCapabilityBridges(runtime, target = capabilityTarge
     installed.office = true;
   }
 
+  notifyBridgeCapabilities(target, true);
   return installed;
 }
 

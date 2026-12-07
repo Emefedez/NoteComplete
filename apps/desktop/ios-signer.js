@@ -834,9 +834,9 @@ export function createIosSigner({
         try { child.kill('SIGTERM'); } catch {}
         finish({
           ok: false,
-          message: (err || out).trim() || `${label} timed out after 120s.`,
+          message: (err || out).trim() || `${label} timed out after 240s.`,
         });
-      }, 120_000);
+      }, 240_000);
 
       const checkPrompts = (text) => {
         if (/press any key to continue/i.test(text)) {

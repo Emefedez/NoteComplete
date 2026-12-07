@@ -240,45 +240,64 @@ public final class ReaderServerModule: Module {
       throw NSError(domain: "ReaderServer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Bundled reader/ assets missing from iOS app bundle."])
     }
 
-    let params = NWParameters.tcp
-    params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
-    let nwListener = try NWListener(using: params)
+    // Try fixed port 8768 first so WKWebView keeps a stable origin (localStorage,
+    // IndexedDB, Setup Wizard completion, and AI Bridge pairing persist across launches),
+    // falling back to an ephemeral port only if 8768 is busy.
+    let preferredPorts: [NWEndpoint.Port] = [NWEndpoint.Port(rawValue: 8768)!, .any]
+    var lastError: Error?
 
-    let readySem = DispatchSemaphore(value: 0)
-    var startErr: Error?
-
-    nwListener.stateUpdateHandler = { [weak self] state in
-      switch state {
-      case .ready:
-        if let port = nwListener.port?.rawValue {
-          self?.boundPort = port
-        }
-        readySem.signal()
-      case .failed(let err):
-        startErr = err
-        readySem.signal()
-      default:
-        break
+    for candidatePort in preferredPorts {
+      let params = NWParameters.tcp
+      params.allowLocalEndpointReuse = true
+      params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: candidatePort)
+      let nwListener: NWListener
+      do {
+        nwListener = try NWListener(using: params)
+      } catch {
+        lastError = error
+        continue
       }
-    }
 
-    nwListener.newConnectionHandler = { [weak self] conn in
-      self?.handleConnection(conn, rootDir: rootDir)
-    }
+      let readySem = DispatchSemaphore(value: 0)
+      var startErr: Error?
+      var resolvedPort: UInt16 = 0
 
-    nwListener.start(queue: queue)
-    _ = readySem.wait(timeout: .now() + 5)
+      nwListener.stateUpdateHandler = { state in
+        switch state {
+        case .ready:
+          if let port = nwListener.port?.rawValue {
+            resolvedPort = port
+          }
+          readySem.signal()
+        case .failed(let err):
+          startErr = err
+          readySem.signal()
+        default:
+          break
+        }
+      }
 
-    if let err = startErr {
+      nwListener.newConnectionHandler = { [weak self] conn in
+        self?.handleConnection(conn, rootDir: rootDir)
+      }
+
+      nwListener.start(queue: queue)
+      _ = readySem.wait(timeout: .now() + 5)
+
+      if let err = startErr {
+        nwListener.cancel()
+        lastError = err
+        continue
+      }
+      if resolvedPort > 0 {
+        self.boundPort = resolvedPort
+        self.listener = nwListener
+        return "http://127.0.0.1:\(resolvedPort)/"
+      }
       nwListener.cancel()
-      throw err
     }
-    guard boundPort > 0 else {
-      nwListener.cancel()
-      throw NSError(domain: "ReaderServer", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to bind loopback port."])
-    }
-    self.listener = nwListener
-    return "http://127.0.0.1:\(boundPort)/"
+
+    throw lastError ?? NSError(domain: "ReaderServer", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to bind loopback port."])
   }
 
   private func handleConnection(_ conn: NWConnection, rootDir: URL) {

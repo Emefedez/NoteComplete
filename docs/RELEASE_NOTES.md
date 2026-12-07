@@ -1,3 +1,15 @@
+## What's new in 2.1.56
+
+- **Fixed iPad Setup Wizard & Settings Resetting on Every Launch**:
+  - `ReaderServerModule.swift` now binds the iOS loopback server to fixed port `8768` (with `allowLocalEndpointReuse` and ephemeral fallback), giving WKWebView a stable `http://127.0.0.1:8768/` origin so `localStorage`, Setup Wizard completion, AI Bridge pairing, themes, and preferences persist across restarts.
+- **Help → Connect AI bridge… on iPad, Android & Web**:
+  - Added `bridgeConnector()` in `agents.js` so platforms without local desktop MCP still display **Help → Connect AI bridge…** to pair with NoteComplete Desktop.
+- **Bridge-Connected Euro-Office, R & Code Capabilities**:
+  - Hydrates `sharedRemoteRuntime()` at app startup so saved bridge credentials immediately install `window.notecompleteOffice`, `window.notecompleteRBridge`, and `window.notecompleteCode`.
+  - Updated `euroOfficeModule()` and `rStudioModule()` in `setup-modules.js` to resolve bridge globals dynamically instead of capturing `undefined` at boot, and dispatched `notecomplete:bridge-capabilities` to refresh UI buttons immediately on connect/disconnect.
+- **Reliable Wi-Fi iPad IPA Refresh**:
+  - Increased `/ios-signer/refresh` client timeout (`120s` → `300s`) and `ios-signer.js` process timeout (`120s` → `240s`), and passed `useSaved: true` from `bridge-server.js` so Wi-Fi IPA signing + upload + install doesn't time out mid-install (~62%).
+
 ## What's new in 2.1.55
 
 - **Reworked New Notebook Popup (Noteful-inspired, NoteComplete styling)**:

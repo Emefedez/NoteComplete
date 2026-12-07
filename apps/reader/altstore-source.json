@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.55",
+          "version": "2.1.56",
           "date": "2026-12-07",
-          "localizedDescription": "NoteComplete v2.1.55 with reworked fixed-size New Notebook popup (paper templates, colors, orientation & infinite canvas), true edge-to-edge iPad fullscreen without status bar or bottom border, and 120Hz WKWebView ProMotion unlock.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.55/NoteComplete-iPad-v2.1.55.ipa",
+          "localizedDescription": "NoteComplete v2.1.56: persistent iPad storage/settings (fixed loopback port so Setup Wizard & pairing survive restarts), Help → Connect AI bridge on mobile/web, dynamic bridge-connected Euro-Office/R/Code activation, and 5-minute Wi-Fi IPA refresh timeout.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.56/NoteComplete-iPad-v2.1.56.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

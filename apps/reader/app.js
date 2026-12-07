@@ -84,8 +84,9 @@ import { examController } from "./exam.js";
 import { cheatsheetController } from "./cheatsheet.js";
 import { batchNotesController } from "./batch-notes.js";
 import { expandController } from "./expand.js";
-import { agentConnector } from "./agents.js";
+import { agentConnector, bridgeConnector } from "./agents.js";
 import { renderAgentBridgeCard } from "./agent-connect-ui.js";
+import { sharedRemoteRuntime } from "./agent-bridge-client.js";
 import { AudioController } from "./audio.js";
 import { addedAudio, AUDIO_TYPES, clock } from "./recorder.js";
 import { audioTimestamp, markdownAudioFollow, parseAudioTimestamp } from "./markdown-audio.js";
@@ -9449,11 +9450,25 @@ dictate.attach($("chatInput"), $("chatSend"));
 dictate.attach($("practiceAskInput"), $("practiceAskForm").querySelector('button[type="submit"]'));
 { const box = $("quizExplainBox").querySelector(".practice-ask-form"); if (box) dictate.attach(box.querySelector("input"), box.querySelector('button[type="submit"]')); }
 if ($("studyAllQuizzes")) $("studyAllQuizzes").onclick = () => { closeMenus(); quizIndex.open(); };
+// Hydrate saved AI Bridge credentials at startup so remote Euro-Office, R, and Code bridges
+// are immediately available on iPad/mobile/web without opening the bridge dialog first.
+sharedRemoteRuntime();
+window.addEventListener("notecomplete:bridge-capabilities", () => {
+  try { officeButton(); } catch {   }
+  try { documentControls(); } catch {   }
+});
 const agents = agentConnector({ status });
 if (agents) {
   $("agentsOpen").hidden = false;
   $("agentsOpen").onclick = () => { closeMenus(); agents.open(); };
   setTimeout(() => { if (!document.querySelector("dialog[open]")) agents.offer().catch(() => {   }); }, 4000);
+} else if ($("agentsOpen")) {
+  const bridgeConnect = bridgeConnector({ status });
+  $("agentsOpen").textContent = "Connect AI bridge…";
+  $("agentsOpen").title = "Connect to NoteComplete Desktop over Wi-Fi for AI tools, Euro-Office, R, and code execution";
+  $("agentsOpen").dataset.palette = "Connect to AI bridge…";
+  $("agentsOpen").hidden = false;
+  $("agentsOpen").onclick = () => { closeMenus(); bridgeConnect.open(); };
 }
 $("shortcutsOpen").onclick = () => {
   $("shortcutsList").replaceChildren(...SHORTCUTS.map(([keys, what]) => {

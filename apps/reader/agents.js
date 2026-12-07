@@ -232,3 +232,26 @@ export function agentConnector({ api = globalThis.notecompleteAgents, status = (
     },
   };
 }
+
+export function bridgeConnector({ status = () => {} } = {}) {
+  let dialog = null;
+  function build() {
+    dialog = document.createElement("dialog");
+    dialog.className = "ocr-dialog agents-dialog";
+    dialog.setAttribute("aria-labelledby", "bridgeConnectTitle");
+    dialog.innerHTML = `
+      <h2 id="bridgeConnectTitle">Connect to AI Bridge</h2>
+      <p class="muted">Connect to NoteComplete Desktop on your Wi-Fi network to use AI tools, Euro-Office, R statistics, code execution, and iPad IPA refresh from this device.</p>
+      <div id="bridgeConnectMount" style="margin: 0 0 12px;"></div>
+      <div class="ocr-actions"><button id="bridgeConnectClose" type="button" class="primary">Done</button></div>`;
+    document.body.append(dialog);
+    dialog.querySelector("#bridgeConnectClose").onclick = () => dialog.close();
+  }
+  return {
+    async open() {
+      if (!dialog) build();
+      dialog.showModal();
+      renderAgentBridgeCard(dialog.querySelector("#bridgeConnectMount"), { status });
+    },
+  };
+}

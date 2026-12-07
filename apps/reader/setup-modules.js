@@ -35,7 +35,8 @@ export function rStudioProgress(p = {}) {
   return { text: 'Looking for the latest release' };
 }
 
-export function rStudioModule(bridge = globalThis.notecompleteRBridge, storage = globalThis.localStorage) {
+export function rStudioModule(bridge, storage = globalThis.localStorage) {
+  const getBridge = () => (bridge === undefined ? globalThis.notecompleteRBridge : bridge);
   return {
     id: 'r-studio', kind: 'install',
     icon: './r-commander-studio.svg',
@@ -54,16 +55,18 @@ export function rStudioModule(bridge = globalThis.notecompleteRBridge, storage =
       );
     },
     async status() {
-      if (!bridge) return rStudioState(null, { bridge: false });
-      try { return rStudioState(await bridge.status()); } catch (e) { return { state: 'error', detail: e.message }; }
+      const current = getBridge();
+      if (!current) return rStudioState(null, { bridge: false });
+      try { return rStudioState(await current.status()); } catch (e) { return { state: 'error', detail: e.message }; }
     },
     async install(onProgress = () => {}, current = {}) {
+      const activeBridge = getBridge();
       if (current.action === 'Open') {
-        const res = await bridge.openInStudio({ title: '' });
+        const res = await activeBridge.openInStudio({ title: '' });
         if (!res?.ok) throw Error(res?.error || 'Could not open R Commander Studio.');
         return { ok: true, text: res.connected ? 'Opened' : 'Starting R Commander Studio' };
       }
-      const res = await bridge.installStudio((p) => onProgress(rStudioProgress(p)));
+      const res = await activeBridge.installStudio((p) => onProgress(rStudioProgress(p)));
       if (!res?.ok) throw Error(res?.error || 'Could not install R Commander Studio.');
       return { ok: true, text: res.openedInstaller ? 'The installer is open: finish it there' : `Installed${res.version ? ` ${res.version}` : ''}` };
     },
@@ -71,7 +74,7 @@ export function rStudioModule(bridge = globalThis.notecompleteRBridge, storage =
 }
 
 
-export function mathModule({ rBridge = globalThis.notecompleteRBridge } = {}) {
+export function mathModule({ rBridge } = {}) {
   return {
     id: 'math', kind: 'feature',
     icon: 'math',
@@ -155,25 +158,28 @@ export function euroOfficeProgress(p = {}) {
   return { text: 'Preparing Euro-Office', fraction };
 }
 
-export function euroOfficeModule({ storage = globalThis.localStorage, bridge = globalThis.notecompleteOffice } = {}) {
+export function euroOfficeModule({ storage = globalThis.localStorage, bridge } = {}) {
+  const getBridge = () => (bridge === undefined ? globalThis.notecompleteOffice : bridge);
   const module = {
     id: 'euro-office', kind: 'install',
     icon: 'office',
     name: 'Office suite (Euro-Office)',
     summary: 'Edit Word, Excel and PowerPoint files',
     async status() {
-      if (!bridge) return euroOfficeState(null, { bridge: false });
-      try { return euroOfficeState(await bridge.status()); } catch (e) { return { state: 'error', detail: e.message }; }
+      const current = getBridge();
+      if (!current) return euroOfficeState(null, { bridge: false });
+      try { return euroOfficeState(await current.status()); } catch (e) { return { state: 'error', detail: e.message }; }
     },
     async install(onProgress = () => {}, current = {}) {
+      const activeBridge = getBridge();
       if (current?.isPrereqSetup) {
-        if (!bridge?.setupPrereqs) throw Error('Setting up prerequisites needs the desktop app.');
-        const res = await bridge.setupPrereqs((p) => onProgress(euroOfficeProgress(p)));
+        if (!activeBridge?.setupPrereqs) throw Error('Setting up prerequisites needs the desktop app.');
+        const res = await activeBridge.setupPrereqs((p) => onProgress(euroOfficeProgress(p)));
         if (!res?.ok) throw Error(res?.error || 'Could not set up prerequisites.');
         return { ok: true, text: res.text || 'Prerequisites ready' };
       }
-      if (!bridge?.install) throw Error('Installing Euro-Office needs the desktop app.');
-      const res = await bridge.install((p) => onProgress(euroOfficeProgress(p)));
+      if (!activeBridge?.install) throw Error('Installing Euro-Office needs the desktop app.');
+      const res = await activeBridge.install((p) => onProgress(euroOfficeProgress(p)));
       if (!res?.ok) {
         if (res?.rebootNeeded) return { ok: false, text: res.text || 'Restart Windows, then click Install again.' };
         throw Error(res?.error || 'Could not install Euro-Office.');
@@ -181,8 +187,9 @@ export function euroOfficeModule({ storage = globalThis.localStorage, bridge = g
       return { ok: true, text: `Installed Euro-Office${res.version ? ` ${res.version}` : ''}` };
     },
     async uninstall() {
-      if (!bridge?.uninstall) throw Error('Removing Euro-Office needs the desktop app.');
-      const res = await bridge.uninstall();
+      const activeBridge = getBridge();
+      if (!activeBridge?.uninstall) throw Error('Removing Euro-Office needs the desktop app.');
+      const res = await activeBridge.uninstall();
       if (!res?.ok) throw Error(res?.error || 'Could not remove Euro-Office.');
       return { ok: true, text: 'Euro-Office removed' };
     },
@@ -593,7 +600,7 @@ export function browserSendModule(bridge = globalThis.notecompleteBrowserSend) {
   };
 }
 
-export function registerBuiltInModules({ rBridge = globalThis.notecompleteRBridge, office = globalThis.notecompleteOffice, agents = globalThis.notecompleteAgents, browserSend = globalThis.notecompleteBrowserSend, storage = globalThis.localStorage } = {}) {
+export function registerBuiltInModules({ rBridge, office, agents = globalThis.notecompleteAgents, browserSend = globalThis.notecompleteBrowserSend, storage = globalThis.localStorage } = {}) {
   registry.clear();
   registerModule(mathModule({ rBridge }));
   registerModule(euroOfficeModule({ storage, bridge: office }));

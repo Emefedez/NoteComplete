@@ -436,6 +436,7 @@ export async function startAgentBridgeServer({
         return sendJson(res, 200, await iosSigner.refreshDevice(body?.udid || '', {
           appleId: body?.appleId || '',
           password: body?.password || '',
+          useSaved: !body?.password,
         }));
       }
 
