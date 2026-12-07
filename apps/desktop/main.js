@@ -958,6 +958,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('ios-signer:devices', guarded(() => iosSigner.listDevices()));
   ipcMain.handle('ios-signer:fetch-ipa', guarded(() => iosSigner.fetchLatestIpa()));
   ipcMain.handle('ios-signer:refresh', guarded((_event, udid, opts = {}) => iosSigner.refreshDevice(String(udid || ''), opts && typeof opts === 'object' ? opts : {})));
+  ipcMain.handle('ios-signer:install-store', guarded((_event, kind, udid, opts = {}) => iosSigner.installStoreApp(String(kind || 'sidestore'), String(udid || ''), opts && typeof opts === 'object' ? opts : {})));
   ipcMain.handle('ios-signer:two-factor', guarded((_event, code) => iosSigner.submitTwoFactor(String(code || ''))));
   ipcMain.handle('ios-signer:login', guarded((_event, appleId, password) => iosSigner.loginAppleAccount(String(appleId || ''), String(password || ''))));
   ipcMain.handle('ios-signer:save-creds', guarded(async (_event, appleId, password) => {

@@ -358,6 +358,7 @@ contextBridge.exposeInMainWorld('notecompleteIosSigner', {
   devices: () => ipcRenderer.invoke('ios-signer:devices'),
   fetchLatestIpa: () => ipcRenderer.invoke('ios-signer:fetch-ipa'),
   refreshDevice: (udid = '', opts = {}) => ipcRenderer.invoke('ios-signer:refresh', String(udid || ''), opts && typeof opts === 'object' ? opts : {}),
+  installStoreApp: (kind = 'sidestore', udid = '', opts = {}) => ipcRenderer.invoke('ios-signer:install-store', String(kind || 'sidestore'), String(udid || ''), opts && typeof opts === 'object' ? opts : {}),
   submitTwoFactor: (code = '') => ipcRenderer.invoke('ios-signer:two-factor', String(code || '')),
   loginAppleAccount: (appleId = '', password = '') => ipcRenderer.invoke('ios-signer:login', String(appleId || ''), String(password || '')),
   saveCredentials: (appleId = '', password = '') => ipcRenderer.invoke('ios-signer:save-creds', String(appleId || ''), String(password || '')),

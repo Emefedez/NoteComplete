@@ -12,6 +12,8 @@ const execFileAsync = promisify(nodeExecFile);
 export const ALTSTORE_SOURCE_URL = 'https://emefedez.github.io/NoteComplete/altstore-source.json';
 export const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases/latest';
 export const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases?per_page=15';
+export const SIDESTORE_LATEST_RELEASE_URL = 'https://api.github.com/repos/SideStore/SideStore/releases/latest';
+export const ALTSTORE_APPS_FEED_URL = 'https://apps.altstore.io/';
 export const PUBLIC_ANISETTE_SERVERS = [
   'https://mac-ani.jkcoxson.com',
   'https://ani.846969.xyz',
@@ -1088,6 +1090,140 @@ export function createIosSigner({
     }
   }
 
+  async function fetchStoreIpa(kind = 'sidestore') {
+    if (typeof fetchImpl !== 'function') {
+      return { ok: false, message: 'Fetch is not available in this runtime.' };
+    }
+    const cleanKind = String(kind || 'sidestore').toLowerCase() === 'altstore' ? 'altstore' : 'sidestore';
+    try {
+      let dlUrl = '';
+      let version = 'latest';
+      if (cleanKind === 'sidestore') {
+        const res = await fetchImpl(SIDESTORE_LATEST_RELEASE_URL, {
+          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'NoteComplete-Desktop' },
+        });
+        if (!res.ok) return { ok: false, message: `SideStore GitHub API returned HTTP ${res.status}.` };
+        const rel = await res.json();
+        const asset = (rel?.assets || []).find((a) => /^SideStore.*\.ipa$/i.test(String(a?.name || '')) && a?.browser_download_url);
+        if (!asset) return { ok: false, message: 'No SideStore.ipa asset found on latest release.' };
+        dlUrl = asset.browser_download_url;
+        version = String(rel?.tag_name || 'latest');
+      } else {
+        const res = await fetchImpl(ALTSTORE_APPS_FEED_URL, { headers: { 'User-Agent': 'NoteComplete-Desktop' } });
+        if (!res.ok) return { ok: false, message: `AltStore feed returned HTTP ${res.status}.` };
+        const feed = await res.json();
+        const app = (feed?.apps || []).find((a) => /altstore/i.test(String(a?.name || '')) || String(a?.bundleIdentifier || '').includes('AltStore'));
+        const ver = app?.versions?.[0];
+        dlUrl = ver?.downloadURL || app?.downloadURL || '';
+        version = String(ver?.version || app?.version || 'latest');
+        if (!dlUrl) return { ok: false, message: 'Could not locate AltStore .ipa download URL in apps.altstore.io.' };
+      }
+      const dlRes = await fetchImpl(dlUrl, { headers: { 'User-Agent': 'NoteComplete-Desktop' } });
+      if (!dlRes.ok) return { ok: false, message: `Failed to download ${cleanKind} IPA (HTTP ${dlRes.status}).` };
+      const bytes = Buffer.from(await dlRes.arrayBuffer());
+      await mkdir(signerDir, { recursive: true });
+      const fileName = `${cleanKind === 'sidestore' ? 'SideStore' : 'AltStore'}-${version.replace(/[^a-zA-Z0-9._-]/g, '_')}.ipa`;
+      const destPath = path.join(signerDir, fileName);
+      await writeFile(destPath, bytes);
+      return { ok: true, kind: cleanKind, fileName, path: destPath, version };
+    } catch (err) {
+      return { ok: false, message: err?.message || String(err) };
+    }
+  }
+
+  async function installStoreApp(kind = 'sidestore', udid = '', opts = {}) {
+    const cleanKind = String(kind || 'sidestore').toLowerCase() === 'altstore' ? 'altstore' : 'sidestore';
+    const label = cleanKind === 'sidestore' ? 'SideStore' : 'AltStore';
+    try {
+      const tools = await detectTools();
+      const plumeBin = tools.plumesign?.installed ? (tools.plumesign.path || 'plumesign') : null;
+      if (!plumeBin) {
+        return { ok: false, message: 'plumesign is required to sign & renew SideStore / AltStore. Run the Linux setup command first.' };
+      }
+      await ensureOnDemandNetmuxd(tools);
+      let targetUdid = String(udid || '').trim();
+      if (!targetUdid) {
+        const devices = await listDevices(tools);
+        targetUdid = devices[0]?.udid || '';
+      }
+      if (!targetUdid) {
+        return { ok: false, message: 'No iPad detected over USB or Wi-Fi.' };
+      }
+      const dl = await fetchStoreIpa(cleanKind);
+      if (!dl.ok) return dl;
+
+      const env = buildToolEnv(platform, { TZ: 'UTC' });
+      const alreadyLoggedIn = await plumesignHasAccount(plumeBin);
+      if (!alreadyLoggedIn) {
+        let finalAppleId = String(opts.appleId || '').trim();
+        let finalPassword = String(opts.password || '');
+        if (!finalAppleId || !finalPassword) {
+          const saved = await readSavedPassword();
+          if (saved) { finalAppleId = saved.appleId; finalPassword = saved.password; }
+        }
+        if (!finalAppleId || !finalPassword) {
+          return { ok: false, needsCredentials: true, message: `Sign in with your Apple ID first to install/renew ${label}.` };
+        }
+        const loginRes = await runInteractiveProcess(
+          plumeBin,
+          ['account', 'login', '-u', finalAppleId, '-p', finalPassword],
+          env,
+          { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
+        );
+        if (!loginRes?.ok) return loginRes;
+      }
+
+      await runExec(plumeBin, ['account', 'register-device', '--udid', targetUdid, '--name', 'NoteComplete iPad'], { timeout: 30_000, env }).catch(() => {});
+      const signedPath = path.join(signerDir, `${label}-signed-${dl.version.replace(/[^a-zA-Z0-9._-]/g, '_')}.ipa`);
+      const signRes = await runInteractiveProcess(
+        plumeBin,
+        ['sign', '--package', dl.path, '--apple-id', '--output', signedPath],
+        env,
+        { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
+      );
+      if (!signRes?.ok) return signRes;
+
+      const pymdBin = tools.pymobiledevice3?.installed ? (tools.pymobiledevice3.path || 'pymobiledevice3') : null;
+      const netmuxdSock = defaultNetmuxdSockPath(env);
+      if (pymdBin && netmuxdSock && existsSync(netmuxdSock)) {
+        return await runInteractiveProcess(
+          pymdBin,
+          ['apps', 'install', '--usbmux', netmuxdSock, '--udid', targetUdid, signedPath],
+          env,
+          {
+            label: 'pymobiledevice3',
+            onSuccess: async ({ stdout, stderr }) => ({
+              ok: true,
+              udid: targetUdid,
+              version: dl.version,
+              message: `Installed / renewed ${label} (${dl.version}) on your iPad.`,
+              stdout,
+              stderr,
+            }),
+          },
+        );
+      }
+      return await runInteractiveProcess(
+        plumeBin,
+        ['device', '-u', targetUdid, '-i', signedPath],
+        env,
+        {
+          label: 'plumesign',
+          onSuccess: async ({ stdout, stderr }) => ({
+            ok: true,
+            udid: targetUdid,
+            version: dl.version,
+            message: `Installed / renewed ${label} (${dl.version}) on your iPad.`,
+            stdout,
+            stderr,
+          }),
+        },
+      );
+    } catch (err) {
+      return { ok: false, message: err?.stderr?.trim?.() || err?.message || String(err) };
+    }
+  }
+
   return {
     detectTools,
     listDevices,
@@ -1095,6 +1231,7 @@ export function createIosSigner({
     fetchLatestIpa,
     recordSign,
     refreshDevice,
+    installStoreApp,
     loginAppleAccount,
     submitTwoFactor,
     getSavedCredentials,

@@ -4757,6 +4757,28 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         $("iosSignerResult").textContent = err?.message || "Failed to download iPad .ipa.";
       }
     };
+    const runStoreInstall = async (kind, label) => {
+      if (!window.notecompleteIosSigner?.installStoreApp) return;
+      const appleId = $("iosSignerAppleId")?.value?.trim() || "";
+      const password = $("iosSignerPassword")?.value || "";
+      const udid = lastSignerStatus?.devices?.[0]?.udid || "";
+      $("iosSignerResult").textContent = `Downloading, signing & installing ${label} on your iPad…`;
+      try {
+        const res = await window.notecompleteIosSigner.installStoreApp(kind, udid, { appleId, password });
+        if (res?.needsTwoFactor) {
+          if ($("iosSignerTwoFactorRow")) $("iosSignerTwoFactorRow").hidden = false;
+          $("iosSignerTwoFactorCode")?.focus();
+          $("iosSignerResult").textContent = res.message || "Enter the 6-digit Apple 2FA code.";
+          return;
+        }
+        $("iosSignerResult").textContent = res?.message || (res?.ok ? `${label} installed / renewed.` : `Could not renew ${label}.`);
+        renderIosSignerStatus();
+      } catch (err) {
+        $("iosSignerResult").textContent = err?.message || `Failed to renew ${label}.`;
+      }
+    };
+    if ($("iosSignerRenewSideStore")) $("iosSignerRenewSideStore").onclick = () => runStoreInstall("sidestore", "SideStore");
+    if ($("iosSignerRenewAltStore")) $("iosSignerRenewAltStore").onclick = () => runStoreInstall("altstore", "AltStore");
     $("iosSignerRefresh").onclick = async () => {
       if (!window.notecompleteIosSigner?.refreshDevice) return;
       const appleId = $("iosSignerAppleId")?.value?.trim() || "";

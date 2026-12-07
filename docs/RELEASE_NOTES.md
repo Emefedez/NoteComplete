@@ -1,4 +1,7 @@
-## What's new in 2.1.50
+## What's new in 2.1.51
+
+- **1-Click Install / Renew SideStore & AltStore in iOS Signer**:
+  - Added **Install / Renew SideStore** and **Install / Renew AltStore** buttons directly inside **Help → iOS Signer / AltServer…** (downloads the latest SideStore or AltStore `.ipa`, signs with `plumesign`, and pushes over Wi-Fi/USB via `pymobiledevice3` + `netmuxd`), replacing the broken legacy 2022 `AltServer-Linux` server button.
 
 - **Verified end-to-end Wi-Fi iPad install (`plumesign` + `pymobiledevice3` + `netmuxd` heartbeat)**:
   - Removed `--disable-heartbeat` from `netmuxd` (iPadOS requires an active lockdown heartbeat for Wi-Fi AFC / `installation_proxy` uploads — fixes `Connection was terminated abruptly`).
