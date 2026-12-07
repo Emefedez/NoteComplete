@@ -115,7 +115,7 @@ import { autosaveController } from "./autosave.js";
 import { penButtonDetector, loadPenProfile } from "./pen-button.js";
 import { sharedAI } from "./local-ai.js";
 import { runAI, smallSetting } from "./small-model.js";
-import { installModalDialogs } from "./modal-dialogs.js";
+import { installModalDialogs, isTouchKeyboardHost } from "./modal-dialogs.js";
 import { chineseField, imeMenuOpen, openSettings as openZhSettings } from "./chinese/ime.js";
 import { configureRuby, noteOpened as zhNoteOpened, rubySvg, rubyForExport, wireRubyControls } from "./chinese/ruby.js";
 import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan, svgHit, lookUp as zhLookUp, lookUpTyped, lookupable } from "./chinese/zh-menu.js";
@@ -5486,7 +5486,7 @@ $("newDocument").onclick = () => {
   try { const f = newFormat(localStorage.getItem("notecomplete-new-format")); document.querySelector(`[name="newFormat"][value="${f}"]`).checked = true; } catch {   }
   newKindChanged();
   $("newDialog").showModal();
-  $("newName").select();
+  if (!isTouchKeyboardHost()) $("newName").select();
 };
 async function openBlankNoteForPrefab(title = "Prefab") {
   let format = "project";
@@ -7293,7 +7293,7 @@ $("openLink").onclick = () => {
   $("linkAdd").disabled = !docMember;
   syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
   $("linkDialog").showModal();
-  $("linkUrl").focus();
+  if (!isTouchKeyboardHost()) $("linkUrl").focus();
 };
 $("linkUrl").oninput = () => syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
 if ($("linkImportAppleNote")) {
@@ -7318,7 +7318,7 @@ function openNewLinkDialog() {
   $("linkNewError").hidden = true;
   syncLinkAppleNoteButton($("linkNewUrl"), $("linkNewImportAppleNote"));
   $("linkNewDialog").showModal();
-  $("linkNewUrl").focus();
+  if (!isTouchKeyboardHost()) $("linkNewUrl").focus();
 }
 if ($("newHyperlink")) $("newHyperlink").onclick = () => { $("newNoteMenuDialog").close(); openNewLinkDialog(); };
 if ($("homeMenuHyperlink")) $("homeMenuHyperlink").onclick = () => { closeHomeFileMenu(); openNewLinkDialog(); };

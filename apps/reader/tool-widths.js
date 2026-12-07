@@ -1,4 +1,6 @@
 
+import { isTouchKeyboardHost } from "./modal-dialogs.js";
+
 export function stepStrokeWidth(value, direction, min = 0.1) {
   const size = value + direction * (value < 2 || (value === 2 && direction < 0) ? 0.1 : 0.5);
   return Math.min(100, Math.max(min, Math.round(size * 10) / 10));
@@ -78,7 +80,7 @@ export function toolWidths({ $, ns, syncChoices, app }) {
     $("widthValue").value = $("widthRange").value = value;
     previewWidth();
     $("widthDialog").showModal();
-    $("widthValue").select();
+    if (!isTouchKeyboardHost()) $("widthValue").select();
   }
   function previewWidth() {
     const v = Math.min(100, Math.max(0.5, Number($("widthValue").value) || 1));

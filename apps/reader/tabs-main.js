@@ -1,7 +1,24 @@
 import { tabHost } from './tab-host.js';
 const reader = document.querySelector('meta[name="notecomplete-reader"]').content;
-const host = tabHost({ container: document.getElementById('tabs'), reader });
+const tabsEl = document.getElementById('tabs');
+const host = tabHost({ container: tabsEl, reader });
 window.notecompleteTabHost = host;
+if (window.visualViewport && tabsEl) {
+  const syncViewport = () => {
+    const vv = window.visualViewport;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (kb > 80) {
+      tabsEl.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+      tabsEl.style.height = `${Math.max(180, Math.round(vv.height))}px`;
+    } else {
+      tabsEl.style.top = '';
+      tabsEl.style.height = '';
+    }
+  };
+  window.visualViewport.addEventListener('resize', syncViewport);
+  window.visualViewport.addEventListener('scroll', syncViewport);
+  window.addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
+}
 let deferred = null;
 addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); deferred = event; });
 host.install = async () => {

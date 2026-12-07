@@ -207,7 +207,7 @@ export default function App() {
    automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never"
    allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
    scrollEnabled={false} bounces={false} allowsBackForwardNavigationGestures={false} allowsLinkPreview={false}
-   hideKeyboardAccessoryView={true} keyboardDisplayRequiresUserAction={false} cacheEnabled={true}
+   hideKeyboardAccessoryView={true} cacheEnabled={true}
    setSupportMultipleWindows={false} javaScriptEnabled domStorageEnabled textZoom={100}
    injectedJavaScriptBeforeContentLoaded={appInfo}
   />}

@@ -1,3 +1,10 @@
+## What's new in 2.1.54
+
+- **iPad Keyboard-Adaptive Menus, Dialogs & Tabs**:
+  - `tabs-main.js` now tracks `window.visualViewport` so the multi-tab host (`#tabs`) shrinks cleanly above the iPad software keyboard instead of hiding the lower half of tab frames.
+  - `modal-dialogs.js` and `style.css` track `--vv-top`, `--vv-h`, `--kb-inset`, and `body.kb-open` so every modal dialog (`New document`, `New note`, `Command palette`, `Open link`, `Export`, etc.) and dropdown menu (`.tab-menu`, `.bar-menu`, `.home-file-menu`, `.select-menu`) centers/fits above the iPad keyboard, scrolls smoothly, and keeps focused inputs visible.
+  - Prevented unsolicited iPad software keyboard popups when opening dialogs (`New document`, `Open link`, `New hyperlink`, `Tool width`, `Color picker`) by guarding programmatic `.focus()`/`.select()` on touch hosts and restoring iOS default `keyboardDisplayRequiresUserAction` in `App.js`.
+
 ## What's new in 2.1.53
 
 - **Fixed Sorting Algorithms, Trees & Graphs prefabs**: hydrated lazy-loaded code prefab modules (`ensureModuleLoaded`) before previewing, inserting, or rasterizing so all 60+ algorithm prefabs (sorting, binary trees, heaps, graphs, backtracking, DP) load and insert reliably again.
