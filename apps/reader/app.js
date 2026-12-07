@@ -4617,6 +4617,28 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
     };
     $("iosSignerClose").onclick = () => signerDialog.close();
     $("iosSignerReload").onclick = () => renderIosSignerStatus();
+    if ($("iosSignerSaveCreds")) {
+      $("iosSignerSaveCreds").onclick = async () => {
+        const appleId = $("iosSignerAppleId")?.value?.trim() || "";
+        const password = $("iosSignerPassword")?.value || "";
+        if (!appleId || !password) {
+          $("iosSignerResult").textContent = "Enter both your Apple ID and password first, then click Save login.";
+          (!appleId ? $("iosSignerAppleId") : $("iosSignerPassword"))?.focus();
+          return;
+        }
+        try {
+          const res = await window.notecompleteIosSigner?.saveCredentials?.(appleId, password);
+          if (res?.ok) {
+            if ($("iosSignerPassword")) $("iosSignerPassword").value = "";
+            if ($("iosSignerRemember")) $("iosSignerRemember").checked = true;
+          }
+          $("iosSignerResult").textContent = res?.message || (res?.ok ? "Apple ID login saved securely in OS keychain." : "Could not save login.");
+          renderIosSignerStatus();
+        } catch (err) {
+          $("iosSignerResult").textContent = err?.message || "Could not save login.";
+        }
+      };
+    }
     if ($("iosSignerForget")) {
       $("iosSignerForget").onclick = async () => {
         await window.notecompleteIosSigner?.clearSavedCredentials?.().catch(() => {});

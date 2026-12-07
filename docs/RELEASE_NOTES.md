@@ -1,4 +1,8 @@
-## What's new in 2.1.45
+## What's new in 2.1.46
+
+- **Dedicated "Save login" button & clean AltServer Bonjour shutdown**:
+  - Added an explicit **Save login** button in **Help → iOS Signer / AltServer…** to encrypt and save your Apple ID & password to the OS keychain immediately (without needing to run a refresh first).
+  - Spawned on-demand `AltServer` in its own process group (`detached: true`) and terminated the entire process group on stop so its child Bonjour `_altserver._tcp` advertiser never gets orphaned and causes `kDNSServiceErr_NameConflict (-65548)`.
 
 - **Fixed AltServer / AltStore login (live Anisette auto-selection), OS keychain credential encryption & 2FA**:
   - `ios-signer.js` now probes live Anisette servers (`http://127.0.0.1:6969`, `https://ani.846969.xyz`, `https://ani.sidestore.io`) and verifies `X-Apple-I-MD` JSON before starting AltServer or signing — fixing login failures caused by `ani.sidestore.io` returning HTTP 502.

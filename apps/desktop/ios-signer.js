@@ -174,7 +174,12 @@ export function createIosSigner({
 
   function stopAltServer() {
     if (onDemandAltProc) {
-      try { onDemandAltProc.kill('SIGTERM'); } catch {}
+      try {
+        if (platform !== 'win32' && onDemandAltProc.pid) process.kill(-onDemandAltProc.pid, 'SIGTERM');
+        else onDemandAltProc.kill('SIGTERM');
+      } catch {
+        try { onDemandAltProc.kill('SIGTERM'); } catch {}
+      }
       onDemandAltProc = null;
     }
     stopOnDemandNetmuxd();
@@ -226,7 +231,7 @@ export function createIosSigner({
     const env = buildToolEnv(platform, { ALTSERVER_ANISETTE_SERVER: anisette });
     altServerLog = [];
     try {
-      const child = nodeSpawn(altBin, [], { stdio: ['ignore', 'pipe', 'pipe'], env });
+      const child = nodeSpawn(altBin, [], { stdio: ['ignore', 'pipe', 'pipe'], env, detached: platform !== 'win32' });
       onDemandAltProc = child;
       child.stdout?.on('data', appendAltLog);
       child.stderr?.on('data', appendAltLog);
@@ -780,6 +785,7 @@ export function createIosSigner({
     refreshDevice,
     submitTwoFactor,
     getSavedCredentials,
+    saveCredentials,
     clearSavedCredentials,
     startAltServer,
     stopAltServer,
