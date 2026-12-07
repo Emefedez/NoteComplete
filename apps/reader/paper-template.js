@@ -109,13 +109,11 @@ export function buildPaperPdf({ sizes = [], template = 'blank', color = '#ffffff
     ops.push('S');
   } else if (tpl === 'dot') {
     const step = 14.173; // 5 mm
-    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 1.15 w 1 J`);
-    for (let x = step; x < wPt - 0.5; x += step) {
-      for (let y = step; y < hPt - 0.5; y += step) {
-        ops.push(`${fmt(x)} ${fmt(y)} m ${fmt(x)} ${fmt(y)} l`);
-      }
+    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 1.35 w 1 J [0.01 ${fmt(step)}] 0 d`);
+    for (let y = step; y < hPt - 0.5; y += step) {
+      ops.push(`${fmt(step)} ${fmt(y)} m ${fmt(wPt - step)} ${fmt(y)} l`);
     }
-    ops.push('S');
+    ops.push('S [] 0 d');
   } else if (tpl === 'ruled') {
     const step = 22.677; // 8 mm
     const topMargin = 54; // ~19 mm header margin

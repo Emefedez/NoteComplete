@@ -1230,7 +1230,7 @@ function blankPageEntries(index, { scroll = false } = {}) {
       { label: "Page size…", icon: "fit", run: onThisPage(() => $("resizePage").click()) },
       { label: "Resize by dragging the borders", short: "Drag borders", icon: "maximize", run: onThisPage(startResizeDrag) },
     ] },
-    resizable && { label: "Change page background…", icon: "pdfBg", run: onThisPage(() => $("changePageBg").click()) },
+    !$("changePageBg")?.disabled && { label: "Change page background…", icon: "pdfBg", run: onThisPage(() => $("changePageBg").click()) },
   ].filter(Boolean);
 }
 function pageEndActions() {
@@ -2710,9 +2710,17 @@ function edited(op, args, result) {
       if (size[0] === panels[i].size[0] && size[1] === panels[i].size[1]) return;
       panels[i].size = size;
       panels[i].el.style.aspectRatio = size.join("/");
+      panels[i].overlay?.setAttribute("viewBox", `0 0 ${size[0]} ${size[1]}`);
+      const svg = panels[i].render?.querySelector(":scope > svg");
+      if (svg) svg.setAttribute("viewBox", `0 0 ${size[0]} ${size[1]}`);
+      if (panels[i].liveCanvas) releaseLiveCanvas(panels[i]);
+      panels[i].canvasGrew = true;
       grew = true;
     });
-    if (grew) { resize(); return false; }
+    if (grew) {
+      resize();
+      return false;
+    }
   }
   const orderChanged = Array.isArray(result.page_order) && (result.page_order.length !== panels.length || result.page_order.some((slot, i) => slot !== panels[i].slot));
   if (orderChanged || result.pages !== panels.length || result.page_sizes.some((s, i) => s[0] !== panels[i].size[0] || s[1] !== panels[i].size[1])) {
@@ -2769,8 +2777,12 @@ function showEdit(op, args, result) {
 function addDrawn(p, view) {
   const made = drawnItems.get(view);
   if (!made?.drawn || made.base !== p.view || p.shown !== p.view || p.loading) return false;
+  if (p.canvasGrew) { p.canvasGrew = false; return false; }
   const svg = p.render?.isConnected && p.render.parentNode === p.el ? p.render.querySelector(":scope > svg") : null;
   if (!svg) return false;
+  const expectedVb = `0 0 ${p.size[0]} ${p.size[1]}`;
+  if (svg.getAttribute("viewBox") !== expectedVb) svg.setAttribute("viewBox", expectedVb);
+  if (p.overlay?.getAttribute("viewBox") !== expectedVb) p.overlay?.setAttribute("viewBox", expectedVb);
   const holder = document.createElementNS(ns, "g");
   holder.innerHTML = made.drawn.item;
   if (holder.childElementCount !== 1 || !placeDrawnItem(svg, made.drawn, holder.firstElementChild)) return false;
@@ -8230,7 +8242,7 @@ function documentControls() {
     $(id).disabled ||= !!doc?.canvas;
     $(id).title = doc?.canvas ? "An infinite canvas cannot be a .noteful file; export it as NoteComplete (.nfedit)" : $(id).dataset.title;
   }
-  for (const id of ["insertPdf", "extendNotebook", "insertHandwritten", "studyExpandAi", "changePageBg", "pagesChangeBg", "navPageBg"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
+  for (const id of ["insertPdf", "extendNotebook", "insertHandwritten", "studyExpandAi"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
   const insertLabel = [...$("insertBlank").childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
   if (insertLabel) insertLabel.textContent = doc?.canvas ? "Insert canvas" : "Insert blank page…";
   for (const id of ["studyCards", "studyQuiz", "studyCheck", "studyResume", "studyRetake", "studyExportQuiz", "exportStudy", "chatOpen", "chatToggle"])

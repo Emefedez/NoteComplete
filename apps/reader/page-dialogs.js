@@ -391,7 +391,7 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     $("pageBgApply").disabled = !!parsed.error;
   }
   async function openPageBackground(initialTarget = String(app.page + 1)) {
-    if (!app.doc || app.doc.canvas || busy()) return;
+    if (!app.doc || busy()) return;
     pageBgState = {
       existing: await call("pdfResources").catch(() => []),
       uploaded: null,
