@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-expo",
-  "version": "2.1.48",
+  "version": "2.1.49",
   "main": "index.js",
   "scripts": {
     "start": "node ../../tools/start_expo.mjs",

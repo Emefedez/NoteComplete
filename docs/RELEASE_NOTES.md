@@ -1,4 +1,8 @@
-## What's new in 2.1.48
+## What's new in 2.1.49
+
+- **Rootless Wi-Fi/USB iPad IPA install via `plumesign` + `pymobiledevice3`**:
+  - Added `pymobiledevice3` support so `ios-signer.js` registers the iPad UDID and signs the `.ipa` offline with `plumesign` (avoiding `plumesign`'s hardcoded `/var/run/usbmuxd` `Connection refused` error), then pushes the signed `.ipa` over the rootless `netmuxd` socket via `pymobiledevice3 apps install`.
+  - Added `https://mac-ani.jkcoxson.com` as the top-priority live Anisette server and updated `tools/setup_altserver_linux.sh` to install `pymobiledevice3`.
 
 - **Modern Linux/Cross-Platform iOS Signer (`plumesign`) + On-Demand Local iPad Web Portal**:
   - Replaced legacy 2022 `AltServer-Linux` as the primary signer with **`plumesign`** (Impactor CLI v2.7.3 — native ARM64/x64 Rust binary with modern Apple GSA + Anisette v3 and built-in Apple Developer session login), eliminating Apple's HTTP 503 auth rejections.

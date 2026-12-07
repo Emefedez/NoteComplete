@@ -121,6 +121,15 @@ download_latest_asset() {
 echo "[2/4] Downloading plumesign (Impactor CLI), netmuxd, and optional AltServer (${ARCH})..."
 download_latest_asset "khcrysalis/PlumeImpactor" "plumesign-linux-${ALT_ARCH}$" "${BIN_DIR}/plumesign" "plumesign" || true
 download_latest_asset "jkcoxson/netmuxd" "netmuxd-${NET_ARCH}-unknown-linux-gnu\.tar\.gz$|${NET_ARCH}-linux-netmuxd$" "${BIN_DIR}/netmuxd" "netmuxd" || true
+if ! command -v pymobiledevice3 >/dev/null 2>&1; then
+  if command -v uv >/dev/null 2>&1; then
+    echo "  -> Installing pymobiledevice3 via uv (for rootless Wi-Fi/USB IPA installation)..."
+    uv tool install pymobiledevice3 >/dev/null 2>&1 || true
+  elif command -v pipx >/dev/null 2>&1; then
+    echo "  -> Installing pymobiledevice3 via pipx..."
+    pipx install pymobiledevice3 >/dev/null 2>&1 || true
+  fi
+fi
 download_latest_asset "NyaMisty/AltServer-Linux" "AltServer-${ALT_ARCH}$" "${BIN_DIR}/AltServer" || true
 ln -sf "${BIN_DIR}/AltServer" "${BIN_DIR}/altserver" 2>/dev/null || true
 download_latest_asset "Dadoum/Provision" "anisette[-_]server-${ANI_ARCH}$" "${BIN_DIR}/anisette-v3-server" "anisette-v3-server" || true

@@ -13,6 +13,7 @@ export const ALTSTORE_SOURCE_URL = 'https://emefedez.github.io/NoteComplete/alts
 export const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases/latest';
 export const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases?per_page=15';
 export const PUBLIC_ANISETTE_SERVERS = [
+  'https://mac-ani.jkcoxson.com',
   'https://ani.846969.xyz',
   'https://ani.sidestore.io',
 ];
@@ -21,6 +22,7 @@ export const REFRESH_THRESHOLD_MS = 5 * 24 * 60 * 60 * 1000; // > 5 days since l
 
 export const IOS_SIGNER_TOOLS = [
   'plumesign',
+  'pymobiledevice3',
   'idevice_id',
   'ideviceinfo',
   'altserver',
@@ -935,10 +937,52 @@ export function createIosSigner({
           );
           if (!loginRes?.ok) return loginRes;
         }
+
+        const env = buildToolEnv(platform, { TZ: 'UTC' });
+        const pymdBin = tools.pymobiledevice3?.installed ? (tools.pymobiledevice3.path || 'pymobiledevice3') : null;
+        const netmuxdSock = defaultNetmuxdSockPath(env);
+        const useNetmuxdInstall = Boolean(pymdBin && netmuxdSock && existsSync(netmuxdSock));
+
+        if (useNetmuxdInstall) {
+          // 1. Register iPad UDID with Apple Developer account (idempotent; ignore if already registered)
+          await runExec(plumeBin, ['account', 'register-device', '--udid', targetUdid, '--name', 'NoteComplete iPad'], { timeout: 30_000, env }).catch(() => {});
+          // 2. Sign IPA offline with plumesign (no /var/run/usbmuxd needed)
+          const signedPath = path.join(signerDir, `NoteComplete-signed-${cachedIpa.version}.ipa`);
+          const signRes = await runInteractiveProcess(
+            plumeBin,
+            ['sign', '--package', cachedIpa.path, '--apple-id', '--output', signedPath],
+            env,
+            { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
+          );
+          if (!signRes?.ok) return signRes;
+          // 3. Install signed IPA over Wi-Fi / USB via pymobiledevice3 + netmuxd socket
+          return await runInteractiveProcess(
+            pymdBin,
+            ['apps', 'install', '--usbmux', netmuxdSock, '--udid', targetUdid, signedPath],
+            env,
+            {
+              label: 'pymobiledevice3',
+              onSuccess: async ({ stdout, stderr }) => {
+                const record = await recordSign(targetUdid, cachedIpa.version);
+                return {
+                  ok: true,
+                  udid: targetUdid,
+                  version: cachedIpa.version,
+                  signedAt: record.signedAt,
+                  expiresAt: record.expiresAt,
+                  message: `Signed and installed NoteComplete (${cachedIpa.version}) on iPad ${targetUdid} via plumesign + pymobiledevice3.`,
+                  stdout,
+                  stderr,
+                };
+              },
+            },
+          );
+        }
+
         return await runInteractiveProcess(
           plumeBin,
           ['sign', '--package', cachedIpa.path, '--apple-id', '--register-and-install', '--udid', targetUdid],
-          buildToolEnv(platform, { TZ: 'UTC' }),
+          env,
           {
             label: 'plumesign',
             onSuccess: async ({ stdout, stderr }) => {
