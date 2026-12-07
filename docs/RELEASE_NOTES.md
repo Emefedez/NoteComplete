@@ -1,4 +1,8 @@
-## What's new in 2.1.49
+## What's new in 2.1.50
+
+- **Verified end-to-end Wi-Fi iPad install (`plumesign` + `pymobiledevice3` + `netmuxd` heartbeat)**:
+  - Removed `--disable-heartbeat` from `netmuxd` (iPadOS requires an active lockdown heartbeat for Wi-Fi AFC / `installation_proxy` uploads — fixes `Connection was terminated abruptly`).
+  - `ios-signer.js` now exposes `plumesignLoggedIn` so once signed in, clicking **Install / Refresh on iPad** is a 1-click refresh over Wi-Fi or USB with no password or 2FA re-prompt.
 
 - **Rootless Wi-Fi/USB iPad IPA install via `plumesign` + `pymobiledevice3`**:
   - Added `pymobiledevice3` support so `ios-signer.js` registers the iPad UDID and signs the `.ipa` offline with `plumesign` (avoiding `plumesign`'s hardcoded `/var/run/usbmuxd` `Connection refused` error), then pushes the signed `.ipa` over the rootless `netmuxd` socket via `pymobiledevice3 apps install`.

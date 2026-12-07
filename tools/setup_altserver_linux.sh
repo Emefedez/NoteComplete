@@ -148,7 +148,7 @@ export ALTSERVER_ANISETTE_SERVER="${ANISETTE_URL}"
 if [ -x "${BIN_DIR}/netmuxd" ] && ! pgrep -x netmuxd >/dev/null 2>&1; then
   SOCK="${NETMUXD_SOCK}"
   rm -f "\$SOCK"
-  nohup "${BIN_DIR}/netmuxd" --socket-path "\$SOCK" --upstream-usbmuxd --plist-storage /var/lib/lockdown --disable-heartbeat >/tmp/notecomplete-netmuxd.log 2>&1 &
+  nohup "${BIN_DIR}/netmuxd" --socket-path "\$SOCK" --upstream-usbmuxd --plist-storage /var/lib/lockdown >/tmp/notecomplete-netmuxd.log 2>&1 &
   export USBMUXD_SOCKET_ADDRESS="UNIX:\$SOCK"
   sleep 1
 fi
@@ -169,7 +169,7 @@ Description=netmuxd Wi-Fi & USB Shim for NoteComplete iOS Signer / AltServer
 After=network-online.target
 
 [Service]
-ExecStart=${BIN_DIR}/netmuxd --socket-path %t/notecomplete-netmuxd.sock --upstream-usbmuxd --plist-storage /var/lib/lockdown --disable-heartbeat
+ExecStart=${BIN_DIR}/netmuxd --socket-path %t/notecomplete-netmuxd.sock --upstream-usbmuxd --plist-storage /var/lib/lockdown
 Restart=on-failure
 RestartSec=3
 

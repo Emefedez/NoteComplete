@@ -4763,9 +4763,10 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       const password = $("iosSignerPassword")?.value || "";
       const remember = Boolean($("iosSignerRemember")?.checked);
       const hasSaved = Boolean(lastSignerStatus?.savedCredentials?.saved);
+      const plumeReady = Boolean(lastSignerStatus?.plumesignLoggedIn);
       const useSaved = !password && hasSaved && (!appleId || appleId === lastSignerStatus.savedCredentials.appleId);
-      if (!useSaved && (!appleId || !password)) {
-        $("iosSignerResult").textContent = "Enter your Apple ID and password above to sign & install on your iPad (or click Start AltServer to sync via AltStore on iPad).";
+      if (!plumeReady && !useSaved && (!appleId || !password)) {
+        $("iosSignerResult").textContent = "Enter your Apple ID and password above to sign & install on your iPad (or click Start iPad Web Portal).";
         (!appleId ? $("iosSignerAppleId") : $("iosSignerPassword"))?.focus();
         return;
       }

@@ -438,7 +438,7 @@ export function createIosSigner({
       const bin = tools.netmuxd.path || 'netmuxd';
       const child = nodeSpawn(
         bin,
-        ['--socket-path', sock, '--upstream-usbmuxd', '--plist-storage', '/var/lib/lockdown', '--disable-heartbeat'],
+        ['--socket-path', sock, '--upstream-usbmuxd', '--plist-storage', '/var/lib/lockdown'],
         { stdio: 'ignore', env: buildToolEnv(platform) },
       );
       onDemandMuxProc = child;
@@ -611,11 +611,13 @@ export function createIosSigner({
 
   async function status() {
     const tools = await detectTools();
-    const [devices, cachedIpa, rawHistory, savedCreds] = await Promise.all([
+    const plumeBin = tools.plumesign?.installed ? (tools.plumesign.path || 'plumesign') : null;
+    const [devices, cachedIpa, rawHistory, savedCreds, plumeSignedIn] = await Promise.all([
       listDevices(tools),
       getCachedIpa(),
       readHistory(),
       getSavedCredentials(),
+      plumeBin && typeof execFile !== 'function' ? plumesignHasAccount(plumeBin) : Promise.resolve(false),
     ]);
     const currentMs = Number(now());
     const signingHistory = rawHistory.map((entry) => {
@@ -646,6 +648,7 @@ export function createIosSigner({
       anisetteUrl: activeAnisetteUrl || null,
       altServerLog: altServerLog.slice(-6),
       savedCredentials: savedCreds,
+      plumesignLoggedIn: Boolean(plumeSignedIn),
       altStoreSourceUrl: ALTSTORE_SOURCE_URL,
     };
   }
