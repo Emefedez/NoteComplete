@@ -1,3 +1,8 @@
+## What's new in 2.1.59
+
+- **Fixed iOS OTA Update Cache Invalidation**:
+  - `ReaderServerModule.swift` now serves `.html`, `.js`, `.mjs`, `.css`, and `.json` with `Cache-Control: no-store` (instead of `immutable`) and clears `WKWebsiteDataStore` disk & memory caches right after an OTA delta update finishes, so tapping **Reload** immediately loads updated JS/CSS (including the new **Staff / Pentagrama** template and prefab fixes).
+
 ## What's new in 2.1.58
 
 - **Fixed Prefab Insertion on iOS `.ipa` (WKWebView)**:

@@ -231,6 +231,10 @@ public final class ReaderServerModule: Module {
       let finalDir = otaRootDir
       try? fm.removeItem(at: finalDir)
       try fm.moveItem(at: staging, to: finalDir)
+      await MainActor.run {
+        let types: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {}
+      }
       self.sendEvent("onOtaUpdated", ["downloaded": downloaded])
       return ["updated": true, "downloaded": downloaded]
     } catch {
@@ -348,9 +352,13 @@ public final class ReaderServerModule: Module {
 
       let ext = fileUrl.pathExtension.lowercased()
       let mime = self.mimeType(for: ext)
-      let cacheControl = (ext == "html" || ext == "htm")
-        ? "no-cache"
-        : "public, max-age=31536000, immutable"
+      let cacheControl: String
+      switch ext {
+      case "html", "htm", "js", "mjs", "css", "json", "webmanifest":
+        cacheControl = "no-store"
+      default:
+        cacheControl = "public, max-age=31536000, immutable"
+      }
       self.sendResponse(conn, status: "200 OK", mime: mime, body: method == "HEAD" ? Data() : body, contentLength: body.count, cacheControl: cacheControl)
     }
   }
