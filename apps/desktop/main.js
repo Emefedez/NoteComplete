@@ -946,11 +946,20 @@ app.whenReady().then(async () => {
 
   let agentBridge = null;
   let agentRuntime = null;
-  const iosSigner = createIosSigner({ stateDir: app.getPath('userData') });
+  const iosSigner = createIosSigner({
+    stateDir: app.getPath('userData'),
+    secretStore: {
+      isAvailable: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (str) => safeStorage.encryptString(String(str)),
+      decrypt: (buf) => safeStorage.decryptString(buf),
+    },
+  });
   ipcMain.handle('ios-signer:status', guarded(() => iosSigner.status()));
   ipcMain.handle('ios-signer:devices', guarded(() => iosSigner.listDevices()));
   ipcMain.handle('ios-signer:fetch-ipa', guarded(() => iosSigner.fetchLatestIpa()));
   ipcMain.handle('ios-signer:refresh', guarded((_event, udid, opts = {}) => iosSigner.refreshDevice(String(udid || ''), opts && typeof opts === 'object' ? opts : {})));
+  ipcMain.handle('ios-signer:two-factor', guarded((_event, code) => iosSigner.submitTwoFactor(String(code || ''))));
+  ipcMain.handle('ios-signer:clear-creds', guarded(() => iosSigner.clearSavedCredentials()));
   ipcMain.handle('ios-signer:altserver-start', guarded(() => iosSigner.startAltServer()));
   ipcMain.handle('ios-signer:altserver-stop', guarded(() => iosSigner.stopAltServer()));
   app.on('will-quit', () => { try { iosSigner.stopAltServer(); } catch {} });

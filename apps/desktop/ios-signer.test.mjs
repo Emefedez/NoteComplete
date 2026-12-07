@@ -238,3 +238,61 @@ test('listDevices discovers Wi-Fi devices via idevice_id -n even when USB lookup
     await cleanup();
   }
 });
+
+test('encrypts saved Apple credentials via secretStore, reuses without plaintext, and clears cleanly', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  try {
+    const mockSecretStore = {
+      isAvailable: () => true,
+      encrypt: (str) => Buffer.from(`enc:${str}`, 'utf8'),
+      decrypt: (buf) => String(buf).replace(/^enc:/, ''),
+    };
+    let lastAltArgs = null;
+    const mockExec = async (cmd, args) => {
+      if (cmd === 'which') {
+        if (args[0] === 'altserver') return { stdout: '/usr/local/bin/altserver\n', stderr: '' };
+        if (args[0] === 'idevice_id') return { stdout: '/usr/bin/idevice_id\n', stderr: '' };
+        throw Error('missing');
+      }
+      if (cmd.endsWith('idevice_id')) return { stdout: 'UDID-1\n', stderr: '' };
+      if (cmd.endsWith('altserver')) {
+        lastAltArgs = args;
+        return { stdout: 'ok\n', stderr: '' };
+      }
+      throw Error(`unexpected: ${cmd}`);
+    };
+    const mockFetch = async (url) => {
+      if (String(url).includes('releases/latest')) {
+        return {
+          ok: true, status: 200,
+          json: async () => ({ tag_name: 'v2.1.45', assets: [{ name: 'NoteComplete-iPad-v2.1.45.ipa', browser_download_url: 'https://example.invalid/app.ipa' }] }),
+        };
+      }
+      if (String(url).includes('app.ipa')) {
+        return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer };
+      }
+      return { ok: true, status: 200, text: async () => '{"X-Apple-I-MD":"ok"}' };
+    };
+
+    const signer = createIosSigner({ stateDir, execFile: mockExec, fetchImpl: mockFetch, secretStore: mockSecretStore, platform: 'linux' });
+    await signer.fetchLatestIpa();
+    const res1 = await signer.refreshDevice('UDID-1', { appleId: 'user@icloud.com', password: 'secret-pw', remember: true });
+    assert.equal(res1.ok, true);
+
+    const saved = await signer.getSavedCredentials();
+    assert.deepEqual(saved, { saved: true, appleId: 'user@icloud.com', secure: true });
+    assert.equal('password' in saved, false);
+
+    // Reuse saved credential without passing password
+    lastAltArgs = null;
+    const res2 = await signer.refreshDevice('UDID-1', { appleId: 'user@icloud.com', useSaved: true });
+    assert.equal(res2.ok, true);
+    assert.ok(lastAltArgs.includes('secret-pw'));
+
+    await signer.clearSavedCredentials();
+    const cleared = await signer.getSavedCredentials();
+    assert.equal(cleared.saved, false);
+  } finally {
+    await cleanup();
+  }
+});

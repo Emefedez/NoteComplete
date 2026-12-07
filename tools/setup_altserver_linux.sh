@@ -110,7 +110,7 @@ download_latest_asset() {
     fi
     return 1
   elif [ "$rc" -ne 0 ] && [ "$bin_name" = "anisette-v3-server" ]; then
-    echo "  ! Warning: $(basename "$dest") exited with code ${rc} (e.g. OpenSSL mismatch); falling back to public Anisette server (https://ani.sidestore.io)."
+    echo "  ! Warning: $(basename "$dest") exited with code ${rc} (e.g. OpenSSL mismatch); falling back to public Anisette server (https://ani.846969.xyz)."
     rm -f "$dest"
     return 1
   else
@@ -124,7 +124,7 @@ ln -sf "${BIN_DIR}/AltServer" "${BIN_DIR}/altserver" 2>/dev/null || true
 download_latest_asset "Dadoum/Provision" "anisette[-_]server-${ANI_ARCH}$" "${BIN_DIR}/anisette-v3-server" "anisette-v3-server" || true
 download_latest_asset "jkcoxson/netmuxd" "netmuxd-${NET_ARCH}-unknown-linux-gnu\.tar\.gz$|${NET_ARCH}-linux-netmuxd$" "${BIN_DIR}/netmuxd" "netmuxd" || true
 
-ANISETTE_URL="https://ani.sidestore.io"
+ANISETTE_URL="https://ani.846969.xyz"
 if [ -x "${BIN_DIR}/anisette-v3-server" ]; then
   ANISETTE_URL="http://127.0.0.1:6969"
 fi

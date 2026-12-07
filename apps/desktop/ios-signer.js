@@ -10,6 +10,10 @@ const execFileAsync = promisify(nodeExecFile);
 export const ALTSTORE_SOURCE_URL = 'https://emefedez.github.io/NoteComplete/altstore-source.json';
 export const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases/latest';
 export const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Emefedez/NoteComplete/releases?per_page=15';
+export const PUBLIC_ANISETTE_SERVERS = [
+  'https://ani.846969.xyz',
+  'https://ani.sidestore.io',
+];
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const REFRESH_THRESHOLD_MS = 5 * 24 * 60 * 60 * 1000; // > 5 days since last sign (within 48h of 7-day expiry)
 
@@ -65,12 +69,89 @@ export function createIosSigner({
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
   platform = process.platform,
+  secretStore = null,
 } = {}) {
   if (!stateDir) throw Error('createIosSigner requires stateDir.');
 
   const signerDir = path.join(path.resolve(stateDir), 'ios-signer');
   const historyFile = path.join(signerDir, 'signing-history.json');
   const metaFile = path.join(signerDir, 'ipa-meta.json');
+  const credFile = path.join(signerDir, 'apple-cred.enc');
+
+  async function probeAnisette(url) {
+    if (!url || typeof fetchImpl !== 'function') return false;
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4500);
+      try {
+        const res = await fetchImpl(url, { signal: ctrl.signal });
+        if (!res.ok) return false;
+        const text = await res.text();
+        return text.includes('X-Apple-I-MD');
+      } finally {
+        clearTimeout(t);
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  async function resolveAnisetteServer(tools) {
+    if (process.env.ALTSERVER_ANISETTE_SERVER) return process.env.ALTSERVER_ANISETTE_SERVER;
+    const candidates = [];
+    if (tools?.['anisette-v3-server']?.installed) candidates.push('http://127.0.0.1:6969');
+    candidates.push(...PUBLIC_ANISETTE_SERVERS);
+    for (const url of candidates) {
+      if (await probeAnisette(url)) return url;
+    }
+    return PUBLIC_ANISETTE_SERVERS[0];
+  }
+
+  function hasSecureStore() {
+    return Boolean(secretStore && typeof secretStore.isAvailable === 'function' && secretStore.isAvailable());
+  }
+
+  async function getSavedCredentials() {
+    try {
+      const raw = JSON.parse(await readFile(credFile, 'utf8'));
+      if (raw?.appleId && raw?.passwordEnc && hasSecureStore()) {
+        return { saved: true, appleId: String(raw.appleId), secure: true };
+      }
+    } catch {}
+    return { saved: false, appleId: '', secure: hasSecureStore() };
+  }
+
+  async function readSavedPassword() {
+    if (!hasSecureStore()) return null;
+    try {
+      const raw = JSON.parse(await readFile(credFile, 'utf8'));
+      if (!raw?.appleId || !raw?.passwordEnc) return null;
+      const password = secretStore.decrypt(Buffer.from(raw.passwordEnc, 'base64'));
+      return { appleId: String(raw.appleId), password: String(password || '') };
+    } catch {
+      return null;
+    }
+  }
+
+  async function saveCredentials(appleId, password) {
+    if (!hasSecureStore()) return false;
+    const cleanId = String(appleId || '').trim();
+    const cleanPw = String(password || '');
+    if (!cleanId || !cleanPw) return false;
+    const encrypted = secretStore.encrypt(cleanPw);
+    await mkdir(signerDir, { recursive: true });
+    await writeFile(
+      credFile,
+      JSON.stringify({ appleId: cleanId, passwordEnc: Buffer.from(encrypted).toString('base64') }, null, 2),
+      { encoding: 'utf8', mode: 0o600 },
+    );
+    return true;
+  }
+
+  async function clearSavedCredentials() {
+    try { unlinkSync(credFile); } catch {}
+    return { ok: true, saved: false };
+  }
 
   // On-demand netmuxd + AltServer lifecycle: starts only when checking/refreshing
   // or when the user explicitly toggles AltServer for AltStore sync, and shuts down
@@ -79,6 +160,17 @@ export function createIosSigner({
   let onDemandMuxTimer = null;
   let onDemandMuxSock = '';
   let onDemandAltProc = null;
+  let altServerLog = [];
+  let activeAnisetteUrl = '';
+  let pendingTwoFactor = null;
+
+  function appendAltLog(chunk) {
+    const lines = String(chunk || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      altServerLog.push(line);
+      if (altServerLog.length > 20) altServerLog.shift();
+    }
+  }
 
   function stopAltServer() {
     if (onDemandAltProc) {
@@ -129,12 +221,15 @@ export function createIosSigner({
       };
     }
     await ensureOnDemandNetmuxd(tools);
-    const anisette = process.env.ALTSERVER_ANISETTE_SERVER
-      || (tools['anisette-v3-server']?.installed ? 'http://127.0.0.1:6969' : 'https://ani.sidestore.io');
+    const anisette = await resolveAnisetteServer(tools);
+    activeAnisetteUrl = anisette;
     const env = buildToolEnv(platform, { ALTSERVER_ANISETTE_SERVER: anisette });
+    altServerLog = [];
     try {
-      const child = nodeSpawn(altBin, [], { stdio: 'ignore', env });
+      const child = nodeSpawn(altBin, [], { stdio: ['ignore', 'pipe', 'pipe'], env });
       onDemandAltProc = child;
+      child.stdout?.on('data', appendAltLog);
+      child.stderr?.on('data', appendAltLog);
       if (onDemandMuxTimer) { clearTimeout(onDemandMuxTimer); onDemandMuxTimer = null; }
       child.once('exit', () => {
         if (onDemandAltProc === child) {
@@ -145,12 +240,14 @@ export function createIosSigner({
       process.once('exit', stopAltServer);
       await new Promise((r) => setTimeout(r, 600));
       if (!onDemandAltProc) {
-        return { ok: false, running: false, message: 'AltServer exited immediately after starting.' };
+        const errTail = altServerLog.slice(-3).join(' · ');
+        return { ok: false, running: false, message: errTail || 'AltServer exited immediately after starting.' };
       }
       return {
         ok: true,
         running: true,
-        message: 'AltServer is running on demand. Open AltStore on your iPad now to sync the NoteComplete source.',
+        anisetteUrl: anisette,
+        message: `AltServer is running on demand (Anisette: ${anisette}). Open AltStore on your iPad now to log in or sync the NoteComplete source.`,
       };
     } catch (err) {
       onDemandAltProc = null;
@@ -346,10 +443,11 @@ export function createIosSigner({
 
   async function status() {
     const tools = await detectTools();
-    const [devices, cachedIpa, rawHistory] = await Promise.all([
+    const [devices, cachedIpa, rawHistory, savedCreds] = await Promise.all([
       listDevices(tools),
       getCachedIpa(),
       readHistory(),
+      getSavedCredentials(),
     ]);
     const currentMs = Number(now());
     const signingHistory = rawHistory.map((entry) => {
@@ -375,6 +473,9 @@ export function createIosSigner({
       signingHistory,
       needsRefresh,
       altServerRunning: Boolean(onDemandAltProc),
+      anisetteUrl: activeAnisetteUrl || null,
+      altServerLog: altServerLog.slice(-6),
+      savedCredentials: savedCreds,
       altStoreSourceUrl: ALTSTORE_SOURCE_URL,
     };
   }
@@ -452,7 +553,126 @@ export function createIosSigner({
     }
   }
 
-  async function refreshDevice(udid = '', { appleId = '', password = '' } = {}) {
+  function runInteractiveAltServer(altBin, args, env, targetUdid, cachedIpa) {
+    return new Promise((resolve) => {
+      if (pendingTwoFactor) {
+        try { pendingTwoFactor.child.kill('SIGTERM'); } catch {}
+        clearTimeout(pendingTwoFactor.timer);
+        pendingTwoFactor = null;
+      }
+      const child = nodeSpawn(altBin, args, { stdio: ['pipe', 'pipe', 'pipe'], env });
+      let out = '';
+      let err = '';
+      let settled = false;
+      let finishResolver = null;
+
+      const finish = (res) => {
+        if (settled) {
+          if (finishResolver) { const r = finishResolver; finishResolver = null; r(res); }
+          return;
+        }
+        settled = true;
+        resolve(res);
+      };
+
+      const timeout = setTimeout(() => {
+        try { child.kill('SIGTERM'); } catch {}
+        finish({
+          ok: false,
+          udid: targetUdid,
+          message: (err || out).trim() || 'AltServer timed out after 120s.',
+        });
+      }, 120_000);
+
+      const checkTwoFactor = (text) => {
+        if (settled) return;
+        if (/2fa|two[- ]factor|verification code|enter.*code|authentication code/i.test(text)) {
+          const timer = setTimeout(() => {
+            if (pendingTwoFactor?.child === child) {
+              try { child.kill('SIGTERM'); } catch {}
+              pendingTwoFactor = null;
+            }
+          }, 90_000);
+          pendingTwoFactor = {
+            child,
+            timer,
+            submit(code) {
+              return new Promise((res2) => {
+                finishResolver = res2;
+                clearTimeout(timer);
+                try {
+                  child.stdin.write(`${String(code).trim()}\n`);
+                } catch (e) {
+                  res2({ ok: false, message: e?.message || 'Failed to send 2FA code to AltServer.' });
+                }
+              });
+            },
+          };
+          settled = true;
+          resolve({
+            ok: false,
+            needsTwoFactor: true,
+            udid: targetUdid,
+            message: 'Apple requested a 6-digit Two-Factor Authentication code. Check your iPad/iPhone and enter it below.',
+          });
+        }
+      };
+
+      child.stdout?.on('data', (chunk) => {
+        const s = String(chunk);
+        out += s;
+        checkTwoFactor(out + '\n' + err);
+      });
+      child.stderr?.on('data', (chunk) => {
+        const s = String(chunk);
+        err += s;
+        checkTwoFactor(out + '\n' + err);
+      });
+      child.on('error', (e) => {
+        clearTimeout(timeout);
+        if (pendingTwoFactor?.child === child) { clearTimeout(pendingTwoFactor.timer); pendingTwoFactor = null; }
+        finish({ ok: false, udid: targetUdid, message: e?.message || String(e) });
+      });
+      child.on('close', async (code) => {
+        clearTimeout(timeout);
+        if (pendingTwoFactor?.child === child) { clearTimeout(pendingTwoFactor.timer); pendingTwoFactor = null; }
+        if (code === 0) {
+          const record = await recordSign(targetUdid, cachedIpa.version);
+          finish({
+            ok: true,
+            udid: targetUdid,
+            version: cachedIpa.version,
+            signedAt: record.signedAt,
+            expiresAt: record.expiresAt,
+            message: `Installed / refreshed NoteComplete (${cachedIpa.version}) on device ${targetUdid}.`,
+            stdout: out.trim(),
+            stderr: err.trim(),
+          });
+        } else {
+          const detail = (err || out).trim().split(/\r?\n/).slice(-4).join(' · ');
+          finish({
+            ok: false,
+            udid: targetUdid,
+            message: detail || `AltServer exited with code ${code}.`,
+            installHint: 'Check that your iPad is unlocked, trusted, and your Apple ID / password is valid.',
+          });
+        }
+      });
+    });
+  }
+
+  async function submitTwoFactor(code) {
+    if (!pendingTwoFactor) {
+      return { ok: false, message: 'No active 2FA prompt right now.' };
+    }
+    const clean = String(code || '').replace(/\s+/g, '');
+    if (!clean) return { ok: false, message: 'Enter the 6-digit Apple verification code.' };
+    const active = pendingTwoFactor;
+    pendingTwoFactor = null;
+    return active.submit(clean);
+  }
+
+  async function refreshDevice(udid = '', { appleId = '', password = '', remember = false, useSaved = false } = {}) {
     try {
       const tools = await detectTools();
       const altBin = tools.altserver?.installed
@@ -489,43 +709,58 @@ export function createIosSigner({
         };
       }
 
-      if (!appleId || !password) {
+      let finalAppleId = String(appleId || '').trim();
+      let finalPassword = String(password || '');
+      if ((!finalAppleId || !finalPassword) && (useSaved || !finalPassword)) {
+        const saved = await readSavedPassword();
+        if (saved && (!finalAppleId || finalAppleId === saved.appleId)) {
+          finalAppleId = saved.appleId;
+          finalPassword = saved.password;
+        }
+      }
+
+      if (!finalAppleId || !finalPassword) {
         return {
           ok: false,
           needsCredentials: true,
           udid: targetUdid,
           ipaPath: cachedIpa.path,
-          message: 'Apple ID and password are required for non-interactive AltServer refresh.',
+          message: 'Apple ID and password are required for AltServer refresh.',
           installHint: `Provide appleId and password, or refresh on-device in SideStore / AltStore using ${ALTSTORE_SOURCE_URL}.`,
         };
       }
 
-      await ensureOnDemandNetmuxd(tools);
-      const altEnv = !process.env.ALTSERVER_ANISETTE_SERVER
-        ? {
-            ALTSERVER_ANISETTE_SERVER: tools['anisette-v3-server']?.installed
-              ? 'http://127.0.0.1:6969'
-              : 'https://ani.sidestore.io',
-          }
-        : undefined;
-      const { stdout, stderr } = await runExec(altBin, [
-        '-u', targetUdid,
-        '-a', String(appleId),
-        '-p', String(password),
-        cachedIpa.path,
-      ], { timeout: 120_000, ...(altEnv ? { env: altEnv } : {}) });
+      if (remember && appleId && password) {
+        await saveCredentials(finalAppleId, finalPassword).catch(() => {});
+      }
 
-      const record = await recordSign(targetUdid, cachedIpa.version);
-      return {
-        ok: true,
-        udid: targetUdid,
-        version: cachedIpa.version,
-        signedAt: record.signedAt,
-        expiresAt: record.expiresAt,
-        message: `Refreshed NoteComplete (${cachedIpa.version}) on device ${targetUdid}.`,
-        stdout: stdout.trim(),
-        stderr: stderr.trim(),
-      };
+      await ensureOnDemandNetmuxd(tools);
+      const anisette = await resolveAnisetteServer(tools);
+      activeAnisetteUrl = anisette;
+      const altEnv = { ALTSERVER_ANISETTE_SERVER: anisette };
+      const altArgs = [
+        '-u', targetUdid,
+        '-a', finalAppleId,
+        '-p', finalPassword,
+        cachedIpa.path,
+      ];
+
+      if (typeof execFile === 'function') {
+        const { stdout, stderr } = await runExec(altBin, altArgs, { timeout: 120_000, env: altEnv });
+        const record = await recordSign(targetUdid, cachedIpa.version);
+        return {
+          ok: true,
+          udid: targetUdid,
+          version: cachedIpa.version,
+          signedAt: record.signedAt,
+          expiresAt: record.expiresAt,
+          message: `Refreshed NoteComplete (${cachedIpa.version}) on device ${targetUdid}.`,
+          stdout: stdout.trim(),
+          stderr: stderr.trim(),
+        };
+      }
+
+      return await runInteractiveAltServer(altBin, altArgs, buildToolEnv(platform, altEnv), targetUdid, cachedIpa);
     } catch (err) {
       return {
         ok: false,
@@ -543,6 +778,9 @@ export function createIosSigner({
     fetchLatestIpa,
     recordSign,
     refreshDevice,
+    submitTwoFactor,
+    getSavedCredentials,
+    clearSavedCredentials,
     startAltServer,
     stopAltServer,
     stopOnDemandNetmuxd,

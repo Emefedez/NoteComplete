@@ -4580,6 +4580,20 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
           ? "Stop AltServer"
           : "Start AltServer (AltStore sync)";
       }
+      const saved = st.savedCredentials;
+      if (saved?.saved) {
+        if ($("iosSignerAppleId") && !$("iosSignerAppleId").value) $("iosSignerAppleId").value = saved.appleId || "";
+        if ($("iosSignerPassword")) $("iosSignerPassword").placeholder = "Saved in OS keychain (leave blank to reuse)";
+        if ($("iosSignerRemember")) $("iosSignerRemember").checked = true;
+        if ($("iosSignerForget")) $("iosSignerForget").hidden = false;
+        if ($("iosSignerCredNote")) $("iosSignerCredNote").textContent = `Apple ID (${saved.appleId}) saved encrypted in your OS keychain. Leave password blank to reuse it.`;
+      } else {
+        if ($("iosSignerPassword")) $("iosSignerPassword").placeholder = "Apple ID password";
+        if ($("iosSignerForget")) $("iosSignerForget").hidden = true;
+        if ($("iosSignerCredNote")) $("iosSignerCredNote").textContent = saved?.secure === false
+          ? "OS keychain encryption unavailable on this session; password will not be saved."
+          : "Encrypted with your OS keychain only if you check Remember; never stored in plaintext.";
+      }
     } catch (err) {
       $("iosSignerSummary").textContent = err?.message || "Could not check iOS Signer status.";
     }
@@ -4587,6 +4601,8 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
   if (signerBtn && signerDialog) {
     const cleanupOnClose = () => {
       if ($("iosSignerPassword")) $("iosSignerPassword").value = "";
+      if ($("iosSignerTwoFactorCode")) $("iosSignerTwoFactorCode").value = "";
+      if ($("iosSignerTwoFactorRow")) $("iosSignerTwoFactorRow").hidden = true;
       if (lastSignerStatus?.altServerRunning && window.notecompleteIosSigner?.stopAltServer) {
         window.notecompleteIosSigner.stopAltServer().catch(() => {});
       }
@@ -4595,17 +4611,43 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
     signerBtn.onclick = () => {
       closeMenus();
       $("iosSignerResult").textContent = "";
+      if ($("iosSignerTwoFactorRow")) $("iosSignerTwoFactorRow").hidden = true;
       signerDialog.showModal();
       renderIosSignerStatus();
     };
     $("iosSignerClose").onclick = () => signerDialog.close();
     $("iosSignerReload").onclick = () => renderIosSignerStatus();
+    if ($("iosSignerForget")) {
+      $("iosSignerForget").onclick = async () => {
+        await window.notecompleteIosSigner?.clearSavedCredentials?.().catch(() => {});
+        if ($("iosSignerPassword")) $("iosSignerPassword").value = "";
+        if ($("iosSignerRemember")) $("iosSignerRemember").checked = false;
+        $("iosSignerResult").textContent = "Saved Apple ID login removed from OS keychain.";
+        renderIosSignerStatus();
+      };
+    }
+    if ($("iosSignerTwoFactorSubmit")) {
+      $("iosSignerTwoFactorSubmit").onclick = async () => {
+        const code = $("iosSignerTwoFactorCode")?.value?.trim() || "";
+        if (!code) { $("iosSignerTwoFactorCode")?.focus(); return; }
+        $("iosSignerResult").textContent = "Submitting 2FA code to AltServer…";
+        try {
+          const res = await window.notecompleteIosSigner?.submitTwoFactor?.(code);
+          if ($("iosSignerTwoFactorCode")) $("iosSignerTwoFactorCode").value = "";
+          if ($("iosSignerTwoFactorRow")) $("iosSignerTwoFactorRow").hidden = true;
+          $("iosSignerResult").textContent = res?.message || (res?.ok ? "iPad IPA installed / refreshed." : "2FA failed.");
+          renderIosSignerStatus();
+        } catch (err) {
+          $("iosSignerResult").textContent = err?.message || "Failed to submit 2FA code.";
+        }
+      };
+    }
     if ($("iosSignerToggleServer")) {
       $("iosSignerToggleServer").onclick = async () => {
         const api = window.notecompleteIosSigner;
         if (!api?.startAltServer || !api?.stopAltServer) return;
         const running = Boolean(lastSignerStatus?.altServerRunning);
-        $("iosSignerResult").textContent = running ? "Stopping AltServer…" : "Starting AltServer on demand for AltStore Wi-Fi/USB sync…";
+        $("iosSignerResult").textContent = running ? "Stopping AltServer…" : "Starting AltServer on demand (checking live Anisette server)…";
         try {
           const res = running ? await api.stopAltServer() : await api.startAltServer();
           $("iosSignerResult").textContent = res?.message || (res?.running ? "AltServer running." : "AltServer stopped.");
@@ -4652,7 +4694,10 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       if (!window.notecompleteIosSigner?.refreshDevice) return;
       const appleId = $("iosSignerAppleId")?.value?.trim() || "";
       const password = $("iosSignerPassword")?.value || "";
-      if (!appleId || !password) {
+      const remember = Boolean($("iosSignerRemember")?.checked);
+      const hasSaved = Boolean(lastSignerStatus?.savedCredentials?.saved);
+      const useSaved = !password && hasSaved && (!appleId || appleId === lastSignerStatus.savedCredentials.appleId);
+      if (!useSaved && (!appleId || !password)) {
         $("iosSignerResult").textContent = "Enter your Apple ID and password above to sign & install on your iPad (or click Start AltServer to sync via AltStore on iPad).";
         (!appleId ? $("iosSignerAppleId") : $("iosSignerPassword"))?.focus();
         return;
@@ -4668,7 +4713,13 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       }
       $("iosSignerResult").textContent = "Signing and installing NoteComplete on your iPad via AltServer…";
       try {
-        const res = await window.notecompleteIosSigner.refreshDevice(udid, { appleId, password });
+        const res = await window.notecompleteIosSigner.refreshDevice(udid, { appleId, password, remember, useSaved });
+        if (res?.needsTwoFactor) {
+          if ($("iosSignerTwoFactorRow")) $("iosSignerTwoFactorRow").hidden = false;
+          $("iosSignerTwoFactorCode")?.focus();
+          $("iosSignerResult").textContent = res.message || "Enter the 6-digit Apple 2FA code.";
+          return;
+        }
         if (res?.ok && $("iosSignerPassword")) $("iosSignerPassword").value = "";
         $("iosSignerResult").textContent = res?.message || (res?.ok ? "iPad IPA refreshed." : "Could not refresh iPad IPA.");
         renderIosSignerStatus();

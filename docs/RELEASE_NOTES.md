@@ -1,4 +1,9 @@
-## What's new in 2.1.44
+## What's new in 2.1.45
+
+- **Fixed AltServer / AltStore login (live Anisette auto-selection), OS keychain credential encryption & 2FA**:
+  - `ios-signer.js` now probes live Anisette servers (`http://127.0.0.1:6969`, `https://ani.846969.xyz`, `https://ani.sidestore.io`) and verifies `X-Apple-I-MD` JSON before starting AltServer or signing — fixing login failures caused by `ani.sidestore.io` returning HTTP 502.
+  - Added opt-in **Remember securely in OS keychain** (encrypted via Electron `safeStorage`, never stored in plaintext, with a **Forget saved login** button).
+  - Added interactive **6-digit Apple 2FA** handling in **Help → iOS Signer / AltServer…** so Apple verification prompts appear directly in the dialog instead of timing out silently.
 
 - **Fixed Bridge packaging error & moved Device Sync to Share & Collab**:
   - Bundled `agent-runtime/` into Desktop builds (`stage.mjs` + `package.json` `build.files`) and resolved `./agent-runtime/...` first in `main.js`, fixing `ERR_MODULE_NOT_FOUND` for `agent-runtime/runtimes/index.js` in packaged AppImages/installers.
