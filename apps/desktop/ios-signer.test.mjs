@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ALTSTORE_SOURCE_URL, createIosSigner, isTwoFactorPrompt, SEVEN_DAYS_MS } from './ios-signer.js';
+import {
+  ALTSTORE_SOURCE_URL,
+  createIosSigner,
+  findDisableHeartbeatNetmuxdPids,
+  isTwoFactorPrompt,
+  isUnixSocketAlive,
+  SEVEN_DAYS_MS,
+} from './ios-signer.js';
 import { startAgentBridgeServer } from '../../agent-runtime/api/bridge-server.js';
 import { MockAgentRuntime } from '../../agent-runtime/core/mock-runtime.js';
 
@@ -313,4 +321,59 @@ test('isTwoFactorPrompt ignores plumesign DEBUG JSON (gameCenter...resultCode) a
   assert.equal(isTwoFactorPrompt('Enter the 6-digit verification code:'), true);
   assert.equal(isTwoFactorPrompt('Two-Factor Authentication required. Enter code:'), true);
   assert.equal(isTwoFactorPrompt('Enter 2FA code:'), true);
+});
+
+test('findDisableHeartbeatNetmuxdPids detects only netmuxd processes on the target socket with --disable-heartbeat', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  try {
+    const sock = '/run/user/1001/notecomplete-netmuxd.sock';
+    // Stale netmuxd with --disable-heartbeat on our socket
+    await mkdir(path.join(stateDir, '11111'), { recursive: true });
+    await writeFile(
+      path.join(stateDir, '11111', 'cmdline'),
+      ['/home/user/.local/bin/netmuxd', '--socket-path', sock, '--upstream-usbmuxd', '--disable-heartbeat', ''].join('\0'),
+    );
+    // Healthy netmuxd without --disable-heartbeat on our socket
+    await mkdir(path.join(stateDir, '22222'), { recursive: true });
+    await writeFile(
+      path.join(stateDir, '22222', 'cmdline'),
+      ['/home/user/.local/bin/netmuxd', '--socket-path', sock, '--upstream-usbmuxd', ''].join('\0'),
+    );
+    // Unrelated netmuxd on a different socket
+    await mkdir(path.join(stateDir, '33333'), { recursive: true });
+    await writeFile(
+      path.join(stateDir, '33333', 'cmdline'),
+      ['/home/user/.local/bin/netmuxd', '--socket-path', '/tmp/other.sock', '--disable-heartbeat', ''].join('\0'),
+    );
+
+    const pids = await findDisableHeartbeatNetmuxdPids(sock, stateDir);
+    assert.deepEqual(pids, [11111]);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('isUnixSocketAlive distinguishes active sockets from dead/missing paths', async () => {
+  const { stateDir, cleanup } = await makeTempState();
+  const sockPath = path.join(stateDir, 'test.sock');
+  let server = null;
+  try {
+    assert.equal(await isUnixSocketAlive(sockPath), false);
+
+    server = net.createServer();
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(sockPath, resolve);
+    });
+    assert.equal(await isUnixSocketAlive(sockPath), true);
+
+    await new Promise((resolve) => server.close(resolve));
+    server = null;
+    // Create a stale non-listening file at sockPath
+    await writeFile(sockPath, '');
+    assert.equal(await isUnixSocketAlive(sockPath), false);
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await cleanup();
+  }
 });

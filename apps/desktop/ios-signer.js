@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, unlinkSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import { homedir, networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -39,6 +40,55 @@ function defaultNetmuxdSockPath(env = process.env) {
   const uid = typeof process.getuid === 'function' ? process.getuid() : null;
   const runtimeDir = env.XDG_RUNTIME_DIR || (uid != null ? `/run/user/${uid}` : '');
   return runtimeDir ? path.join(runtimeDir, 'notecomplete-netmuxd.sock') : '';
+}
+
+export async function findDisableHeartbeatNetmuxdPids(sockPath, procRoot = '/proc') {
+  if (!sockPath) return [];
+  const pids = [];
+  let entries;
+  try {
+    entries = await readdir(procRoot);
+  } catch {
+    return [];
+  }
+  for (const name of entries) {
+    if (!/^\d+$/.test(name)) continue;
+    const pid = Number(name);
+    if (!Number.isFinite(pid) || pid === process.pid) continue;
+    try {
+      const raw = await readFile(path.join(procRoot, name, 'cmdline'), 'utf8');
+      const argv = raw.split('\0').filter(Boolean);
+      if (!argv.length) continue;
+      const isNetmuxd = path.basename(argv[0]) === 'netmuxd';
+      if (isNetmuxd && argv.includes(sockPath) && argv.includes('--disable-heartbeat')) {
+        pids.push(pid);
+      }
+    } catch {
+      // process exited or unreadable
+    }
+  }
+  return pids;
+}
+
+export function isUnixSocketAlive(sockPath, timeoutMs = 300) {
+  return new Promise((resolve) => {
+    if (!sockPath || !existsSync(sockPath)) {
+      resolve(false);
+      return;
+    }
+    let settled = false;
+    const finish = (alive) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { socket.destroy(); } catch {}
+      resolve(alive);
+    };
+    const socket = net.createConnection({ path: sockPath });
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+  });
 }
 
 function buildToolEnv(platform, extraEnv = null) {
@@ -446,7 +496,26 @@ export function createIosSigner({
       touchOnDemandNetmuxd();
       return;
     }
-    if (existsSync(sock)) return; // already provided externally
+    if (existsSync(sock)) {
+      // Guardrail: never reuse an orphaned netmuxd launched with --disable-heartbeat
+      // (causes iPadOS Wi-Fi AFC connections to fail with "Connection was terminated abruptly")
+      // or a dead/stale socket file left behind after a crash.
+      const stalePids = await findDisableHeartbeatNetmuxdPids(sock);
+      if (stalePids.length > 0) {
+        for (const pid of stalePids) {
+          try { process.kill(pid, 'SIGTERM'); } catch {}
+        }
+        await new Promise((r) => setTimeout(r, 350));
+        for (const pid of stalePids) {
+          try { process.kill(pid, 'SIGKILL'); } catch {}
+        }
+        try { unlinkSync(sock); } catch {}
+      } else if (await isUnixSocketAlive(sock)) {
+        return; // already provided externally and healthy
+      } else {
+        try { unlinkSync(sock); } catch {}
+      }
+    }
     try {
       const bin = tools.netmuxd.path || 'netmuxd';
       const child = nodeSpawn(
