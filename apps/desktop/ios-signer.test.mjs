@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ALTSTORE_SOURCE_URL, createIosSigner, SEVEN_DAYS_MS } from './ios-signer.js';
+import { ALTSTORE_SOURCE_URL, createIosSigner, isTwoFactorPrompt, SEVEN_DAYS_MS } from './ios-signer.js';
 import { startAgentBridgeServer } from '../../agent-runtime/api/bridge-server.js';
 import { MockAgentRuntime } from '../../agent-runtime/core/mock-runtime.js';
 
@@ -305,4 +305,12 @@ test('encrypts saved Apple credentials via secretStore, reuses without plaintext
   } finally {
     await cleanup();
   }
+});
+
+test('isTwoFactorPrompt ignores plumesign DEBUG JSON (gameCenter...resultCode) and matches real prompts', () => {
+  assert.equal(isTwoFactorPrompt('[2026-12-07T01:18:52Z DEBUG plume_core::developer::session] {"gameCenter": Boolean(false), "resultCode": Integer(0)}'), false);
+  assert.equal(isTwoFactorPrompt('{"gameCenter": false, "resultCode": 0}'), false);
+  assert.equal(isTwoFactorPrompt('Enter the 6-digit verification code:'), true);
+  assert.equal(isTwoFactorPrompt('Two-Factor Authentication required. Enter code:'), true);
+  assert.equal(isTwoFactorPrompt('Enter 2FA code:'), true);
 });

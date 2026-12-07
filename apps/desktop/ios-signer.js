@@ -70,6 +70,17 @@ function extractVersionFromIpaName(fileName) {
   return m ? m[1] : 'unknown';
 }
 
+export function isTwoFactorPrompt(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.trim() || /\bDEBUG\b/.test(line)) continue;
+    if (/\b(?:2fa|two[- ]factor|verification code|authentication code|security code|sms code)\b|\benter\s+(?:the\s+)?(?:6[- ]digit\s+)?(?:verification|security|authentication|2fa|two[- ]factor|sms)?\s*code\b/i.test(line)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function createIosSigner({
   stateDir,
   execFile = null,
@@ -763,7 +774,7 @@ export function createIosSigner({
           try { child.stdin.write('\n'); } catch {}
         }
         if (settled) return;
-        if (/2fa|two[- ]factor|verification code|enter.*code|authentication code|sms code/i.test(text)) {
+        if (isTwoFactorPrompt(text)) {
           const timer = setTimeout(() => {
             if (pendingTwoFactor?.child === child) {
               try { child.kill('SIGTERM'); } catch {}
@@ -846,7 +857,7 @@ export function createIosSigner({
     if (!plumeBin) {
       return { ok: true, message: 'Apple ID login saved securely (encrypted local vault).' };
     }
-    const env = buildToolEnv(platform, { TZ: 'UTC' });
+    const env = buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' });
     return await runInteractiveProcess(
       plumeBin,
       ['account', 'login', '-u', cleanId, '-p', cleanPw],
@@ -937,13 +948,13 @@ export function createIosSigner({
           const loginRes = await runInteractiveProcess(
             plumeBin,
             ['account', 'login', '-u', finalAppleId, '-p', finalPassword],
-            buildToolEnv(platform, { TZ: 'UTC' }),
+            buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' }),
             { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
           );
           if (!loginRes?.ok) return loginRes;
         }
 
-        const env = buildToolEnv(platform, { TZ: 'UTC' });
+        const env = buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' });
         const pymdBin = tools.pymobiledevice3?.installed ? (tools.pymobiledevice3.path || 'pymobiledevice3') : null;
         const netmuxdSock = defaultNetmuxdSockPath(env);
         const useNetmuxdInstall = Boolean(pymdBin && netmuxdSock && existsSync(netmuxdSock));
@@ -1152,7 +1163,7 @@ export function createIosSigner({
       const dl = await fetchStoreIpa(cleanKind);
       if (!dl.ok) return dl;
 
-      const env = buildToolEnv(platform, { TZ: 'UTC' });
+      const env = buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' });
       const alreadyLoggedIn = await plumesignHasAccount(plumeBin);
       if (!alreadyLoggedIn) {
         let finalAppleId = String(opts.appleId || '').trim();
