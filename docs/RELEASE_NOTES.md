@@ -1,4 +1,9 @@
-## What's new in 2.1.52
+## What's new in 2.1.53
+
+- **Fixed Sorting Algorithms, Trees & Graphs prefabs**: hydrated lazy-loaded code prefab modules (`ensureModuleLoaded`) before previewing, inserting, or rasterizing so all 60+ algorithm prefabs (sorting, binary trees, heaps, graphs, backtracking, DP) load and insert reliably again.
+- **iOS `.ipa` Multi-Tab Support & Over-The-Air (OTA) Auto-Updates**:
+  - `ReaderServerModule.swift` now serves `tabs.html` at `/` (with `notecompleteApp`, `nc-native-app`, and `notecomplete:pencil-action` bridged into active tab iframes), unlocking full multi-tab support on iPadOS.
+  - Added a background **Delta OTA Reader Auto-Updater** (`checkOtaUpdate`) in `ReaderServerModule.swift` + `App.js` that compares `precache.json` hashes against `https://emefedez.github.io/NoteComplete/precache.json`, downloads only changed files into `<ApplicationSupport>/reader-ota/`, and offers a 1-tap **Reload** banner — keeping the iPad reader up to date automatically without rebuilding or reinstalling the `.ipa`.
 
 - **iPad / iOS `.ipa` Full-Screen Layout, 120 Hz ProMotion, Apple Pencil Toggle & Zero-Lag Touch**:
   - Switched iOS `SafeAreaView` to top-only inset (`edges={['top']}`) and hid the wasted iOS keyboard accessory bar (`hideKeyboardAccessoryView={true}`) so the canvas fills edge-to-edge down to the bottom just like the web app.

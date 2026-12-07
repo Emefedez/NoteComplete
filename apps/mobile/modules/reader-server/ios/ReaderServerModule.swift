@@ -104,7 +104,7 @@ public final class ReaderServerModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ReaderServer")
 
-    Events("onPencilAction", "onShared")
+    Events("onPencilAction", "onShared", "onOtaUpdated")
 
     AsyncFunction("start") { () -> String in
       if self.pencilBridge == nil {
@@ -116,8 +116,113 @@ public final class ReaderServerModule: Module {
       return try self.startLoopbackServer()
     }
 
+    AsyncFunction("checkOtaUpdate") { () -> [String: Any] in
+      return await self.performOtaUpdate()
+    }
+
     Function("takeShared") { () -> [String] in
       return []
+    }
+  }
+
+  private var otaRootDir: URL {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+      ?? FileManager.default.temporaryDirectory
+    return base.appendingPathComponent("reader-ota", isDirectory: true)
+  }
+
+  private func activeReaderRoot(bundleRoot: URL) -> URL {
+    let fm = FileManager.default
+    let otaDir = otaRootDir
+    let readyFlag = otaDir.appendingPathComponent(".ready")
+    let bundleVerFile = otaDir.appendingPathComponent(".bundle-version")
+    let currentBundleVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+    if fm.fileExists(atPath: readyFlag.path) {
+      let savedBundleVer = (try? String(contentsOf: bundleVerFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      if savedBundleVer == currentBundleVer {
+        return otaDir
+      }
+      // Newer .ipa binary installed — discard older OTA overlay
+      try? fm.removeItem(at: otaDir)
+    }
+    return bundleRoot
+  }
+
+  private func performOtaUpdate() async -> [String: Any] {
+    guard let bundleRoot = Bundle.main.url(forResource: "reader", withExtension: nil) else {
+      return ["updated": false, "reason": "missing-bundle"]
+    }
+    let remoteBase = "https://emefedez.github.io/NoteComplete/"
+    guard let manifestUrl = URL(string: remoteBase + "precache.json") else {
+      return ["updated": false, "reason": "bad-url"]
+    }
+    do {
+      var req = URLRequest(url: manifestUrl)
+      req.cachePolicy = .reloadIgnoringLocalCacheData
+      req.timeoutInterval = 15
+      let (remoteData, response) = try await URLSession.shared.data(for: req)
+      guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        return ["updated": false, "reason": "http-error"]
+      }
+      guard let remoteObj = try JSONSerialization.jsonObject(with: remoteData) as? [String: Any],
+            let remoteFiles = remoteObj["files"] as? [String: String], !remoteFiles.isEmpty else {
+        return ["updated": false, "reason": "invalid-manifest"]
+      }
+
+      let currentRoot = activeReaderRoot(bundleRoot: bundleRoot)
+      var localFiles: [String: String] = [:]
+      if let localData = try? Data(contentsOf: currentRoot.appendingPathComponent("precache.json")),
+         let localObj = try? JSONSerialization.jsonObject(with: localData) as? [String: Any],
+         let lf = localObj["files"] as? [String: String] {
+        localFiles = lf
+      }
+
+      let changed = remoteFiles.filter { (rel, hash) in localFiles[rel] != hash }
+      if changed.isEmpty {
+        return ["updated": false, "upToDate": true]
+      }
+
+      let fm = FileManager.default
+      let staging = otaRootDir.deletingLastPathComponent().appendingPathComponent("reader-ota-staging", isDirectory: true)
+      try? fm.removeItem(at: staging)
+      try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+
+      var downloaded = 0
+      for (rel, hash) in remoteFiles {
+        if rel.hasPrefix("/") || rel.contains("..") { continue }
+        let dest = staging.appendingPathComponent(rel)
+        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let localSrc = currentRoot.appendingPathComponent(rel)
+        if localFiles[rel] == hash, fm.fileExists(atPath: localSrc.path) {
+          try fm.copyItem(at: localSrc, to: dest)
+        } else {
+          guard let fileUrl = URL(string: remoteBase + (rel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rel)) else {
+            throw NSError(domain: "ReaderOTA", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid file URL: \(rel)"])
+          }
+          var fReq = URLRequest(url: fileUrl)
+          fReq.cachePolicy = .reloadIgnoringLocalCacheData
+          fReq.timeoutInterval = 30
+          let (bytes, fRes) = try await URLSession.shared.data(for: fReq)
+          guard let fHttp = fRes as? HTTPURLResponse, fHttp.statusCode == 200 else {
+            throw NSError(domain: "ReaderOTA", code: 2, userInfo: [NSLocalizedDescriptionKey: "HTTP error fetching \(rel)"])
+          }
+          try bytes.write(to: dest, options: .atomic)
+          downloaded += 1
+        }
+      }
+
+      try remoteData.write(to: staging.appendingPathComponent("precache.json"), options: .atomic)
+      let currentBundleVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+      try Data(currentBundleVer.utf8).write(to: staging.appendingPathComponent(".bundle-version"), options: .atomic)
+      try Data("1".utf8).write(to: staging.appendingPathComponent(".ready"), options: .atomic)
+
+      let finalDir = otaRootDir
+      try? fm.removeItem(at: finalDir)
+      try fm.moveItem(at: staging, to: finalDir)
+      self.sendEvent("onOtaUpdated", ["downloaded": downloaded])
+      return ["updated": true, "downloaded": downloaded]
+    } catch {
+      return ["updated": false, "error": error.localizedDescription]
     }
   }
 
@@ -183,10 +288,14 @@ public final class ReaderServerModule: Module {
       let rawTarget = parts.count > 1 ? String(parts[1]) : "/"
       let pathOnly = rawTarget.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
       let decoded = pathOnly.removingPercentEncoding ?? pathOnly
-      let rel = decoded == "/" ? "index.html" : String(decoded.dropFirst())
+      let activeRoot = self.activeReaderRoot(bundleRoot: rootDir)
+      let defaultDoc = FileManager.default.fileExists(atPath: activeRoot.appendingPathComponent("tabs.html").path)
+        ? "tabs.html"
+        : "index.html"
+      let rel = decoded == "/" ? defaultDoc : String(decoded.dropFirst())
 
-      let candidate = rootDir.appendingPathComponent(rel).standardizedFileURL
-      let rootStd = rootDir.standardizedFileURL.path
+      let candidate = activeRoot.appendingPathComponent(rel).standardizedFileURL
+      let rootStd = activeRoot.standardizedFileURL.path
       guard candidate.path.hasPrefix(rootStd) else {
         self.sendResponse(conn, status: "403 Forbidden", mime: "text/plain", body: Data("Forbidden".utf8))
         return
@@ -196,6 +305,9 @@ public final class ReaderServerModule: Module {
       var isDir: ObjCBool = false
       if FileManager.default.fileExists(atPath: fileUrl.path, isDirectory: &isDir), isDir.boolValue {
         fileUrl = fileUrl.appendingPathComponent("index.html")
+      }
+      if !FileManager.default.fileExists(atPath: fileUrl.path), activeRoot != rootDir {
+        fileUrl = rootDir.appendingPathComponent(rel).standardizedFileURL
       }
 
       guard let body = try? Data(contentsOf: fileUrl, options: .mappedIfSafe) else {

@@ -90,6 +90,21 @@ export async function loadModule(m) {
   })();
   return m._loading;
 }
+export async function ensureModuleLoaded(target) {
+  if (!target) return false;
+  let m = null;
+  if (typeof target === 'string') {
+    m = modules.find((q) => q.manifest.id === target) || null;
+  } else if (typeof target === 'object') {
+    m = moduleOf(target)
+      || modules.find((q) => q.manifest.id === target.module)
+      || modules.find((q) => (q.manifest.types || []).includes(target.type))
+      || null;
+  }
+  if (!m) return false;
+  if (m.loaded) return true;
+  return loadModule(m);
+}
 export function packsChanged() {
   cardCache = null;
   for (const listener of listeners) listener();

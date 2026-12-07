@@ -112,5 +112,13 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
       busy: async () => {},
     };
   }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('notecomplete:pencil-action', (event) => {
+      const activeFrame = frames.get(list.current);
+      try {
+        activeFrame?.contentWindow?.dispatchEvent(new CustomEvent('notecomplete:pencil-action', { detail: event?.detail || {} }));
+      } catch {}
+    });
+  }
   return { open, close, bridge, list };
 }

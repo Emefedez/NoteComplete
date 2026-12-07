@@ -247,6 +247,12 @@ const tabParams = new URLSearchParams(location.search);
 if (!window.notecompleteTabs && tabParams.has("tab") && window.parent !== window) {
   try { window.notecompleteTabs = window.parent.notecompleteTabHost?.bridge(tabParams.get("tab")) || undefined; } catch {   }
 }
+if (window.parent !== window) {
+  try {
+    if (!window.notecompleteApp && window.parent.notecompleteApp) window.notecompleteApp = window.parent.notecompleteApp;
+    if (window.parent.document?.documentElement?.classList?.contains("nc-native-app")) document.documentElement.classList.add("nc-native-app");
+  } catch {   }
+}
 const navHistory = new NavHistory();
 installModalDialogs();
 let tabActive = true, hibernateTimer = 0, hibernated = false;

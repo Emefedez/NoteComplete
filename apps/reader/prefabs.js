@@ -1,5 +1,5 @@
 import { imageReady } from './image-ready.js';
-import { cards, groups, packById, onModules, nameOf, renderSpec, stamp, moduleOf } from './prefab-registry.js';
+import { cards, groups, packById, onModules, nameOf, renderSpec, stamp, moduleOf, ensureModuleLoaded } from './prefab-registry.js';
 import { installPack, removePack, packSizes, formatSize, hideMissing, setHideMissing, packList, missingPackMessage } from './prefab-packs.js';
 import { icon } from './icons.js';
 import { jsonErrorAt, codeBox } from './json-code.js';
@@ -222,9 +222,21 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
       }
     }
 
-    const go = (p) => {
+    const go = async (p) => {
       if (!p || busy) return;
       if (p.missing && p.pack) { downloadPack(p.pack, p.id); return; }
+      if (!p.spec && p.module) {
+        busy = true;
+        apply.disabled = true;
+        try {
+          await ensureModuleLoaded(p.module);
+          previews.clear();
+          const hydrated = cards({ all: true }).find((c) => c.id === p.id);
+          if (hydrated) p = hydrated;
+        } finally {
+          busy = false;
+        }
+      }
       if (p.id === 'table' && markdownTables) { tableStep(p); return; }
       if (codeCapable(p) && askUmlView()) editorStep(p);
       else finish(p);
@@ -296,6 +308,11 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     editorChip.onclick = () => { if (active && !active.missing) { setAskUmlView(true); editorStep(active); } };
     function show(p) {
       active = p;
+      if (p && !p.missing && !p.spec && p.module) {
+        ensureModuleLoaded(p.module).then((ok) => {
+          if (ok && dialog.isConnected) { previews.clear(); list(); }
+        }).catch(() => {});
+      }
       editorChip.hidden = !p || p.missing || !codeCapable(p) || askUmlView();
       if (!editorChip.hidden) { const e = EDITORS[editorOf()]; editorChip.replaceChildren(icon(e.icon), ` ${e.label}`); editorChip.title = 'The editor it opens in: click to choose again'; }
       for (const c of grid.querySelectorAll('.prefab-card')) c.setAttribute('aria-selected', String(c.dataset.id === p?.id));
@@ -491,7 +508,11 @@ export function editPrefab({ spec, editing = false } = {}) {
 }
 
 export async function prefabPng(spec, size, scale = 2) {
-  const out = prefabSvg(spec);
+  let out = prefabSvg(spec);
+  if (!out && spec) {
+    await ensureModuleLoaded(spec).catch(() => {});
+    out = prefabSvg(spec);
+  }
   if (!out) throw Error(missingPackMessage(spec) || 'Nothing to draw.');
   const MAX_DIM = 1600;
   const rawW = Math.max(1, Math.round(size[0] * scale));

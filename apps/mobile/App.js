@@ -31,7 +31,17 @@ export default function App() {
  useEffect(() => {
   if (!bundled) return;
   let active = true;
-  requireNativeModule('ReaderServer').start().then(value => { if (active) setLocalUri(value); }).catch(e => { if (active) setError(e.message); });
+  const mod = requireNativeModule('ReaderServer');
+  mod.start().then(value => {
+    if (active) setLocalUri(value);
+    if (Platform.OS === 'ios' && typeof mod.checkOtaUpdate === 'function') {
+      mod.checkOtaUpdate().then(res => {
+        if (active && res?.updated) {
+          setNotice(`NoteComplete updated (${res.downloaded || 1} files). Restart or tap Reload to apply.`);
+        }
+      }).catch(() => {});
+    }
+  }).catch(e => { if (active) setError(e.message); });
   return () => { active = false; };
  }, [bundled, attempt]);
  let uri, configError;
@@ -184,7 +194,7 @@ export default function App() {
  }
  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView edges={Platform.OS === 'ios' ? ['top'] : ['top', 'bottom', 'left', 'right']} style={[styles.root,{backgroundColor:background}]}>
   <StatusBar style={dark ? 'light' : 'dark'}/>
-  {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text><Pressable accessibilityRole="button" accessibilityLabel="Dismiss file error" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
+  {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text>{notice.includes('Reload') ? <Pressable accessibilityRole="button" onPress={()=>{setNotice('');setAttempt(a=>a+1);}} style={{padding:12}}><Text style={{color:'#438ee3',fontWeight:'600'}}>Reload</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Dismiss notice" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
   {error || configError ? <View style={styles.message}>
    <Text style={[styles.title,{color:ink}]}>Your notebook is within reach.</Text>
    <Text style={[styles.description,{color:ink}]}>{bundled ? 'The bundled reader could not start. Try opening it again.' : 'Keep your computer and phone on the same Wi-Fi, with the reader running on your computer.'}</Text>
