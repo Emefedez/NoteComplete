@@ -1,4 +1,5 @@
 import { PRESETS, SPACE, UNITS_PER_POINT, blankSize, insertAt, pdfPages, unitsToMm } from "./insert-pages.js";
+import { PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, buildPaperPdf } from "./paper-template.js";
 import { backgroundPlacement, openPdf } from "./pdf-background.js";
 import { prepareDocument } from "./media-import.js";
 import { packPages } from "./page-export.js";
@@ -9,6 +10,63 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
   let insertPdfSource = null;
   let requestedPage = null;
   let insertPage = null;
+  let insertTemplate = "blank";
+  let insertColor = "#ffffff";
+  let pageBgTemplate = "grid";
+  let pageBgColor = "#ffffff";
+
+  function mountPaperPicker(stripEl, swatchesEl, getState, setState) {
+    if (!stripEl || !swatchesEl) return () => {};
+    const checkSvg = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    stripEl.replaceChildren();
+    for (const tpl of PAPER_TEMPLATES) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nd-paper-card";
+      btn.setAttribute("role", "radio");
+      btn.dataset.template = tpl.id;
+      btn.innerHTML = `<span class="nd-paper-thumb" data-template="${tpl.id}"><span class="nd-paper-check">${checkSvg}</span></span><span class="nd-paper-name">${tpl.label}</span>`;
+      btn.onclick = () => { setState({ template: tpl.id }); sync(); };
+      stripEl.append(btn);
+    }
+    swatchesEl.replaceChildren();
+    for (const sw of PAPER_COLORS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nd-swatch";
+      btn.setAttribute("role", "radio");
+      btn.dataset.color = sw.hex;
+      btn.title = sw.label;
+      btn.setAttribute("aria-label", sw.label);
+      btn.style.setProperty("--swatch-color", sw.hex);
+      btn.onclick = () => { setState({ color: sw.hex }); sync(); };
+      swatchesEl.append(btn);
+    }
+    const sync = () => {
+      const { template, color } = getState();
+      const sw = findPaperColor(color);
+      stripEl.style.setProperty("--nd-paper-bg", sw.hex);
+      stripEl.style.setProperty("--nd-paper-line", sw.line);
+      for (const b of stripEl.querySelectorAll(".nd-paper-card")) b.setAttribute("aria-checked", String(b.dataset.template === template));
+      for (const b of swatchesEl.querySelectorAll(".nd-swatch")) b.setAttribute("aria-checked", String(b.dataset.color.toLowerCase() === sw.hex.toLowerCase()));
+    };
+    sync();
+    return sync;
+  }
+
+  const syncInsertPicker = mountPaperPicker(
+    $("insertPaperStrip"),
+    $("insertColorSwatches"),
+    () => ({ template: insertTemplate, color: insertColor }),
+    ({ template, color }) => { if (template) insertTemplate = template; if (color) insertColor = color; },
+  );
+  const syncPageBgPicker = mountPaperPicker(
+    $("pageBgPaperStrip"),
+    $("pageBgColorSwatches"),
+    () => ({ template: pageBgTemplate, color: pageBgColor }),
+    ({ template, color }) => { if (template) pageBgTemplate = template; if (color) pageBgColor = color; updatePageBgDialog(); },
+  );
+
   for (const [value, { label }] of Object.entries(PRESETS)) $("insertPreset").add(new Option(label, value));
   for (const [value, { label }] of Object.entries(SPACE)) $("insertSpace").add(new Option(label, value));
   $("insertPreset").onchange = () => {
@@ -22,14 +80,23 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     const isProject = source?.kind === "project";
     const isImage = source?.kind === "image";
     const count = isPdf ? source.sizes.length : isProject ? source.pageCount : 1;
-    $("insertTitle").textContent = isProject ? "Extend with note pages" : isImage ? "Extend with image page" : isPdf ? "Extend with PDF pages" : "Insert blank pages";
+    $("insertTitle").textContent = isProject ? "Extend with note pages" : isImage ? "Extend with image page" : isPdf ? "Extend with PDF pages" : "Insert pages";
     $("insertSource").textContent = isProject
       ? `${source.name}: ${count} ${count === 1 ? "page" : "pages"} (converted to .nfedit).`
       : isImage
       ? `${source.name}: 1 page.`
       : isPdf
       ? `${source.name}: ${count} ${count === 1 ? "page" : "pages"}. The PDF keeps its scale; extra space is blank paper beside it.`
-      : "New pages use white paper.";
+      : "Choose a paper predesign (blank, grid, dotted, ruled, or tinted) and page size.";
+    if (!source) {
+      try {
+        const savedTpl = localStorage.getItem("notecomplete-new-template");
+        const savedCol = localStorage.getItem("notecomplete-new-color");
+        if (savedTpl && PAPER_TEMPLATES.some((t) => t.id === savedTpl)) insertTemplate = savedTpl;
+        if (savedCol) insertColor = findPaperColor(savedCol).hex;
+      } catch {}
+      syncInsertPicker();
+    }
     $("insertBlankOptions").hidden = !!source;
     $("insertPdfOptions").hidden = !isPdf && !isProject;
     const spaceRow = $("insertSpace")?.closest("label");
@@ -171,7 +238,17 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
         return;
       }
       const count = Math.max(1, Math.min(100, Number($("insertCount").value) || 1));
-      pages = Array.from({ length: count }, () => ({ size }));
+      const sizes = Array.from({ length: count }, () => size);
+      const paperPdf = buildPaperPdf({ sizes, template: insertTemplate, color: insertColor });
+      if (paperPdf.byteLength) {
+        const id = "paper-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+        const upp = await noteUnitsPerPoint(anchor);
+        const ptSizes = sizes.map(([w, h]) => [w / upp, h / upp]);
+        pages = pdfPages(id, ptSizes, 0, count - 1, "none", upp);
+        pdf = { id, base64: bytesToBase64(paperPdf) };
+      } else {
+        pages = sizes.map((s) => ({ size: s }));
+      }
     }
     $("insertDialog").close();
     await action("insertPages", { at, pages, pdf, focus: at });
@@ -244,8 +321,10 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
   function updatePageBgDialog() {
     const sourceVal = $("pageBgSource").value;
     const isNone = sourceVal === "none";
+    const isTemplate = sourceVal === "template";
     const isUploaded = sourceVal === "uploaded" && !!pageBgState.uploaded;
-    $("pageBgPdfOptions").hidden = isNone;
+    $("pageBgPdfOptions").hidden = isNone || isTemplate;
+    if ($("pageBgTemplateOptions")) $("pageBgTemplateOptions").hidden = !isTemplate;
     $("pageBgPicked").hidden = !isUploaded;
     if (isUploaded) {
       const up = pageBgState.uploaded;
@@ -254,8 +333,8 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     const parsed = parsePageSelection($("pageBgTarget").value, app.doc?.pages || 0);
     $("pageBgError").hidden = !parsed.error;
     $("pageBgError").textContent = parsed.error || "";
-    const sizes = isNone ? [] : isUploaded ? pageBgState.uploaded.sizes : pageBgState.sizesCache.get(sourceVal) || [];
-    if (!isNone && sizes.length) $("pageBgFrom").max = String(sizes.length);
+    const sizes = isNone || isTemplate ? [] : isUploaded ? pageBgState.uploaded.sizes : pageBgState.sizesCache.get(sourceVal) || [];
+    if (!isNone && !isTemplate && sizes.length) $("pageBgFrom").max = String(sizes.length);
     const noteEl = $("pageBgSizeNote");
     noteEl.classList.remove("warn");
     if (isNone) {
@@ -263,6 +342,16 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       noteEl.textContent = parsed.indices
         ? `Clears PDF background on ${parsed.indices.length} page${parsed.indices.length === 1 ? "" : "s"}. Unused PDFs are pruned when exporting or compacting.`
         : "Clears the PDF background to plain paper.";
+      $("pageBgApply").disabled = !!parsed.error;
+      return;
+    }
+    if (isTemplate) {
+      $("pageBgCompactRow").hidden = true;
+      const tplLabel = PAPER_TEMPLATES.find((t) => t.id === pageBgTemplate)?.label || "Blank";
+      const colLabel = findPaperColor(pageBgColor).label;
+      noteEl.textContent = parsed.indices
+        ? `Applies ${colLabel} ${tplLabel.toLowerCase()} paper to ${parsed.indices.length} page${parsed.indices.length === 1 ? "" : "s"}.`
+        : `Applies ${colLabel} ${tplLabel.toLowerCase()} paper.`;
       $("pageBgApply").disabled = !!parsed.error;
       return;
     }
@@ -316,8 +405,11 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       const label = `${item.id === currentRes ? "Current PDF in note" : `PDF #${idx + 1} in note`} (${formatBytes(item.bytes)}, +0 B)`;
       select.add(new Option(label, item.id));
     }
+    select.add(new Option("Paper predesign (Grid / Dotted / Ruled / Color)", "template"));
     select.add(new Option("Plain white paper (clear PDF)", "none"));
     if (currentRes && pageBgState.existing.some((e) => e.id === currentRes)) select.value = currentRes;
+    else select.value = "template";
+    syncPageBgPicker();
     $("pageBgTarget").value = initialTarget;
     $("pageBgFrom").value = String((app.panels[app.page]?.view?.pdf_background?.page_index ?? 0) + 1);
     $("pageBgMode").value = "sequence";
@@ -325,13 +417,14 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
     $("pageBgCompact").checked = false;
     refreshSelects($("pageBgDialog"));
     updatePageBgDialog();
-    if (select.value !== "none") {
+    if (select.value !== "none" && select.value !== "template") {
       ensureBgPdfSizes(select.value).then(() => { if ($("pageBgDialog").open) updatePageBgDialog(); }).catch(() => {});
     }
     $("pageBgDialog").showModal();
   }
   $("changePageBg").onclick = () => openPageBackground(String(app.page + 1));
   $("pagesChangeBg").onclick = () => openPageBackground(String(app.page + 1));
+  if ($("navPageBg")) $("navPageBg").onclick = () => openPageBackground(String(app.page + 1));
   $("pageBgTargetCurrent").onclick = () => { $("pageBgTarget").value = String(app.page + 1); updatePageBgDialog(); };
   $("pageBgTargetAll").onclick = () => { $("pageBgTarget").value = app.doc?.pages > 1 ? `1-${app.doc.pages}` : "1"; updatePageBgDialog(); };
   $("pageBgTarget").oninput = updatePageBgDialog;
@@ -342,7 +435,7 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
   $("pageBgSource").onchange = () => {
     const val = $("pageBgSource").value;
     updatePageBgDialog();
-    if (val !== "none" && val !== "uploaded") {
+    if (val !== "none" && val !== "template" && val !== "uploaded") {
       ensureBgPdfSizes(val).then(() => { if ($("pageBgDialog").open) updatePageBgDialog(); }).catch((e) => status(e.message, true));
     }
   };
@@ -383,6 +476,30 @@ export function pageDialogs({ $, action, busy, call, status, app }) {
       $("pageBgDialog").close();
       const pages = buildPageBackgroundChanges({ noteIndices, currentSizes, source: { kind: "none" } });
       await action("setPageBackgrounds", { pages, focus: noteIndices[0] });
+      return;
+    }
+    if (sourceVal === "template") {
+      $("pageBgDialog").close();
+      const targetSize = currentSizes[noteIndices[0]] || app.panels[app.page]?.size || [1091.34, 1543.46];
+      const paperPdf = buildPaperPdf({ sizes: [targetSize], template: pageBgTemplate, color: pageBgColor });
+      if (!paperPdf.byteLength) {
+        const pages = buildPageBackgroundChanges({ noteIndices, currentSizes, source: { kind: "none" } });
+        await action("setPageBackgrounds", { pages, focus: noteIndices[0] });
+        return;
+      }
+      const upp = await noteUnitsPerPoint();
+      const ptSize = [targetSize[0] / upp, targetSize[1] / upp];
+      const id = "paper-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+      const pages = buildPageBackgroundChanges({
+        noteIndices,
+        currentSizes,
+        source: { kind: "pdf", resourceId: id, pdfSizes: [ptSize] },
+        startPdfPage: 0,
+        mode: "repeat",
+        sizeMode: "fit",
+        unitsPerPoint: upp,
+      });
+      await action("setPageBackgrounds", { pages, pdf: { id, base64: bytesToBase64(paperPdf) }, focus: noteIndices[0] });
       return;
     }
     const startPdf = Math.max(0, (Number($("pageBgFrom").value) || 1) - 1);

@@ -6,6 +6,47 @@ import {
   syncBundleWithBridge,
   triggerIosSignerRefresh,
 } from './device-sync-client.js';
+import { canScanQr, scanQr } from './qr-scan.js';
+
+let qrLoader = null;
+async function renderBridgeQr(container, payload) {
+  try {
+    const { default: qrcode } = await (qrLoader ||= import('./vendor/qrcode/qrcode.mjs'));
+    const qr = qrcode(0, 'M');
+    qr.addData(payload);
+    qr.make();
+    container.innerHTML = qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
+    const svg = container.querySelector('svg');
+    if (svg) {
+      svg.setAttribute('aria-label', 'Bridge pairing QR code');
+      svg.style.width = '120px';
+      svg.style.height = '120px';
+      svg.style.display = 'block';
+    }
+  } catch {
+    container.textContent = '';
+  }
+}
+
+export function parseBridgeQrPayload(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  try {
+    const obj = JSON.parse(text);
+    if (obj && typeof obj.url === 'string' && obj.url.trim()) {
+      return { url: obj.url.trim(), code: String(obj.code || '').trim() };
+    }
+  } catch {}
+  try {
+    const u = new URL(text);
+    if (u.protocol === 'notecomplete-bridge:' || u.searchParams.has('code')) {
+      const url = u.searchParams.get('url') || `${u.origin}`;
+      const code = u.searchParams.get('code') || '';
+      if (url) return { url: url.trim(), code: code.trim() };
+    }
+  } catch {}
+  return null;
+}
 
 const COMPANION_APK_URL = 'https://github.com/Emefedez/NoteComplete-Companion/releases/latest';
 
@@ -111,10 +152,37 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
       if (info.running) {
         const lan = (info.lanUrls || [])[0] || info.origin;
         const code = info.pairCode?.code || '—';
-        box.append(mk('p', {
-          className: 'wizard-hint',
-          textContent: `Bridge URL: ${lan}  ·  Pairing PIN: ${code}  ·  Bluetooth bootstrap ready (use on iPad / Android without shared Wi-Fi). Shares AI Agents, LAN Sync, Euro-Office, Code Runner, and R Bridge.`,
-        }));
+        let bridgePort = '41239';
+        try { bridgePort = new URL(lan).port || '41239'; } catch {}
+        const fwCmd = /win/i.test(env.os || '')
+          ? `netsh advfirewall firewall add rule name="NoteComplete Bridge" dir=in action=allow protocol=TCP localport=${bridgePort}`
+          : /darwin|mac/i.test(env.os || '')
+          ? `sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add /Applications/NoteComplete.app`
+          : `sudo ufw allow ${bridgePort}/tcp && sudo ufw reload`;
+        const fwCopyBtn = mk('button', { type: 'button', textContent: 'Copy firewall command', style: 'min-height:24px;padding:2px 8px;font-size:11.5px;' });
+        fwCopyBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(fwCmd);
+            fwCopyBtn.textContent = 'Copied!';
+            setTimeout(() => { fwCopyBtn.textContent = 'Copy firewall command'; }, 1800);
+          } catch { status(fwCmd); }
+        };
+        const qrBox = mk('div', { className: 'bridge-qr-wrap' });
+        const qrHolder = mk('div', { className: 'bridge-qr-svg' });
+        const qrMeta = mk('div', { className: 'bridge-qr-meta' },
+          mk('div', { className: 'bridge-qr-pin', textContent: `PIN: ${code}` }),
+          mk('div', { className: 'wizard-hint', textContent: `Bridge URL: ${lan}` }),
+          mk('div', { className: 'wizard-hint', textContent: 'Scan this QR from NoteComplete on iPad, Android, or Web to pair instantly (shares AI Agents, LAN Sync, Euro-Office, Code Runner & R Bridge).' }),
+          mk('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;' },
+            mk('code', { textContent: fwCmd, style: 'font-size:11px;padding:2px 6px;border-radius:4px;background:var(--surface);border:1px solid var(--line);user-select:all;' }),
+            fwCopyBtn,
+          ),
+        );
+        qrBox.append(qrHolder, qrMeta);
+        box.append(qrBox);
+        if (lan && code && code !== '—') {
+          void renderBridgeQr(qrHolder, JSON.stringify({ t: 'nc-bridge', url: lan, code }));
+        }
         if (info.devices?.length) {
           const devList = mk('div', { style: 'display:grid;gap:4px;' });
           for (const d of info.devices) {
@@ -305,20 +373,70 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
     const urlInput = mk('input', { type: 'url', placeholder: 'http://192.168.1.x:41239', style: 'flex:1;min-width:170px;' });
     const codeInput = mk('input', { type: 'text', inputMode: 'numeric', placeholder: '6-digit PIN', maxLength: 6, style: 'width:110px;' });
     const pairBtn = mk('button', { type: 'button', className: 'primary', textContent: 'Pair' });
+    const scanQrBtn = canScanQr() ? mk('button', { type: 'button', textContent: 'Scan Bridge QR' }) : null;
     const companionBtn = mk('button', { type: 'button', textContent: 'Local Android Companion' });
     const btBtn = mk('button', { type: 'button', textContent: 'Discover via Bluetooth' });
     const msg = mk('p', { className: 'wizard-hint', ariaLive: 'polite' });
 
-    pairBtn.onclick = async () => {
-      pairBtn.disabled = true;
-      msg.textContent = 'Pairing…';
+    let pairingRun = 0;
+    let pairingActive = false;
+    const resetPairButton = () => {
+      pairingActive = false;
+      pairBtn.textContent = 'Pair';
+      pairBtn.classList.add('primary');
+      pairBtn.classList.remove('danger');
+      pairBtn.disabled = false;
+    };
+
+    const startPairing = async () => {
+      if (pairingActive) {
+        pairingRun++;
+        resetPairButton();
+        msg.textContent = 'Pairing cancelled.';
+        return;
+      }
+      const runId = ++pairingRun;
+      pairingActive = true;
+      pairBtn.textContent = 'Cancel pairing';
+      pairBtn.classList.remove('primary');
+      pairBtn.classList.add('danger');
+      msg.textContent = 'Pairing… (click Cancel pairing to stop)';
       try {
         const env = await remote.pair({ url: urlInput.value, code: codeInput.value, deviceName: navigator.platform || 'Mobile', platform: /Android/i.test(navigator.userAgent) ? 'android' : 'ios' });
+        if (runId !== pairingRun) return;
+        resetPairButton();
         status(`Connected to ${env.label || 'AI Bridge'}.`);
         renderRemoteClient();
         onConnected();
-      } catch (e) { msg.textContent = e.message; pairBtn.disabled = false; }
+      } catch (e) {
+        if (runId !== pairingRun) return;
+        msg.textContent = e.message;
+        resetPairButton();
+      }
     };
+    pairBtn.onclick = startPairing;
+    if (scanQrBtn) {
+      scanQrBtn.onclick = async () => {
+        scanQrBtn.disabled = true;
+        msg.textContent = 'Point the camera at the Desktop Bridge QR code…';
+        try {
+          const raw = await scanQr(msg);
+          const parsed = parseBridgeQrPayload(raw);
+          if (!parsed) {
+            msg.textContent = 'That QR code is not a NoteComplete Bridge pairing code.';
+            return;
+          }
+          urlInput.value = parsed.url;
+          codeInput.value = parsed.code;
+          msg.textContent = `Scanned ${parsed.url} — pairing…`;
+          await startPairing();
+        } catch (e) {
+          if (e?.name !== 'AbortError') msg.textContent = e?.message || 'Could not scan QR code.';
+        } finally {
+          scanQrBtn.disabled = false;
+        }
+      };
+    }
     companionBtn.onclick = async () => {
       companionBtn.disabled = true;
       msg.textContent = 'Checking http://127.0.0.1:41239…';
@@ -342,7 +460,7 @@ export function renderAgentBridgeCard(mount, { status = () => {}, onConnected = 
 
     box.append(
       mk('div', { className: 'wizard-inline-row' }, urlInput, codeInput, pairBtn),
-      mk('div', { className: 'wizard-inline-row' }, companionBtn, btBtn, makeApkLink()),
+      mk('div', { className: 'wizard-inline-row' }, scanQrBtn, companionBtn, btBtn, makeApkLink()),
       msg,
     );
     mount.replaceChildren(box);

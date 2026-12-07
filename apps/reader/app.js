@@ -1230,6 +1230,7 @@ function blankPageEntries(index, { scroll = false } = {}) {
       { label: "Page size…", icon: "fit", run: onThisPage(() => $("resizePage").click()) },
       { label: "Resize by dragging the borders", short: "Drag borders", icon: "maximize", run: onThisPage(startResizeDrag) },
     ] },
+    resizable && { label: "Change page background…", icon: "pdfBg", run: onThisPage(() => $("changePageBg").click()) },
   ].filter(Boolean);
 }
 function pageEndActions() {
@@ -5586,8 +5587,48 @@ for (const box of document.querySelectorAll('[name="newFormat"]')) box.onchange 
 $("newName")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); $("newCreate")?.click(); }
 });
+let newDocImportedPdf = null;
+function syncNewImportPdfUi() {
+  const badge = $("newImportPdfBadge"), nameEl = $("newImportPdfName"), strip = $("newPaperStrip");
+  if (badge) badge.hidden = !newDocImportedPdf;
+  if (nameEl) nameEl.textContent = newDocImportedPdf ? `${newDocImportedPdf.name} (${newDocImportedPdf.sizes.length}p)` : "";
+  if (strip) strip.classList.toggle("is-dimmed", Boolean(newDocImportedPdf));
+}
+if ($("newImportPdf")) $("newImportPdf").onclick = () => $("newImportPdfFile")?.click();
+if ($("newImportPdfClear")) $("newImportPdfClear").onclick = () => { newDocImportedPdf = null; syncNewImportPdfUi(); };
+if ($("newImportPdfFile")) {
+  $("newImportPdfFile").onchange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const pdf = await openPdf(bytes.slice());
+      const sizes = [];
+      try {
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const p = await pdf.getPage(i), vp = p.getViewport({ scale: 1 });
+          sizes.push([vp.width * UNITS_PER_POINT, vp.height * UNITS_PER_POINT]);
+          p.cleanup();
+        }
+      } finally { await pdf.destroy().catch(() => {}); }
+      if (!sizes.length) throw Error("PDF has no pages.");
+      newDocImportedPdf = { name: file.name, bytes, sizes };
+      if ($("newName") && (!$("newName").value.trim() || $("newName").value.trim() === "Untitled")) {
+        $("newName").value = file.name.replace(/\.pdf$/i, "");
+      }
+      const pagesRadio = document.querySelector('[name="newKind"][value="pages"]');
+      if (pagesRadio) { pagesRadio.checked = true; newKindChanged(); }
+      syncNewImportPdfUi();
+    } catch (e) {
+      status(`Could not read styled PDF: ${e.message}`, true);
+    }
+  };
+}
 $("newDocument").onclick = () => {
   for (const m of document.querySelectorAll("details.menu")) m.open = false;
+  newDocImportedPdf = null;
+  syncNewImportPdfUi();
   try {
     const f = newFormat(localStorage.getItem("notecomplete-new-format"));
     document.querySelector(`[name="newFormat"][value="${f}"]`).checked = true;
@@ -5964,11 +6005,25 @@ $("newCreate").onclick = async () => {
   } catch {   }
   const title = $("newName").value.trim() || "Untitled";
   $("newDialog").close();
-  const sizes = Array.from({ length: count }, () => size);
-  const paperPdf = buildPaperPdf({ sizes, template: newDocTemplate, color: newDocColor });
-  const bytes = paperPdf.byteLength ? paperPdf.buffer : new ArrayBuffer(0);
   const seed = crypto.getRandomValues(new Uint8Array(16));
   notePath = noteEntryKey = ""; setDocMember(null);
+  if (newDocImportedPdf && !canvas) {
+    const imported = newDocImportedPdf;
+    newDocImportedPdf = null;
+    syncNewImportPdfUi();
+    await load(new File([seed], `${title}${SAVE_EXT[format]}`), {
+      kind: "pdf",
+      title,
+      sizes: imported.sizes,
+      bytes: imported.bytes.buffer.slice(imported.bytes.byteOffset, imported.bytes.byteOffset + imported.bytes.byteLength),
+      saveAs: format,
+      canvas: false,
+    });
+    return;
+  }
+  const sizes = Array.from({ length: count }, () => size);
+  const paperPdf = buildPaperPdf({ sizes, template: newDocTemplate, color: newDocColor });
+  const bytes = paperPdf.byteLength ? paperPdf.buffer.slice(paperPdf.byteOffset, paperPdf.byteOffset + paperPdf.byteLength) : new ArrayBuffer(0);
   await load(new File([seed], `${title}${SAVE_EXT[format]}`), { kind: "blank", title, sizes, bytes, saveAs: format, canvas });
 };
 const jobs = jobChip({ status });
@@ -8156,7 +8211,7 @@ function documentControls() {
   if ($("textIntoNote")) $("textIntoNote").hidden = !(textView.hasDocument && textView.diagram);
   if ($("textOpenRStudio")) $("textOpenRStudio").hidden = !(textView.hasDocument && isRScriptName(docMember?.name || textView.key || textView.name));
   officeButton();
-  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "tapeReveal", "tapeCover", "tapeNote"])
+  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "navPageBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
@@ -8175,7 +8230,7 @@ function documentControls() {
     $(id).disabled ||= !!doc?.canvas;
     $(id).title = doc?.canvas ? "An infinite canvas cannot be a .noteful file; export it as NoteComplete (.nfedit)" : $(id).dataset.title;
   }
-  for (const id of ["insertPdf", "extendNotebook", "insertHandwritten", "studyExpandAi", "changePageBg", "pagesChangeBg"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
+  for (const id of ["insertPdf", "extendNotebook", "insertHandwritten", "studyExpandAi", "changePageBg", "pagesChangeBg", "navPageBg"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
   const insertLabel = [...$("insertBlank").childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
   if (insertLabel) insertLabel.textContent = doc?.canvas ? "Insert canvas" : "Insert blank page…";
   for (const id of ["studyCards", "studyQuiz", "studyCheck", "studyResume", "studyRetake", "studyExportQuiz", "exportStudy", "chatOpen", "chatToggle"])

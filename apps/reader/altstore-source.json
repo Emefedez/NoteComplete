@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.56",
+          "version": "2.1.57",
           "date": "2026-12-07",
-          "localizedDescription": "NoteComplete v2.1.56: persistent iPad storage/settings (fixed loopback port so Setup Wizard & pairing survive restarts), Help → Connect AI bridge on mobile/web, dynamic bridge-connected Euro-Office/R/Code activation, and 5-minute Wi-Fi IPA refresh timeout.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.56/NoteComplete-iPad-v2.1.56.ipa",
+          "localizedDescription": "NoteComplete v2.1.57: bigger New Notebook & cohesive AI/Performance/Apple Sync UI with richer accent, Apple & mixing-arrows Sync SVGs, Bridge pairing QR + scanner + cancel pairing + firewall command, Bluetooth permissions in IPA, paper predesign for Insert Page & Change Page Background (plus right-click & toolbar button), styled PDF import in New Notebook, dropdown z-index fix, and 120 Hz WebKit ProMotion tuning.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.57/NoteComplete-iPad-v2.1.57.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
@@ -30,6 +30,8 @@
         "entitlements": [],
         "privacy": {
           "NSLocalNetworkUsageDescription": "Connects to local NoteComplete Desktop and Companion servers on your Wi-Fi network.",
+          "NSBluetoothAlwaysUsageDescription": "Discovers and pairs with nearby NoteComplete Desktop / Companion bridges over Bluetooth.",
+          "NSBluetoothPeripheralUsageDescription": "Connects to nearby NoteComplete bridges and accessories over Bluetooth.",
           "NSCameraUsageDescription": "Scans pairing QR codes and captures note images.",
           "NSMicrophoneUsageDescription": "Records audio synced with handwritten notes."
         }

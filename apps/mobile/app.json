@@ -2,7 +2,7 @@
   "expo": {
     "name": "NoteComplete - a RE noteful viewer",
     "slug": "notecomplete",
-    "version": "2.1.56",
+    "version": "2.1.57",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "android": {
@@ -732,6 +732,8 @@
           "NSAllowsLocalNetworking": true
         },
         "NSLocalNetworkUsageDescription": "NoteComplete connects to local NoteComplete Desktop and Companion servers on your Wi-Fi network.",
+        "NSBluetoothAlwaysUsageDescription": "NoteComplete uses Bluetooth to discover and pair with nearby NoteComplete Desktop / Companion bridges without shared Wi-Fi.",
+        "NSBluetoothPeripheralUsageDescription": "NoteComplete uses Bluetooth to connect to nearby NoteComplete bridges and accessories.",
         "NSCameraUsageDescription": "NoteComplete uses the camera to scan pairing QR codes and capture note images.",
         "NSMicrophoneUsageDescription": "NoteComplete uses the microphone to record audio synced with your handwritten notes."
       }

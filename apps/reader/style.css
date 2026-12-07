@@ -2648,7 +2648,7 @@ details[open] > summary::after, .has-caret[aria-expanded="true"] .caret { transf
   .page-align button { width: 30px; min-height: 36px; }
 }
 :is(#drawingOptions, [data-mirror-id="drawingOptions"]).erasing > :not(#eraseOptions, [data-mirror-id="eraseOptions"]) { display: none !important; }
-header.chrome.command-bar { position: relative; z-index: 40; }
+header.chrome.command-bar { position: relative; z-index: 70; }
 
 .home-view { align-self: center; display: inline-flex; gap: 1px; padding: 1px; border: 1px solid var(--line); border-radius: 7px; }
 #empty .home-view button { min-height: 24px; width: 28px; padding: 0; border-radius: var(--radius); color: var(--muted); }
@@ -3143,13 +3143,15 @@ mark.md-hl.md-tc, .TinyMDE .TMHighlight.TMTextColour { background: none; padding
 .new-format .muted { font-size: 12px; }
 /* New notebook popup (Noteful-inspired, NoteComplete styling, fixed non-resizing geometry) */
 dialog.new-doc-dialog {
-  width: min(560px, calc(100vw - 24px));
+  --nd-accent: color-mix(in srgb, var(--accent) 80%, #091c3e);
+  --nd-accent-soft: color-mix(in srgb, var(--nd-accent) 16%, transparent);
+  width: min(660px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
-  height: min(548px, calc(100dvh - 28px));
+  height: min(624px, calc(100dvh - 28px));
   max-height: calc(100dvh - 28px);
   padding: 0;
   overflow: hidden;
-  border-radius: calc(var(--radius-box) + 4px);
+  border-radius: calc(var(--radius-box) + 6px);
   --nd-paper-bg: #ffffff;
   --nd-paper-line: #d4d8e0;
 }
@@ -3166,20 +3168,20 @@ dialog.new-doc-dialog {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--line);
 }
 .nd-header h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 .nd-circle-btn {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 0;
   border-radius: 999px;
   display: inline-flex;
@@ -3190,19 +3192,20 @@ dialog.new-doc-dialog {
   color: var(--ink);
   cursor: pointer;
 }
-.nd-circle-btn:hover { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.nd-circle-btn:hover { background: var(--nd-accent-soft); color: var(--nd-accent); border-color: color-mix(in srgb, var(--nd-accent) 45%, var(--line)); }
 .nd-circle-btn.nd-confirm {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--nd-accent);
+  border-color: var(--nd-accent);
   color: #ffffff;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--nd-accent) 35%, transparent);
 }
-.nd-circle-btn.nd-confirm:hover { filter: brightness(1.08); background: var(--accent); color: #ffffff; }
+.nd-circle-btn.nd-confirm:hover { filter: brightness(1.07); background: var(--nd-accent); color: #ffffff; }
 .nd-top {
   flex: none;
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
-  gap: 16px;
-  padding: 14px 18px 12px;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px 22px 14px;
   border-bottom: 1px solid var(--line);
   align-items: center;
 }
@@ -3213,46 +3216,46 @@ dialog.new-doc-dialog {
   gap: 6px;
 }
 .nd-preview-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--muted);
 }
 .nd-preview-stage {
-  width: 116px;
-  height: 142px;
+  width: 142px;
+  height: 170px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .nd-preview-sheet {
   position: relative;
-  width: 96px;
-  height: 134px;
-  border-radius: 6px;
+  width: 114px;
+  height: 156px;
+  border-radius: 8px;
   background-color: var(--nd-paper-bg);
-  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
-  box-shadow: 0 4px 14px #0002;
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow: 0 6px 18px #0002;
   transition: width 0.16s ease, height 0.16s ease, border-style 0.16s ease, background-color 0.14s ease;
   overflow: hidden;
 }
-.nd-preview-sheet[data-orient="landscape"] { width: 112px; height: 80px; }
+.nd-preview-sheet[data-orient="landscape"] { width: 136px; height: 96px; }
 .nd-preview-sheet[data-canvas="true"] {
-  width: 112px;
-  height: 102px;
+  width: 132px;
+  height: 118px;
   border-style: dashed;
   border-width: 1.5px;
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-color: color-mix(in srgb, var(--nd-accent) 65%, var(--line));
 }
 .nd-preview-infinity {
   position: absolute;
-  right: 6px;
-  bottom: 4px;
-  padding: 1px 6px;
+  right: 7px;
+  bottom: 5px;
+  padding: 2px 7px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
-  background: color-mix(in srgb, var(--accent) 88%, #0000);
+  background: color-mix(in srgb, var(--nd-accent) 92%, #0000);
   color: #ffffff;
   opacity: 0;
   transform: scale(0.85);
@@ -3300,18 +3303,18 @@ dialog.new-doc-dialog {
 }
 .nd-field input[type="text"] {
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .nd-field input[type="text"]:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  border-color: var(--nd-accent, var(--accent));
+  box-shadow: 0 0 0 2.5px var(--nd-accent-soft, var(--accent-soft));
 }
 .nd-seg {
   display: grid;
@@ -3327,9 +3330,9 @@ dialog.new-doc-dialog {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
+  height: 32px;
   border-radius: calc(var(--radius) - 2px);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--muted);
   cursor: pointer;
@@ -3338,7 +3341,7 @@ dialog.new-doc-dialog {
 }
 .nd-seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .nd-seg-opt:has(input:checked) {
-  background: var(--accent);
+  background: var(--nd-accent, var(--accent));
   color: #ffffff;
 }
 .nd-seg-opt:has(input:disabled) {
@@ -3349,18 +3352,60 @@ dialog.new-doc-dialog {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 18px 10px;
+  gap: 10px;
+  padding: 14px 22px 12px;
 }
+.nd-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nd-section-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nd-import-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nd-import-pdf-btn svg { width: 14px; height: 14px; }
+.nd-import-pdf-btn:hover { border-color: var(--nd-accent, var(--accent)); color: var(--nd-accent, var(--accent)); background: var(--nd-accent-soft, var(--accent-soft)); }
+.nd-pdf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 10px;
+  border-radius: 999px;
+  background: var(--nd-accent-soft, var(--accent-soft));
+  color: var(--nd-accent, var(--accent));
+  font-size: 12px;
+  font-weight: 600;
+}
+.nd-pdf-badge button { min-height: 0; width: 18px; height: 18px; padding: 0; border-radius: 999px; background: transparent; color: inherit; }
+.nd-paper-strip.is-dimmed { opacity: 0.45; pointer-events: none; }
 .nd-section-label {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
 }
 .nd-paper-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 .nd-paper-card {
   display: flex;
@@ -3376,29 +3421,29 @@ dialog.new-doc-dialog {
 .nd-paper-thumb {
   position: relative;
   width: 100%;
-  height: 112px;
-  border-radius: 7px;
+  height: 132px;
+  border-radius: 8px;
   background-color: var(--nd-paper-bg);
   border: 1.5px solid color-mix(in srgb, var(--ink) 16%, transparent);
-  box-shadow: 0 2px 8px #0001;
+  box-shadow: 0 3px 10px #0001;
   transition: border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
 }
 .nd-paper-card:hover .nd-paper-thumb {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  border-color: color-mix(in srgb, var(--nd-accent, var(--accent)) 55%, var(--line));
 }
 .nd-paper-card[aria-checked="true"] .nd-paper-thumb {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  border-color: var(--nd-accent, var(--accent));
+  box-shadow: 0 0 0 2.5px var(--nd-accent-soft, var(--accent-soft));
 }
 .nd-paper-check {
   position: absolute;
   left: 50%;
   bottom: 8px;
   transform: translateX(-50%) scale(0.75);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--nd-accent, var(--accent));
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -7487,3 +7532,249 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 .md-diagram-edit-btn:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 #textWrap { width: 28px; min-height: 28px; padding: 0; }
 #textWrap svg { width: 15px; height: 15px; }
+
+/* Cohesive elevated UI polish: richer accent, AI panel, Performance, Apple iPad Sync, Device Sync, & Bridge QR */
+:root {
+  --nc-rich-accent: color-mix(in srgb, var(--accent) 80%, #091c3e);
+  --nc-rich-accent-soft: color-mix(in srgb, var(--nc-rich-accent) 15%, transparent);
+}
+.nd-swatch { width: 26px; height: 26px; min-width: 26px; min-height: 26px; }
+.nd-inline-predesign {
+  --nd-accent: var(--nc-rich-accent);
+  --nd-accent-soft: var(--nc-rich-accent-soft);
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-box) + 2px);
+  background: var(--chrome);
+}
+.nd-paper-strip-compact { gap: 8px; margin-top: 6px; }
+.nd-paper-strip-compact .nd-paper-thumb { height: 74px; }
+
+/* Bridge pairing QR card */
+.bridge-qr-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--chrome);
+  flex-wrap: wrap;
+}
+.bridge-qr-svg {
+  flex: none;
+  padding: 6px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: 0 2px 8px #0001;
+}
+.bridge-qr-meta {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.bridge-qr-pin {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--nc-rich-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* AI Panel (#chatPanel) & AI Tools dialog (.agents-dialog) */
+.chat-panel {
+  border-radius: calc(var(--radius-box) + 4px);
+  box-shadow: 0 16px 44px #0003, 0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent);
+}
+.chat-panel .chat-head {
+  padding: 11px 14px;
+  gap: 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.chat-panel .chat-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+.chat-panel .chat-head strong svg { color: var(--nc-rich-accent); }
+.chat-panel .chat-context {
+  padding: 8px 12px;
+  gap: 6px 10px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+.chat-panel .chat-context label {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+}
+.chat-panel .chat-context label:has(input:checked) {
+  border-color: color-mix(in srgb, var(--nc-rich-accent) 45%, var(--line));
+  background: var(--nc-rich-accent-soft);
+  color: var(--nc-rich-accent);
+}
+.chat-panel .chat-form {
+  padding: 10px 12px;
+  gap: 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.chat-panel .chat-form textarea {
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 13.5px;
+}
+.chat-panel .chat-form textarea:focus {
+  border-color: var(--nc-rich-accent);
+  box-shadow: 0 0 0 2.5px var(--nc-rich-accent-soft);
+}
+.chat-panel #chatSend {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 999px;
+  background: var(--nc-rich-accent);
+  border-color: var(--nc-rich-accent);
+}
+.agents-dialog {
+  width: min(680px, calc(100vw - 24px));
+  border-radius: calc(var(--radius-box) + 5px);
+  padding: 20px 22px;
+}
+.agents-dialog h2 { font-size: 17px; letter-spacing: -0.015em; margin-bottom: 8px; }
+.agents-dialog .agent-bridge-card {
+  border-radius: calc(var(--radius-box) + 2px) !important;
+  padding: 14px 16px !important;
+  gap: 10px !important;
+}
+.agents-dialog .primary {
+  background: var(--nc-rich-accent);
+  border-color: var(--nc-rich-accent);
+}
+
+/* Performance UI (#qualityDialog, #lagLogDialog, #motionDialog, .debug-overlay) */
+#qualityDialog {
+  width: min(640px, calc(100vw - 24px));
+  border-radius: calc(var(--radius-box) + 5px);
+  padding: 20px 22px;
+}
+#qualityDialog h2 { font-size: 17px; letter-spacing: -0.015em; margin-bottom: 6px; }
+#qualityDialog .quality-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 12px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 3px);
+  background: var(--chrome);
+}
+#qualityDialog .quality-presets button {
+  min-height: 34px;
+  border-radius: var(--radius);
+  background: transparent;
+  border: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+#qualityDialog .quality-presets button[aria-pressed="true"] {
+  background: var(--nc-rich-accent);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--nc-rich-accent) 30%, transparent);
+}
+#qualityDialog input[type="range"] { accent-color: var(--nc-rich-accent); }
+#qualityDialog label.quality-check {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--chrome);
+}
+#qualityDialog label.quality-check input { accent-color: var(--nc-rich-accent); margin-top: 2px; }
+#qualityDialog .quality-sample {
+  border-radius: var(--radius-box);
+  padding: 12px 14px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+}
+#qualityDialog .quality-actions {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#qualityDialog .quality-actions .primary,
+.lag-log-dialog .primary,
+.motion-dialog .primary {
+  background: var(--nc-rich-accent);
+  border-color: var(--nc-rich-accent);
+}
+.lag-log-dialog,
+.motion-dialog {
+  border-radius: calc(var(--radius-box) + 5px);
+  padding: 20px 22px;
+}
+.debug-overlay {
+  border-radius: calc(var(--radius-box) + 4px);
+  box-shadow: 0 12px 32px #0004, 0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent);
+}
+
+/* Apple iPad Sync (#iosSignerDialog) & Device Sync (#deviceSyncDialog) */
+dialog.ios-signer-dialog,
+dialog.device-sync-dialog {
+  width: min(660px, calc(100vw - 24px));
+  border-radius: calc(var(--radius-box) + 5px);
+  padding: 20px 22px;
+}
+dialog.ios-signer-dialog h2,
+dialog.device-sync-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  letter-spacing: -0.015em;
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+dialog.ios-signer-dialog h2 svg,
+dialog.device-sync-dialog h2 svg {
+  width: 20px;
+  height: 20px;
+  color: var(--nc-rich-accent);
+  flex: none;
+}
+dialog.ios-signer-dialog .ios-signer-creds {
+  padding: 14px 16px;
+  border-radius: calc(var(--radius-box) + 2px);
+  background: var(--chrome);
+}
+dialog.ios-signer-dialog .ios-signer-fields input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+}
+dialog.ios-signer-dialog .ios-signer-fields input:focus {
+  outline: none;
+  border-color: var(--nc-rich-accent);
+  box-shadow: 0 0 0 2.5px var(--nc-rich-accent-soft);
+}
+dialog.ios-signer-dialog .primary,
+dialog.device-sync-dialog .primary {
+  background: var(--nc-rich-accent);
+  border-color: var(--nc-rich-accent);
+}
+dialog.ios-signer-dialog .ocr-actions {
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

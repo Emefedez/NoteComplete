@@ -51,6 +51,11 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
       webView.scrollView.isScrollEnabled = false
       webView.scrollView.bounces = false
       webView.scrollView.contentInsetAdjustmentBehavior = .never
+      let prefs = webView.configuration.preferences
+      let key = "preferPageRenderingUpdatesNear60FPS"
+      if prefs.responds(to: NSSelectorFromString("setPreferPageRenderingUpdatesNear60FPS:")) {
+        prefs.setValue(false, forKey: key)
+      }
     }
     for sub in root.subviews {
       tuneWebViews(in: sub)
@@ -107,6 +112,7 @@ public final class ReaderServerModule: Module {
     OnCreate {
       // Allow WKWebView requestAnimationFrame to run at 120 Hz on ProMotion iPads
       // instead of WebKit's default 60 fps cap.
+      UserDefaults.standard.register(defaults: ["WebKitPreferPageRenderingUpdatesNear60FPS": false])
       UserDefaults.standard.set(false, forKey: "WebKitPreferPageRenderingUpdatesNear60FPS")
     }
 

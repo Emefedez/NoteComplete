@@ -1,3 +1,19 @@
+## What's new in 2.1.57
+
+- **Cohesive Elevated UI Polish & Icons**:
+  - **New Notebook dialog**: enlarged (`660×624`, larger preview, paper cards, swatches, inputs & buttons) with a slightly deeper, richer accent (`--nc-rich-accent`), plus an **Import styled PDF…** button right in the Paper header and spec-compliant `/Resources << >>` in `paper-template.js`.
+  - **AI Panel & AI Tools**, **Performance (`Display quality`, `Lag log`, `Motion`, `Debug overlay`)**, **Apple iPad Sync**, and **Device Sync**: unified in the same spacious elevated-card style with the richer accent, a crisp **Apple SVG** icon (`apple`), and a **2-mixing-arrows Sync SVG** (`syncArrows`).
+- **Paper Predesigns Everywhere + Change Page Background Button & Right-Click**:
+  - Added the **Paper predesign** picker (Blank / Grid / Dotted / Ruled + Background color swatches) to **Insert page…** (`#insertDialog`) and **Change page background…** (`#pageBgDialog`).
+  - Added **Change page background…** directly to the **page right-click menu** (canvas & thumbnails) and a 1-tap `#navPageBg` button in the page bar.
+- **Bridge Pairing QR, Scanner, Cancel Pairing, Firewall Command & iOS Bluetooth**:
+  - Desktop AI/Sync Bridge now displays a scannable **Pairing QR code** alongside the PIN, URL, and a **1-click Copy firewall command** (`ufw` / `netsh` / macOS).
+  - Mobile/Web clients get a **Scan Bridge QR** button, and clicking **Pair** while pairing toggles to **Cancel pairing** so you can abort immediately.
+  - Added `NSBluetoothAlwaysUsageDescription` & `NSBluetoothPeripheralUsageDescription` to the iOS `.ipa` (`apps/mobile/app.json`).
+- **Dropdown Z-Index & 120 Hz WebKit ProMotion**:
+  - Raised `header.chrome.command-bar` `z-index` to `70` so View / Pages / Study / File / Help dropdowns always appear above the floating pen menu (`#toolOptions`).
+  - Registered `WebKitPreferPageRenderingUpdatesNear60FPS: false` in `UserDefaults` defaults and on `WKWebView` preferences in `ReaderServerModule.swift` for 120 Hz ProMotion.
+
 ## What's new in 2.1.56
 
 - **Fixed iPad Setup Wizard & Settings Resetting on Every Launch**:

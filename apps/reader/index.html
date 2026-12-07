@@ -173,14 +173,14 @@
           <button id="movePageUp" data-icon="arrowUp" disabled>Move page up</button>
           <button id="movePageDown" data-icon="arrowDown" disabled>Move page down</button>
           <hr />
-          <button id="insertBlank" data-icon="plus" disabled>Insert blank page…<kbd>Shift B</kbd></button>
+          <button id="insertBlank" data-icon="plus" disabled>Insert page…<kbd>Shift B</kbd></button>
           <button id="insertPdf" data-icon="note" disabled data-palette="Extend notebook with PDF, Markdown, .nfedit, .noteful, .goodnotes…" title="Insert pages from a PDF, Markdown (converted to PDF), .nfedit, .noteful, .goodnotes, .ntb, Office doc or image at the beginning, end, or around the current page">Extend with PDF / file…</button>
           <button id="insertHandwritten" data-icon="draw" disabled data-palette="Insert handwritten pages from Markdown…" title="Write Markdown as real handwriting ink on new pages">Insert handwritten pages…</button>
           <hr />
           <button id="resizePage" data-icon="fit" disabled>Page size…</button>
           <button id="resizeDrag" data-icon="maximize" disabled>Resize by dragging the borders</button>
           <hr />
-          <button id="changePageBg" data-icon="pdfBg" disabled>Change PDF background…</button>
+          <button id="changePageBg" data-icon="pdfBg" disabled>Change page background…</button>
         </div>
       </details>
       <details class="menu bar-menu" id="studyMenu">
@@ -213,7 +213,7 @@
           <button id="shortcutsOpen" data-icon="keyboard">Keyboard shortcuts…</button>
           <button id="setupWizardOpen" data-icon="settings" data-palette="Setup wizard… (look, performance, writing, AI, modules)" title="The first-run setup again: theme, performance, pen, AI and optional modules (Math &amp; R, Office, Chinese, AI tools)">Setup wizard…</button>
           <button id="pencilShortcutWizardOpen" data-icon="draw" data-palette="Apple Pencil Shortcut wizard…" title="Guided setup for the Apple Pencil Pro squeeze / double-tap quick menu shortcut">Apple Pencil Shortcut wizard…</button>
-          <button id="iosSignerOpen" data-icon="share" data-palette="iOS Signer / AltServer…" title="Keep your standalone NoteComplete iPad .ipa signed and up to date via AltServer / SideStore" hidden>iOS Signer / AltServer…</button>
+          <button id="iosSignerOpen" data-icon="apple" data-palette="Apple iPad Sync / iOS Signer…" title="Keep your standalone NoteComplete iPad .ipa signed and up to date via plumesign / SideStore" hidden>Apple iPad Sync…</button>
           <hr />
           <button id="installApp" data-icon="import" data-palette="Add this site as an app…" title="Install NoteComplete from this site: it opens from your Home Screen or app list, offline">Add this site as an app…</button>
           <button id="agentsOpen" data-icon="share" data-palette="Connect AI tools to your notes…" title="Let Claude Code, Codex, Antigravity or OpenCode read and write your notes" hidden>Connect AI tools…</button>
@@ -327,7 +327,7 @@
                 <h3 id="exportShareHead">Share notes &amp; study</h3>
                 <button id="shareNoteQr" disabled class="export-item" data-icon="qr" data-palette="Share note via QR…" title="Make this note (.nfedit or .noteful) available via a QR download link on this network, peer-to-peer WebRTC, or offline QR"><b>Share note via QR…</b><small>Download link, Web / iOS P2P QR, or offline QR</small></button>
                 <button id="studyShare" class="export-item" data-icon="share" data-palette="Send study material…" title="Send flashcards, quizzes and notes to another NoteComplete (Wi-Fi PIN, link or an offline QR stream), or save a .ncstudy file"><b>Send study material…</b><small>Wi-Fi PIN, link, offline QR stream or .ncstudy file</small></button>
-                <button id="deviceSyncOpen" class="export-item" data-icon="swap" data-palette="Device Sync… (free LAN sync &amp; pairing)" title="Sync notes, reader settings, and optional cloud/AI auth tokens between Desktop, iPad, Android, and Web over local Wi-Fi"><b>Device Sync…</b><small>Free local Wi-Fi sync for notes, settings &amp; pairing across devices</small></button>
+                <button id="deviceSyncOpen" class="export-item" data-icon="syncArrows" data-palette="Device Sync… (free LAN sync &amp; pairing)" title="Sync notes, reader settings, and optional cloud/AI auth tokens between Desktop, iPad, Android, and Web over local Wi-Fi"><b>Device Sync…</b><small>Free local Wi-Fi sync for notes, settings &amp; pairing across devices</small></button>
               </section>
             </div>
             <div class="export-column">
@@ -1158,6 +1158,15 @@
           aria-pressed="false"
           data-title="Edit PDF: double-click its text to edit it, or an image or drawing to move it (E)"
         ><span class="sr-only">Edit PDF</span></button
+        ><button
+          id="navPageBg"
+          type="button"
+          class="icon-button"
+          data-icon="pdfBg"
+          title="Change page background…"
+          aria-label="Change page background…"
+          disabled
+        ></button
         ><label
           >Page
           <input
@@ -1530,7 +1539,14 @@
     </div>
 
     <div class="nd-paper-section">
-      <div class="nd-section-label">Paper</div>
+      <div class="nd-section-head">
+        <div class="nd-section-label">Paper</div>
+        <div class="nd-section-tools">
+          <span id="newImportPdfBadge" class="nd-pdf-badge" hidden><span id="newImportPdfName"></span><button id="newImportPdfClear" type="button" aria-label="Remove imported PDF" title="Use paper template instead">×</button></span>
+          <button id="newImportPdf" type="button" class="nd-import-pdf-btn" data-icon="pdfBg" title="Import a styled PDF as this new notebook's pages">Import styled PDF…</button>
+          <input id="newImportPdfFile" type="file" accept=".pdf,application/pdf" hidden />
+        </div>
+      </div>
       <div id="newPaperStrip" class="nd-paper-strip" role="radiogroup" aria-label="Paper template"></div>
     </div>
 
@@ -1737,6 +1753,14 @@
   <p id="insertSource" class="muted"></p>
   <label class="ocr-languages">Position<select id="insertWhere" data-native><option value="start">At the beginning</option><option value="after">After the current page</option><option value="before">Before the current page</option><option value="end">At the end</option></select></label>
   <div id="insertBlankOptions">
+    <div class="nd-inline-predesign">
+      <div class="nd-section-label">Paper predesign</div>
+      <div id="insertPaperStrip" class="nd-paper-strip nd-paper-strip-compact" role="radiogroup" aria-label="Paper template"></div>
+      <div class="nd-row" style="margin-top:8px">
+        <span class="nd-row-label">Background</span>
+        <div id="insertColorSwatches" class="nd-swatches" role="radiogroup" aria-label="Paper color"></div>
+      </div>
+    </div>
     <label class="ocr-languages">Size<select id="insertPreset" data-native></select></label>
     <div id="insertCustom" class="insert-custom" hidden><label>Width <input id="insertWidth" type="number" min="20" max="5000" step="1" /> mm</label><label>Height <input id="insertHeight" type="number" min="20" max="5000" step="1" /> mm</label></div>
     <label class="ocr-languages">Pages to add<input id="insertCount" type="number" min="1" max="100" value="1" /></label>
@@ -1781,8 +1805,8 @@
 </dialog>
 
 <dialog id="pageBgDialog" class="ocr-dialog" aria-labelledby="pageBgTitle">
-  <h2 id="pageBgTitle">Change PDF background</h2>
-  <p class="muted">Swap, reuse, or remove the PDF behind specific pages. Writing and drawings stay intact; one undo restores everything.</p>
+  <h2 id="pageBgTitle" data-icon="pdfBg">Change page background</h2>
+  <p class="muted">Swap to a paper predesign, reuse or import a PDF, or clear the background behind specific pages. Writing and drawings stay intact; one undo restores everything.</p>
   <label class="ocr-languages">Pages
     <span class="page-bg-inline">
       <input id="pageBgTarget" type="text" placeholder="e.g. 1, 3-5" spellcheck="false" autocomplete="off" />
@@ -1797,6 +1821,13 @@
     </span>
   </label>
   <p id="pageBgPicked" class="muted page-bg-picked" hidden></p>
+  <div id="pageBgTemplateOptions" class="nd-inline-predesign" hidden>
+    <div id="pageBgPaperStrip" class="nd-paper-strip nd-paper-strip-compact" role="radiogroup" aria-label="Paper template"></div>
+    <div class="nd-row" style="margin-top:8px">
+      <span class="nd-row-label">Paper color</span>
+      <div id="pageBgColorSwatches" class="nd-swatches" role="radiogroup" aria-label="Paper color"></div>
+    </div>
+  </div>
   <div id="pageBgPdfOptions" hidden>
     <label class="ocr-languages">Start PDF page <input id="pageBgFrom" type="number" min="1" value="1" /></label>
     <label class="ocr-languages">Page mapping
@@ -2207,8 +2238,8 @@
     <button id="pencilShortcutClose" type="button">Done</button>
   </div>
 </dialog>
-<dialog id="iosSignerDialog" class="deck-dialog" aria-labelledby="iosSignerTitle">
-  <h2 id="iosSignerTitle">iOS Signer / AltServer</h2>
+<dialog id="iosSignerDialog" class="deck-dialog ios-signer-dialog" aria-labelledby="iosSignerTitle">
+  <h2 id="iosSignerTitle" data-icon="apple">Apple iPad Sync</h2>
   <p class="muted">Keep the standalone NoteComplete iPad <code>.ipa</code> (native Apple Pencil Pro squeeze &amp; offline reader) up to date when your iPad is connected via USB or Wi-Fi.</p>
   <p id="iosSignerSummary" aria-live="polite">Checking connected iPads and signing tools…</p>
   <p id="iosSignerTools" class="muted"></p>
@@ -2247,8 +2278,8 @@
   </div>
 </dialog>
 
-<dialog id="deviceSyncDialog" class="deck-dialog" aria-labelledby="deviceSyncTitle">
-  <h2 id="deviceSyncTitle">Device Sync</h2>
+<dialog id="deviceSyncDialog" class="deck-dialog device-sync-dialog" aria-labelledby="deviceSyncTitle">
+  <h2 id="deviceSyncTitle" data-icon="syncArrows">Device Sync</h2>
   <p class="muted">Free local Wi-Fi sync for your notes, reader settings, and optional cloud/AI auth tokens across Desktop, iPad, Android, and Web.</p>
   <div id="deviceSyncMount" style="margin:8px 0"></div>
   <div class="ocr-actions">
