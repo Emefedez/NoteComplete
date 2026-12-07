@@ -1,3 +1,14 @@
+## What's new in 2.1.55
+
+- **Reworked New Notebook Popup (Noteful-inspired, NoteComplete styling)**:
+  - Fixed non-resizing dialog geometry so switching between Portrait, Landscape, Custom size, or ∞ Infinite Canvas never causes the popup to jump or resize.
+  - Added live paper preview card, visual paper templates (`Blank`, `Grid`, `Dotted`, `Ruled`), circular background color swatches (light, dark, and pastel paper), paper size presets with Portrait/Landscape toggle, and vector PDF paper generation (`paper-template.js`).
+- **True Edge-to-Edge iPad Fullscreen & 120Hz WKWebView ProMotion**:
+  - Removed the iOS top/bottom `SafeAreaView` inset borders and bottom toolbar safe-area padding (`viewport-fit=cover`), and hid the iOS status bar (`StatusBar hidden` + `UIStatusBarHidden: true`) to maximize writing area on iPad.
+  - Disabled WebKit's `WebKitPreferPageRenderingUpdatesNear60FPS` default on module startup in `ReaderServerModule.swift` so `requestAnimationFrame` and the performance overlay can reach 120 FPS on ProMotion iPads.
+- **iOS Signer `netmuxd` Guardrail**:
+  - Automatically replaces stale/dead sockets or orphaned `netmuxd --disable-heartbeat` processes before Wi-Fi AFC installs via `pymobiledevice3`.
+
 ## What's new in 2.1.54
 
 - **iPad Keyboard-Adaptive Menus, Dialogs & Tabs**:

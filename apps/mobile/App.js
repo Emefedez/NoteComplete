@@ -192,8 +192,8 @@ export default function App() {
    } finally { sharing.current = false; }
   } catch (e) { if (request) reply({id:request.id,error:e.message}); }
  }
- return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView edges={Platform.OS === 'ios' ? ['top'] : ['top', 'bottom', 'left', 'right']} style={[styles.root,{backgroundColor:background}]}>
-  <StatusBar style={dark ? 'light' : 'dark'}/>
+ return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView edges={Platform.OS === 'ios' ? [] : ['top', 'bottom', 'left', 'right']} style={[styles.root,{backgroundColor:background}]}>
+  <StatusBar hidden={Platform.OS === 'ios'} style={dark ? 'light' : 'dark'}/>
   {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text>{notice.includes('Reload') ? <Pressable accessibilityRole="button" onPress={()=>{setNotice('');setAttempt(a=>a+1);}} style={{padding:12}}><Text style={{color:'#438ee3',fontWeight:'600'}}>Reload</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Dismiss notice" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
   {error || configError ? <View style={styles.message}>
    <Text style={[styles.title,{color:ink}]}>Your notebook is within reach.</Text>

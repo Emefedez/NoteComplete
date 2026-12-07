@@ -78,6 +78,7 @@ import { decorateIcons, icon } from "./icons.js";
 import { qualitySettings } from "./quality.js";
 import { PdfBackgrounds, backgroundPlacement, openPdf, copyCanvas } from "./pdf-background.js";
 import { PRESETS, SPACE, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
+import { CANVAS_START_UNITS, NEW_DOC_PRESETS, PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, computePaperSize, buildPaperPdf } from "./paper-template.js";
 import { handwritingConverter } from "./convert.js";
 import { examController } from "./exam.js";
 import { cheatsheetController } from "./cheatsheet.js";
@@ -5466,24 +5467,136 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
   }
 }
 $("save").onclick = () => (saveAs ? save(saveAs === "noteful", saveAs, null, { inPlace: true }) : save(false, "project", null, { inPlace: true }));
-const CANVAS_START = [3087, 2182.8];
-for (const [value, { label }] of Object.entries(PRESETS)) if (value !== "current") $("newPreset").add(new Option(label, value));
-$("newPreset").onchange = () => { $("newCustom").hidden = newKind() === "canvas" || $("newPreset").value !== "custom"; };
+const CANVAS_START = CANVAS_START_UNITS;
+for (const { id, label } of NEW_DOC_PRESETS) $("newPreset").add(new Option(label, id));
 const newKind = () => document.querySelector('[name="newKind"]:checked')?.value || "pages";
 const NEW_FORMATS = ["project", "noteful"];
 const newFormat = (value) => (NEW_FORMATS.includes(value) ? value : "project");
+let newDocTemplate = "blank";
+let newDocColor = PAPER_COLORS[0].hex;
+let newDocOrientation = "portrait";
+
+// Populate visual paper template cards
+if ($("newPaperStrip")) {
+  const checkSvg = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  for (const tpl of PAPER_TEMPLATES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "nd-paper-card";
+    btn.dataset.template = tpl.id;
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", String(tpl.id === newDocTemplate));
+    btn.innerHTML = `<span class="nd-paper-thumb" data-template="${tpl.id}"><span class="nd-paper-check">${checkSvg}</span></span><span class="nd-paper-name">${tpl.label}</span>`;
+    btn.onclick = () => {
+      newDocTemplate = tpl.id;
+      updateNewDocPreview();
+    };
+    $("newPaperStrip").append(btn);
+  }
+}
+
+// Populate circular paper background color swatches
+if ($("newColorSwatches")) {
+  for (const swatch of PAPER_COLORS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "nd-swatch";
+    btn.dataset.color = swatch.hex;
+    btn.title = swatch.label;
+    btn.setAttribute("aria-label", swatch.label);
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", String(swatch.hex === newDocColor));
+    btn.style.setProperty("--swatch-color", swatch.hex);
+    btn.onclick = () => {
+      newDocColor = swatch.hex;
+      updateNewDocPreview();
+    };
+    $("newColorSwatches").append(btn);
+  }
+}
+
+function updateNewDocPreview() {
+  const dlg = $("newDialog");
+  const canvas = newKind() === "canvas";
+  const preset = $("newPreset").value;
+  const custom = !canvas && preset === "custom";
+  const swatch = findPaperColor(newDocColor);
+  const format = newFormat(document.querySelector('[name="newFormat"]:checked')?.value);
+  if (dlg) {
+    dlg.style.setProperty("--nd-paper-bg", swatch.hex);
+    dlg.style.setProperty("--nd-paper-line", swatch.line);
+  }
+  const sheet = $("newPreviewSheet");
+  if (sheet) {
+    sheet.dataset.template = newDocTemplate;
+    sheet.dataset.orient = canvas ? "portrait" : newDocOrientation;
+    sheet.dataset.canvas = String(canvas);
+  }
+  if ($("newPreviewLabel")) $("newPreviewLabel").textContent = canvas ? "Infinite canvas" : "Paper";
+  for (const btn of document.querySelectorAll("#newPaperStrip .nd-paper-card")) {
+    btn.setAttribute("aria-checked", String(btn.dataset.template === newDocTemplate));
+  }
+  for (const btn of document.querySelectorAll("#newColorSwatches .nd-swatch")) {
+    btn.setAttribute("aria-checked", String(btn.dataset.color.toLowerCase() === swatch.hex.toLowerCase()));
+  }
+  if ($("newOrientPortrait")) $("newOrientPortrait").setAttribute("aria-pressed", String(newDocOrientation === "portrait"));
+  if ($("newOrientLandscape")) $("newOrientLandscape").setAttribute("aria-pressed", String(newDocOrientation === "landscape"));
+  if ($("newSizeRow")) $("newSizeRow").classList.toggle("is-canvas", canvas);
+  if ($("newPreset")) $("newPreset").disabled = canvas;
+  if ($("newCount")) $("newCount").disabled = canvas;
+  if ($("newOrientPortrait")) $("newOrientPortrait").disabled = canvas;
+  if ($("newOrientLandscape")) $("newOrientLandscape").disabled = canvas;
+  if ($("newCustom")) $("newCustom").hidden = !custom;
+  if ($("newSummaryHint")) {
+    $("newSummaryHint").hidden = custom;
+    if (!custom) {
+      const ext = SAVE_EXT[format];
+      if (canvas) {
+        $("newSummaryHint").textContent = `Infinite canvas · grows as you write · ${ext}`;
+      } else {
+        const count = Math.max(1, Math.min(200, Math.round(Number($("newCount").value) || 1)));
+        const presetLabel = NEW_DOC_PRESETS.find((p) => p.id === preset)?.label || "A4";
+        $("newSummaryHint").textContent = `${presetLabel} ${newDocOrientation} · ${count} ${count === 1 ? "page" : "pages"} · ${ext}`;
+      }
+    }
+  }
+}
+
 function newKindChanged() {
   const canvas = newKind() === "canvas", noteful = document.querySelector('[name="newFormat"][value="noteful"]');
-  for (const el of document.querySelectorAll("#newDialog .new-pages-only")) el.hidden = canvas;
-  noteful.disabled = canvas;
-  noteful.closest("label").title = canvas ? "An infinite canvas cannot be a .noteful file" : "";
-  if (canvas && noteful.checked) document.querySelector('[name="newFormat"][value="project"]').checked = true;
-  $("newPreset").onchange();
+  if (noteful) {
+    noteful.disabled = canvas;
+    noteful.closest("label").title = canvas ? "An infinite canvas cannot be a .noteful file" : "";
+    if (canvas && noteful.checked) document.querySelector('[name="newFormat"][value="project"]').checked = true;
+  }
+  updateNewDocPreview();
 }
+$("newPreset").onchange = () => {
+  if ($("newPreset").value === "slide43" || $("newPreset").value === "slide169") {
+    newDocOrientation = "landscape";
+  }
+  updateNewDocPreview();
+};
+$("newCount").oninput = updateNewDocPreview;
+if ($("newOrientPortrait")) $("newOrientPortrait").onclick = () => { newDocOrientation = "portrait"; updateNewDocPreview(); };
+if ($("newOrientLandscape")) $("newOrientLandscape").onclick = () => { newDocOrientation = "landscape"; updateNewDocPreview(); };
 for (const box of document.querySelectorAll('[name="newKind"]')) box.onchange = newKindChanged;
+for (const box of document.querySelectorAll('[name="newFormat"]')) box.onchange = updateNewDocPreview;
+$("newName")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); $("newCreate")?.click(); }
+});
 $("newDocument").onclick = () => {
   for (const m of document.querySelectorAll("details.menu")) m.open = false;
-  try { const f = newFormat(localStorage.getItem("notecomplete-new-format")); document.querySelector(`[name="newFormat"][value="${f}"]`).checked = true; } catch {   }
+  try {
+    const f = newFormat(localStorage.getItem("notecomplete-new-format"));
+    document.querySelector(`[name="newFormat"][value="${f}"]`).checked = true;
+    const savedTpl = localStorage.getItem("notecomplete-new-template");
+    if (savedTpl && PAPER_TEMPLATES.some((t) => t.id === savedTpl)) newDocTemplate = savedTpl;
+    const savedCol = localStorage.getItem("notecomplete-new-color");
+    if (savedCol) newDocColor = findPaperColor(savedCol).hex;
+    const savedOrient = localStorage.getItem("notecomplete-new-orient");
+    if (savedOrient === "portrait" || savedOrient === "landscape") newDocOrientation = savedOrient;
+  } catch {   }
   newKindChanged();
   $("newDialog").showModal();
   if (!isTouchKeyboardHost()) $("newName").select();
@@ -5834,15 +5947,28 @@ $("newCreate").onclick = async () => {
   if (!canReplace()) return;
   const canvas = newKind() === "canvas";
   const preset = $("newPreset").value, count = canvas ? 1 : Math.max(1, Math.min(200, Math.round(Number($("newCount").value) || 1)));
-  const size = canvas ? CANVAS_START : preset === "custom" ? [Number($("newWidth").value), Number($("newHeight").value)].map(mmToUnits) : PRESETS[preset].mm.map(mmToUnits);
+  const size = computePaperSize({
+    preset,
+    orientation: newDocOrientation,
+    customMm: [Number($("newWidth").value), Number($("newHeight").value)],
+    canvas,
+  });
   if (!size.every((n) => Number.isFinite(n) && n > 0)) return status("Choose a page size.", true);
   const format = newFormat(document.querySelector('[name="newFormat"]:checked')?.value);
-  try { localStorage.setItem("notecomplete-new-format", format); } catch {   }
+  try {
+    localStorage.setItem("notecomplete-new-format", format);
+    localStorage.setItem("notecomplete-new-template", newDocTemplate);
+    localStorage.setItem("notecomplete-new-color", newDocColor);
+    localStorage.setItem("notecomplete-new-orient", newDocOrientation);
+  } catch {   }
   const title = $("newName").value.trim() || "Untitled";
   $("newDialog").close();
+  const sizes = Array.from({ length: count }, () => size);
+  const paperPdf = buildPaperPdf({ sizes, template: newDocTemplate, color: newDocColor });
+  const bytes = paperPdf.byteLength ? paperPdf.buffer : new ArrayBuffer(0);
   const seed = crypto.getRandomValues(new Uint8Array(16));
   notePath = noteEntryKey = ""; setDocMember(null);
-  await load(new File([seed], `${title}${SAVE_EXT[format]}`), { kind: "blank", title, sizes: Array.from({ length: count }, () => size), bytes: new ArrayBuffer(0), saveAs: format, canvas });
+  await load(new File([seed], `${title}${SAVE_EXT[format]}`), { kind: "blank", title, sizes, bytes, saveAs: format, canvas });
 };
 const jobs = jobChip({ status });
 const ai = jobs.watchAi(sharedAI());

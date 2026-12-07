@@ -104,6 +104,12 @@ public final class ReaderServerModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ReaderServer")
 
+    OnCreate {
+      // Allow WKWebView requestAnimationFrame to run at 120 Hz on ProMotion iPads
+      // instead of WebKit's default 60 fps cap.
+      UserDefaults.standard.set(false, forKey: "WebKitPreferPageRenderingUpdatesNear60FPS")
+    }
+
     Events("onPencilAction", "onShared", "onOtaUpdated")
 
     AsyncFunction("start") { () -> String in

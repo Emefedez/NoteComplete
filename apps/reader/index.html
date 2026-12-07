@@ -2,7 +2,7 @@
 <html lang="en" spellcheck="false">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width,initial-scale=1,viewport-fit=contain"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
   />
   <meta name="theme-color" content="#f5f5f7" /><meta
     name="apple-mobile-web-app-capable"
@@ -1471,23 +1471,104 @@
   <div class="ocr-actions"><button id="installOk" type="button" class="primary">OK</button></div>
 </dialog>
 
-<dialog id="newDialog" class="ocr-dialog" aria-labelledby="newTitle">
-  <h2 id="newTitle">New document</h2>
-  <label class="ocr-languages">Name<input id="newName" type="text" value="Untitled" spellcheck="false" /></label>
-  <fieldset class="new-format new-kind">
-    <legend>Kind</legend>
-    <label><input type="radio" name="newKind" value="pages" checked /> <strong>Pages</strong> <span class="muted">sheets of a fixed size</span></label>
-    <label><input type="radio" name="newKind" value="canvas" /> <strong>Canvas</strong> <span class="muted">one infinite page that grows as you write; saved as a NoteComplete project</span></label>
-  </fieldset>
-  <label class="ocr-languages new-pages-only">Page size<select id="newPreset" data-native></select></label>
-  <div id="newCustom" class="insert-custom" hidden><label>Width <input id="newWidth" type="number" min="20" max="5000" step="1" value="210" /> mm</label><label>Height <input id="newHeight" type="number" min="20" max="5000" step="1" value="297" /> mm</label></div>
-  <label class="ocr-languages new-pages-only">Pages<input id="newCount" type="number" min="1" max="200" value="1" /></label>
-  <fieldset class="new-format">
-    <legend>Save as <button type="button" class="format-help" data-format-help aria-label="What is the difference?" title="What is the difference?">?</button></legend>
-    <label><input type="radio" name="newFormat" value="project" checked /> <strong>NoteComplete</strong> <span class="muted">.nfedit · edit history with undo, Markdown notes, handwriting text, quizzes, flashcards &amp; scratchpad</span></label>
-    <label><input type="radio" name="newFormat" value="noteful" /> <strong>Noteful</strong> <span class="muted">.noteful · opens in Noteful on the iPad; notes stay in NoteComplete</span></label>
-  </fieldset>
-  <div class="ocr-actions"><button id="newCancel" type="button">Cancel</button><button id="newCreate" type="button" class="primary">Create</button></div>
+<dialog id="newDialog" class="ocr-dialog new-doc-dialog" aria-labelledby="newTitle">
+  <div class="nd-shell">
+    <div class="nd-header">
+      <button id="newCancel" type="button" class="nd-circle-btn nd-close" aria-label="Close" title="Cancel (Esc)">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+      </button>
+      <h2 id="newTitle">New notebook</h2>
+      <button id="newCreate" type="button" class="nd-circle-btn nd-confirm primary" aria-label="Create notebook" title="Create notebook">
+        <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4.5 10.5l3.6 3.6 7.4-7.8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+
+    <div class="nd-top">
+      <div class="nd-preview-col">
+        <span id="newPreviewLabel" class="nd-preview-label">Paper</span>
+        <div class="nd-preview-stage">
+          <div id="newPreviewSheet" class="nd-preview-sheet" data-template="blank" data-orient="portrait" data-canvas="false">
+            <span class="nd-preview-infinity" aria-hidden="true">∞</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nd-fields-col">
+        <label class="nd-field">
+          <span class="nd-field-label">Name</span>
+          <input id="newName" type="text" value="Untitled" placeholder="Notebook name" spellcheck="false" />
+        </label>
+
+        <div class="nd-field">
+          <span class="nd-field-label">Canvas</span>
+          <div class="nd-seg" role="radiogroup" aria-label="Canvas type">
+            <label class="nd-seg-opt">
+              <input type="radio" name="newKind" value="pages" checked />
+              <span>Pages</span>
+            </label>
+            <label class="nd-seg-opt">
+              <input type="radio" name="newKind" value="canvas" />
+              <span>∞ Infinite canvas</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="nd-field">
+          <span class="nd-field-label">Format <button type="button" class="format-help" data-format-help aria-label="What is the difference?" title="What is the difference?">?</button></span>
+          <div class="nd-seg" role="radiogroup" aria-label="File format">
+            <label class="nd-seg-opt">
+              <input type="radio" name="newFormat" value="project" checked />
+              <span>NoteComplete</span>
+            </label>
+            <label class="nd-seg-opt" id="newFormatNotefulWrap">
+              <input type="radio" name="newFormat" value="noteful" />
+              <span>Noteful</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nd-paper-section">
+      <div class="nd-section-label">Paper</div>
+      <div id="newPaperStrip" class="nd-paper-strip" role="radiogroup" aria-label="Paper template"></div>
+    </div>
+
+    <div class="nd-bottom">
+      <div class="nd-row">
+        <span class="nd-row-label">Background</span>
+        <div id="newColorSwatches" class="nd-swatches" role="radiogroup" aria-label="Paper color"></div>
+      </div>
+
+      <div class="nd-row nd-size-row" id="newSizeRow">
+        <div class="nd-size-left">
+          <span class="nd-row-label">Paper size</span>
+          <select id="newPreset" data-native aria-label="Paper size"></select>
+          <label class="nd-pages-inline" title="Number of pages">
+            <span>Pages</span>
+            <input id="newCount" type="number" min="1" max="200" value="1" />
+          </label>
+        </div>
+        <div class="nd-orient-seg" role="radiogroup" aria-label="Page orientation">
+          <button id="newOrientPortrait" type="button" class="nd-orient-btn" data-orient="portrait" aria-pressed="true" title="Portrait">
+            <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><rect x="4" y="2" width="10" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+          <button id="newOrientLandscape" type="button" class="nd-orient-btn" data-orient="landscape" aria-pressed="false" title="Landscape">
+            <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><rect x="2" y="4" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="nd-sub-slot">
+        <div id="newCustom" class="nd-custom-inline" hidden>
+          <label>W <input id="newWidth" type="number" min="20" max="5000" step="1" value="210" /> mm</label>
+          <span class="nd-custom-x">×</span>
+          <label>H <input id="newHeight" type="number" min="20" max="5000" step="1" value="297" /> mm</label>
+        </div>
+        <p id="newSummaryHint" class="nd-summary-hint muted"></p>
+      </div>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="batchTranscribeDialog" class="ocr-dialog batch-transcribe-dialog" aria-labelledby="batchTranscribeTitle">
