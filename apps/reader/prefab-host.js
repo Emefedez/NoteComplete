@@ -1,7 +1,8 @@
 import * as kit from './prefabs/kit/index.js';
-import { moduleBase } from './prefab-registry.js';
+import { ensureModuleLoaded, moduleBase } from './prefab-registry.js';
 
 export async function openModuleEditor(module, spec, { editing = false, mode = 'author', insert = null, project = null } = {}) {
+  await ensureModuleLoaded(module).catch(() => {});
   const base = moduleBase(module);
   const editor = await import(new URL(module.manifest.editor, base).href);
   if (typeof editor.open !== 'function') throw Error(`Prefab module ${module.manifest.id}: its editor has no open()`);

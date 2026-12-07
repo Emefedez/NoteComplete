@@ -265,6 +265,9 @@ contextBridge.exposeInMainWorld('notecompleteAppleNotes', {
   pickSqlite: () => ipcRenderer.invoke('apple-notes:pick-sqlite'),
   importLink: url => ipcRenderer.invoke('apple-notes:import-link', url),
 });
+contextBridge.exposeInMainWorld('notecompleteGoogleDocs', {
+  downloadLink: (url, format = 'auto') => ipcRenderer.invoke('google-docs:download-link', { url, format }),
+});
 contextBridge.exposeInMainWorld('notecompleteWindows', {
   zoom: step => ipcRenderer.invoke('ui:zoom', step),
   open: () => ipcRenderer.invoke('windows:new'),

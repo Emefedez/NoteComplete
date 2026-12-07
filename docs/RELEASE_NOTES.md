@@ -1,3 +1,13 @@
+## What's new in 2.1.60
+
+- **Import Google Document Links as Local Documents**:
+  - Added **Import Google link…** (plus automatic **Download locally** action when pasting a Google Docs, Sheets, Slides, Drawings, or Drive file link into Link dialogs or directly onto Home) to download and install Google documents as local files (`.docx`, `.xlsx`, `.pptx`, `.pdf`, `.md`, or original Drive files) in your local NoteComplete library.
+- **Fixed Prefab Picker Crash & Graph/Algorithm Prefabs**:
+  - Fixed an infinite microtask loop in `choosePrefab()` when displaying already-loaded spec-less window cards (`Function graph` and `Table`), which froze and crashed the app on opening Insert prefab.
+  - Restored lazy module hydration and thumbnail previews for `uml` (*Tree or node graph*, UML diagrams) and `algorithms` prefabs in the picker, in page-menu / *Recently used* shortcuts (`insertPrefab`), and when opening module editors (`openModuleEditor`).
+- **Infinite Canvas & Staff Paper**:
+  - Fixed infinite canvas drawing offset on growth, enabled page backgrounds on canvas, optimized dot PDF, and updated Staff paper to standard 12-stave A4 proportions.
+
 ## What's new in 2.1.59
 
 - **Fixed iOS OTA Update Cache Invalidation**:

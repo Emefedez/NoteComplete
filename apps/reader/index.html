@@ -275,6 +275,7 @@
                 <button id="importAny" class="export-item" data-icon="import"><b>Import file or study pack…</b><small>Study material, quizzes (Markdown), flashcard decks, notes or any document</small></button>
                 <button id="extendNotebook" disabled class="export-item" data-icon="note" data-palette="Extend open notebook with PDF, Markdown or note…"><b>Append pages to note…</b><small>Add PDF, Markdown (as PDF), .nfedit, .noteful, .goodnotes… at the start or end</small></button>
                 <button id="importAppleNotes" type="button" class="export-item" data-icon="note" data-palette="Import Apple Notes…" title="Import notes from Apple Notes (pasted iCloud share link, NoteStore.sqlite, macOS Apple Notes, iCloud Takeout .zip, Exporter.app, or HTML/Markdown exports)"><b>Import Apple Notes…</b><small>iCloud share link, NoteStore.sqlite, macOS Notes, or .zip</small></button>
+                <button id="importGoogleDoc" type="button" class="export-item" data-icon="import" data-palette="Import Google document link…" title="Download and install a Google Docs, Sheets, Slides, Drawings, or Drive file link as a local document"><b>Import Google link…</b><small>Download a Google Docs, Sheets, Slides, or Drive link locally</small></button>
                 <button id="hubReceive" type="button" class="export-item" data-icon="qr" data-palette="Receive notes or study material…" title="Scan a QR code, connect with a P2P / Wi-Fi code, or import a file: notes, quizzes and flashcards are recognised on their own"><b>Receive from another device…</b><small>QR, P2P, Wi-Fi PIN or file from another NoteComplete</small></button>
                 <button data-proxy="libraryChoose" class="export-item" data-icon="folder"><b>Downloads folder…</b><small>Where downloaded notes are kept</small></button>
               </section>
@@ -1461,7 +1462,7 @@
   <p class="muted">A web page, such as a course's Notion page, opens here like a document and stays in Recent. Sign-ins made in these pages are kept apart from NoteComplete.</p>
   <label class="ocr-languages">Link<input id="linkUrl" type="url" placeholder="https://…notion.site/…" spellcheck="false" autocomplete="off" /></label>
   <p id="linkError" class="muted link-error" hidden>Type a web address (https://…).</p>
-  <div class="ocr-actions"><button id="linkCancel" type="button">Cancel</button><button id="linkImportAppleNote" type="button" data-icon="note" hidden title="Import this shared Apple Note as a native editable Markdown note">Import as native note</button><button id="linkAdd" type="button" title="List the link with the open document, to jump between them" disabled>Add to this group</button><button id="linkOpen" type="button" class="primary">Open</button></div>
+  <div class="ocr-actions"><button id="linkCancel" type="button">Cancel</button><button id="linkImportAppleNote" type="button" data-icon="note" hidden title="Import this shared Apple Note as a native editable Markdown note">Import as native note</button><button id="linkImportGoogleDoc" type="button" data-icon="import" hidden title="Download and install this Google document as a local document in NoteComplete">Download locally</button><button id="linkAdd" type="button" title="List the link with the open document, to jump between them" disabled>Add to this group</button><button id="linkOpen" type="button" class="primary">Open</button></div>
 </dialog>
 
 <dialog id="linkNewDialog" class="ocr-dialog" aria-labelledby="linkNewTitle">
@@ -1470,7 +1471,7 @@
   <label class="ocr-languages">Address<input id="linkNewUrl" type="url" placeholder="https://example.com/page" spellcheck="false" autocomplete="off" /></label>
   <label class="ocr-languages">Name<input id="linkNewName" type="text" placeholder="Shown in Recent (optional)" spellcheck="false" autocomplete="off" /></label>
   <p id="linkNewError" class="muted link-error" hidden>Type a web address (https://…).</p>
-  <div class="ocr-actions"><button id="linkNewCancel" type="button">Cancel</button><button id="linkNewImportAppleNote" type="button" data-icon="note" hidden title="Import this shared Apple Note as a native editable Markdown note">Import as native note</button><button id="linkNewSave" type="button">Save link</button><button id="linkNewOpen" type="button" class="primary">Save &amp; open</button></div>
+  <div class="ocr-actions"><button id="linkNewCancel" type="button">Cancel</button><button id="linkNewImportAppleNote" type="button" data-icon="note" hidden title="Import this shared Apple Note as a native editable Markdown note">Import as native note</button><button id="linkNewImportGoogleDoc" type="button" data-icon="import" hidden title="Download and install this Google document as a local document in NoteComplete">Download locally</button><button id="linkNewSave" type="button">Save link</button><button id="linkNewOpen" type="button" class="primary">Save &amp; open</button></div>
 </dialog>
 
 <dialog id="installDialog" class="ocr-dialog" aria-labelledby="installTitle">
@@ -2481,6 +2482,27 @@
   <div class="ocr-actions">
     <button id="appleNotesClose" type="button">Close</button>
     <button id="appleNotesOpenFirst" type="button" class="primary" hidden>Open first note</button>
+  </div>
+</dialog>
+
+<dialog id="googleDocDialog" class="ocr-dialog apple-notes-dialog" aria-labelledby="googleDocTitle">
+  <h2 id="googleDocTitle" data-icon="import">Import Google document</h2>
+  <p class="muted">Downloads a Google Docs, Sheets, Slides, Drawings, or Drive file link and installs it as a local document in NoteComplete.</p>
+  <label class="ocr-languages">Google link
+    <input id="googleDocLinkInput" type="url" placeholder="https://docs.google.com/document/d/…" spellcheck="false" autocomplete="off" />
+  </label>
+  <label class="ocr-languages">Save as
+    <select id="googleDocFormat">
+      <option value="auto">Editable Office (.docx / .xlsx / .pptx) or original file</option>
+      <option value="pdf">PDF (.pdf)</option>
+      <option value="markdown">Markdown (.md — Google Docs)</option>
+    </select>
+  </label>
+  <p id="googleDocStatus" class="muted" role="status"></p>
+  <div class="ocr-actions">
+    <button id="googleDocClose" type="button">Close</button>
+    <button id="googleDocConnectDrive" type="button" data-icon="drive" hidden>Connect Google Drive…</button>
+    <button id="googleDocDownloadBtn" type="button" class="primary" data-icon="import">Download &amp; open</button>
   </div>
 </dialog>
 

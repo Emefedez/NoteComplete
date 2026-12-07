@@ -7,6 +7,7 @@ import { dropboxDesktopSignIn, refreshDropboxDesktopToken } from './dropbox-auth
 import { createMoodleService, parseMobileTokenUrl } from './moodle-service.js';
 import { detectMacAppleNotesDb, readAppleNotesSqlite } from './apple-notes-db.js';
 import { importAppleNoteFromUrl } from './apple-notes-link.js';
+import { downloadGoogleDocFromLink } from './google-doc-link.js';
 import { assetPath } from './asset-path.js';
 import { archiveDownload, downloadRegistry } from './archive-download.js';
 import { libraryFiles, withExtension } from './library-files.js';
@@ -1625,6 +1626,9 @@ app.whenReady().then(async () => {
     const win = windowOf(event.sender);
     return importAppleNoteFromUrl({ BrowserWindow, url: String(url || ''), parent: win });
   }));
+  ipcMain.handle('google-docs:download-link', guarded(async (_event, { url, format } = {}) => (
+    downloadGoogleDocFromLink({ url: String(url || ''), format: String(format || 'auto') })
+  )));
   started = true;
   sendBridge?.start();
   const launchedEuroOffice = process.argv.includes('--euro-office');

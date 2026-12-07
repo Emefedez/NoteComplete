@@ -1,5 +1,5 @@
 import { imageReady } from './image-ready.js';
-import { cards, groups, packById, onModules, nameOf, renderSpec, stamp, moduleOf, ensureModuleLoaded } from './prefab-registry.js';
+import { cards, groups, packById, onModules, nameOf, renderSpec, stamp, moduleOf, moduleById, ensureModuleLoaded } from './prefab-registry.js';
 import { installPack, removePack, packSizes, formatSize, hideMissing, setHideMissing, packList, missingPackMessage } from './prefab-packs.js';
 import { icon } from './icons.js';
 import { jsonErrorAt, codeBox } from './json-code.js';
@@ -129,8 +129,14 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     dialog.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(dialog);
     const previews = new Map();
+    const needsLoad = (p) => {
+      if (!p || p.missing || p.spec || !p.module) return false;
+      const m = moduleById(p.module);
+      return Boolean(m && !m.loaded && m.load);
+    };
     const thumb = (p) => {
       if (p.missing) return make('div', { className: 'prefab-preview prefab-icon prefab-missing-icon' }, icon(p.icon));
+      if (needsLoad(p)) ensureModuleLoaded(p.module).catch(() => {});
       if (!previews.has(p.id)) previews.set(p.id, (p.spec && prefabSvg(p.spec)?.svg) || null);
       const svg = previews.get(p.id);
       return svg ? previewOf(svg) : make('div', { className: 'prefab-preview prefab-icon' }, icon(p.icon));
@@ -170,6 +176,8 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     });
     const finish = (value) => {
       offModules();
+      waiting.length = 0;
+      if (drawing) { clearTimeout(drawing); drawing = 0; }
       if (value?.id && value.kind !== 'uml-import') notePrefabUsed(value.id);
       dialog.close();
       dialog.remove();
@@ -225,7 +233,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     const go = async (p) => {
       if (!p || busy) return;
       if (p.missing && p.pack) { downloadPack(p.pack, p.id); return; }
-      if (!p.spec && p.module) {
+      if (needsLoad(p)) {
         busy = true;
         apply.disabled = true;
         try {
@@ -235,6 +243,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
           if (hydrated) p = hydrated;
         } finally {
           busy = false;
+          if (dialog.isConnected) apply.disabled = !active;
         }
       }
       if (p.id === 'table' && markdownTables) { tableStep(p); return; }
@@ -308,11 +317,7 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     editorChip.onclick = () => { if (active && !active.missing) { setAskUmlView(true); editorStep(active); } };
     function show(p) {
       active = p;
-      if (p && !p.missing && !p.spec && p.module) {
-        ensureModuleLoaded(p.module).then((ok) => {
-          if (ok && dialog.isConnected) { previews.clear(); list(); }
-        }).catch(() => {});
-      }
+      if (needsLoad(p)) ensureModuleLoaded(p.module).catch(() => {});
       editorChip.hidden = !p || p.missing || !codeCapable(p) || askUmlView();
       if (!editorChip.hidden) { const e = EDITORS[editorOf()]; editorChip.replaceChildren(icon(e.icon), ` ${e.label}`); editorChip.title = 'The editor it opens in: click to choose again'; }
       for (const c of grid.querySelectorAll('.prefab-card')) c.setAttribute('aria-selected', String(c.dataset.id === p?.id));
@@ -361,6 +366,8 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     }
     const words = (p, gs) => `${p.label} ${p.hint} ${gs.find(([g]) => g === p.group)?.[1] || ''} ${packById(p.pack)?.label || ''} ${p.id}`.toLowerCase();
     function list() {
+      waiting.length = 0;
+      if (drawing) { clearTimeout(drawing); drawing = 0; }
       const all = visibleCards();
       const gs = visibleGroups();
       const q = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);

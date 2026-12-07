@@ -23,6 +23,7 @@ import { groupStore, groupPanel, localMember, webMember } from "./groups.js";
 import { webViewer, normalizeLink, linkTitle } from "./web-view.js";
 import { cloudSaveController } from "./cloud-save.js";
 import { driveBrowser } from "./drive-browser.js";
+import { parseGoogleDocLink, isGoogleDocLink, downloadGoogleDocViaDrive } from "./google-doc-link.js";
 import { dropboxBrowser } from "./dropbox-browser.js";
 import { moodleBrowser } from "./moodle-browser.js";
 import { githubBrowser, webdavBrowser, setupCloudGuideDialog } from "./cloud-collab.js";
@@ -7476,9 +7477,15 @@ async function openWeb(member) {
 }
 const ICLOUD_NOTES_LINK_RE = /(?:https?:\/\/)?(?:www\.)?icloud\.com\/notes\/[A-Za-z0-9_-]{6,}/i;
 let importAppleNotesFromLink = null;
+let importGoogleDocFromLink = null;
 function syncLinkAppleNoteButton(inputEl, btnEl) {
   if (!btnEl) return;
   const ok = Boolean(window.notecompleteAppleNotes?.importLink && ICLOUD_NOTES_LINK_RE.test(String(inputEl?.value || "")));
+  btnEl.hidden = !ok;
+}
+function syncLinkGoogleDocButton(inputEl, btnEl) {
+  if (!btnEl) return;
+  const ok = Boolean((window.notecompleteGoogleDocs?.downloadLink || drive.client?.connected) && isGoogleDocLink(String(inputEl?.value || "")));
   btnEl.hidden = !ok;
 }
 $("openLink").onclick = () => {
@@ -7486,16 +7493,28 @@ $("openLink").onclick = () => {
   $("linkError").hidden = true;
   $("linkAdd").disabled = !docMember;
   syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
+  syncLinkGoogleDocButton($("linkUrl"), $("linkImportGoogleDoc"));
   $("linkDialog").showModal();
   if (!isTouchKeyboardHost()) $("linkUrl").focus();
 };
-$("linkUrl").oninput = () => syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
+$("linkUrl").oninput = () => {
+  syncLinkAppleNoteButton($("linkUrl"), $("linkImportAppleNote"));
+  syncLinkGoogleDocButton($("linkUrl"), $("linkImportGoogleDoc"));
+};
 if ($("linkImportAppleNote")) {
   $("linkImportAppleNote").onclick = () => {
     const raw = $("linkUrl").value.trim();
     if (!raw || !importAppleNotesFromLink) return;
     $("linkDialog").close();
     void importAppleNotesFromLink(raw, { autoOpen: true });
+  };
+}
+if ($("linkImportGoogleDoc")) {
+  $("linkImportGoogleDoc").onclick = () => {
+    const raw = $("linkUrl").value.trim();
+    if (!raw || !importGoogleDocFromLink) return;
+    $("linkDialog").close();
+    void importGoogleDocFromLink(raw);
   };
 }
 function chosenLink() {
@@ -7511,6 +7530,7 @@ function openNewLinkDialog() {
   $("linkNewName").value = "";
   $("linkNewError").hidden = true;
   syncLinkAppleNoteButton($("linkNewUrl"), $("linkNewImportAppleNote"));
+  syncLinkGoogleDocButton($("linkNewUrl"), $("linkNewImportGoogleDoc"));
   $("linkNewDialog").showModal();
   if (!isTouchKeyboardHost()) $("linkNewUrl").focus();
 }
@@ -7525,6 +7545,14 @@ if ($("linkNewImportAppleNote")) {
     void importAppleNotesFromLink(raw, { autoOpen: true });
   };
 }
+if ($("linkNewImportGoogleDoc")) {
+  $("linkNewImportGoogleDoc").onclick = () => {
+    const raw = $("linkNewUrl").value.trim();
+    if (!raw || !importGoogleDocFromLink) return;
+    $("linkNewDialog").close();
+    void importGoogleDocFromLink(raw);
+  };
+}
 function newLinkMember() {
   const url = normalizeLink($("linkNewUrl").value);
   $("linkNewError").hidden = Boolean(url);
@@ -7533,6 +7561,7 @@ function newLinkMember() {
 if ($("linkNewUrl")) {
   $("linkNewUrl").oninput = () => {
     syncLinkAppleNoteButton($("linkNewUrl"), $("linkNewImportAppleNote"));
+    syncLinkGoogleDocButton($("linkNewUrl"), $("linkNewImportGoogleDoc"));
     if ($("linkNewName").value.trim()) return;
     const url = normalizeLink($("linkNewUrl").value);
     if (url) $("linkNewName").value = linkTitle(url);
@@ -10302,6 +10331,114 @@ $("importAnyFile").onchange = async () => {
       finally { setBusy(false); }
     };
   }
+})();
+(() => {
+  const dlg = $("googleDocDialog");
+  const openBtn = $("importGoogleDoc");
+  if (!dlg || !openBtn) return;
+  const linkInput = $("googleDocLinkInput");
+  const formatSel = $("googleDocFormat");
+  const stEl = $("googleDocStatus");
+  const closeBtn = $("googleDocClose");
+  const connectBtn = $("googleDocConnectDrive");
+  const downloadBtn = $("googleDocDownloadBtn");
+
+  const setStatus = (text) => { if (stEl) stEl.textContent = text; };
+  const setBusy = (on) => {
+    if (linkInput) linkInput.disabled = on;
+    if (formatSel) formatSel.disabled = on;
+    if (downloadBtn) downloadBtn.disabled = on;
+    if (connectBtn) connectBtn.disabled = on;
+  };
+
+  async function runDownload(rawUrl) {
+    const url = String(rawUrl || linkInput?.value || "").trim();
+    const parsed = parseGoogleDocLink(url);
+    if (!parsed) {
+      setStatus("Paste a Google Docs, Sheets, Slides, Drawings, or Drive file link.");
+      linkInput?.focus();
+      return;
+    }
+    const format = formatSel?.value || "auto";
+    setBusy(true);
+    if (connectBtn) connectBtn.hidden = true;
+    setStatus(`Downloading from ${parsed.label || "Google"}…`);
+    try {
+      let downloaded = null;
+      let driveError = null;
+      if (drive.client?.connected) {
+        try {
+          downloaded = await downloadGoogleDocViaDrive(drive.client, parsed, format);
+        } catch (e) {
+          driveError = e;
+        }
+      }
+      if (!downloaded && window.notecompleteGoogleDocs?.downloadLink) {
+        const res = await window.notecompleteGoogleDocs.downloadLink(parsed.url, format);
+        if (res?.ok && res.bytes) {
+          downloaded = {
+            file: new File([res.bytes], res.name, { type: res.mime || "application/octet-stream" }),
+            origin: res.origin || parsed.label || "Google Drive",
+          };
+        } else {
+          if (res?.authRequired && connectBtn && !drive.client?.connected) connectBtn.hidden = false;
+          throw Error(res?.error || driveError?.message || "Could not download this Google document.");
+        }
+      }
+      if (!downloaded) {
+        if (connectBtn && !drive.client?.connected) connectBtn.hidden = false;
+        throw Error(driveError?.message || "Connect Google Drive in NoteComplete to download Google links.");
+      }
+      setStatus(`Installing ${downloaded.file.name} locally…`);
+      const entry = await library.rememberImported(downloaded.file, { origin: downloaded.origin });
+      if (typeof home?.renderRecent === "function") home.renderRecent();
+      dlg.close();
+      status(`Installed ${downloaded.file.name} locally from ${downloaded.origin}.`);
+      await openFile(downloaded.file, { entry });
+    } catch (e) {
+      setStatus(e?.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openDialogWithLink(rawUrl = "") {
+    closeMenus();
+    if ($("exportDialog")?.open) $("exportDialog").close();
+    setStatus("");
+    if (connectBtn) connectBtn.hidden = true;
+    if (linkInput) linkInput.value = String(rawUrl || "").trim();
+    if (!dlg.open) dlg.showModal();
+    if (rawUrl && downloadBtn) downloadBtn.focus();
+    else if (linkInput && !isTouchKeyboardHost()) linkInput.focus();
+  }
+
+  importGoogleDocFromLink = openDialogWithLink;
+  openBtn.onclick = () => openDialogWithLink("");
+  if (closeBtn) closeBtn.onclick = () => dlg.close();
+  if (connectBtn) {
+    connectBtn.onclick = () => {
+      dlg.close();
+      drive.show?.();
+    };
+  }
+  if (downloadBtn) downloadBtn.onclick = () => { void runDownload(linkInput?.value); };
+  if (linkInput) {
+    linkInput.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); void runDownload(linkInput.value); }
+    };
+  }
+  document.addEventListener("paste", (e) => {
+    if (!window.notecompleteGoogleDocs?.downloadLink && !drive.client?.connected) return;
+    if (!document.body.classList.contains("on-home")) return;
+    if (document.querySelector("dialog[open]")) return;
+    const active = document.activeElement;
+    if (active && (/^(INPUT|TEXTAREA)$/.test(active.tagName) || active.isContentEditable)) return;
+    const text = (e.clipboardData?.getData?.("text/plain") || "").trim();
+    if (!isGoogleDocLink(text)) return;
+    e.preventDefault();
+    openDialogWithLink(text);
+  });
 })();
 $("shareSession").hidden = !window.notecompleteCollab;
 $("shareSession").onclick = () => startCollab("host");

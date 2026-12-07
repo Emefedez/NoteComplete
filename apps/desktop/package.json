@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.1.59",
+  "version": "2.1.60",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -72,6 +72,7 @@
       "moodle-service.js",
       "apple-notes-db.js",
       "apple-notes-link.js",
+      "google-doc-link.js",
       "google-desktop-client.json"
     ],
     "asarUnpack": [

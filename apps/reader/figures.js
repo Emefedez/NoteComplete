@@ -1,7 +1,7 @@
 import { rgbaOf } from "./text-box.js";
 import { graphItems } from "./graph.js";
 import { tableItems, tableNaturalSize, tableSpec } from "./table.js";
-import { editorOf, moduleOf, ensureModuleLoaded } from "./prefab-registry.js";
+import { cards, editorOf, moduleOf, ensureModuleLoaded } from "./prefab-registry.js";
 import { missingPackFor, missingPackMessage } from "./prefab-packs.js";
 import { editGraph, editTable } from "./compound-dialogs.js";
 import { askReinstallPack, choosePrefab, editPrefab, notePrefabUsed, prefabAspect, prefabItems, prefabName, prefabPng, prefabSvg } from "./prefabs.js";
@@ -141,6 +141,11 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     if (choice.kind !== "prefab" && choice.kind !== "uml") return insertCompound(p, choice.kind, box);
     if (!startedEmpty && !ensureEditableLayer()) return false;
     const note = app.epoch;
+    if (!choice.spec && choice.module) {
+      await ensureModuleLoaded(choice.module).catch(() => {});
+      const hydrated = cards({ all: true }).find((c) => c.id === choice.id);
+      if (hydrated) choice = hydrated;
+    }
     const start = choice.module && choice.spec && !choice.spec.module && moduleOf(choice.spec)?.manifest.id !== choice.module ? { module: choice.module, ...choice.spec } : choice.spec;
     const spec = await figureEditor(start);
     if (!spec || !sameNote(note, startedEmpty)) return false;

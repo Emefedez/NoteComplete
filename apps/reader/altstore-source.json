@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.59",
+          "version": "2.1.60",
           "date": "2026-12-07",
-          "localizedDescription": "NoteComplete v2.1.59: fixed iOS OTA cache invalidation (no-store for JS/CSS/HTML + WKWebsiteDataStore cache clear on OTA swap) so over-the-air updates like the Staff (Pentagrama) template apply immediately on Reload.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.59/NoteComplete-iPad-v2.1.59.ipa",
+          "localizedDescription": "NoteComplete v2.1.60: added importing Google Docs/Sheets/Slides/Drive links as local documents, fixed prefab picker infinite loop crash on graph/table cards, restored lazy preview and spec hydration for graph and algorithm prefabs, fixed infinite canvas drawing offset on growth, and refined 12-stave A4 Staff paper proportions.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.60/NoteComplete-iPad-v2.1.60.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
