@@ -1,4 +1,5 @@
 import { execFile as nodeExecFile, spawn as nodeSpawn } from 'node:child_process';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, unlinkSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -77,6 +78,7 @@ export function createIosSigner({
   const historyFile = path.join(signerDir, 'signing-history.json');
   const metaFile = path.join(signerDir, 'ipa-meta.json');
   const credFile = path.join(signerDir, 'apple-cred.enc');
+  const vaultKeyFile = path.join(signerDir, '.vault-key');
 
   async function probeAnisette(url) {
     if (!url || typeof fetchImpl !== 'function') return false;
@@ -111,21 +113,64 @@ export function createIosSigner({
     return Boolean(secretStore && typeof secretStore.isAvailable === 'function' && secretStore.isAvailable());
   }
 
+  async function getOrCreateVaultKey() {
+    try {
+      const existing = await readFile(vaultKeyFile);
+      if (existing.length === 32) return existing;
+    } catch {}
+    const key = randomBytes(32);
+    await mkdir(signerDir, { recursive: true });
+    await writeFile(vaultKeyFile, key, { mode: 0o600 });
+    return key;
+  }
+
+  async function encryptLocal(plaintext) {
+    const key = await getOrCreateVaultKey();
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const enc = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return {
+      scheme: 'aes-256-gcm',
+      iv: iv.toString('base64'),
+      tag: tag.toString('base64'),
+      passwordEnc: enc.toString('base64'),
+    };
+  }
+
+  async function decryptLocal(raw) {
+    const key = await readFile(vaultKeyFile);
+    if (key.length !== 32) return null;
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(raw.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(raw.tag, 'base64'));
+    const dec = Buffer.concat([decipher.update(Buffer.from(raw.passwordEnc, 'base64')), decipher.final()]);
+    return dec.toString('utf8');
+  }
+
   async function getSavedCredentials() {
     try {
       const raw = JSON.parse(await readFile(credFile, 'utf8'));
-      if (raw?.appleId && raw?.passwordEnc && hasSecureStore()) {
-        return { saved: true, appleId: String(raw.appleId), secure: true };
+      if (raw?.appleId && raw?.passwordEnc) {
+        if (raw.scheme === 'aes-256-gcm' && raw.iv && raw.tag) {
+          return { saved: true, appleId: String(raw.appleId), secure: true, scheme: 'aes-256-gcm' };
+        }
+        if (hasSecureStore()) {
+          return { saved: true, appleId: String(raw.appleId), secure: true, scheme: 'keychain' };
+        }
       }
     } catch {}
-    return { saved: false, appleId: '', secure: hasSecureStore() };
+    return { saved: false, appleId: '', secure: true, scheme: hasSecureStore() ? 'keychain' : 'aes-256-gcm' };
   }
 
   async function readSavedPassword() {
-    if (!hasSecureStore()) return null;
     try {
       const raw = JSON.parse(await readFile(credFile, 'utf8'));
       if (!raw?.appleId || !raw?.passwordEnc) return null;
+      if (raw.scheme === 'aes-256-gcm' && raw.iv && raw.tag) {
+        const password = await decryptLocal(raw);
+        return password ? { appleId: String(raw.appleId), password } : null;
+      }
+      if (!hasSecureStore()) return null;
       const password = secretStore.decrypt(Buffer.from(raw.passwordEnc, 'base64'));
       return { appleId: String(raw.appleId), password: String(password || '') };
     } catch {
@@ -134,15 +179,20 @@ export function createIosSigner({
   }
 
   async function saveCredentials(appleId, password) {
-    if (!hasSecureStore()) return false;
     const cleanId = String(appleId || '').trim();
     const cleanPw = String(password || '');
     if (!cleanId || !cleanPw) return false;
-    const encrypted = secretStore.encrypt(cleanPw);
     await mkdir(signerDir, { recursive: true });
+    let payload;
+    if (hasSecureStore()) {
+      const encrypted = secretStore.encrypt(cleanPw);
+      payload = { appleId: cleanId, scheme: 'keychain', passwordEnc: Buffer.from(encrypted).toString('base64') };
+    } else {
+      payload = { appleId: cleanId, ...(await encryptLocal(cleanPw)) };
+    }
     await writeFile(
       credFile,
-      JSON.stringify({ appleId: cleanId, passwordEnc: Buffer.from(encrypted).toString('base64') }, null, 2),
+      JSON.stringify(payload, null, 2),
       { encoding: 'utf8', mode: 0o600 },
     );
     return true;

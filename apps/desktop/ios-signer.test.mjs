@@ -280,7 +280,7 @@ test('encrypts saved Apple credentials via secretStore, reuses without plaintext
     assert.equal(res1.ok, true);
 
     const saved = await signer.getSavedCredentials();
-    assert.deepEqual(saved, { saved: true, appleId: 'user@icloud.com', secure: true });
+    assert.deepEqual(saved, { saved: true, appleId: 'user@icloud.com', secure: true, scheme: 'keychain' });
     assert.equal('password' in saved, false);
 
     // Reuse saved credential without passing password
@@ -292,6 +292,16 @@ test('encrypts saved Apple credentials via secretStore, reuses without plaintext
     await signer.clearSavedCredentials();
     const cleared = await signer.getSavedCredentials();
     assert.equal(cleared.saved, false);
+
+    // Fallback AES-256-GCM vault when OS keychain is unavailable (e.g. Hyprland/Omarchy Linux)
+    const fallbackSigner = createIosSigner({ stateDir, execFile: mockExec, fetchImpl: mockFetch, secretStore: { isAvailable: () => false }, platform: 'linux' });
+    assert.equal(await fallbackSigner.saveCredentials('linux@icloud.com', 'vault-pw'), true);
+    const savedFallback = await fallbackSigner.getSavedCredentials();
+    assert.deepEqual(savedFallback, { saved: true, appleId: 'linux@icloud.com', secure: true, scheme: 'aes-256-gcm' });
+    lastAltArgs = null;
+    const res3 = await fallbackSigner.refreshDevice('UDID-1', { appleId: 'linux@icloud.com', useSaved: true });
+    assert.equal(res3.ok, true);
+    assert.ok(lastAltArgs.includes('vault-pw'));
   } finally {
     await cleanup();
   }

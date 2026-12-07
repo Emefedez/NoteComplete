@@ -1,4 +1,7 @@
-## What's new in 2.1.46
+## What's new in 2.1.47
+
+- **AES-256-GCM encrypted vault fallback for iOS Signer saved login**:
+  - When Electron's OS keychain (`safeStorage`) is unavailable (e.g. Hyprland/Omarchy Linux without `gnome-keyring-daemon`), **Save login** now encrypts credentials locally with AES-256-GCM and a per-user `0600` vault key instead of failing.
 
 - **Dedicated "Save login" button & clean AltServer Bonjour shutdown**:
   - Added an explicit **Save login** button in **Help → iOS Signer / AltServer…** to encrypt and save your Apple ID & password to the OS keychain immediately (without needing to run a refresh first).
