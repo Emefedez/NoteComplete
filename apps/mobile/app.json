@@ -2,7 +2,7 @@
   "expo": {
     "name": "NoteComplete - a RE noteful viewer",
     "slug": "notecomplete",
-    "version": "2.1.51",
+    "version": "2.1.52",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "android": {
@@ -725,6 +725,7 @@
       "bundleIdentifier": "com.notecomplete.viewer",
       "supportsTablet": true,
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true,
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },

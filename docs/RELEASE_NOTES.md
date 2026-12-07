@@ -1,4 +1,11 @@
-## What's new in 2.1.51
+## What's new in 2.1.52
+
+- **iPad / iOS `.ipa` Full-Screen Layout, 120 Hz ProMotion, Apple Pencil Toggle & Zero-Lag Touch**:
+  - Switched iOS `SafeAreaView` to top-only inset (`edges={['top']}`) and hid the wasted iOS keyboard accessory bar (`hideKeyboardAccessoryView={true}`) so the canvas fills edge-to-edge down to the bottom just like the web app.
+  - Unlocked **120 Hz ProMotion** (`CADisableMinimumFrameDurationOnPhone` + active-only `CADisplayLink` at 80–120 Hz), disabled outer `WKWebView` scroll bounce & 150 ms `delaysContentTouches` for instant Apple Pencil ink start, and upgraded `ReaderServerModule.swift` to zero-copy `mappedIfSafe` file reads + immutable static asset caching.
+  - Fixed Apple Pencil squeeze/double-tap to **toggle** (both open and close) the quick menu instead of only opening it.
+  - Fixed sticky iOS button highlight/shadow lingering after taps (`-webkit-tap-highlight-color: transparent` + gating `:hover` to fine-pointer devices).
+  - Restored **View → Tool names in the tool bar** (`#toolNames`) directly in the View menu.
 
 - **1-Click Install / Renew SideStore & AltStore in iOS Signer**:
   - Added **Install / Renew SideStore** and **Install / Renew AltStore** buttons directly inside **Help → iOS Signer / AltServer…** (downloads the latest SideStore or AltStore `.ipa`, signs with `plumesign`, and pushes over Wi-Fi/USB via `pymobiledevice3` + `netmuxd`), replacing the broken legacy 2022 `AltServer-Linux` server button.

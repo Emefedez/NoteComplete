@@ -1,7 +1,9 @@
 import ExpoModulesCore
 import Foundation
 import Network
+import QuartzCore
 import UIKit
+import WebKit
 
 private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
   private let onAction: (String) -> Void
@@ -12,6 +14,9 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
     self.onAction = onAction
     super.init()
   }
+
+  private var displayLink: CADisplayLink?
+  private var lifecycleObservers: [NSObjectProtocol] = []
 
   func attach() {
     DispatchQueue.main.async { [weak self] in
@@ -24,7 +29,10 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
           .compactMap { $0 as? UIWindowScene }
           .flatMap { $0.windows }
           .first
-      guard let window, window !== self.attachedWindow else { return }
+      guard let window else { return }
+      self.tuneWebViews(in: window)
+      self.enableProMotion()
+      guard window !== self.attachedWindow else { return }
       if let oldWindow = self.attachedWindow, let old = self.interaction {
         oldWindow.removeInteraction(old)
       }
@@ -34,6 +42,45 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
       self.attachedWindow = window
       self.interaction = inter
     }
+  }
+
+  private func tuneWebViews(in root: UIView) {
+    if let webView = root as? WKWebView {
+      webView.scrollView.delaysContentTouches = false
+      webView.scrollView.canCancelContentTouches = false
+      webView.scrollView.isScrollEnabled = false
+      webView.scrollView.bounces = false
+      webView.scrollView.contentInsetAdjustmentBehavior = .never
+    }
+    for sub in root.subviews {
+      tuneWebViews(in: sub)
+    }
+  }
+
+  private func enableProMotion() {
+    guard displayLink == nil else { return }
+    let link = CADisplayLink(target: self, selector: #selector(onDisplayTick))
+    if #available(iOS 15.0, *) {
+      link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+    }
+    link.add(to: .main, forMode: .common)
+    displayLink = link
+    let nc = NotificationCenter.default
+    lifecycleObservers.append(
+      nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.displayLink?.isPaused = true
+      }
+    )
+    lifecycleObservers.append(
+      nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.displayLink?.isPaused = false
+        if let w = self?.attachedWindow { self?.tuneWebViews(in: w) }
+      }
+    )
+  }
+
+  @objc private func onDisplayTick() {
+    // Keeps ProMotion compositor unlocked up to 120 Hz while app is active
   }
 
   func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
@@ -151,19 +198,23 @@ public final class ReaderServerModule: Module {
         fileUrl = fileUrl.appendingPathComponent("index.html")
       }
 
-      guard let body = try? Data(contentsOf: fileUrl) else {
+      guard let body = try? Data(contentsOf: fileUrl, options: .mappedIfSafe) else {
         self.sendResponse(conn, status: "404 Not Found", mime: "text/plain", body: Data("Not Found".utf8))
         return
       }
 
-      let mime = self.mimeType(for: fileUrl.pathExtension.lowercased())
-      self.sendResponse(conn, status: "200 OK", mime: mime, body: method == "HEAD" ? Data() : body, contentLength: body.count)
+      let ext = fileUrl.pathExtension.lowercased()
+      let mime = self.mimeType(for: ext)
+      let cacheControl = (ext == "html" || ext == "htm")
+        ? "no-cache"
+        : "public, max-age=31536000, immutable"
+      self.sendResponse(conn, status: "200 OK", mime: mime, body: method == "HEAD" ? Data() : body, contentLength: body.count, cacheControl: cacheControl)
     }
   }
 
-  private func sendResponse(_ conn: NWConnection, status: String, mime: String, body: Data, contentLength: Int? = nil) {
+  private func sendResponse(_ conn: NWConnection, status: String, mime: String, body: Data, contentLength: Int? = nil, cacheControl: String = "no-cache") {
     let len = contentLength ?? body.count
-    let header = "HTTP/1.1 \(status)\r\nContent-Type: \(mime)\r\nContent-Length: \(len)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+    let header = "HTTP/1.1 \(status)\r\nContent-Type: \(mime)\r\nContent-Length: \(len)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\r\n"
     var payload = Data(header.utf8)
     payload.append(body)
     conn.send(content: payload, completion: .contentProcessed { _ in

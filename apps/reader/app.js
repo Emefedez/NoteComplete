@@ -4532,13 +4532,15 @@ const openPencilShortcut = pencilShortcut({
   share: $("pencilShortcutShare"), openApp: $("pencilShortcutOpenApp"), hint: $("pencilShortcutHint"),
   relay: $("pencilShortcutRelay"),
   openMenu: () => {
-    if (!doc || $("editor").hidden || gesture || editing || quick.isOpen ||
+    if (quick.isOpen) { quick.close(); return; }
+    if (!doc || $("editor").hidden || gesture || editing ||
         typingIn(document.activeElement) || document.querySelector("dialog[open]") || imeMenuOpen()) return;
     openDocumentQuickMenu();
   },
 });
 window.addEventListener("notecomplete:pencil-action", () => {
-  if (!doc || $("editor").hidden || gesture || editing || quick.isOpen ||
+  if (quick.isOpen) { quick.close(); return; }
+  if (!doc || $("editor").hidden || gesture || editing ||
       typingIn(document.activeElement) || document.querySelector("dialog[open]") || imeMenuOpen()) return;
   openDocumentQuickMenu();
 });

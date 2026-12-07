@@ -182,7 +182,7 @@ export default function App() {
    } finally { sharing.current = false; }
   } catch (e) { if (request) reply({id:request.id,error:e.message}); }
  }
- return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView style={[styles.root,{backgroundColor:background}]}>
+ return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView edges={Platform.OS === 'ios' ? ['top'] : ['top', 'bottom', 'left', 'right']} style={[styles.root,{backgroundColor:background}]}>
   <StatusBar style={dark ? 'light' : 'dark'}/>
   {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text><Pressable accessibilityRole="button" accessibilityLabel="Dismiss file error" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
   {error || configError ? <View style={styles.message}>
@@ -195,7 +195,9 @@ export default function App() {
    onLoadStart={()=>{incoming.current.setReady(false);driveSession.current.generation++;}} onMessage={onMessage} onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError(`Could not open the reader (${event.nativeEvent.statusCode}).`)}
    startInLoadingState renderLoading={()=> <View style={[styles.loading,{backgroundColor:background}]}><ActivityIndicator size="large" color="#438ee3"/><Text style={[styles.description,{color:ink}]}>Preparing your workspace…</Text></View>}
    automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never"
-   allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grantIfSameHostElsePrompt" bounces={false} allowsBackForwardNavigationGestures={false}
+   allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
+   scrollEnabled={false} bounces={false} allowsBackForwardNavigationGestures={false} allowsLinkPreview={false}
+   hideKeyboardAccessoryView={true} keyboardDisplayRequiresUserAction={false} cacheEnabled={true}
    setSupportMultipleWindows={false} javaScriptEnabled domStorageEnabled textZoom={100}
    injectedJavaScriptBeforeContentLoaded={appInfo}
   />}

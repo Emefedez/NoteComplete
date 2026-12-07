@@ -77,8 +77,20 @@ summary {
   touch-action: manipulation;
   font-size: 13px;
 }
-button:hover,
-summary:hover {
+button,
+summary,
+a,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  button:hover,
+  summary:hover {
+    background: var(--accent-soft);
+  }
+}
+button:active,
+summary:active {
   background: var(--accent-soft);
 }
 button:disabled {
@@ -5851,12 +5863,19 @@ rt.zh-t1 { color: #e53935; } rt.zh-t2 { color: #ef8a00; } rt.zh-t3 { color: #2e9
 
 html.nc-native-app header.chrome { padding: 2px 8px; }
 html.nc-native-app body.bar-compact header.chrome { padding: 0 6px; }
-html.nc-native-app .toolbar { padding: 4px 6px 6px; }
+html.nc-native-app .toolbar { padding: 4px 6px max(4px, env(safe-area-inset-bottom)); }
 html.nc-native-app .navigation { padding: 2px 6px; }
 html.nc-native-app #status { bottom: calc(var(--above-bars, 0px) + 12px); }
 html.nc-native-app .zh-window.zh-sheet,
 html.nc-native-app .pk-window.pk-phone { padding-bottom: 0; }
 html.nc-native-app .math-keypad { padding-bottom: 6px; }
+@media (hover: none) {
+  html.nc-native-app button:hover:not(:active),
+  html.nc-native-app summary:hover:not(:active) {
+    background: transparent;
+    box-shadow: none;
+  }
+}
 
 .hz-stage { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
 .hz-cell { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
