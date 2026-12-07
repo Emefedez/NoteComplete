@@ -31,7 +31,7 @@ test('buildPaperPdf returns empty buffer for default plain white blank paper', (
 
 test('buildPaperPdf emits valid multi-page PDF 1.4 for grid, dot, ruled, and tinted paper', () => {
   const size = computePaperSize({ preset: 'a4', orientation: 'portrait' });
-  for (const template of ['blank', 'grid', 'dot', 'ruled']) {
+  for (const template of ['blank', 'grid', 'dot', 'ruled', 'staff']) {
     const color = template === 'blank' ? '#fbf7ef' : '#26282e';
     const bytes = buildPaperPdf({ sizes: [size, size, size], template, color });
     assert.ok(bytes.byteLength > 200, `${template} should generate a non-empty PDF`);

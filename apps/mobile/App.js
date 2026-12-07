@@ -34,7 +34,7 @@ export default function App() {
   const mod = requireNativeModule('ReaderServer');
   mod.start().then(value => {
     if (active) setLocalUri(value);
-    if (Platform.OS === 'ios' && typeof mod.checkOtaUpdate === 'function') {
+    if (typeof mod.checkOtaUpdate === 'function') {
       mod.checkOtaUpdate().then(res => {
         if (active && res?.updated) {
           setNotice(`NoteComplete updated (${res.downloaded || 1} files). Restart or tap Reload to apply.`);

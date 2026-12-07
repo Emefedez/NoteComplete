@@ -7,6 +7,7 @@ export const PAPER_TEMPLATES = [
   { id: 'grid', label: 'Grid' },
   { id: 'dot', label: 'Dotted' },
   { id: 'ruled', label: 'Ruled' },
+  { id: 'staff', label: 'Staff' },
 ];
 
 export const PAPER_COLORS = [
@@ -122,6 +123,28 @@ export function buildPaperPdf({ sizes = [], template = 'blank', color = '#ffffff
     ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 0.55 w`);
     for (let y = hPt - topMargin; y >= bottomMargin; y -= step) {
       ops.push(`0 ${fmt(y)} m ${fmt(wPt)} ${fmt(y)} l`);
+    }
+    ops.push('S');
+  } else if (tpl === 'staff') {
+    // Musical staves (pentagramas): 5 evenly spaced lines per staff with clean side margins
+    const lineGap = 6.2; // ~2.2 mm between staff lines
+    const staffHeight = lineGap * 4;
+    const staffGap = 34; // space between consecutive staves
+    const staffPitch = staffHeight + staffGap;
+    const marginX = Math.min(36, wPt * 0.07);
+    const topMargin = 54;
+    const bottomMargin = 32;
+    const x1 = marginX;
+    const x2 = wPt - marginX;
+    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 0.65 w`);
+    for (let topY = hPt - topMargin; topY - staffHeight >= bottomMargin; topY -= staffPitch) {
+      for (let i = 0; i < 5; i++) {
+        const y = topY - i * lineGap;
+        ops.push(`${fmt(x1)} ${fmt(y)} m ${fmt(x2)} ${fmt(y)} l`);
+      }
+      // Left & right barlines framing each pentagrama
+      ops.push(`${fmt(x1)} ${fmt(topY)} m ${fmt(x1)} ${fmt(topY - staffHeight)} l`);
+      ops.push(`${fmt(x2)} ${fmt(topY)} m ${fmt(x2)} ${fmt(topY - staffHeight)} l`);
     }
     ops.push('S');
   }

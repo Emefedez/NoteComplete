@@ -525,6 +525,9 @@ export async function prefabPng(spec, size, scale = 2) {
   const rootMatch = svg.match(/<svg\b[^>]*>/);
   if (rootMatch) {
     let root = rootMatch[0];
+    if (!/\sxmlns=/i.test(root)) {
+      root = root.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
     if (!/\sfont-family=/.test(root)) {
       root = root.replace('<svg', '<svg font-family="Helvetica, Arial, sans-serif"');
     }
@@ -538,7 +541,19 @@ export async function prefabPng(spec, size, scale = 2) {
     root = root.replace('<svg', `<svg width="${targetW}" height="${targetH}"`);
     svg = svg.replace(rootMatch[0], root);
   }
-  await imageReady(img, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  let blobUrl = '';
+  try {
+    if (typeof Blob !== 'undefined' && typeof URL?.createObjectURL === 'function') {
+      blobUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      await imageReady(img, blobUrl);
+    } else {
+      await imageReady(img, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+    }
+  } catch {
+    await imageReady(img, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  } finally {
+    if (blobUrl) try { URL.revokeObjectURL(blobUrl); } catch {}
+  }
   const canvas = document.createElement('canvas');
   try {
     canvas.width = targetW;

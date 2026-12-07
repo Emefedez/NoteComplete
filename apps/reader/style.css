@@ -3282,6 +3282,20 @@ dialog.new-doc-dialog {
   background-size: 100% 12px;
   background-position: 0 10px;
 }
+.nd-preview-sheet[data-template="staff"],
+.nd-paper-thumb[data-template="staff"] {
+  background-image: linear-gradient(
+    to bottom,
+    var(--nd-paper-line) 0 1px, transparent 1px 4px,
+    var(--nd-paper-line) 4px 5px, transparent 5px 8px,
+    var(--nd-paper-line) 8px 9px, transparent 9px 12px,
+    var(--nd-paper-line) 12px 13px, transparent 13px 16px,
+    var(--nd-paper-line) 16px 17px, transparent 17px 30px
+  );
+  background-size: calc(100% - 14px) 30px;
+  background-position: 7px 11px;
+  background-repeat: repeat-y;
+}
 .nd-fields-col {
   display: flex;
   flex-direction: column;
@@ -3404,8 +3418,8 @@ dialog.new-doc-dialog {
 }
 .nd-paper-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
 }
 .nd-paper-card {
   display: flex;

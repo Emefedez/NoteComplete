@@ -22,9 +22,12 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.lang.reflect.Proxy
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.net.URL
 import java.net.URLEncoder
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Collections
@@ -178,11 +181,15 @@ class ReaderServerModule : Module() {
         val assets = context.assets
         assets.open("reader/index.html").close()
         incomingDir(context.cacheDir).listFiles()?.forEach { it.delete() }
-        val next = ReaderServer(assets, incomingDir(context.cacheDir))
+        val next = ReaderServer(assets, incomingDir(context.cacheDir), otaRootDir(context), currentAppVersion(context))
         next.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         server = next
       }
       "http://127.0.0.1:8768/"
+    }
+    AsyncFunction("checkOtaUpdate") {
+      val context = requireNotNull(appContext.reactContext)
+      performOtaUpdate(context)
     }
     AsyncFunction("queueUpdate") { tag: String -> queueUpdate(tag) }
     AsyncFunction("describe") { uri: String ->
@@ -218,7 +225,7 @@ class ReaderServerModule : Module() {
       if (TOKEN.matches(token)) File(incomingDir(requireNotNull(appContext.reactContext).cacheDir), token).delete()
       Unit
     }
-    Events("onShared")
+    Events("onShared", "onOtaUpdated")
     Function("takeShared") {
       val intent = appContext.currentActivity?.intent ?: return@Function emptyList<String>()
       val uris = sharedUris(intent)
@@ -271,6 +278,102 @@ class ReaderServerModule : Module() {
     }
   }
 
+  private fun performOtaUpdate(context: android.content.Context): Map<String, Any> {
+    val remoteBase = "https://emefedez.github.io/NoteComplete/"
+    return try {
+      val manifestBytes = httpGetBytes("${remoteBase}precache.json", 10_000, 15_000)
+        ?: return mapOf("updated" to false, "reason" to "http-error")
+      val remoteObj = JSONObject(String(manifestBytes, Charsets.UTF_8))
+      val remoteFilesObj = remoteObj.optJSONObject("files")
+        ?: return mapOf("updated" to false, "reason" to "invalid-manifest")
+      val remoteFiles = LinkedHashMap<String, String>()
+      val keys = remoteFilesObj.keys()
+      while (keys.hasNext()) {
+        val k = keys.next()
+        remoteFiles[k] = remoteFilesObj.optString(k, "")
+      }
+      if (remoteFiles.isEmpty()) return mapOf("updated" to false, "reason" to "invalid-manifest")
+
+      val appVer = currentAppVersion(context)
+      val otaDir = otaRootDir(context)
+      val otaValid = isValidOtaDir(otaDir, appVer)
+      val localFiles = HashMap<String, String>()
+      try {
+        val localStr = if (otaValid && File(otaDir, "precache.json").isFile) {
+          File(otaDir, "precache.json").readText(Charsets.UTF_8)
+        } else {
+          context.assets.open("reader/precache.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }
+        val localObj = JSONObject(localStr).optJSONObject("files")
+        if (localObj != null) {
+          val lk = localObj.keys()
+          while (lk.hasNext()) {
+            val k = lk.next()
+            localFiles[k] = localObj.optString(k, "")
+          }
+        }
+      } catch (_: Exception) { }
+
+      val changedCount = remoteFiles.count { (rel, hash) -> localFiles[rel] != hash }
+      if (changedCount == 0) {
+        return mapOf("updated" to false, "upToDate" to true)
+      }
+
+      val staging = File(context.filesDir, "reader-ota-staging")
+      if (staging.exists()) staging.deleteRecursively()
+      staging.mkdirs()
+
+      var downloaded = 0
+      for ((rel, hash) in remoteFiles) {
+        if (rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) continue
+        val dest = File(staging, rel)
+        dest.parentFile?.mkdirs()
+        val sameHash = localFiles[rel] == hash
+        var copied = false
+        if (sameHash) {
+          if (otaValid) {
+            val src = File(otaDir, rel)
+            if (src.isFile) {
+              src.copyTo(dest, overwrite = true)
+              copied = true
+            }
+          }
+          if (!copied) {
+            try {
+              context.assets.open("reader/$rel").use { inp ->
+                dest.outputStream().use { out -> inp.copyTo(out) }
+              }
+              copied = true
+            } catch (_: Exception) { }
+          }
+        }
+        if (!copied) {
+          val encodedPath = rel.split("/").joinToString("/") { seg ->
+            URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+          }
+          val fileBytes = httpGetBytes("$remoteBase$encodedPath", 10_000, 30_000)
+            ?: throw java.io.IOException("Failed to fetch $rel")
+          dest.writeBytes(fileBytes)
+          downloaded++
+        }
+      }
+
+      File(staging, "precache.json").writeBytes(manifestBytes)
+      File(staging, ".bundle-version").writeText(appVer, Charsets.UTF_8)
+      File(staging, ".ready").writeText("1", Charsets.UTF_8)
+
+      if (otaDir.exists()) otaDir.deleteRecursively()
+      if (!staging.renameTo(otaDir)) {
+        staging.copyRecursively(otaDir, overwrite = true)
+        staging.deleteRecursively()
+      }
+      sendEvent("onOtaUpdated", mapOf("downloaded" to downloaded))
+      mapOf("updated" to true, "downloaded" to downloaded)
+    } catch (e: Exception) {
+      mapOf("updated" to false, "error" to (e.message ?: "ota-error"))
+    }
+  }
+
   private fun buildSharePayload(entry: SharedNoteEntry, port: Int, addresses: List<String>): Map<String, Any> {
     val activeAddress = shareAddress.ifEmpty { addresses.firstOrNull() ?: "127.0.0.1" }
     val encoded = URLEncoder.encode(entry.name, "UTF-8").replace("+", "%20")
@@ -288,6 +391,36 @@ class ReaderServerModule : Module() {
 
 private val TOKEN = Regex("[0-9a-f]{32}")
 private fun incomingDir(cache: File) = File(cache, "incoming")
+private fun otaRootDir(context: android.content.Context) = File(context.filesDir, "reader-ota")
+
+@Suppress("DEPRECATION")
+private fun currentAppVersion(context: android.content.Context): String = try {
+  context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+} catch (_: Exception) { "" }
+
+private fun isValidOtaDir(otaDir: File, appVersion: String): Boolean {
+  val ready = File(otaDir, ".ready")
+  val verFile = File(otaDir, ".bundle-version")
+  if (!ready.isFile || !verFile.isFile) return false
+  return try {
+    verFile.readText(Charsets.UTF_8).trim() == appVersion.trim()
+  } catch (_: Exception) { false }
+}
+
+private fun httpGetBytes(urlStr: String, connectMs: Int, readMs: Int): ByteArray? {
+  val conn = (URL(urlStr).openConnection() as? HttpURLConnection) ?: return null
+  return try {
+    conn.requestMethod = "GET"
+    conn.connectTimeout = connectMs
+    conn.readTimeout = readMs
+    conn.useCaches = false
+    conn.setRequestProperty("Cache-Control", "no-cache")
+    if (conn.responseCode != 200) return null
+    conn.inputStream.use { it.readBytes() }
+  } finally {
+    conn.disconnect()
+  }
+}
 
 @Suppress("DEPRECATION")
 private fun sharedUris(intent: Intent): List<String> = when (intent.action) {
@@ -296,13 +429,25 @@ private fun sharedUris(intent: Intent): List<String> = when (intent.action) {
   else -> emptyList()
 }
 
-private class ReaderServer(private val assets: AssetManager, private val incoming: File) : NanoHTTPD("127.0.0.1", 8768) {
+private class ReaderServer(
+  private val assets: AssetManager,
+  private val incoming: File,
+  private val otaDir: File,
+  private val appVersion: String,
+) : NanoHTTPD("127.0.0.1", 8768) {
+  private fun hasAsset(rel: String): Boolean = try {
+    assets.open("reader/$rel").close()
+    true
+  } catch (_: java.io.IOException) { false }
+
   override fun serve(session: IHTTPSession): Response {
     if (session.method != Method.GET && session.method != Method.HEAD)
       return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, "text/plain", "GET only")
     if (session.headers["host"] != "127.0.0.1:8768")
       return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain", "Invalid host")
-    val path = session.uri.removePrefix("/").ifEmpty { "index.html" }
+    val otaActive = isValidOtaDir(otaDir, appVersion)
+    val defaultDoc = if ((otaActive && File(otaDir, "tabs.html").isFile) || hasAsset("tabs.html")) "tabs.html" else "index.html"
+    val path = session.uri.removePrefix("/").ifEmpty { defaultDoc }
     if (path.split('/').any { it == ".." || it == "." } || path.contains('\\') || path.contains('\u0000'))
       return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not found")
     if (path.startsWith("incoming/")) {
@@ -322,7 +467,9 @@ private class ReaderServer(private val assets: AssetManager, private val incomin
         "svg" -> "image/svg+xml"
         else -> getMimeTypeForFile(path)
       }
-      newChunkedResponse(Response.Status.OK, mime, assets.open("reader/$path")).apply {
+      val otaFile = if (otaActive) File(otaDir, path) else null
+      val stream = if (otaFile != null && otaFile.isFile) FileInputStream(otaFile) else assets.open("reader/$path")
+      newChunkedResponse(Response.Status.OK, mime, stream).apply {
         addHeader("Cache-Control", "no-store")
         addHeader("X-Content-Type-Options", "nosniff")
         addHeader("Cross-Origin-Opener-Policy", "same-origin")

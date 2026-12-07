@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.57",
+          "version": "2.1.58",
           "date": "2026-12-07",
-          "localizedDescription": "NoteComplete v2.1.57: bigger New Notebook & cohesive AI/Performance/Apple Sync UI with richer accent, Apple & mixing-arrows Sync SVGs, Bridge pairing QR + scanner + cancel pairing + firewall command, Bluetooth permissions in IPA, paper predesign for Insert Page & Change Page Background (plus right-click & toolbar button), styled PDF import in New Notebook, dropdown z-index fix, and 120 Hz WebKit ProMotion tuning.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.57/NoteComplete-iPad-v2.1.57.ipa",
+          "localizedDescription": "NoteComplete v2.1.58: fixed prefab insertion on iOS IPA (xmlns + Blob SVG rasterization + lazy module hydration), added Music Staff (Pentagrama) paper template everywhere, and brought the Delta OTA reader auto-updater + multi-tab shell to Android.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.58/NoteComplete-iPad-v2.1.58.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

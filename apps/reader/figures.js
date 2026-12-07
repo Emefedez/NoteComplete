@@ -1,7 +1,7 @@
 import { rgbaOf } from "./text-box.js";
 import { graphItems } from "./graph.js";
 import { tableItems, tableNaturalSize, tableSpec } from "./table.js";
-import { editorOf, moduleOf } from "./prefab-registry.js";
+import { editorOf, moduleOf, ensureModuleLoaded } from "./prefab-registry.js";
 import { missingPackFor, missingPackMessage } from "./prefab-packs.js";
 import { editGraph, editTable } from "./compound-dialogs.js";
 import { askReinstallPack, choosePrefab, editPrefab, notePrefabUsed, prefabAspect, prefabItems, prefabName, prefabPng, prefabSvg } from "./prefabs.js";
@@ -348,6 +348,7 @@ export function figureInserts({ $, TOOL_DEFAULTS, action, call, canReplace, clos
     }
   }
   async function placePrefab(p, spec, box = null, replace = null, id = undefined) {
+    await ensureModuleLoaded(spec).catch(() => {});
     const missingMsg = missingPackMessage(spec);
     if (missingMsg) {
       status(missingMsg, true);

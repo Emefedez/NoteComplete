@@ -1,3 +1,13 @@
+## What's new in 2.1.58
+
+- **Fixed Prefab Insertion on iOS `.ipa` (WKWebView)**:
+  - `prefabPng()` in `prefabs.js` now guarantees `xmlns="http://www.w3.org/2000/svg"` on rasterized SVGs and loads via `Blob` URL (with `data:` fallback), eliminating iOS WebKit's `Image` load failures when inserting prefabs.
+  - `placePrefab()` in `figures.js` now calls `ensureModuleLoaded(spec)` before checking `missingPackMessage(spec)` so lazy-loaded prefab modules never fail on insert.
+- **Music Staff (Pentagrama) Paper Template**:
+  - Added the **Staff** (`staff`) 5-line musical stave template with live CSS preview and vector PDF generation across **New Notebook**, **Insert page…**, and **Change page background…**.
+- **Android Delta OTA Reader Auto-Updater**:
+  - Added `checkOtaUpdate()` and OTA-aware `ReaderServer` (with `tabs.html` support) to `ReaderServerModule.kt` and enabled background OTA updates on both iOS and Android in `App.js`.
+
 ## What's new in 2.1.57
 
 - **Cohesive Elevated UI Polish & Icons**:
