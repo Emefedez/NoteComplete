@@ -1,6 +1,7 @@
 import { touchGestures, palmPointer, setupTouchCalibration } from "./touch.js";
 import { quickColours } from "./palette-order.js";
-import { followPoint, smoothStroke, pressureRadii, runOutline, nextPressureBase } from "./stroke-smoothing.js";
+import { followPoint, smoothStroke, pressureRadii, runOutline, nextPressureBase, LARGE_STROKE } from "./stroke-smoothing.js";
+import { liveCanvasLayout, liveCanvasCovers, liveCanvasContainsPoint, drawPressureInkOnCanvas } from "./live-ink.js";
 import { textLines, selectedText } from "./text-layer.js";
 import { readingOrder, nearestWord, bandsFor, bandLine, distanceTo } from "./text-highlight.js";
 import { momentum, VelocityTracker } from "./momentum.js";
@@ -1956,7 +1957,10 @@ function resize() {
   const colGap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 24;
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
   const reraster = [];
-  for (const p of panels) p.el.style.width = (fit ? fitWidth : p.size[0] * zoom) + "px";
+  for (const p of panels) {
+    p.el.style.width = (fit ? fitWidth : p.size[0] * zoom) + "px";
+    if (p.liveCanvas && gesture?.panel !== p) releaseLiveCanvas(p);
+  }
   for (const p of panels) {
     if (!zoomRaster) break;
     if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
@@ -3139,12 +3143,15 @@ function pointerDown(e, p) {
     gesture.stripes.setAttribute("fill-opacity", "0.42");
     p.overlay.append(gesture.stripes);
   }
-  if (fastLiveInk && !gesture.ink && !box && !gesture.straight && (tool === "draw" || tool === "highlight" || tool === "erase")) {
-    gesture.live = { ...liveCanvasFor(p, gesture.rect), drawn: 0 };
-    gesture.live.canvas.style.opacity = tool === "highlight" ? "0.5" : tool === "erase" ? "0.3" : "1";
-    gesture.live.canvas.style.mixBlendMode = tool === "highlight" ? "multiply" : "";
-    dot.style.display = "none";
-    gesture.dotHidden = true;
+  if (fastLiveInk && !box && !gesture.straight && (tool === "draw" || tool === "highlight" || tool === "erase")) {
+    const live = liveCanvasFor(p, gesture.rect);
+    if (live) {
+      gesture.live = { ...live, drawn: 0 };
+      gesture.live.canvas.style.opacity = tool === "highlight" ? "0.5" : tool === "erase" ? "0.3" : "1";
+      gesture.live.canvas.style.mixBlendMode = tool === "highlight" ? "multiply" : "";
+      dot.style.display = "none";
+      gesture.dotHidden = true;
+    }
   }
   if (tool === "highlight" && $("highlightMode").value === "text") startTextHighlight(gesture);
   p.el.setPointerCapture(e.pointerId);
@@ -3186,6 +3193,7 @@ function releaseLiveCanvas(p) {
   if (!p) return;
   clearTimeout(p.liveCanvasTimer);
   p.liveCanvasTimer = 0;
+  p.liveCanvasLayout = null;
   if (p.liveCanvas) {
     p.liveCanvas.width = 0;
     p.liveCanvas.height = 0;
@@ -3200,39 +3208,46 @@ function liveCanvasFor(p, rect) {
   clearTimeout(p.liveCanvasTimer);
   p.liveCanvasTimer = 0;
   for (const other of panels) if (other !== p && other.liveCanvas) releaseLiveCanvas(other);
+  const vp = $("viewport")?.getBoundingClientRect() || null;
+  const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   let canvas = p.liveCanvas;
-  if (!canvas || !canvas.isConnected || canvas.parentNode !== p.el) {
+  const connected = Boolean(canvas && canvas.isConnected && canvas.parentNode === p.el);
+  let layout = connected && liveCanvasCovers(p.liveCanvasLayout, p.size, rect, vp, dpr) ? p.liveCanvasLayout : null;
+  if (!layout) {
+    layout = liveCanvasLayout(p.size, rect, vp, dpr);
+    if (!layout) return null;
+  }
+  if (!connected) {
     canvas = document.createElement("canvas");
     canvas.className = "live-ink";
     p.overlay.before(canvas);
     p.liveCanvas = canvas;
   }
-  const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-  const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  return { canvas, ctx: canvas.getContext("2d"), sx: w / p.size[0], sy: h / p.size[1] };
+  const layoutChanged = p.liveCanvasLayout !== layout;
+  if (layoutChanged) {
+    canvas.style.left = `${layout.leftPct}%`;
+    canvas.style.top = `${layout.topPct}%`;
+    canvas.style.width = `${layout.widthPct}%`;
+    canvas.style.height = `${layout.heightPct}%`;
+    p.liveCanvasLayout = layout;
+  }
+  const resized = canvas.width !== layout.width || canvas.height !== layout.height;
+  if (resized) {
+    canvas.width = layout.width;
+    canvas.height = layout.height;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    releaseLiveCanvas(p);
+    return null;
+  }
+  if (layoutChanged && !resized) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  return { canvas, ctx, layout, ox: layout.ox, oy: layout.oy, sx: layout.sx, sy: layout.sy };
 }
 function clearLiveCanvas(g) {
   if (!g?.live) return;
   const c = g.live.canvas, ctx = g.live.ctx;
-  if (g.points?.length) {
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const pt of g.points) {
-      if (pt[0] < minX) minX = pt[0];
-      if (pt[1] < minY) minY = pt[1];
-      if (pt[0] > maxX) maxX = pt[0];
-      if (pt[1] > maxY) maxY = pt[1];
-    }
-    const pad = Math.ceil(Math.max(4, (g.width || 4) * g.live.sx)) + 4;
-    const x = Math.max(0, Math.floor(minX * g.live.sx) - pad);
-    const y = Math.max(0, Math.floor(minY * g.live.sy) - pad);
-    const w = Math.min(c.width - x, Math.ceil(maxX * g.live.sx) + pad - x);
-    const h = Math.min(c.height - y, Math.ceil(maxY * g.live.sy) + pad - y);
-    if (w > 0 && h > 0) ctx.clearRect(x, y, w, h);
-    else ctx.clearRect(0, 0, c.width, c.height);
-  } else {
-    ctx.clearRect(0, 0, c.width, c.height);
-  }
+  if (ctx && c.width > 0 && c.height > 0) ctx.clearRect(0, 0, c.width, c.height);
   c.style.opacity = "";
   c.style.mixBlendMode = "";
   const p = g.panel;
@@ -3252,25 +3267,54 @@ function clearLiveCanvas(g) {
 }
 function drawLiveCanvas(g) {
   const l = g.live;
-  if (!l) return false;
+  if (!l || !l.ctx) return false;
   const pts = g.points, n = pts.length;
   if (n <= l.drawn) return true;
+  const pad = Math.max(4, (g.width || 4) * 1.2);
+  for (let i = l.drawn; i < n; i++) {
+    if (!liveCanvasContainsPoint(l.layout, pts[i][0], pts[i][1], pad)) {
+      clearLiveCanvas(g);
+      return false;
+    }
+  }
   const ctx = l.ctx;
+  if (g.ink) {
+    const prevBase = g.base;
+    const { pressure } = stylusPressure(g);
+    if (pressure?.length) {
+      const stable = l.drewPressure && l.pressureStable && g.base === prevBase && g.base !== undefined;
+      if (stable) {
+        drawPressureInkOnCanvas(ctx, pts, pressure, l.layout, g.color, Math.max(0, l.drawn - 2));
+      } else {
+        ctx.clearRect(0, 0, l.canvas.width, l.canvas.height);
+        drawPressureInkOnCanvas(ctx, pts, pressure, l.layout, g.color, 0);
+        l.pressureStable = g.base !== undefined && extentSoFar(g) >= LARGE_STROKE;
+      }
+      l.drawn = n;
+      l.drewPressure = true;
+      return true;
+    }
+  }
+  if (l.drewPressure) {
+    ctx.clearRect(0, 0, l.canvas.width, l.canvas.height);
+    l.drawn = 0;
+    l.drewPressure = false;
+  }
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.strokeStyle = g.tool === "erase" ? "#ed6b55" : g.color;
   ctx.globalAlpha = 1;
-  ctx.lineWidth = Math.max(1, g.width * l.sx);
+  ctx.lineWidth = Math.max(1, g.width * ((l.sx + l.sy) / 2));
   ctx.beginPath();
   if (n === 1) {
-    const x = pts[0][0] * l.sx, y = pts[0][1] * l.sy;
+    const x = (pts[0][0] - l.ox) * l.sx, y = (pts[0][1] - l.oy) * l.sy;
     ctx.moveTo(x, y);
     ctx.lineTo(x + 0.01, y);
   } else {
     const start = Math.max(0, l.drawn - 1);
-    ctx.moveTo(pts[start][0] * l.sx, pts[start][1] * l.sy);
-    for (let i = start + 1; i < n; i++) ctx.lineTo(pts[i][0] * l.sx, pts[i][1] * l.sy);
+    ctx.moveTo((pts[start][0] - l.ox) * l.sx, (pts[start][1] - l.oy) * l.sy);
+    for (let i = start + 1; i < n; i++) ctx.lineTo((pts[i][0] - l.ox) * l.sx, (pts[i][1] - l.oy) * l.sy);
   }
   ctx.stroke();
   ctx.restore();
@@ -3332,9 +3376,9 @@ function preview() {
     return;
   }
   if (g.live && drawLiveCanvas(g)) return;
+  if (g.ink && showInk(g)) return;
   showPoints(g);
   if (g.stripes) g.stripes.setAttribute("d", tapeStripes(g.points, g.width));
-  if (g.ink && showInk(g)) return;
   if (g.tool === "shape") {
     const { fill } = fillFor($("shape").value, g.color);
     g.el.setAttribute("fill", fill ? g.color : "none");
@@ -3685,6 +3729,12 @@ function pointerUp(e) {
     );
     if (g.tool !== "shape") g.el.setAttribute("points", g.points.map((q) => q.join(",")).join(" "));
     if (g.ink) showInk(g);
+    else if (g.points.length <= 1 && g.points[0]) {
+      g.dot.setAttribute("cx", g.points[0][0]);
+      g.dot.setAttribute("cy", g.points[0][1]);
+      g.dot.style.display = "";
+      g.dotHidden = false;
+    }
     const hold = holdInk(g.panel, g.el, g.dot, ...[g.ink, g.stripes].filter(Boolean));
     action("draw", {
       page: g.panel.index,

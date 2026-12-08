@@ -1,3 +1,10 @@
+## What's new in 2.1.61
+
+- **Fixed Zoomed-In Drawing Lag & Magenta Artifacting**:
+  - Viewport-clipped and GPU-bounded the live ink `<canvas>` (`max 4096 px` per side, `8 MP` max area) with margin-based reuse across strokes, preventing oversized full-page canvas allocations that caused magenta GPU tile artifacts and severe lag when zoomed in or drawing on large infinite canvases.
+  - Added incremental 2D canvas rendering for pressure-sensitive stylus strokes (`drawPressureInkOnCanvas`) so long strokes draw in O(1) per frame without rebuilding full-page SVG paths while zooming.
+  - Released stale live canvases on zoom (`resize()`), cleared the full viewport-clipped live canvas on lift to prevent stray artifacts, and fixed single-dot tap flicker on pen lift.
+
 ## What's new in 2.1.60
 
 - **Import Google Document Links as Local Documents**:
