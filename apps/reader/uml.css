@@ -22,7 +22,9 @@
 .uml-editor button, .uml-editor select {
   min-height: 30px; padding: 3px 10px; border: 1px solid var(--u-line); border-radius: 6px; background: var(--u-surface); cursor: pointer;
 }
-.uml-editor button:hover:not(:disabled) { background: var(--u-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .uml-editor button:hover:not(:disabled) { background: var(--u-soft); }
+}
 .uml-editor button:disabled { opacity: 0.45; cursor: default; }
 .uml-editor button.primary { background: var(--u-accent); border-color: var(--u-accent); color: #fff; font-weight: 600; }
 .uml-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--u-line); background: var(--u-chrome); }
@@ -98,7 +100,10 @@
 .uml-page .context-menu-title { padding: 5px 9px 3px; font-size: 11.5px; font-weight: 600; color: var(--muted, #626b76); }
 .uml-page .context-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line, #dce0e5); }
 .uml-page .context-menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 5px 9px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
-.uml-page .context-menu button:hover:not(:disabled), .context-menu button:focus-visible { background: color-mix(in srgb, var(--accent, #245dc4) 12%, transparent); outline: none; }
+.context-menu button:focus-visible { background: color-mix(in srgb, var(--accent, #245dc4) 12%, transparent); outline: none; }
+@media (hover: hover) and (pointer: fine) {
+  .uml-page .context-menu button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent, #245dc4) 12%, transparent); outline: none; }
+}
 .uml-page .context-menu button:disabled { opacity: .45; cursor: default; }
 .uml-page .context-menu button.danger { color: #c2410c; }
 .uml-page .context-menu button svg { flex: none; width: 17px; height: 17px; }
@@ -208,16 +213,22 @@ html.uml-page, .uml-page body { height: 100%; margin: 0; }
 .uml-ws-strip { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .uml-ws button { font: inherit; color: inherit; cursor: pointer; }
 .uml-ws-tab { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 220px; height: 28px; margin-bottom: -1px; padding: 0 6px 0 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--u-muted); }
-.uml-ws-tab:hover { background: var(--u-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .uml-ws-tab:hover { background: var(--u-soft); }
+}
 .uml-ws-tab[aria-selected="true"] { background: var(--u-surface); border-color: var(--u-line); color: var(--u-ink); box-shadow: inset 0 2px 0 var(--u-accent); }
 .uml-ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uml-ws-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: transparent; }
 .uml-ws-tab.changed .uml-ws-dot { background: var(--u-accent); }
 .uml-ws-close { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; opacity: .55; }
-.uml-ws-close:hover { opacity: 1; background: var(--u-line); }
+@media (hover: hover) and (pointer: fine) {
+  .uml-ws-close:hover { opacity: 1; background: var(--u-line); }
+}
 .uml-ws-close svg { width: 12px; height: 12px; }
 .uml-ws-tool { display: inline-grid; place-items: center; flex: none; width: 28px; height: 26px; margin-bottom: 2px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--u-muted); }
-.uml-ws-tool:hover { background: var(--u-soft); color: var(--u-ink); }
+@media (hover: hover) and (pointer: fine) {
+  .uml-ws-tool:hover { background: var(--u-soft); color: var(--u-ink); }
+}
 .uml-ws-tool svg { width: 16px; height: 16px; }
 .uml-ws-body { position: relative; min-height: 0; }
 .uml-ws-pane { height: 100%; }

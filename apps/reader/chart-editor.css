@@ -25,10 +25,14 @@
 .chart-editor button, .chart-editor select {
   min-height: 30px; padding: 3px 10px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-surface); cursor: pointer;
 }
-.chart-editor button:hover:not(:disabled) { background: var(--c-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .chart-editor button:hover:not(:disabled) { background: var(--c-soft); }
+}
 .chart-editor button:disabled { opacity: 0.45; cursor: default; }
 .chart-editor button.primary { background: var(--c-accent); border-color: var(--c-accent); color: #fff; font-weight: 600; }
-.chart-editor button.primary:hover:not(:disabled) { background: var(--c-accent); filter: brightness(1.08); }
+@media (hover: hover) and (pointer: fine) {
+  .chart-editor button.primary:hover:not(:disabled) { background: var(--c-accent); filter: brightness(1.08); }
+}
 .chart-editor .ch-labeled, .chart-editor .ch-icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .chart-editor .ch-icon { padding: 3px 7px; }
 .chart-editor .ch-labeled svg, .chart-editor .ch-icon svg { flex: none; width: 17px; height: 17px; }

@@ -15,7 +15,9 @@
 .cheat-window .cheat-head h2 { flex: 1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
 .cheat-window .cheat-head h2 svg, .cheat-window h3 svg { width: 16px; height: 16px; }
 .cheat-window .cheat-head button { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.cheat-window .cheat-head button:hover { background: var(--fill, var(--u-fill, #eef0f3)); }
+@media (hover: hover) and (pointer: fine) {
+  .cheat-window .cheat-head button:hover { background: var(--fill, var(--u-fill, #eef0f3)); }
+}
 .cheat-window .cheat-head button svg { width: 16px; height: 16px; }
 .cheat-body { flex: 1; min-height: 0; overflow: auto; padding: 6px 14px 14px; }
 .cheat-body h3 { display: flex; align-items: center; gap: 6px; margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, var(--u-muted, #626b76)); }

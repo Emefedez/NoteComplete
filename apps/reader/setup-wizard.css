@@ -29,7 +29,9 @@
   font-size: 12.5px;
   white-space: nowrap;
 }
-.wizard-step:hover { color: var(--ink); background: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-step:hover { color: var(--ink); background: transparent; }
+}
 .wizard-step.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .wizard-step.done { color: var(--ink); }
 .wizard-step-num {
@@ -63,7 +65,9 @@
   border-radius: var(--radius-box);
   background: var(--surface);
 }
-.wizard-choice:hover { border-color: var(--accent); background: var(--surface); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-choice:hover { border-color: var(--accent); background: var(--surface); }
+}
 .wizard-choice[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
 .wizard-choice-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .wizard-choice-sub { font-size: 12px; color: var(--muted); }
@@ -109,7 +113,9 @@
 .wizard-check-hint { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
 .wizard-inline-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .wizard-inline-row > button { background: var(--fill); }
-.wizard-inline-row > button:hover { background: var(--accent-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-inline-row > button:hover { background: var(--accent-soft); }
+}
 .wizard-size-value { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 .wizard-segmented { justify-self: start; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--fill); }
 .wizard-segmented button { min-height: 26px; padding: 2px 10px; font-size: 12.5px; }
@@ -170,7 +176,9 @@
 .wizard-succession-rank { width: 18px; text-align: center; font-size: 11.5px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; flex: none; }
 .wizard-succession-controls { display: inline-flex; gap: 4px; flex: none; }
 .wizard-succession-move { min-width: 24px; height: 24px; min-height: 0; padding: 0 5px; font-size: 12px; background: var(--fill); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
-.wizard-succession-move:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-succession-move:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+}
 .wizard-succession-move:disabled { opacity: 0.35; cursor: default; }
 .wizard-modules { display: grid; gap: 10px; }
 .wizard-module-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
@@ -182,7 +190,9 @@
 .wizard-module-name { font-size: 13.5px; }
 .wizard-module-summary { font-size: 12.5px; }
 .wizard-module-head > button.primary { background: var(--accent); color: var(--surface); }
-.wizard-module-head > button.primary:hover { filter: brightness(1.08); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-module-head > button.primary:hover { filter: brightness(1.08); }
+}
 .wizard-module-head > button:not(.primary) { background: var(--fill); }
 .wizard-module-settings { display: grid; gap: 10px; padding: 10px 0 0 48px; border-top: 1px dashed var(--line); }
 .wizard-module-children { display: grid; gap: 8px; padding-left: 48px; }
@@ -196,10 +206,14 @@
 .wizard-foot .spacer { flex: 1; }
 .wizard-foot > button:not(.primary, .wizard-skip) { background: var(--fill); }
 .wizard-foot > button.primary { min-width: 84px; background: var(--accent); color: var(--surface); }
-.wizard-foot > button.primary:hover { filter: brightness(1.08); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-foot > button.primary:hover { filter: brightness(1.08); }
+}
 .wizard-counter { font-size: 12px; color: var(--muted); margin-right: 6px; }
 .wizard-skip { color: var(--muted); }
-.wizard-skip:hover { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-skip:hover { color: var(--ink); }
+}
 .setup-wizard.is-done .wizard-foot { display: none; }
 .wizard-done { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 100%; text-align: center; padding: 10px 0 20px; }
 .wizard-done-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: var(--ok); background: var(--fill); box-shadow: inset 0 0 0 2px var(--ok); }
@@ -209,16 +223,24 @@
 .wizard-done-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
 .wizard-done-actions button { height: 36px; padding: 0 18px; font-size: 13px; gap: 8px; }
 .wizard-ok { min-width: 120px; background: var(--ok); color: var(--surface); font-weight: 700; }
-.wizard-ok:hover { background: var(--ok); filter: brightness(1.08); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-ok:hover { background: var(--ok); filter: brightness(1.08); }
+}
 .wizard-github { border-color: var(--line); background: var(--fill); }
 .wizard-github svg { width: 17px; height: 17px; }
 .wizard-prefab-tree { display: grid; gap: 4px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-box); padding: 8px; background: var(--chrome); overflow: hidden; }
 .wizard-tree-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--radius); font-size: 13px; }
-.wizard-tree-row:hover { background: var(--surface); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-tree-row:hover { background: var(--surface); }
+}
 .wizard-tree-root { border-bottom: 1px solid var(--line); border-radius: 0; padding-bottom: 9px; margin-bottom: 2px; }
-.wizard-tree-root:hover { background: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-tree-root:hover { background: transparent; }
+}
 .wizard-tree-toggle { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
-.wizard-tree-toggle:hover { background: var(--fill); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .wizard-tree-toggle:hover { background: var(--fill); color: var(--ink); }
+}
 .wizard-tree-toggle svg { width: 14px; height: 14px; transition: transform .15s; }
 .wizard-tree-toggle.open svg { transform: rotate(90deg); }
 .wizard-tree-check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; cursor: pointer; }
