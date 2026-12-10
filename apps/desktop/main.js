@@ -44,6 +44,8 @@ const home = 'notecomplete://reader/';
 const log = appLog(path.join(app.getPath('userData'), 'logs'));
 log.write(`[NC] start ${app.getVersion()} pid ${process.pid}`);
 const root = fileURLToPath(new URL('./reader/', import.meta.url));
+const appIcon = path.join(root, 'icon-512.png');
+const windowIcon = process.platform === 'linux' ? appIcon : undefined;
 const prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(root, 'prefabs') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'notecomplete', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true,
@@ -518,7 +520,7 @@ function closeTab(id) {
   } else activate(win, result.active);
 }
 function openPage(page) {
-  const win = new BrowserWindow({ width: 1280, height: 860, minWidth: 360, minHeight: 420, backgroundColor: backdrop(), autoHideMenuBar: true, title: 'NoteComplete', webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false } });
+  const win = new BrowserWindow({ width: 1280, height: 860, minWidth: 360, minHeight: 420, backgroundColor: backdrop(), autoHideMenuBar: true, title: 'NoteComplete', icon: windowIcon, webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false } });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
@@ -534,7 +536,7 @@ function openSetup() {
 }
 function createWindow({ tab = true, files = [] } = {}) {
   const win = new BaseWindow({ width: 1280, height: 900, minWidth: 360, minHeight: 480, backgroundColor: backdrop(),
-    title: 'NoteComplete', autoHideMenuBar: true });
+    title: 'NoteComplete', icon: windowIcon, autoHideMenuBar: true });
   const id = win.id;
   windows.set(id, win);
   markFocused(id);
@@ -619,7 +621,7 @@ app.on('second-instance', (_event, argv, workingDirectory) => {
 });
 app.whenReady().then(async () => {
   if (!primary) return;
-  integrateLinux().catch(() => {   });
+  integrateLinux({ iconPath: appIcon }).catch(() => {   });
   try { const z = Number(JSON.parse(await readFile(uiFile(), 'utf8')).zoom); if (UI_SIZES.includes(z)) uiZoom = z; } catch {   }
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(readerPermissionAllowed(home, permission, details?.requestingUrl || contents?.getURL?.(), details?.mediaTypes || [])));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) => readerPermissionAllowed(home, permission, origin, details?.mediaType ? [details.mediaType] : []));
@@ -646,7 +648,7 @@ app.whenReady().then(async () => {
   app.on('web-contents-created', (_event, guest) => {
     if (guest.session !== web) return;
     guest.setWindowOpenHandler(({ url }) => isWeb(url)
-      ? { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: backdrop(), webPreferences: { partition: WEB_SESSION, sandbox: true, contextIsolation: true, nodeIntegration: false } } }
+      ? { action: 'allow', overrideBrowserWindowOptions: { icon: windowIcon, autoHideMenuBar: true, backgroundColor: backdrop(), webPreferences: { partition: WEB_SESSION, sandbox: true, contextIsolation: true, nodeIntegration: false } } }
       : { action: 'deny' });
     guest.on('will-navigate', (event, url) => { if (!isWeb(url)) event.preventDefault(); });
   });
@@ -1412,6 +1414,7 @@ app.whenReady().then(async () => {
         width: 920,
         height: 740,
         title: `Sign in to ${label || 'Moodle'}`,
+        icon: windowIcon,
         autoHideMenuBar: true,
         webPreferences: {
           partition: 'persist:moodle',

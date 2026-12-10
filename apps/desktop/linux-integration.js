@@ -80,16 +80,21 @@ export async function setEuroOfficeMenuEntry(enabled, { appImage = process.env.A
 }
 
 const run = (file, args) => new Promise(resolve => execFile(file, args, { timeout: 15000 }, (error, stdout) => resolve(error ? null : String(stdout))));
-async function writeIfChanged(file, text) {
-  try { if (await readFile(file, 'utf8') === text) return false; } catch {   }
+async function writeIfChanged(file, content) {
+  const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
+  try { if ((await readFile(file)).equals(bytes)) return false; } catch {   }
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, text);
+  await writeFile(file, bytes);
   return true;
 }
 
-export async function integrateLinux({ appImage = process.env.APPIMAGE, platform = process.platform, home = os.homedir(), exec = run } = {}) {
+export async function integrateLinux({ appImage = process.env.APPIMAGE, iconPath, platform = process.platform, home = os.homedir(), exec = run } = {}) {
   if (platform !== 'linux' || !appImage || !path.isAbsolute(appImage)) return false;
   const data = process.env.XDG_DATA_HOME || path.join(home, '.local/share');
+  const theme = path.join(data, 'icons/hicolor');
+  const icon = iconPath && await readFile(iconPath).catch(() => null);
+  const iconChanged = icon ? await writeIfChanged(path.join(theme, '512x512/apps/notecomplete.png'), icon) : false;
+  if (iconChanged) await exec('gtk-update-icon-cache', ['-f', '-t', theme]);
   const mimeChanged = await writeIfChanged(path.join(data, 'mime/packages/notecomplete.xml'), mimeXml());
   const entryChanged = await writeIfChanged(path.join(data, 'applications/notecomplete.desktop'), desktopEntry(appImage));
   if (mimeChanged) await exec('update-mime-database', [path.join(data, 'mime')]);
@@ -97,5 +102,5 @@ export async function integrateLinux({ appImage = process.env.APPIMAGE, platform
   if (mimeChanged || entryChanged) {
     await exec('xdg-mime', ['default', 'notecomplete.desktop', ...OWN_TYPES.map(t => t.mimeType)]);
   }
-  return mimeChanged || entryChanged;
+  return iconChanged || mimeChanged || entryChanged;
 }

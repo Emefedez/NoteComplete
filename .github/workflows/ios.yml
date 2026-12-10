@@ -1,8 +1,5 @@
 name: iOS / iPadOS IPA (AltStore / SideStore)
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       reader_url:
@@ -16,7 +13,7 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -127,12 +124,3 @@ jobs:
           path: apps/mobile/ios/dist/*.ipa
           if-no-files-found: error
           retention-days: 30
-      - name: Attach IPA to GitHub Release on Tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          IPA_FILE=$(ls -1 ios/dist/*.ipa | head -n 1)
-          gh release upload "$TAG" "$IPA_FILE" --clobber \
-            || gh release create "$TAG" "$IPA_FILE" --title "NoteComplete ${TAG}" --notes "Standalone iPad/iOS IPA (unsigned for AltStore Classic / SideStore)."

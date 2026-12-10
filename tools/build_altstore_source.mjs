@@ -15,7 +15,7 @@ const source = {
   identifier: 'com.notecomplete.altstore',
   subtitle: 'Offline Noteful / PDF / Markdown reader & editor with native Apple Pencil Pro support',
   description: 'Official AltStore / SideStore feed for NoteComplete iPad & iOS builds. In the EU, install AltStore Classic via AltStore PAL (or use SideStore) to sideload without booting macOS.',
-  iconURL: 'https://emefedez.github.io/NoteComplete/icon-512.png',
+  iconURL: 'https://emefedez.github.io/NoteComplete/icon-512.png?logo=2',
   website: 'https://emefedez.github.io/NoteComplete/',
   tintColor: '#087BFF',
   apps: [
@@ -25,7 +25,7 @@ const source = {
       developerName: 'Emefedez',
       subtitle: 'Handwriting, PDF, Markdown & Study Reader',
       localizedDescription: 'Full offline NoteComplete reader bundled locally with native Apple Pencil Pro squeeze & double-tap quick menu (UIPencilInteraction), multi-core PDF rendering, audio-synced notes, and AI Companion bridge.',
-      iconURL: 'https://emefedez.github.io/NoteComplete/icon-512.png',
+      iconURL: 'https://emefedez.github.io/NoteComplete/icon-512.png?logo=2',
       tintColor: '#087BFF',
       category: 'productivity',
       versions: [

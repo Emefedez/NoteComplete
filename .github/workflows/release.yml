@@ -60,8 +60,14 @@ jobs:
     if: needs.validate.outputs.build == 'true'
     uses: ./.github/workflows/android.yml
     secrets: inherit
+  ios:
+    needs: validate
+    if: needs.validate.outputs.build == 'true'
+    uses: ./.github/workflows/ios.yml
+    permissions:
+      contents: read
   publish:
-    needs: [validate, desktop, android]
+    needs: [validate, desktop, android, ios]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -73,6 +79,8 @@ jobs:
           merge-multiple: true
           path: release-assets
       - name: Prepare assets and checksums
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
         run: |
           mv release-assets/app-release.apk release-assets/NoteComplete-android.apk
           cd release-assets
@@ -80,7 +88,8 @@ jobs:
           test "$(find . -maxdepth 1 -type f -name '*.dmg' | wc -l)" -ge 1
           test "$(find . -maxdepth 1 -type f -name '*.zip' | wc -l)" -ge 1
           test "$(find . -maxdepth 1 -type f -name '*.exe' | wc -l)" -eq 1
-          sha256sum ./*.apk ./*.AppImage ./*.dmg ./*.zip ./*.exe > SHA256SUMS.txt
+          test -f "NoteComplete-iPad-${RELEASE_TAG}.ipa"
+          sha256sum ./*.apk ./*.AppImage ./*.dmg ./*.zip ./*.exe ./*.ipa > SHA256SUMS.txt
       - name: Attach all installers to the tagged release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,3 +1,8 @@
+## What's new in 2.1.67
+
+- The new logo appears in Linux launchers and windows. Installed web apps and the AltStore source use updated icon URLs.
+- The iPad and iOS installer ships alongside the desktop and Android installers.
+
 ## What's new in 2.1.66
 
 - Noteful exports update the notebook’s content-size metadata after edits. Re-exporting older files corrects stale metadata.

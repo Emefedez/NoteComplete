@@ -3,7 +3,7 @@
   "identifier": "com.notecomplete.altstore",
   "subtitle": "Offline Noteful / PDF / Markdown reader & editor with native Apple Pencil Pro support",
   "description": "Official AltStore / SideStore feed for NoteComplete iPad & iOS builds. In the EU, install AltStore Classic via AltStore PAL (or use SideStore) to sideload without booting macOS.",
-  "iconURL": "https://emefedez.github.io/NoteComplete/icon-512.png",
+  "iconURL": "https://emefedez.github.io/NoteComplete/icon-512.png?logo=2",
   "website": "https://emefedez.github.io/NoteComplete/",
   "tintColor": "#087BFF",
   "apps": [
@@ -13,15 +13,15 @@
       "developerName": "Emefedez",
       "subtitle": "Handwriting, PDF, Markdown & Study Reader",
       "localizedDescription": "Full offline NoteComplete reader bundled locally with native Apple Pencil Pro squeeze & double-tap quick menu (UIPencilInteraction), multi-core PDF rendering, audio-synced notes, and AI Companion bridge.",
-      "iconURL": "https://emefedez.github.io/NoteComplete/icon-512.png",
+      "iconURL": "https://emefedez.github.io/NoteComplete/icon-512.png?logo=2",
       "tintColor": "#087BFF",
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.66",
+          "version": "2.1.67",
           "date": "2026-12-10",
-          "localizedDescription": "NoteComplete v2.1.66 updates Noteful export metadata, improves search and previews for public Drive folders, and introduces a new app icon.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.66/NoteComplete-iPad-v2.1.66.ipa",
+          "localizedDescription": "NoteComplete v2.1.67 refreshes the app logo on desktop and web, and includes the updated iPad app in the release.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.67/NoteComplete-iPad-v2.1.67.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
