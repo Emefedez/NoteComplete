@@ -258,6 +258,7 @@ export function backgroundPlacement(background, size) {
 
 export const RASTERS_KEPT = MAX_PDF_RASTERS;
 const RASTER_CACHE_BYTES = 96 * 1024 * 1024;
+const PDF_VISIBLE_WAIT_MS = 500;
 
 export const CANVAS_MAX_SIDE = 4096;
 export const CANVAS_MAX_PIXELS = 16_000_000;
@@ -442,6 +443,7 @@ export class PdfBackgrounds {
     this.rasters = new Map();
     this.drawing = new Map();
     this.wants = new Map();
+    this.visibleWaits = new Map();
     this.maxKept = normalizeRasterCachePages(maxKept);
     this.activePage = activePage;
     this.rendersSinceCleanup = 0;
@@ -514,21 +516,45 @@ export class PdfBackgrounds {
       else job.resolve(data);
     };
     worker.onerror = (err) => {
-      slot.dead = true;
-      const idx = this._pool.indexOf(slot);
-      if (idx >= 0) this._pool.splice(idx, 1);
-      try { worker.terminate(); } catch {}
-      const reason = Error(err?.message || "PDF render worker failed");
-      reason._poolWorkerError = true;
-      for (const job of slot.pending.values()) job.reject(reason);
-      slot.pending.clear();
-      if (!this._poolEverSucceeded && this._pool.length === 0) {
-        this._poolBroken = true;
-      }
-      this._pumpPool();
+      this._failWorker(slot, err?.message || "PDF render worker failed");
     };
     this._pool.push(slot);
     return slot;
+  }
+  _failWorker(slot, message) {
+    if (slot.dead) return;
+    slot.dead = true;
+    const idx = this._pool.indexOf(slot);
+    if (idx >= 0) this._pool.splice(idx, 1);
+    try { slot.worker.terminate(); } catch {}
+    const reason = Error(message);
+    reason._poolWorkerError = true;
+    for (const job of slot.pending.values()) job.reject(reason);
+    slot.pending.clear();
+    slot.openedDocs.clear();
+    if (!this._poolEverSucceeded && this._pool.length === 0) this._poolBroken = true;
+    this._pumpPool();
+  }
+  _recoverVisibleRaster(key) {
+    if (this.closed) return false;
+    const slot = this._pool.find(worker => worker.item?.key === key);
+    if (slot?.pending.size) {
+      this._failWorker(slot, "Visible PDF page timed out");
+      return true;
+    }
+    const queued = this._poolQueue.findIndex(item => item.key === key);
+    if (queued >= 0) {
+      const [item] = this._poolQueue.splice(queued, 1);
+      item.fallback().then(item.resolve, item.reject);
+      return true;
+    }
+    return false;
+  }
+  recoverVisibleRasters() {
+    const now = performance.now();
+    for (const [key, wait] of this.visibleWaits) {
+      if (now >= wait.deadline && wait.checks.some(visible => visible()) && this._recoverVisibleRaster(key)) this.visibleWaits.delete(key);
+    }
   }
   _workerCall(slot, msg, transfer = []) {
     if (slot.dead) {
@@ -632,6 +658,7 @@ export class PdfBackgrounds {
   }
   async _runOnWorker(slot, item) {
     slot.inFlight++;
+    slot.item = item;
     try {
       await this._ensureWorkerDoc(slot, item.background.resource_id);
       if (this.closed) throw Error("Document closed");
@@ -678,6 +705,7 @@ export class PdfBackgrounds {
         item.reject(err);
       }
     } finally {
+      slot.item = null;
       slot.inFlight = Math.max(0, slot.inFlight - 1);
       if (this._poolQueue.length > 0) this._pumpPool();
     }
@@ -797,14 +825,17 @@ export class PdfBackgrounds {
     }
     return kept?.raster ?? null;
   }
-  async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null, pageIndex) {
+  async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null, pageIndex, visible = null) {
     const key = this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.peekRaster(background, size, displayWidth, settings, kind, pageIndex);
     if (kept) return kept;
     const wants = this.wants.get(key) || [];
     wants.push(wanted || (() => true));
     this.wants.set(key, wants);
-    if (this.drawing.has(key)) return this.drawing.get(key);
+    if (this.drawing.has(key)) {
+      if (visible) this.visibleWaits.get(key)?.checks.push(visible);
+      return this.drawing.get(key);
+    }
     const isWanted = () => wants.some((w) => w());
     const runMainThread = () => {
       const pkey = `${background.resource_id}:${background.page_index}`;
@@ -844,11 +875,25 @@ export class PdfBackgrounds {
         return shown;
       }, isWanted);
     };
-    const job = this._usePool(kind)
+    const pooled = this._usePool(kind);
+    const job = pooled
       ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, pageIndex, isWanted, fallback: runMainThread })
       : runMainThread();
     this.drawing.set(key, job);
-    try { return await job; } finally { this.drawing.delete(key); this.wants.delete(key); }
+    let watchdog;
+    if (pooled && visible) {
+      this.visibleWaits.set(key, { checks: [visible], deadline: performance.now() + PDF_VISIBLE_WAIT_MS });
+      watchdog = setTimeout(() => this.recoverVisibleRasters(), PDF_VISIBLE_WAIT_MS + 1);
+      watchdog.unref?.();
+    }
+    try {
+      return await job;
+    } finally {
+      clearTimeout(watchdog);
+      this.visibleWaits.delete(key);
+      this.drawing.delete(key);
+      this.wants.delete(key);
+    }
   }
   oneAtATime(work, isWanted = null) {
     return new Promise((resolve, reject) => {

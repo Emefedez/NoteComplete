@@ -1,3 +1,9 @@
+## What's new in 2.1.65
+
+- On iOS, **Battery saver when idle** pauses the app’s high-refresh display link on still screens. Editing, movement and playback keep their usual cadence.
+- Page, Moovi and prefab buttons clear their hover tint after touch input.
+- A visible PDF page retries through the fallback renderer after its worker stalls for 500 ms.
+
 ## What's new in 2.1.64
 
 - PDF zoom sharpens the visible region first. A sideways pan can expand it to a reusable full-page image when it fits the raster budget.

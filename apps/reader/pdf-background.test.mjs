@@ -231,6 +231,24 @@ test("a failed PDF resource open allows the next request to retry", async () => 
   await assert.rejects(backgrounds.document("pdf"), /read attempt 2/);
 });
 
+test("an overdue PDF raster uses its fallback only once it is visible", async () => {
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
+  let visible = false, calls = 0, raster;
+  backgrounds.visibleWaits.set("page", { deadline: 0, checks: [() => visible] });
+  backgrounds._poolQueue.push({
+    key: "page", fallback: async () => ++calls, resolve: (value) => { raster = value; }, reject: assert.fail,
+  });
+  backgrounds.recoverVisibleRasters();
+  assert.equal(calls, 0);
+  visible = true;
+  backgrounds.recoverVisibleRasters();
+  backgrounds.recoverVisibleRasters();
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  assert.equal(raster, 1);
+  assert.equal(backgrounds.visibleWaits.size, 0);
+});
+
 test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cleanup every 8 renders, peekRaster & hibernate", async () => {
   const own = !globalThis.document;
   globalThis.document ??= {};

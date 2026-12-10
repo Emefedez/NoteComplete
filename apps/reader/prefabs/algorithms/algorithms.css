@@ -22,7 +22,9 @@
 .alg-item { display: grid; grid-template-columns: 54px minmax(0, 1fr); column-gap: 8px; align-items: center; justify-items: start; width: 100%; box-sizing: border-box; gap: 1px; text-align: left; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
 .alg-item strong { font-size: 12.5px; font-weight: 600; }
 .alg-item small { font-size: 11px; color: var(--k-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alg-item:hover { background: var(--k-soft); }
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) .alg-item:hover { background: var(--k-soft); }
+}
 .alg-item.on { border-color: var(--k-accent); background: var(--k-soft); }
 .alg-hint { margin: 0; font-size: 11.5px; color: var(--k-muted); }
 .alg-presets { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -237,6 +237,10 @@ export function buildSteps(env) {
         }, 2));
         if (!current) body.append(make('p', { className: 'wizard-hint', textContent: 'Now: your own settings from Display quality…. Picking a preset replaces them.' }));
         body.append(multiCoreToggle, fastInkToggle, detailToggle, rasterToggle);
+        if (s.batterySaver?.available()) {
+          body.append(toggle(s.batterySaver, 'Battery saver when idle',
+            'Reduces display updates on still screens while keeping editing, movement and playback responsive.'));
+        }
       },
     },
     {

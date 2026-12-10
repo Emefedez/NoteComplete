@@ -86,8 +86,7 @@ a,
 /* Touch browsers can keep :hover matched after release. Gate hover styles here
    and on individual controls so their resting and selected styles can show. */
 @media (hover: hover) and (pointer: fine) {
-  button:hover,
-  summary:hover {
+  :where(body:not(.touch-pointer)) :is(button, summary):hover {
     background: var(--accent-soft);
   }
 }
@@ -129,7 +128,7 @@ a {
   font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
-  .primary:hover {
+  :where(body:not(.touch-pointer)) .primary:hover {
     background: var(--accent-hover);
   }
 }
@@ -137,7 +136,7 @@ a {
   background: var(--fill);
 }
 @media (hover: hover) and (pointer: fine) {
-  :is(.ocr-actions, .quiz-actions, .quality-actions, .home-actions, .drive-actions, .drive-heading, .deck-card-tools, .saved-confirm) > button:not(.primary, .danger):hover {
+  :where(body:not(.touch-pointer)) :is(.ocr-actions, .quiz-actions, .quality-actions, .home-actions, .drive-actions, .drive-heading, .deck-card-tools, .saved-confirm) > button:not(.primary, .danger):hover {
     background: var(--accent-soft);
   }
 }
@@ -902,8 +901,8 @@ h2 {
   transition: border-color 0.12s, background 0.12s;
   user-select: none;
 }
-.page-item:hover {
-  background: var(--fill);
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) .page-item:hover { background: var(--fill); }
 }
 .page-item[aria-current="page"] {
   background: var(--accent-soft);
@@ -1657,7 +1656,9 @@ body.bar-compact .palette-trigger span, body.bar-compact .palette-trigger kbd { 
 .note-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 14px; }
 .note-grid li { min-width: 0; }
 .note-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; width: 100%; height: 100%; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--surface); overflow: hidden; text-align: left; }
-.note-card:hover { border-color: var(--accent); background: var(--surface); box-shadow: 0 4px 16px #0001; }
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) .note-card:hover { border-color: var(--accent); background: var(--surface); box-shadow: 0 4px 16px #0001; }
+}
 .note-cover { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--chrome); border-bottom: 1px solid var(--line); }
 .note-cover:not([src]), .note-cover.missing { background: repeating-linear-gradient(135deg, var(--chrome) 0 10px, var(--canvas) 10px 20px); }
 .note-meta { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px 11px; min-width: 0; }
@@ -2666,12 +2667,13 @@ body.show-keys [data-key][data-key-icon]::after { position: absolute; top: -6px;
 #qualityDialog output { float: right; font-variant-numeric: tabular-nums; }
 #qualityDialog input[type="range"] { display: block; width: 100%; margin: 10px 0 0; }
 #qualityDialog label.quality-check { display: flex; gap: 8px; align-items: flex-start; line-height: 1.4; }
+#qualityDialog label.quality-check[hidden] { display: none; }
 .quality-check input { flex: none; margin: 2px 0 0; }
 .quality-check .muted { display: block; font-size: 12px; }
 .quality-presets, .quality-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .quality-presets button { flex: 1; min-width: 0; padding: 3px 4px; font-size: 12px; background: var(--fill); }
 @media (hover: hover) and (pointer: fine) {
-  .quality-presets button:hover { background: var(--accent-soft); }
+  :where(body:not(.touch-pointer)) .quality-presets button:hover { background: var(--accent-soft); }
 }
 .quality-presets button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .quality-actions { justify-content: flex-end; }
@@ -7459,7 +7461,9 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
   background: var(--surface);
   transition: border-color 0.14s, background 0.14s;
 }
-.note-card.moodle-card:hover { border-color: var(--accent); background: var(--chrome); }
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) .note-card.moodle-card:hover { border-color: var(--accent); background: var(--chrome); }
+}
 .moodle-card-open {
   flex: 1;
   min-width: 0;

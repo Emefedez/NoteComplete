@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TabList } from './tab-host.js';
+import { TabList, tabHost } from './tab-host.js';
 
 test('web tabs: open in front or behind, close to the neighbour, reorder, rename', () => {
   const tabs = new TabList();
@@ -15,6 +15,24 @@ test('web tabs: open in front or behind, close to the neighbour, reorder, rename
   assert.equal(tabs.list()[0].dirty, true);
   assert.equal(tabs.remove(home.id), false);
   assert.equal(tabs.current, null);
+});
+
+test('a background tab playing audio keeps native rendering active', (t) => {
+  const saved = [globalThis.document, globalThis.notecompleteApp, globalThis.ReactNativeWebView];
+  t.after(() => {
+    [globalThis.document, globalThis.notecompleteApp, globalThis.ReactNativeWebView] = saved;
+  });
+  const messages = [];
+  globalThis.document = { createElement: () => ({ remove() {} }) };
+  globalThis.notecompleteApp = { canIdleDisplayLink: true };
+  globalThis.ReactNativeWebView = { postMessage: (data) => messages.push(JSON.parse(data).idle) };
+  const host = tabHost({ container: { append() {} }, prewarm: false });
+  const active = host.open();
+  const background = host.open({}, { activate: false });
+  host.bridge(active).readerIdle({ idle: true, playing: false });
+  host.bridge(background).readerIdle({ idle: false, playing: true });
+  host.bridge(background).readerIdle({ idle: false, playing: false });
+  assert.deepEqual(messages, [true, false, true]);
 });
 
 test('tab strip calls onCurrent when clicking the current tab or switching back to it', async () => {

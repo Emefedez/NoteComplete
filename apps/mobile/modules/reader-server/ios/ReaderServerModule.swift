@@ -3,7 +3,20 @@ import Foundation
 import Network
 import QuartzCore
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
+
+private final class ReaderTouchWake: UIGestureRecognizer {
+  var wake: (() -> Void)?
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    wake?()
+    state = .failed
+  }
+
+  override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+  override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
 
 private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
   private let onAction: (String) -> Void
@@ -17,6 +30,31 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
 
   private var displayLink: CADisplayLink?
   private var lifecycleObservers: [NSObjectProtocol] = []
+  private var touchWake: ReaderTouchWake?
+  private var wakeDeadline: DispatchWorkItem?
+  private var readerIdle = false
+  private var appActive = false
+
+  func setReaderIdle(_ idle: Bool) {
+    readerIdle = idle
+    updateDisplayLink()
+  }
+
+  private func updateDisplayLink() {
+    displayLink?.isPaused = !appActive || (readerIdle && wakeDeadline == nil)
+  }
+
+  private func wakeForInput() {
+    guard readerIdle else { return }
+    wakeDeadline?.cancel()
+    let task = DispatchWorkItem { [weak self] in
+      self?.wakeDeadline = nil
+      self?.updateDisplayLink()
+    }
+    wakeDeadline = task
+    updateDisplayLink()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: task)
+  }
 
   func attach() {
     DispatchQueue.main.async { [weak self] in
@@ -36,6 +74,14 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
       if let oldWindow = self.attachedWindow, let old = self.interaction {
         oldWindow.removeInteraction(old)
       }
+      if let old = self.touchWake { self.attachedWindow?.removeGestureRecognizer(old) }
+      let wake = ReaderTouchWake(target: nil, action: nil)
+      wake.cancelsTouchesInView = false
+      wake.delaysTouchesBegan = false
+      wake.delaysTouchesEnded = false
+      wake.wake = { [weak self] in self?.wakeForInput() }
+      window.addGestureRecognizer(wake)
+      self.touchWake = wake
       let inter = UIPencilInteraction()
       inter.delegate = self
       window.addInteraction(inter)
@@ -70,15 +116,19 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
     }
     link.add(to: .main, forMode: .common)
     displayLink = link
+    appActive = UIApplication.shared.applicationState == .active
+    updateDisplayLink()
     let nc = NotificationCenter.default
     lifecycleObservers.append(
       nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-        self?.displayLink?.isPaused = true
+        self?.appActive = false
+        self?.updateDisplayLink()
       }
     )
     lifecycleObservers.append(
       nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-        self?.displayLink?.isPaused = false
+        self?.appActive = true
+        self?.setReaderIdle(false)
         if let w = self?.attachedWindow { self?.tuneWebViews(in: w) }
       }
     )
@@ -89,12 +139,14 @@ private final class PencilBridge: NSObject, UIPencilInteractionDelegate {
   }
 
   func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+    wakeForInput()
     onAction("tap")
   }
 
   @available(iOS 17.5, *)
   func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
     if squeeze.phase == .ended {
+      wakeForInput()
       onAction("squeeze")
     }
   }
@@ -131,6 +183,10 @@ public final class ReaderServerModule: Module {
     AsyncFunction("checkOtaUpdate") { () -> [String: Any] in
       return await self.performOtaUpdate()
     }
+
+    AsyncFunction("setReaderIdle") { (idle: Bool) in
+      self.pencilBridge?.setReaderIdle(idle)
+    }.runOnQueue(.main)
 
     Function("takeShared") { () -> [String] in
       return []

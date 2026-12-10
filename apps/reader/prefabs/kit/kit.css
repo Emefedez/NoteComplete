@@ -7,7 +7,9 @@
 @media (prefers-color-scheme: dark) { .pk-page .pk-editor { --k-ink: #e5e8ed; --k-muted: #a6aeb9; --k-accent: #91b4ff; --k-soft: #303e57; --k-line: #3b4048; --k-surface: #24272c; --k-chrome: #202328; } }
 .pk-editor button, .pk-editor select, .pk-editor input, .pk-editor textarea { font: inherit; color: inherit; }
 .pk-editor .pk-button, .pk-editor select { min-height: 26px; padding: 2px 8px; border: 1px solid var(--k-line); border-radius: 6px; background: var(--k-surface); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.pk-editor .pk-button:hover:not(:disabled) { background: var(--k-soft); }
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) .pk-editor .pk-button:hover:not(.primary, :disabled) { background: var(--k-soft); }
+}
 .pk-editor .pk-button:disabled { opacity: .45; cursor: default; }
 .pk-editor .pk-button.primary { background: var(--k-accent); border-color: var(--k-accent); color: #fff; font-weight: 600; }
 .pk-editor .pk-button.pk-icon { padding: 2px 6px; }
@@ -93,7 +95,9 @@ body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select
 .pk-window.moving .pk-window-head { cursor: grabbing; }
 .pk-window-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .pk-window-btn, .pk-window-close { display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: var(--radius, 6px); background: transparent; color: inherit; cursor: pointer; flex: none; }
-.pk-window-btn:hover, .pk-window-close:hover { background: var(--accent-soft, #eaf0fc); }
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) :is(.pk-window-btn, .pk-window-close):hover { background: var(--accent-soft, #eaf0fc); }
+}
 .pk-window-btn svg, .pk-window-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pk-window-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
 .pk-window-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 14px 10px; border-top: 1px solid var(--line, #dce0e5); }
@@ -123,7 +127,9 @@ body.panel-resizing { cursor: col-resize; user-select: none; -webkit-user-select
 .pk-step-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
 .pk-step-count { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted, #626b76); font-size: 12px; }
 .pk-step-player .pk-button, .pk-step-player select { min-height: 30px; padding: 2px 8px; border: 1px solid var(--k-line); border-radius: 6px; background: var(--k-surface); color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.pk-step-player .pk-button:hover:not(:disabled) { background: var(--k-soft); }
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.touch-pointer)) .pk-step-player .pk-button:hover:not(.primary, :disabled) { background: var(--k-soft); }
+}
 .pk-step-player .pk-button:disabled { opacity: .45; cursor: default; }
 .pk-step-player .pk-button.primary { background: var(--k-accent); border-color: var(--k-accent); color: #fff; }
 .pk-step-player .pk-button svg { width: 16px; height: 16px; flex: none; }

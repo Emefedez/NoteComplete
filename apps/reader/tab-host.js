@@ -34,6 +34,17 @@ export class TabList {
 
 export function tabHost({ container, reader = './index.html', documentTitle = 'NoteComplete', prewarm = true }) {
   const list = new TabList(), frames = new Map(), listeners = new Map(), closers = new Map();
+  const idleStates = new Map();
+  let lastIdle = false;
+  function publishIdle() {
+    const native = globalThis.ReactNativeWebView;
+    if (!native || !globalThis.notecompleteApp?.canIdleDisplayLink) return;
+    const idle = idleStates.get(list.current)?.idle === true
+      && ![...frames.keys()].some(id => idleStates.get(id)?.playing);
+    if (idle === lastIdle) return;
+    lastIdle = idle;
+    native.postMessage(JSON.stringify({ type: "notecomplete-reader-idle", idle }));
+  }
   let spare = null, spareTimer = 0;
   const broadcast = () => {
     const tabs = list.list();
@@ -48,6 +59,7 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
       if (on) frame.contentWindow?.focus();
     }
     broadcast();
+    publishIdle();
   };
   function makeFrame(id, title, params = {}) {
     const frame = document.createElement('iframe');
@@ -92,7 +104,7 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
   }
   function close(id) {
     frames.get(id)?.remove();
-    frames.delete(id); listeners.delete(id); closers.delete(id);
+    frames.delete(id); listeners.delete(id); closers.delete(id); idleStates.delete(id);
     if (!list.remove(id)) open();
     show();
   }
@@ -110,6 +122,7 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
       onList: (callback) => { listeners.set(id, callback); },
       onCloseRequest: (callback) => { closers.set(id, callback); },
       busy: async () => {},
+      readerIdle: (state) => { idleStates.set(id, state); publishIdle(); },
     };
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {

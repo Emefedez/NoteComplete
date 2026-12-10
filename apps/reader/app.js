@@ -2,6 +2,7 @@ import { touchGestures, palmPointer, setupTouchCalibration } from "./touch.js";
 import { quickColours } from "./palette-order.js";
 import { followPoint, smoothStroke, pressureRadii, runOutline, nextPressureBase, LARGE_STROKE } from "./stroke-smoothing.js";
 import { liveCanvasLayout, liveCanvasCovers, liveCanvasContainsPoint, drawPressureInkOnCanvas } from "./live-ink.js";
+import { batterySaver } from "./battery-saver.js";
 import { textLines, selectedText } from "./text-layer.js";
 import { readingOrder, nearestWord, bandsFor, bandLine, distanceTo } from "./text-highlight.js";
 import { momentum, VelocityTracker } from "./momentum.js";
@@ -260,11 +261,12 @@ if (window.parent !== window) {
 const navHistory = new NavHistory();
 installModalDialogs();
 let tabActive = true, hibernateTimer = 0, hibernated = false;
+let idleRendering = null;
 const tabBar = tabStrip(window.notecompleteTabs || null, {
   dirty: () => Boolean((doc || textView?.hasDocument || htmlView?.hasDocument || officeView?.hasDocument) && dirty && changed),
   beforeClose: () => collab?.beforeClose?.() ?? true,
   onCurrent: () => { if (home?.visible && (doc || sideView())) showDocument(); },
-  onActiveChange: (active) => { tabActive = active; syncTabVisibility(); },
+  onActiveChange: (active) => { tabActive = active; syncTabVisibility(); idleRendering?.activity(); },
   onMenu: (tab, x, y) => {
     const bridge = window.notecompleteTabs, here = tab.current && doc;
     const click = (id) => () => { const b = $(id); if (b && !b.disabled) b.click(); };
@@ -2025,8 +2027,15 @@ async function renderPage(p, provided) {
     const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
     const cached = place ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind, p.index) : null;
     let earlyRaster = null;
+    const currentRender = () => note === epoch && token === p.token && version === revision;
+    const visibleRaster = () => {
+      if (!currentRender() || !isTabForeground()) return false;
+      if (previous?.isConnected && (previous.localName === "canvas" ? previous.width > 0 : previous.localName !== "img" || previous.naturalWidth > 0)) return false;
+      const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
+      return box.bottom > view.top && box.top < view.bottom && box.right > view.left && box.left < view.right;
+    };
     const stillNearNow = () => {
-      if (note !== epoch || token !== p.token || version !== revision) return false;
+      if (!currentRender()) return false;
       const vp = $("viewport");
       const top = p.el.offsetTop, bottom = top + p.el.offsetHeight, reach = vp.clientHeight * 1.5;
       return bottom > vp.scrollTop - reach && top < vp.scrollTop + vp.clientHeight + reach;
@@ -2040,6 +2049,7 @@ async function renderPage(p, provided) {
         kind,
         stillNearNow,
         p.index,
+        visibleRaster,
       );
       earlyRaster.catch(() => {});
     }
@@ -2196,6 +2206,7 @@ async function renderPage(p, provided) {
         kind,
         () => note === epoch && token === p.token && version === revision && (p.near || Math.abs(p.index - page) <= 1),
         p.index,
+        visibleRaster,
       ));
       if (note !== epoch || token !== p.token || version !== revision) return;
       let nextEl;
@@ -2391,6 +2402,7 @@ $("viewport").onscroll = () => {
     barCompactTimer = 0;
     document.body.classList.toggle("bar-compact", nextCompact);
     pageBottomsCache = null;
+    backgrounds?.recoverVisibleRasters();
   }, SCROLL_SETTLE_MS);
   scheduleDetail();
   scheduleSelectableSettle();
@@ -2902,6 +2914,9 @@ const notePen = (e) => {
     const touchy = e.pointerType !== "mouse";
     document.body.classList.toggle("touch-pointer", touchy);
     if (touchy && e.target.closest?.(".sheet")) window.getSelection()?.removeAllRanges();
+  }
+  if (e.type === "pointermove" && e.pointerType === "mouse" && (e.movementX || e.movementY) && document.body.classList.contains("touch-pointer")) {
+    document.body.classList.remove("touch-pointer");
   }
 };
 for (const type of ["pointerdown", "pointermove", "pointerover", "pointerup", "pointercancel"]) window.addEventListener(type, notePen, { capture: true, passive: true });
@@ -9748,6 +9763,7 @@ $("uiReset").onclick = () => applyUiSize(0);
         },
       },
       quality: { get: () => quality.get(), set: (value, detail, raster, fastInk, multiCore) => quality.set(value, detail, raster, fastInk, multiCore) },
+      batterySaver: { available: () => idleRendering?.supported, get: () => idleRendering?.enabled, set: (on) => idleRendering?.set(on) },
       markdownRate: { get: () => textView.previewRate, set: (rate) => textView.setPreviewRate(rate), choices: MARKDOWN_PREVIEW_RATES },
       markdownTurbo: { get: () => textView.turbo, set: (on) => textView.setTurbo(on) },
       pressure: { get: () => pressureOn(), set: (on) => { $("pressure").value = on ? "on" : "off"; $("pressure").dispatchEvent(new Event("change")); } },
@@ -10492,3 +10508,23 @@ if (/^\/(join|tablet|send)$/.test(location.pathname) && location.hash.length > 1
 $("viewport").addEventListener("pointerdown", (e) => {
   if (selection.item && e.button === 0 && !e.target.closest?.(".sheet, [data-selection-handle], .selection-options, .context-menu")) selection.clear();
 });
+
+{
+  const control = $("batterySaverOn");
+  const publish = window.notecompleteApp?.canIdleDisplayLink && (window.notecompleteTabs?.readerIdle
+    || (window.ReactNativeWebView && (({ idle }) => window.ReactNativeWebView.postMessage(JSON.stringify({ type: "notecomplete-reader-idle", idle })))));
+  idleRendering = batterySaver({
+    publish,
+    foreground: isTabForeground,
+    playing: () => !audio.paused || Boolean(globalAudio.audio && !globalAudio.audio.paused)
+      || [...document.querySelectorAll("video")].some(video => !video.paused && !video.ended),
+    busy: () => busy() || gesture || pinch || renderPumping || debugOverlay.on || lagLog.on || webView.visible
+      || panels.some(p => p.near && p.loading)
+      || Boolean(document.querySelector('dialog[open], .pk-window:not([hidden]), :is(textarea, [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], input[type="number"]):focus'))
+      || document.getAnimations?.().some(animation => animation.playState === "running"),
+  });
+  control.closest("label").hidden = !idleRendering.supported;
+  $("qualityOpen").addEventListener("click", () => { control.checked = idleRendering.enabled; });
+  $("qualityDialog").querySelector("form").addEventListener("submit", () => idleRendering.set(control.checked));
+  $("qualityDialog").querySelector("[data-reset]").addEventListener("click", () => { control.checked = false; });
+}

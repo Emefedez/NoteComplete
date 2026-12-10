@@ -19,7 +19,7 @@ async function readIncoming(uri, bundled) {
  try{return await FileSystem.readAsStringAsync(`${FileSystem.cacheDirectory}incoming/${token}`,{encoding:FileSystem.EncodingType.Base64});}
  finally{files.release(token);}
 }
-const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile, canMicPermission: true, canBluetooth: true, canBridge: true, canDriveWrite: true, canNativePencil: Platform.OS === 'ios' })};document.documentElement.classList.add('nc-native-app');true;`;
+const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile, canMicPermission: true, canBluetooth: true, canBridge: true, canDriveWrite: true, canNativePencil: Platform.OS === 'ios', canIdleDisplayLink: Platform.OS === 'ios' && !!files?.setReaderIdle })};document.documentElement.classList.add('nc-native-app');true;`;
 export default function App() {
  const web = useRef(null), sharing = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
  const [notice, setNotice] = useState('');
@@ -66,6 +66,10 @@ export default function App() {
   try {
    if(!allowsNavigation(event.nativeEvent.url,uri)||event.nativeEvent.url==='about:blank')return;
    const message=JSON.parse(event.nativeEvent.data);
+   if(message.type==='notecomplete-reader-idle' && typeof message.idle==='boolean'){
+    await files?.setReaderIdle?.(message.idle);
+    return;
+   }
    if(message.type==='notecomplete-update-downloads'){
     await Linking.sendIntent('android.intent.action.VIEW_DOWNLOADS');
     return;
@@ -202,7 +206,7 @@ export default function App() {
    <Pressable accessibilityRole="button" style={styles.retry} onPress={()=>{setError('');setAttempt(attempt+1);}}><Text style={styles.retryText}>Reconnect</Text></Pressable>
   </View> : !uri ? <View style={styles.loading}><ActivityIndicator size="large" color="#438ee3"/></View> : <WebView key={attempt} ref={web} source={{uri}} style={{flex:1,backgroundColor:background}}
    originWhitelist={[new URL(uri).origin]} onShouldStartLoadWithRequest={request=>{if(allowsNavigation(request.url,uri))return true;if(/^https?:\/\//.test(request.url))Linking.openURL(request.url).catch(()=>{});return false;}}
-   onLoadStart={()=>{incoming.current.setReady(false);driveSession.current.generation++;}} onMessage={onMessage} onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError(`Could not open the reader (${event.nativeEvent.statusCode}).`)}
+   onLoadStart={()=>{incoming.current.setReady(false);driveSession.current.generation++;files?.setReaderIdle?.(false)?.catch(()=>{});}} onMessage={onMessage} onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError(`Could not open the reader (${event.nativeEvent.statusCode}).`)}
    startInLoadingState renderLoading={()=> <View style={[styles.loading,{backgroundColor:background}]}><ActivityIndicator size="large" color="#438ee3"/><Text style={[styles.description,{color:ink}]}>Preparing your workspace…</Text></View>}
    automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never"
    allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
