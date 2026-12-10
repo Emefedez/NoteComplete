@@ -6,6 +6,7 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "android": {
+      "icon": "./assets/rounded-icon.png",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
@@ -747,11 +748,11 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icon.png",
+          "image": "./assets/rounded-icon.png",
           "imageWidth": 100,
           "backgroundColor": "#F5F5F7",
           "dark": {
-            "image": "./assets/icon.png",
+            "image": "./assets/rounded-icon.png",
             "backgroundColor": "#141518"
           }
         }
