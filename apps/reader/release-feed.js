@@ -34,7 +34,7 @@ export async function releasesFromWeb(fetch, { atomHeaders, assetHeaders } = {})
     const html = await page.text();
     const assets = [];
     for (const m of html.matchAll(/href="(\/[^"]+\/releases\/download\/[^"/]+\/([^"?#]+))"/g)) {
-      assets.push({ name: decodeURIComponent(m[2]), browser_download_url: `https://github.com${m[1]}`, size: 0 });
+      assets.push({ name: decodeURIComponent(m[2]), browser_download_url: `https://github.com/${m[1].slice(1)}`, size: 0 });
     }
     top.assets = assets;
   }

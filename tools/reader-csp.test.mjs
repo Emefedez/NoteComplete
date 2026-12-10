@@ -110,6 +110,30 @@ const NOT_REQUESTED = [
   ['https://console.cloud.google.com/', 'external link to Google Cloud Console opened in a new tab (cloud-collab.js)'],
   ['https://www.dropbox.com/developers/apps', 'external link to Dropbox App Console opened in a new tab (cloud-collab.js)'],
   ['https://archive.org/upload', 'external link to Internet Archive uploader opened in a new tab (cloud-collab.js)'],
+  ['http://192.168.1.x:41239', 'example Companion LAN address', ['agent-connect-ui.js']],
+  ['http://127.0.0.1:41239…', 'Companion status text', ['agent-connect-ui.js']],
+  ['https://emefedez.github.io/NoteComplete/altstore-source.json', 'AltStore source copied to the clipboard for another app', ['app.js', 'setup-wizard.js']],
+  ['https://drive.google.com/drive/u/0/my-drive', 'Drive opens in the browser or desktop web view', ['app.js', 'cloud-save.js']],
+  ['https://nextcloud.com', 'Nextcloud opens in the browser or desktop web view', ['app.js']],
+  ['https://www.dropbox.com/home', 'Dropbox opens in the browser or desktop web view', ['app.js']],
+  ['https://www.dropbox.com/install', 'Dropbox installer page opened in the browser', ['cloud-collab.js']],
+  ['https://www.dropbox.com/download?plat=lnx.x86_64', 'Dropbox installer link opened in the browser', ['cloud-collab.js']],
+  ['https://www.icloud.com/notes/', 'Apple Notes links opened by the desktop bridge', ['app.js', 'apple-notes-import.js', 'index.html']],
+  ['https://${m[0]}', 'Adds a scheme before parsing a pasted Apple Notes link', ['apple-notes-import.js']],
+  ['https://${input}', 'Adds a scheme before parsing a pasted Google Docs link', ['google-doc-link.js']],
+  ['https://docs.google.com/document/d/…', 'Example Google Docs link', ['index.html']],
+  ['https://docs.google.com/document/d/', 'Public export fetched by the desktop process', ['google-doc-link.js']],
+  ['https://docs.google.com/spreadsheets/d/', 'Public export fetched by the desktop process', ['google-doc-link.js']],
+  ['https://docs.google.com/presentation/d/', 'Public export fetched by the desktop process', ['google-doc-link.js']],
+  ['https://docs.google.com/drawings/d/', 'Public export fetched by the desktop process', ['google-doc-link.js']],
+  ['https://drive.usercontent.google.com/download?', 'Public download fetched by the desktop process', ['google-doc-link.js']],
+  ['http://www.w3.org/1999/xlink', 'XML namespace written into ODT exports', ['markdown-odt-package.js', 'odt-export.js']],
+  ['http://purl.org/dc/elements/1.1/', 'Dublin Core XML namespace written into ODT exports', ['markdown-odt-package.js', 'odt-export.js']],
+  ['https://moovi.uvigo.gal', 'Moodle instance handled by the desktop bridge and examples in the setup UI', ['moodle-browser.js', 'setup-modules.js', 'index.html']],
+  ['https://moodle.example.edu', 'Example Moodle instance', ['setup-wizard.js']],
+  ['https://cloud.example.com/remote.php/dav/files/user/', 'Example WebDAV address', ['setup-modules.js']],
+  ['https://example.com/page', 'Example document link', ['index.html']],
+  ['https://notecomplete-pencil-relay.your-subdomain.workers.dev', 'Example relay address', ['index.html', 'setup-wizard.js']],
 ];
 
 test('every address named in the reader\'s code is in the inventory and allowed', () => {
@@ -123,7 +147,7 @@ test('every address named in the reader\'s code is in the inventory and allowed'
   const unknown = [], seen = new Set();
   for (const name of files) {
     for (const [address] of read(name).replace(metaTag, '').matchAll(/\b(?:https?|wss?):\/\/[^\s'"`<>)]+/g)) {
-      if (NOT_REQUESTED.some(([prefix]) => address.startsWith(prefix))) continue;
+      if (NOT_REQUESTED.some(([prefix, , files]) => (!files || files.includes(name)) && address.startsWith(prefix))) continue;
       const entry = literal.find((e) => address.startsWith(e.url));
       if (entry) seen.add(entry.url); else unknown.push(`${name}: ${address}`);
     }

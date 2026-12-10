@@ -565,7 +565,13 @@ impl Editor {
             tail_blocks.push((blank_pdf_id.into(), bpdf));
         }
 
-        let content_size: u64 = tail_blocks.iter().map(|(_, b)| b.len() as u64).sum();
+        let content_size = crate::native::note_content_size(
+            sizes.len(),
+            &cover_id,
+            tail_blocks
+                .iter()
+                .map(|(id, bytes)| (id.as_str(), bytes.len())),
+        );
         let note_bytes = crate::encode_fields(&crate::native::build_note_metadata(
             &note_id,
             title,

@@ -54,3 +54,16 @@ test('PDFs and images keep using Google thumbnails and Dropbox thumbnails', asyn
   assert.equal(await thumbs.get({ id: 'p', name: 'slides.pdf', thumbnailLink: 'https://lh3/thumb' }), 'blob:google');
   assert.equal(await thumbs.get({ source: 'dropbox', id: 'id:p', name: 'slides.pdf' }), 'blob:google');
 });
+
+test('public files use embeddable thumbnails when fetch fails and fall back to file covers', async () => {
+  const link = 'https://example.test/thumbnail';
+  const thumbs = driveThumbnails({
+    publicAccess: true,
+    thumbnail: async () => { throw TypeError('CORS'); },
+    publicThumbnail: async file => file.id === 'embedded' ? link : '',
+    range: async () => { throw Error('Partial downloads unavailable'); },
+  });
+  assert.equal(await thumbs.get(file('embedded', { thumbnailLink: link })), link);
+  assert.match(await thumbs.get(file('coverless')), /NOTEFUL/);
+  assert.match(await thumbs.get({ id: 'pdf', name: 'Exam.pdf' }), /PDF/);
+});

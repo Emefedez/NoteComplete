@@ -164,8 +164,8 @@ export class DriveClient {
   async range(file, start, end, signal) {
     if (!supportedDriveFile(file) || file.capabilities?.canDownload === false) throw Error('This file cannot be downloaded into NoteComplete.');
     const response = await this.request('files/' + encodeURIComponent(file.id), { alt: 'media', supportsAllDrives: 'true' }, signal, file, { Range: `bytes=${start}-${end - 1}` });
-    const length = Number(response.headers?.get?.('Content-Length'));
-    if (response.status !== 206 && !(length <= end - start)) {
+    const length = Number(response.headers?.get?.('Content-Length') || file.size);
+    if (response.status !== 206 && !(length > 0 && length <= end - start)) {
       await response.body?.cancel?.();
       throw Error('Google Drive did not return a partial file.');
     }
@@ -176,7 +176,26 @@ export class DriveClient {
     if (!file.thumbnailLink) return '';
     const headers = this.publicAccess ? {} : { Authorization: `Bearer ${this.token}` };
     const response = await this.fetcher(file.thumbnailLink, { headers, signal, cache: 'force-cache', credentials: 'omit', redirect: 'follow' });
-    if (!response.ok) return '';
-    return URL.createObjectURL(await response.blob());
+    if (!response.ok) return null;
+    return response.blob();
+  }
+  publicThumbnail(file, signal) {
+    if (!this.publicAccess || typeof Image !== 'function' || !/^https:\/\//i.test(file.thumbnailLink || '')) return '';
+    signal.throwIfAborted();
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      const finish = (url, error) => {
+        signal.removeEventListener('abort', abort);
+        image.onload = image.onerror = null;
+        if (error) { image.removeAttribute('src'); reject(error); }
+        else resolve(url);
+      };
+      const abort = () => finish('', signal.reason);
+      image.referrerPolicy = 'no-referrer';
+      image.onload = () => finish(file.thumbnailLink);
+      image.onerror = () => finish('');
+      signal.addEventListener('abort', abort, { once: true });
+      image.src = file.thumbnailLink;
+    });
   }
 }

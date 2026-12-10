@@ -2,14 +2,14 @@
   "expo": {
     "name": "NoteComplete - a RE noteful viewer",
     "slug": "notecomplete",
-    "version": "2.1.65",
+    "version": "2.1.66",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
-        "backgroundColor": "#087BFF"
+        "backgroundColor": "#7FAEFF"
       },
       "package": "com.notecomplete.viewer",
       "permissions": [

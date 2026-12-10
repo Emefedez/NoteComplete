@@ -87,10 +87,11 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     $('driveConnect').textContent = config.connected ? 'Reconnect Google Drive' : 'Connect Google Drive';
     $('driveSignin').hidden = client.connected;
     $('driveSignin').classList?.toggle('compact', !!folder);
-    $('driveScope').hidden = !folder;
-    $('driveScope').setAttribute('aria-pressed', String(everywhere));
-    $('driveScope').classList?.toggle('active', everywhere);
-    $('driveSearch').placeholder = folder ? (everywhere ? 'Search all of Drive (folders and notes)' : 'Filter this folder') : 'Search names; clear to list the top level';
+    const allDrive = client.connected && everywhere;
+    $('driveScope').hidden = !folder || !client.connected;
+    $('driveScope').setAttribute('aria-pressed', String(allDrive));
+    $('driveScope').classList?.toggle('active', allDrive);
+    $('driveSearch').placeholder = folder ? (allDrive ? 'Search all of Drive (folders and notes)' : 'Filter this folder') : 'Search names; clear to list the top level';
     $('driveBrowse').hidden = !client.ready;
     $('driveDisconnect').hidden = !client.connected && !loading;
     $('driveDisconnect').disabled = importing || (!client.token && !loading);
@@ -265,6 +266,7 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
         preview.className = 'note-cover';
         preview.alt = '';
         preview.loading = 'lazy';
+        preview.referrerPolicy = 'no-referrer';
         button.append(preview, entry);
         button.note = { name: file.name, modified: Date.parse(file.modifiedTime) || 0, size: Number(file.size) || 0, facts: null };
         pending.set(preview, { file, button, cover: false, facts: false, busy: 0 });
@@ -316,18 +318,33 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     onCards();
   }
   async function fetchList(signal, valid, append = false) {
-    const page = folder
-      ? await client.children(folder, append ? nextPage : '', signal, filter)
-      : search
-        ? await client.search(search, append ? nextPage : '', signal)
-        : await client.roots(append ? nextPage : '', signal);
+    const words = client.publicAccess && folder && filter ? filter.toLowerCase().split(/\s+/) : [];
+    let token = append ? nextPage : '';
+    let page, files, incomplete = false;
+    do {
+      page = folder
+        ? await client.children(folder, token, signal, words.length ? '' : filter)
+        : search
+          ? await client.search(search, token, signal)
+          : await client.roots(token, signal);
+      if (!valid()) return;
+      incomplete ||= Boolean(page.incompleteSearch);
+      files = page.files || [];
+      if (words.length) {
+        files = files.filter(({ name }) => {
+          const lower = name.toLowerCase();
+          return words.every(word => lower.includes(word));
+        });
+      }
+      token = page.nextPageToken || '';
+    } while (words.length && !files.length && token);
     if (!valid()) return;
     if (!append) resetList();
-    addFiles(page.files || []);
-    nextPage = page.nextPageToken || '';
+    addFiles(files);
+    nextPage = token;
     const count = $('driveList').children.length;
     const context = folder ? filter ? 'matching items' : 'items' : 'folders and notes';
-    message(page.incompleteSearch ? 'Some results are missing. Paste an exact folder link to open it.'
+    message(incomplete ? 'Some results are missing. Paste an exact folder link to open it.'
       : count ? `${count} ${context}. ${nextPage ? 'More results available.' : ''}`
       : nextPage ? 'No items on this page. Load more results.'
       : folder ? filter ? `Nothing matches “${filter}” in this folder.` : 'This folder is empty.'
@@ -448,12 +465,13 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
     if (event.key === 'Enter') { event.preventDefault(); if (!$('driveFind').disabled) $('driveFind').click(); }
   };
   $('driveScope').onclick = () => {
+    if (!client.connected) return;
     everywhere = !everywhere; $('driveScope').setAttribute('aria-pressed', String(everywhere));
     $('driveScope').classList.toggle('active', everywhere); saveConfig(); controls();
   };
   $('driveFind').onclick = () => {
     const value = $('driveSearch').value.trim();
-    if (folder && everywhere && value) {
+    if (folder && client.connected && everywhere && value) {
       push(); box = value; search = value; filter = ''; trail = []; folder = null; resetList();
       return run((signal, valid) => fetchList(signal, valid));
     }

@@ -1,7 +1,7 @@
 import { FOLDER_MIME, supportedDriveFile } from './drive-client.js';
 import { noteCover } from './note-cover.js';
 import { noteFacts } from './note-facts.js';
-import { fileCoverSvg } from './file-covers.js';
+import { fileCoverSvg, inkNoteCoverSvg } from './file-covers.js';
 
 export function cachingReader(read) {
   const chunks = [];
@@ -46,17 +46,27 @@ export function driveThumbnails(client, { library = null, resize = shrink, paral
     return readers.get(id);
   };
   const isNote = file => /\.noteful$/i.test(file.name || '') && typeof client.range === 'function' && Number(file.size) > 0;
+  const onPreviewError = error => {
+    if (error.name === 'AbortError') throw error;
+    return '';
+  };
   async function produce(file, signal) {
     const key = library?.coverKey(file);
-    const kept = key && await library.cover(key);
-    if (kept) return kept;
     let url = '';
-    if (typeof client.thumbnail === 'function' && (file.thumbnailLink || file.source === 'dropbox')) url = await client.thumbnail(file, signal).catch(error => { if (error.name === 'AbortError') throw error; return ''; });
-    if (!url && isNote(file)) {
-      const cover = await noteCover(readerFor(file, signal), Number(file.size));
-      if (cover) url = await resize(new Blob([cover.bytes], { type: cover.mime }));
+    if (typeof client.thumbnail === 'function' && (file.thumbnailLink || file.source === 'dropbox')) {
+      const thumbnail = await client.thumbnail(file, signal).catch(onPreviewError);
+      url = thumbnail instanceof Blob ? await resize(thumbnail).catch(onPreviewError) : thumbnail;
     }
-    if (!url) url = fileCoverSvg(file.name) || '';
+    if (!url && file.thumbnailLink) {
+      const publicUrl = await client.publicThumbnail?.(file, signal);
+      if (publicUrl) return publicUrl;
+    }
+    if (!url && isNote(file)) {
+      const cover = await noteCover(readerFor(file, signal), Number(file.size)).catch(onPreviewError);
+      if (cover) url = await resize(new Blob([cover.bytes], { type: cover.mime })).catch(onPreviewError);
+    }
+    if (!url && client.publicAccess && /\.noteful$/i.test(file.name || '')) return inkNoteCoverSvg('NOTEFUL', 'Notebook');
+    if (!url) return fileCoverSvg(file.name) || (client.publicAccess ? fileCoverSvg(file.name, true) : '') || '';
     if (url.startsWith('blob:')) urls.push(url);
     else if (url && key) library.saveCover(key, url);
     return url;

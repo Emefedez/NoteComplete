@@ -86,8 +86,9 @@ export const inventory = [
   { url: 'https://accounts.google.com/gsi/style', directive: 'style-src', feature: 'Google sign-in, if it shows its own interface (loaded by the sign-in script)', literal: false },
   { url: 'https://accounts.google.com/gsi/button', directive: 'frame-src', feature: 'Google sign-in, if it shows its own interface (loaded by the sign-in script)', literal: false },
   { url: 'https://www.googleapis.com/drive/v3/', directive: 'connect-src', feature: 'Google Drive listing and download (drive-client.js)' },
-  { url: 'https://www.googleapis.com/upload/drive/v3/files/', directive: 'connect-src', feature: 'Saving back to Google Drive (drive-client.js)' },
+  { url: 'https://www.googleapis.com/upload/drive/v3/files', directive: 'connect-src', feature: 'Creating and updating files in Google Drive (drive-client.js)' },
   { url: 'https://lh3.googleusercontent.com/', directive: 'connect-src', feature: 'Drive thumbnails: thumbnailLink is fetched and redirects are followed (drive-client.js)', literal: false },
+  { url: 'https://lh3.googleusercontent.com/', directive: 'img-src', feature: 'Direct display of public Drive thumbnails when cross-origin fetch is unavailable (drive-client.js)', literal: false },
   { url: 'https://api.dropboxapi.com/2/', directive: 'connect-src', feature: 'Dropbox listing, search and metadata (dropbox-client.js)' },
   { url: 'https://content.dropboxapi.com/2/', directive: 'connect-src', feature: 'Dropbox downloads, byte ranges and thumbnails (dropbox-client.js)' },
   { url: 'https://api.dropboxapi.com/oauth2/token', directive: 'connect-src', feature: 'Dropbox OAuth code exchange and token refresh (dropbox-auth.js)' },
@@ -115,6 +116,7 @@ export const inventory = [
   { url: 'https://github.com/', directive: 'connect-src', feature: 'GitHub Releases Atom/assets fallback when api.github.com is rate-limited (android-updates.js)' },
   { url: 'ws://192.168.1.20:41237/', directive: 'connect-src', feature: 'Sharing on the local network (sync.js)', literal: false },
   { url: 'ws://127.0.0.1:41237/', directive: 'connect-src', feature: "Sharing: the host's own reader (sync.js)", literal: false },
+  { url: 'http://127.0.0.1:41239', directive: 'connect-src', feature: 'Local Companion discovery and requests (agent-bridge-client.js)' },
   { url: 'wss://example.trycloudflare.com/', directive: 'connect-src', feature: 'Sharing over the internet (sync.js)', literal: false },
 ];
 

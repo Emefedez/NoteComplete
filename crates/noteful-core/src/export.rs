@@ -443,7 +443,15 @@ impl Editor {
     ) -> Result<Vec<u8>> {
         if self.cursor == 0 && !strip_pdfs && !strip_native_audio {
             let pkg = Package::parse(&self.source)?;
-            if !crate::native::is_legacy_notecomplete_package(&pkg) {
+            let stale_size = single_note_fields(&pkg).is_some_and(|(_, fields)| {
+                crate::native::updated_note_size(
+                    fields,
+                    self.scene.pages.len(),
+                    pkg.blocks.iter().map(|b| (b.id.as_str(), b.size)),
+                )
+                .is_some()
+            });
+            if !stale_size && !crate::native::is_legacy_notecomplete_package(&pkg) {
                 return Ok(self.source.clone());
             }
         }
@@ -784,7 +792,11 @@ impl Editor {
                     suffix += 1;
                 };
                 if field(&index, 4).is_none() {
-                    set(&mut index, 4, 0x405, V::Array(vec![]), time);
+                    let position = index
+                        .iter()
+                        .position(|f| f.tag == 10)
+                        .unwrap_or(index.len());
+                    index.insert(position, f(4, 0x405, V::Array(vec![])));
                 }
                 array(&mut index, 4)?.push(V::Text(id.clone()));
                 page_assets.insert(page.id.clone(), id.clone());
@@ -839,7 +851,11 @@ impl Editor {
         let dead_pdfs: HashSet<String> = package
             .blocks
             .iter()
-            .filter(|b| b.kind == "pdf" && !used_pdfs.contains(&b.id))
+            .filter(|b| {
+                b.kind == "pdf"
+                    && !used_pdfs.contains(&b.id)
+                    && (strip_pdfs || !bg_changed.is_empty() || !removed_pages.is_empty())
+            })
             .map(|b| b.id.clone())
             .collect();
         if !dead_pdfs.is_empty() {
@@ -1107,6 +1123,19 @@ impl Editor {
             && crate::native::is_legacy_notecomplete_package(&package)
         {
             crate::native::upgrade_package_parts(&mut blocks, &mut index, time, false)?;
+        } else if let Some((id, old_fields)) = single_note_fields(&package) {
+            if let Some(size) = crate::native::updated_note_size(
+                old_fields,
+                order.len(),
+                blocks
+                    .iter()
+                    .map(|(key, bytes)| (key.as_str(), bytes.len())),
+            ) {
+                let mut fields = old_fields.to_vec();
+                set(&mut fields, 13, 0x13, V::UInt(size), time);
+                blocks.iter_mut().find(|(key, _)| key == id).unwrap().1 =
+                    Cow::Owned(crate::encode_fields(&fields)?);
+            }
         }
         let trailer = canonical_trailer(
             index,
@@ -1115,6 +1144,17 @@ impl Editor {
         Ok((blocks, trailer))
     }
 }
+fn single_note_fields<'a>(package: &'a Package<'_>) -> Option<(&'a str, &'a [Field])> {
+    let notes = field(&package.index, 2)?.as_array()?;
+    let [id] = notes else { return None };
+    let id = id.as_text()?;
+    let block = package
+        .blocks
+        .iter()
+        .find(|b| b.id.strip_prefix("n:") == Some(id))?;
+    Some((&block.id, block.fields.as_deref()?))
+}
+
 pub(crate) fn build_canonical_trailer(
     index: Vec<Field>,
     blocks: impl Iterator<Item = (String, usize)>,

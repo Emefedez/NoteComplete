@@ -109,6 +109,31 @@ fn empty_note_gets_a_new_editable_block_and_index_entry() {
     let read = Editor::open(&data).unwrap();
     assert_eq!(read.view(0).unwrap()["visible_imported"], 1);
     assert!(read.scene.pages[0].pdf_background.is_some());
+    let package = Package::parse(&data).unwrap();
+    assert_eq!(
+        package.index.iter().map(|f| f.tag).collect::<Vec<_>>(),
+        [1, 2, 3, 4, 10, 11, 12]
+    );
+    let editable = package
+        .blocks
+        .iter()
+        .find(|b| b.kind == "stroke_object_set")
+        .unwrap();
+    let metadata = package
+        .blocks
+        .iter()
+        .find(|b| b.kind == "note_metadata")
+        .unwrap();
+    let size = find_field(metadata.fields.as_deref().unwrap(), 13).unwrap();
+    assert_eq!(size.value.as_uint(), Some(5059 + editable.size as u64));
+    assert_eq!(read.export_noteful().unwrap(), data);
+
+    let mut stale = data.clone();
+    stale[size.offset + 4..size.offset + 12].copy_from_slice(&5059u64.to_be_bytes());
+    assert_eq!(
+        Editor::open(&stale).unwrap().export_noteful().unwrap(),
+        data
+    );
 }
 #[test]
 fn shape_corners_resize_undo_project_reload_and_native_geometry() {
@@ -311,6 +336,16 @@ fn assert_noteful_native_structure(bytes: &[u8], expected_pages: usize) {
         .resource(cover_id)
         .unwrap()
         .starts_with(b"\xff\xd8\xff"));
+    let content_blocks = package
+        .blocks
+        .iter()
+        .filter(|b| b.id != cover_id && b.kind != "note_metadata" && b.kind != "drawing_metadata")
+        .map(|b| b.size)
+        .sum::<usize>();
+    assert_eq!(
+        find_field(&note_fields, 13).unwrap().value.as_uint(),
+        Some((460 * expected_pages + content_blocks) as u64)
+    );
     assert_eq!(
         find_field(&note_fields, 9).unwrap().value.as_text(),
         Some("")

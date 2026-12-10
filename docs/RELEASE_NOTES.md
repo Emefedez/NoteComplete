@@ -1,3 +1,9 @@
+## What's new in 2.1.66
+
+- Noteful exports update the notebook’s content-size metadata after edits. Re-exporting older files corrects stale metadata.
+- Public Google Drive folders find filename matches across pages. Newly loaded cards show available thumbnails or a file-type cover.
+- The new NoteComplete logo replaces the old icon on web, desktop, and mobile.
+
 ## What's new in 2.1.65
 
 - On iOS, **Battery saver when idle** pauses the app’s high-refresh display link on still screens. Editing, movement and playback keep their usual cadence.

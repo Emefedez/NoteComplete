@@ -106,8 +106,8 @@ export function webCoverSvg() {
   return coverSvg({ glyph: 'link', bg: '#f0f9ff', card: '#ffffff', stroke: '#bae6fd', accent: '#0284c7', pill: 'WEB', sub: 'Hyperlink' });
 }
 
-export function fileCoverSvg(name) {
-  const spec = describeCover(name);
+export function fileCoverSvg(name, fallback = false) {
+  const spec = describeCover(name) || (fallback && { glyph: 'doc', bg: '#eff6ff', card: '#ffffff', stroke: '#bfdbfe', accent: '#2563eb', pill: extOf(name) || 'FILE', sub: 'Document' });
   return spec ? coverSvg(spec) : null;
 }
 

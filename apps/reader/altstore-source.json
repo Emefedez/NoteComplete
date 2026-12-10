@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.65",
+          "version": "2.1.66",
           "date": "2026-12-10",
-          "localizedDescription": "NoteComplete v2.1.65 adds an idle battery saver, restores button colors after touch, and recovers stalled visible PDF pages sooner.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.65/NoteComplete-iPad-v2.1.65.ipa",
+          "localizedDescription": "NoteComplete v2.1.66 updates Noteful export metadata, improves search and previews for public Drive folders, and introduces a new app icon.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.66/NoteComplete-iPad-v2.1.66.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

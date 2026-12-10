@@ -85,6 +85,35 @@ test('an API key opens a public folder link and downloads without sign-in', asyn
   assert.equal(ui.opened[0].name,'Test.noteful');
   assert.equal(ui.client.connected,false);
 });
+test('public search keeps the shared folder and looks past pages without a match', async t => {
+  const calls = [], requested = [];
+  const ui = setup(t, {
+    siteApiKey: 'AIza-site',
+    async folder(reference) { return { ...reference, name: 'Public notes', mimeType: FOLDER_MIME }; },
+    async children(folder, token, _signal, filter) {
+      calls.push([folder.resourceKey, token, filter]);
+      return {
+        '': { files: [{ id: 'a', name: 'Lecture.pdf' }], nextPageToken: 'next' },
+        next: { files: [{ id: 'b', name: 'Week 2 — Exam practice.pdf' }], nextPageToken: 'last' },
+        last: { files: [{ id: 'c', name: 'Week 3 — practice EXAM.pdf' }] },
+      }[token];
+    },
+    thumbs: { get: async file => { requested.push(file.id); return 'data:image/png;base64,AAAA'; }, cancel() {} },
+  });
+  await ui.drive.show();
+  ui.node('driveFolderLink').value = 'https://drive.google.com/drive/folders/publicFolder123?resourcekey=0-shared';
+  await ui.node('driveUseFolder').onclick();
+  assert.equal(ui.node('driveScope').hidden, true);
+  ui.node('driveSearch').value = 'Exam practice';
+  ui.node('driveFind').onclick();
+  await tick();
+  assert.deepEqual(calls, [['0-shared', '', ''], ['0-shared', '', ''], ['0-shared', 'next', '']]);
+  assert.deepEqual(requested, ['a', 'b']);
+  await ui.node('driveMore').onclick();
+  assert.deepEqual(requested, ['a', 'b', 'c']);
+  assert.equal(ui.node('driveList').querySelectorAll('img')[1].src, 'data:image/png;base64,AAAA');
+  assert.equal(ui.node('driveMore').hidden, true);
+});
 test('opening a public folder keeps the signed-in session and supports Back', async t => {
   const ui = setup(t);
   await ui.drive.show();

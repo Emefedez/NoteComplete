@@ -7,6 +7,31 @@ pub(crate) const APPLE_EPOCH_SECS: f64 = 800_000_000.0;
 pub(crate) const APPLE_CLOCK_US: u64 = 800_000_000_000_000;
 pub(crate) const NATIVE_VERSION: f64 = 1.21_f32 as f64;
 
+// Native packages count each page as 460 bytes in note metadata, plus the
+// stored content blocks. The note, drawing and cover blocks are excluded.
+pub(crate) fn note_content_size<'a>(
+    pages: usize,
+    cover: &str,
+    blocks: impl Iterator<Item = (&'a str, usize)>,
+) -> u64 {
+    460 * pages as u64
+        + blocks
+            .filter(|(id, _)| *id != cover && !id.starts_with("n:") && !id.starts_with("d:"))
+            .map(|(_, size)| size as u64)
+            .sum::<u64>()
+}
+
+pub(crate) fn updated_note_size<'a>(
+    fields: &[Field],
+    pages: usize,
+    blocks: impl Iterator<Item = (&'a str, usize)>,
+) -> Option<u64> {
+    let old = field(fields, 13)?.as_uint()?;
+    let cover = field(field(fields, 7)?.as_fields()?, 1)?.as_text()?;
+    let size = note_content_size(pages, cover, blocks);
+    (old != size).then_some(size)
+}
+
 pub(crate) const BLANK_COVER_JPEG: &[u8] = &[
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
     0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x05, 0x03, 0x04, 0x04, 0x04, 0x03, 0x05,
@@ -519,11 +544,11 @@ pub(crate) fn upgrade_package_parts(
         cid
     };
 
-    let content_size: u64 = blocks
-        .iter()
-        .filter(|(id, _)| id != &cover_id && !id.starts_with("n:"))
-        .map(|(_, b)| b.len() as u64)
-        .sum();
+    let content_size = note_content_size(
+        n_pages,
+        &cover_id,
+        blocks.iter().map(|(id, bytes)| (id.as_str(), bytes.len())),
+    );
 
     let new_note_bytes = encode_fields(&build_note_metadata(
         &note_id,
