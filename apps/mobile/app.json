@@ -743,7 +743,19 @@
     },
     "plugins": [
       "expo-sharing",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 100,
+          "backgroundColor": "#F5F5F7",
+          "dark": {
+            "image": "./assets/icon.png",
+            "backgroundColor": "#141518"
+          }
+        }
+      ]
     ],
     "icon": "./assets/icon.png"
   }

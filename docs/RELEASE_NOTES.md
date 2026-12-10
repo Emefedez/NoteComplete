@@ -1,6 +1,6 @@
 ## What's new in 2.1.67
 
-- The new logo appears in Linux launchers and windows. Installed web apps and the AltStore source use updated icon URLs.
+- The new logo appears in Linux launchers and windows, and on the Android and iOS startup screens. Installed web apps and the AltStore source use updated icon URLs.
 - The iPad and iOS installer ships alongside the desktop and Android installers.
 
 ## What's new in 2.1.66
