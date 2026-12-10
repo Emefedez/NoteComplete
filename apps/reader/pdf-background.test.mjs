@@ -186,6 +186,33 @@ test("page rasters: one render per page and size, the last few kept, URLs revoke
   }
 });
 
+test("the PDF raster cache keeps six fit-width pages and evicts by decoded pixel cost", () => {
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array(), { maxKept: 6 });
+  const released = [];
+  backgrounds.release = (raster) => released.push(raster);
+  const fit = { width: 1668, height: 2360 };
+  for (let i = 0; i < 6; i++) backgrounds.keepRaster(String(i), `blob:fit-${i}`, fit);
+  assert.equal(backgrounds.rasters.size, 6);
+  assert.equal(backgrounds.peekRaster("0"), "blob:fit-0");
+  assert.deepEqual(released, []);
+
+  const large = { width: 4000, height: 4000 };
+  backgrounds.keepRaster("large", "blob:large", large);
+  assert.deepEqual(released, ["blob:fit-1", "blob:fit-2", "blob:fit-3", "blob:fit-4"]);
+  assert.equal(backgrounds.peekRaster("0"), "blob:fit-0");
+  assert.equal(backgrounds.peekRaster("large"), "blob:large");
+});
+
+test("a failed PDF resource open allows the next request to retry", async () => {
+  let attempts = 0;
+  const backgrounds = new PdfBackgrounds(async () => { throw Error(`read attempt ${++attempts}`); });
+  await Promise.all([
+    assert.rejects(backgrounds.document("pdf"), /read attempt 1/),
+    assert.rejects(backgrounds.document("pdf"), /read attempt 1/),
+  ]);
+  await assert.rejects(backgrounds.document("pdf"), /read attempt 2/);
+});
+
 test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cleanup every 8 renders, peekRaster & hibernate", async () => {
   const own = !globalThis.document;
   globalThis.document ??= {};

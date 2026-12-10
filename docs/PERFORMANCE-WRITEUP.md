@@ -27,3 +27,11 @@ With touch emulation, WebKit changed the old Apply button's fill to transparent 
 ## Measuring the next rendering change
 
 Use the same notebook, page, zoom, display scale, and input device for paired runs with fast canvas ink on and off. Record a short sequence of identical strokes and note any artifacts during contact. Capture frame timing during the stroke and latency from release to the committed stroke. Measure page opening separately from drawing on a page that is already visible. The canvas size calculation above and the older lag log provide context for those runs. A measured speedup requires new paired device runs.
+
+## Reader changes in 2.1.62
+
+At fit width, the reader previously rendered a lower-resolution PDF page during scrolling and rendered visible detail again after scrolling settled. The six-page Universidad de Vigo operating systems exam reproduced this at 834 × 1,210 CSS pixels and 2× device scale. The reader now uses a consistent base raster size and retains more recent small rasters within a decoded pixel budget. In headless Chromium and WebKit, the supplied PDF needed six base rasters on the first pass and zero more when revisiting pages at fit width. Zoomed pages still rendered detail for the visible area. [Page rendering](../apps/reader/app.js) · [PDF raster cache](../apps/reader/pdf-background.js)
+
+Overlapping page requests from preloading and the visible reader now share one worker read. An edit invalidates the pending read for the affected page. A failed PDF resource open also clears its cached request so a later request can retry. The iPad's module-load error and the Linux live-ink artifact still need verification on the affected devices. [Page view cache](../apps/reader/view-cache.js) · [PDF resource loading](../apps/reader/pdf-background.js)
+
+Headless Chromium and WebKit both displayed and committed a stroke at 320% zoom with the canvas and SVG previews. At 2× device scale the live canvas measured 1,633 × 2,719 pixels during the stroke. Chromium used simulated pen input and WebKit used simulated mouse input.

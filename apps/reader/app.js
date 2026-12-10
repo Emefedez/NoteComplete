@@ -332,6 +332,7 @@ function preloadCacheSize() {
   const count = Math.max(0, Math.min(20, Math.round(Number(displayQuality?.preloadPages ?? 2))));
   return Math.max(3, Math.min(24, count + 1));
 }
+const pdfRasterCacheSize = () => Math.max(6, preloadCacheSize());
 const KEEP_EXTRA_PX = 300;
 function keepMargin() {
   return `${preloadMarginPx() + KEEP_EXTRA_PX}px 0px`;
@@ -546,7 +547,7 @@ const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, r
   if (value.contrast === 100 && value.brightness === 100) document.documentElement.style.removeProperty("--page-filter");
   else document.documentElement.style.setProperty("--page-filter", `contrast(${value.contrast}%) brightness(${value.brightness}%)`);
   if (preloadChanged) {
-    backgrounds?.setMaxKept(preloadCacheSize());
+    backgrounds?.setMaxKept(pdfRasterCacheSize());
     viewCache.setMaxEntries(preloadCacheSize() * 2);
     trimParsed();
     attachPageObserver();
@@ -856,13 +857,8 @@ async function viewAfter(reply) {
   drawnItems.set(view, { id: drawn.id });
   return view;
 }
-async function pageView(index) {
-  const kept = viewCache.get(index);
-  if (kept) return kept;
-  const generation = viewCache.pageGeneration(index);
-  const view = await call("view", { page: index });
-  viewCache.put(index, view, generation);
-  return view;
+function pageView(index) {
+  return viewCache.load(index, (page) => call("view", { page }));
 }
 const engine = new Engine({
   create: () => new Worker("./worker.js", { type: "module" }),
@@ -1116,7 +1112,7 @@ async function load(file, preparedDocument = null) {
     backgrounds = new PdfBackgrounds((resource) => {
       if (token !== epoch) throw Error("Document closed");
       return call("pdf", { resource });
-    }, { maxKept: preloadCacheSize(), multiCore: multiCorePdf });
+    }, { maxKept: pdfRasterCacheSize(), multiCore: multiCorePdf });
     $("title").textContent = result.title || "Untitled note";
     document.title = `${$("title").textContent} — NoteComplete`;
     tabBar.update({ title: $("title").textContent, dirty: dirty && changed }); sendInbox?.publish();
@@ -2017,9 +2013,7 @@ async function renderPage(p, provided) {
     p.view = result;
     p.viewRevision = shows;
     const itemCount = (result.visible_imported || 0) + (result.visible_added || 0);
-    const fullDisplayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
-    const rapidScroll = lastScrollAt > 0 && performance.now() - lastScrollAt < 180 && zoomDetail && !zoomRaster;
-    const displayWidth = rapidScroll ? Math.max(320, Math.round(fullDisplayWidth * 0.45)) : fullDisplayWidth;
+    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
     const inkItems = result.pdf_background ? itemCount : null;
     const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
     const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
@@ -2030,10 +2024,7 @@ async function renderPage(p, provided) {
       ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
     let kept = sameBg && pdfKey === p.pdfKey ? previous : null;
     const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
-    const cached = result.pdf_background && !kept
-      ? (backgrounds?.peekRaster(result.pdf_background, p.size, fullDisplayWidth * place.share, displayQuality, kind)
-        || (displayWidth !== fullDisplayWidth ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind) : null))
-      : null;
+    const cached = place ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind) : null;
     let earlyRaster = null;
     const stillNearNow = () => {
       if (note !== epoch || token !== p.token || version !== revision) return false;

@@ -8,6 +8,7 @@ export class ViewCache {
     this.maxEntries = maxEntries;
     this.maxChars = maxChars;
     this.views = new Map();
+    this.pending = new Map();
     this.chars = 0;
     this.generation = 0;
     this.pageGenerations = new Map();
@@ -16,6 +17,7 @@ export class ViewCache {
     if (READS.has(op)) return;
     if (SINGLE_PAGE_OPS.has(op) && Number.isInteger(page)) {
       this.pageGenerations.set(page, (this.pageGenerations.get(page) || 0) + 1);
+      this.pending.delete(page);
       this.drop(page);
       return;
     }
@@ -28,6 +30,7 @@ export class ViewCache {
     this.generation++;
     this.pageGenerations.clear();
     this.views.clear();
+    this.pending.clear();
     this.chars = 0;
   }
   get(page) {
@@ -36,6 +39,22 @@ export class ViewCache {
     this.views.delete(page);
     this.views.set(page, view);
     return view;
+  }
+  async load(page, read) {
+    const kept = this.get(page);
+    if (kept) return kept;
+    const pending = this.pending.get(page);
+    if (pending) return pending;
+    const generation = this.pageGeneration(page);
+    const task = read(page);
+    this.pending.set(page, task);
+    try {
+      const view = await task;
+      this.put(page, view, generation);
+      return view;
+    } finally {
+      if (this.pending.get(page) === task) this.pending.delete(page);
+    }
   }
   put(page, view, generation) {
     const expected = typeof generation === "string" ? this.pageGeneration(page) : this.generation;

@@ -257,6 +257,7 @@ export function backgroundPlacement(background, size) {
 }
 
 export const RASTERS_KEPT = 3;
+const RASTER_CACHE_BYTES = 96 * 1024 * 1024;
 
 export const CANVAS_MAX_SIDE = 4096;
 export const CANVAS_MAX_PIXELS = 16_000_000;
@@ -666,12 +667,7 @@ export class PdfBackgrounds {
       if (item.box) {
         item.resolve({ raster: shown, box: res.box });
       } else {
-        this.rasters.set(item.key, shown);
-        while (this.rasters.size > this.maxKept) {
-          const [oldest, old] = this.rasters.entries().next().value;
-          this.rasters.delete(oldest);
-          this.release(old);
-        }
+        this.keepRaster(item.key, shown, res);
         item.resolve(shown);
       }
     } catch (err) {
@@ -747,10 +743,21 @@ export class PdfBackgrounds {
   }
   setMaxKept(limit) {
     this.maxKept = Math.max(RASTERS_KEPT, Math.min(48, Math.round(Number(limit) || RASTERS_KEPT)));
-    while (this.rasters.size > this.maxKept) {
+    this.trimRasters();
+  }
+  keepRaster(key, raster, { width, height }) {
+    // Use decoded RGBA size for both canvases and PNGs shown as images.
+    this.rasters.set(key, { raster, bytes: width * height * 4 });
+    this.trimRasters();
+  }
+  trimRasters() {
+    let bytes = 0;
+    for (const entry of this.rasters.values()) bytes += entry.bytes;
+    while (this.rasters.size > this.maxKept || (this.rasters.size > 1 && bytes > RASTER_CACHE_BYTES)) {
       const [oldest, old] = this.rasters.entries().next().value;
       this.rasters.delete(oldest);
-      this.release(old);
+      bytes -= old.bytes;
+      this.release(old.raster);
     }
   }
   rasterKey(background, size, displayWidth = size[0], settings, kind = "canvas") {
@@ -758,17 +765,9 @@ export class PdfBackgrounds {
     return JSON.stringify([background, size, Math.ceil(displayWidth), rasterSettings, globalThis.devicePixelRatio || 1, kind]);
   }
   peekRaster(background, size, displayWidth = size?.[0], settings, kind = "canvas") {
-    if (typeof background === "string") {
-      const kept = this.rasters.get(background);
-      if (kept) {
-        this.rasters.delete(background);
-        this.rasters.set(background, kept);
-      }
-      return kept || null;
-    }
     if (size === undefined && background && typeof background === "object") {
       let fallback = null;
-      for (const [k, raster] of [...this.rasters.entries()].reverse()) {
+      for (const [k, { raster }] of [...this.rasters.entries()].reverse()) {
         try {
           const [bg] = JSON.parse(k);
           if (bg?.resource_id === background.resource_id && bg?.page_index === background.page_index) {
@@ -779,22 +778,18 @@ export class PdfBackgrounds {
       }
       return fallback;
     }
-    const key = this.rasterKey(background, size, displayWidth, settings, kind);
+    const key = typeof background === "string" ? background : this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.rasters.get(key);
     if (kept) {
       this.rasters.delete(key);
       this.rasters.set(key, kept);
     }
-    return kept || null;
+    return kept?.raster ?? null;
   }
   async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null) {
     const key = this.rasterKey(background, size, displayWidth, settings, kind);
-    const kept = this.rasters.get(key);
-    if (kept) {
-      this.rasters.delete(key);
-      this.rasters.set(key, kept);
-      return kept;
-    }
+    const kept = this.peekRaster(key);
+    if (kept) return kept;
     const wants = this.wants.get(key) || [];
     wants.push(wanted || (() => true));
     this.wants.set(key, wants);
@@ -834,12 +829,7 @@ export class PdfBackgrounds {
           this.release(shown);
           throw Error("Document closed");
         }
-        this.rasters.set(key, shown);
-        while (this.rasters.size > this.maxKept) {
-          const [oldest, old] = this.rasters.entries().next().value;
-          this.rasters.delete(oldest);
-          this.release(old);
-        }
+        this.keepRaster(key, shown, target);
         return shown;
       }, isWanted);
     };
@@ -928,7 +918,7 @@ export class PdfBackgrounds {
   }
   release(raster) {
     if (!raster) return;
-    for (const kept of this.rasters.values()) if (kept === raster) return;
+    for (const kept of this.rasters.values()) if (kept.raster === raster) return;
     if (typeof raster === "string") {
       if (!raster.startsWith("blob:") || globalThis.document?.querySelector?.(`image[href="${raster}"], img.pdf-raster[src="${raster}"], img.pdf-detail[src="${raster}"]`)) return;
       URL.revokeObjectURL(raster);
@@ -943,24 +933,28 @@ export class PdfBackgrounds {
     this.images.clear();
     const old = [...this.rasters.values()];
     this.rasters.clear();
-    for (const raster of old) this.release(raster);
+    for (const { raster } of old) this.release(raster);
   }
   async document(id) {
-    if (!this.documents.has(id))
-      this.documents.set(
-        id,
-        (async () => {
-          const data = await this.read(id);
-          if (this.closed) throw Error("Document closed");
-          const doc = await openPdf(data);
-          if (this.closed) {
-            await doc.loadingTask.destroy();
-            throw Error("Document closed");
-          }
-          return doc;
-        })(),
-      );
-    return this.documents.get(id);
+    const existing = this.documents.get(id);
+    if (existing) return existing;
+    const task = (async () => {
+      const data = await this.read(id);
+      if (this.closed) throw Error("Document closed");
+      const doc = await openPdf(data);
+      if (this.closed) {
+        await doc.loadingTask.destroy();
+        throw Error("Document closed");
+      }
+      return doc;
+    })();
+    this.documents.set(id, task);
+    try {
+      return await task;
+    } catch (error) {
+      if (this.documents.get(id) === task) this.documents.delete(id);
+      throw error;
+    }
   }
   async blankCanvas(background, displayWidth, settings, { pooled = false } = {}) {
     const doc = await this.document(background.resource_id);

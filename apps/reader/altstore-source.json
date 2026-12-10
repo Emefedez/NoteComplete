@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.61",
-          "date": "2026-12-08",
-          "localizedDescription": "NoteComplete v2.1.61: fixed magenta GPU artifacting and zoomed-in drawing lag by viewport-clipping and capping the live ink canvas (max 4096px / 8 MP), added incremental canvas rendering for pressure-sensitive stylus strokes, released stale live canvases on zoom, and fixed single-dot tap flicker.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.61/NoteComplete-iPad-v2.1.61.ipa",
+          "version": "2.1.62",
+          "date": "2026-12-10",
+          "localizedDescription": "NoteComplete v2.1.62 reuses PDF page images during scrolling and restores button styles after touch input.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.62/NoteComplete-iPad-v2.1.62.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

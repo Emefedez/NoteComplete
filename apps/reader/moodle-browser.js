@@ -366,7 +366,9 @@ export function moodleBrowser({
   };
 
   function bindTitleMarquee(cardBtn, titleEl) {
+    cardBtn.title = titleEl.textContent;
     cardBtn.addEventListener('pointerenter', () => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const overflow = titleEl.scrollWidth - titleEl.clientWidth;
       if (overflow > 2) {
         titleEl.style.setProperty('--marquee-shift', `-${overflow + 12}px`);

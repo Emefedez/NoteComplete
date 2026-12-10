@@ -1,3 +1,10 @@
+## What's new in 2.1.62
+
+- PDF pages render at a consistent resolution while scrolling. Smaller page images stay cached for return visits, and preloading shares page requests with the visible reader.
+- The reader can retry a PDF resource after an opening error.
+- Buttons keep their expected styles after a tap on touch screens. The Sharp preset keeps its selected state and intended contrast.
+- Hovering over a Moovi course or document shows its full name, including while a long title is scrolling.
+
 ## What's new in 2.1.61
 
 - **Fixed Zoomed-In Drawing Lag & Magenta Artifacting**:
