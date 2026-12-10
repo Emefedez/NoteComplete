@@ -125,7 +125,10 @@ export function createDownloadQueue({ library = null, onUpdate = () => {}, onIte
           const fileObj = downloadedBlob instanceof File
             ? downloadedBlob
             : new File([downloadedBlob], next.name || 'moodle-file', { type: downloadedBlob.type || 'application/octet-stream' });
-          await library.rememberImported(fileObj, { origin: next.doc?.courseName ? `Moodle · ${next.doc.courseName}` : 'Moodle' }).catch(() => null);
+          await library.rememberImported(fileObj, {
+            origin: next.doc?.courseName ? `Moodle · ${next.doc.courseName}` : 'Moodle',
+            fallbackToBrowser: true,
+          });
         } else {
           const fileRef = next.source === 'archive'
             ? { source: 'archive', archiveId: next.sourceId, path: next.doc.path || next.name, name: next.name, size: downloadedBlob.size }

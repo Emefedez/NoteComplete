@@ -6821,7 +6821,7 @@ const downloadQueue = createDownloadQueue({
     dropbox?.onQueueItemDone?.(item);
     archive?.onQueueItemDone?.(item);
     moodle?.onQueueItemDone?.(item);
-    if (item?.source === "moodle") home?.refresh?.();
+    if (item?.source === "moodle" && home?.visible) void home.renderRecent();
   },
   onUpdate: (stats) => {
     queueView.update(stats);
@@ -7718,7 +7718,8 @@ const moodle = moodleBrowser({
   ai: sharedAI(),
   status,
   onCards: () => home?.applyFilters(),
-  open: async (file) => openChosen(file),
+  open: (file, { entry }) => openFromLibrary(file, entry),
+  onKept: () => { if (home?.visible) void home.renderRecent(); },
 });
 var home = homeScreen({
   library,

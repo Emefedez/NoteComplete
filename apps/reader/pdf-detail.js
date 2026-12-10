@@ -1,4 +1,4 @@
-import { backgroundPlacement, rasterTarget } from "./pdf-background.js";
+import { backgroundPlacement, DETAIL_MAX_SIDE, rasterTarget } from "./pdf-background.js";
 
 export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
   const DETAIL_PAUSE_MS = 120, DETAIL_MARGIN = 0.15;
@@ -83,7 +83,12 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const have = pageDetail(p)?.detail;
     if (have?.key === key && have.box[0] <= seen[0] + 1e-3 && have.box[1] <= seen[1] + 1e-3 && have.box[2] >= seen[2] - 1e-3 && have.box[3] >= seen[3] - 1e-3) return;
     const kind = render.dataset.paper && !(p.inkItems > INK_HEAVY) ? "canvas" : "url";
-    const tile = await app.backgrounds.region(background, pdf.width, detailBox(pdf, view, DETAIL_MARGIN), app.displayQuality, kind, () => p.render === render && render.isConnected && p.near);
+    const full = rasterTarget(place, pdf.width, undefined, app.displayQuality);
+    // At moderate zoom, a small full-page tile stays sharp through subsequent pans.
+    const box = !full.capped && Math.max(full.width, full.height) <= DETAIL_MAX_SIDE && full.width * full.height <= 6_000_000
+      ? [0, 0, 1, 1]
+      : detailBox(pdf, view, DETAIL_MARGIN);
+    const tile = await app.backgrounds.region(background, pdf.width, box, app.displayQuality, kind, () => p.render === render && render.isConnected && p.near);
     if (p.render !== render || !render.isConnected || p.el.clientWidth !== width || !app.zoomDetail) {
       if (typeof tile.raster === "string") URL.revokeObjectURL(tile.raster);
       else if (tile.raster?.localName === "canvas") { tile.raster.width = 0; tile.raster.height = 0; }

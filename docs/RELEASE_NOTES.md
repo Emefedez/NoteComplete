@@ -1,3 +1,8 @@
+## What's new in 2.1.63
+
+- Zoomed PDFs reuse a full-page detail image while panning when the page fits the raster budget.
+- Files opened from Moovi appear in Recent and can be reopened even when the desktop download folder rejects the original write.
+
 ## What's new in 2.1.62
 
 - PDF pages render at a consistent resolution while scrolling. Smaller page images stay cached for return visits, and preloading shares page requests with the visible reader.

@@ -162,6 +162,9 @@ export class Library {
     }
     return (this.folder = storeFolder(this.store));
   }
+  entryLocation(entry) {
+    return entry?.storage === 'browser' ? storeFolder(this.store) : this.location();
+  }
   get canChoose() { return !!(this.bridge || this.picker); }
   async choose() {
     if (this.bridge) {
@@ -248,7 +251,7 @@ export class Library {
     await this.store.set('entries', entry.key, entry);
     return entry;
   }
-  async rememberImported(file, { origin = 'Imported', folder = '' } = {}) {
+  async rememberImported(file, { origin = 'Imported', folder = '', fallbackToBrowser = false } = {}) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let digest = '';
     if (this.md5) {
@@ -263,11 +266,21 @@ export class Library {
     let key = 'imported:' + digest;
     let previous = await this.store.get('entries', key);
     for (let n = 2; previous?.edited && n < 100; n++) previous = await this.store.get('entries', (key = `imported:${digest}:${n}`));
-    const loc = await this.location();
     const entries = await this.store.values('entries');
-    const filename = previous?.filename || await freeName(safeName(file.name),
-      async name => entries.some(e => e.filename === name && e.key !== key) || !!(await loc.read(name).catch(() => null)));
-    await loc.write(filename, file);
+    const write = async (loc, name) => {
+      const filename = name || await freeName(safeName(file.name),
+        async next => entries.some(e => e.filename === next && e.key !== key) || !!(await loc.read(next).catch(() => null)));
+      await loc.write(filename, file);
+      return filename;
+    };
+    let filename, storage = previous?.storage;
+    try {
+      filename = await write(await this.entryLocation(previous), previous?.filename);
+    } catch (error) {
+      if (!fallbackToBrowser || storage === 'browser') throw error;
+      filename = await write(storeFolder(this.store));
+      storage = 'browser';
+    }
     const entry = {
       key,
       source: 'imported',
@@ -277,6 +290,7 @@ export class Library {
       mimeType: file.type || previous?.mimeType || '',
       size: String(bytes.byteLength),
       filename,
+      ...(storage ? { storage } : {}),
       openedAt: this.now(),
       ...(previous?.title ? { title: previous.title } : {}),
     };
@@ -286,7 +300,7 @@ export class Library {
   async keepSaved(name, blob, { key = '', origin = 'This device' } = {}) {
     const previous = key ? await this.store.get('entries', key) : null;
     const entryKey = previous?.key || key || `imported:saved-${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const loc = await this.location();
+    const loc = await this.entryLocation(previous);
     const entries = await this.store.values('entries');
     const ext = (n) => (/\.[^.]+$/.exec(String(n || ''))?.[0] || '').toLowerCase();
     const sameName = previous?.filename && ext(previous.filename) === ext(name);
@@ -348,7 +362,7 @@ export class Library {
   }
   async forget(key, { deleteFile = false } = {}) {
     const entry = await this.store.get('entries', key);
-    if (deleteFile && entry?.filename && entry.source !== 'local') await (await this.location()).remove?.(entry.filename);
+    if (deleteFile && entry?.filename && entry.source !== 'local') await (await this.entryLocation(entry)).remove?.(entry.filename);
     await this.store.delete('entries', key);
     await this.store.delete('covers', key);
     if (entry?.source === 'drive') await this.store.delete('covers', this.coverKey({ id: entry.driveId, modifiedTime: entry.modifiedTime }));
@@ -391,7 +405,7 @@ export class Library {
     if (!entry) return '';
     if (entry.source === 'local') return entry.path || '';
     if (!entry.filename) return '';
-    const folder = await this.location();
+    const folder = await this.entryLocation(entry);
     if (folder.kind !== 'folder') return '';
     const sep = folder.label.includes('\\') && !folder.label.includes('/') ? '\\' : '/';
     return `${folder.label.replace(/[\\/]+$/, '')}${sep}${entry.filename}`;
@@ -403,7 +417,7 @@ export class Library {
       const bytes = await this.bridge?.readRecent(entry.path);
       return bytes ? new File([bytes], entry.name) : null;
     }
-    const blob = await (await this.location()).read(entry.filename);
+    const blob = await (await this.entryLocation(entry)).read(entry.filename);
     return blob ? new File([blob], entry.name, { type: entry.mimeType || '' }) : null;
   }
   coverKey(file) { return `${this.key(file)}@${file.modifiedTime || ''}`; }

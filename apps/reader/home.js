@@ -463,7 +463,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
   const canShowInFolder = (entry) => Boolean(
     globalThis.notecompleteFiles?.showInFolder
     && entry
-    && (entry.source === 'local' ? entry.path : entry.source !== 'web' && entry.source !== 'archive' && entry.filename)
+    && (entry.source === 'local' ? entry.path : entry.source !== 'web' && entry.source !== 'archive' && entry.storage !== 'browser' && entry.filename)
   );
   const canRemoveFile = (entry) => Boolean(
     entry && (

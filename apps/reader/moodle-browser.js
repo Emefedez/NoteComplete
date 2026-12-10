@@ -27,6 +27,7 @@ export function moodleBrowser({
   ai = null,
   status = () => {},
   onCards = () => {},
+  onKept = () => {},
   store = globalThis.localStorage,
 } = {}) {
   const $ = (id) => document.getElementById(id);
@@ -215,8 +216,17 @@ export function moodleBrowser({
       const bytes = res.bytes instanceof Uint8Array ? res.bytes : new Uint8Array(res.bytes);
       const file = new File([bytes], res.name || item.name || 'moodle-file', { type: res.mimeType || 'application/octet-stream' });
       let entry = null;
+      let keepError = null;
       if (library?.rememberImported) {
-        entry = await library.rememberImported(file, { origin: `Moodle · ${currentCourse?.fullname || session?.label || 'Moodle'}` }).catch(() => null);
+        try {
+          entry = await library.rememberImported(file, {
+            origin: `Moodle · ${currentCourse?.fullname || session?.label || 'Moodle'}`,
+            fallbackToBrowser: true,
+          });
+          onKept();
+        } catch (error) {
+          keepError = error;
+        }
       }
       msg('');
       if (newTab && entry && library?.pathOf && window.notecompleteTabs?.open) {
@@ -228,6 +238,7 @@ export function moodleBrowser({
         }
       }
       await open?.(file, { ...item, name: file.name, entry });
+      if (keepError) status(`Could not keep ${file.name} in Recent: ${keepError.message}`, true);
     } catch (e) {
       msg(e?.message || String(e));
     } finally {

@@ -194,6 +194,27 @@ test('imported files (WhatsApp, file picker, QR share) appear in Recent, reopen 
   await library.forget(dbxEntry.key, { deleteFile: true });
 });
 
+test('a Moodle import can be reopened when the desktop download folder rejects its file', async () => {
+  const store = memoryStore();
+  const bridge = {
+    folder: async () => '/home/me/Notes',
+    read: async () => null,
+    write: async () => { throw Error('Invalid file name.'); },
+  };
+  const library = new Library({ store, bridge });
+  const file = new File(['course materials'], 'Course materials.zip');
+  const entry = await library.rememberImported(file, { origin: 'Moodle · Operating Systems', fallbackToBrowser: true });
+
+  const reopened = new Library({ store, bridge });
+  assert.deepEqual(await reopened.recent(), [entry]);
+  assert.equal(await reopened.pathOf(entry), '');
+  assert.equal(await (await reopened.open(entry)).text(), 'course materials');
+  const saved = await reopened.keepSaved(entry.name, new Blob(['edited']), { key: entry.key });
+  assert.equal(await (await reopened.open(saved)).text(), 'edited');
+  await reopened.forget(entry.key, { deleteFile: true });
+  assert.equal(await reopened.open(saved), null);
+});
+
 test('rememberImported never overwrites an existing file already present in the library folder on disk', async () => {
   const dir = fakeDirectory();
   const handle = await dir.getFileHandle('Examen SO.nfedit', { create: true });
