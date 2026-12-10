@@ -26,6 +26,10 @@ export const presets = {
 export const presetZoomDetail = (name) => presets[name]?.zoomDetail ?? true;
 export const presetRasterOnZoom = (name) => presets[name]?.rasterOnZoom ?? false;
 export const presetFastLiveInk = (name) => presets[name]?.fastLiveInk ?? true;
+export const MAX_PDF_RASTERS = 24;
+export const normalizeRasterCachePages = (value) => Number.isFinite(value)
+  ? Math.max(1, Math.min(MAX_PDF_RASTERS, Math.round(value)))
+  : MAX_PDF_RASTERS;
 export function normalizeQuality(value = {}) {
   const limits = {
     scale: [1, 4],
@@ -35,20 +39,22 @@ export function normalizeQuality(value = {}) {
     preloadPages: [0, 20],
     keptPages: [0, 12],
   };
-  return Object.fromEntries(Object.entries(limits).map(([key, [min, max]]) => {
+  const quality = Object.fromEntries(Object.entries(limits).map(([key, [min, max]]) => {
     const n = value?.[key];
     const clamped = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : presets.balanced[key];
     return [key, key === "preloadPages" || key === "keptPages" ? Math.round(clamped) : clamped];
   }));
+  return { ...quality, rasterCachePages: normalizeRasterCachePages(value?.rasterCachePages) };
 }
 export function presetOf(value) {
-  const v = JSON.stringify(normalizeQuality(value));
+  const { rasterCachePages, ...quality } = normalizeQuality(value);
+  const v = JSON.stringify(quality);
   return Object.keys(presets).find(name => JSON.stringify(presets[name]) === v) || null;
 }
 const storageKey = "notecomplete-quality-v1";
 export function loadQuality() {
   try { return normalizeQuality(JSON.parse(localStorage.getItem(storageKey))); }
-  catch { return { ...presets.balanced }; }
+  catch { return normalizeQuality(); }
 }
 const detailKey = "notecomplete-zoom-detail-v1";
 const rasterKey = "notecomplete-pdf-raster-zoom-v1";
@@ -94,6 +100,7 @@ export function qualitySettings(onApply) {
     if (key === "megapixels") return `${n} MP`;
     if (key === "preloadPages") return n === 0 ? "0 (visible only)" : `${n} ${n === 1 ? "page" : "pages"}`;
     if (key === "keptPages") return n === 0 ? "Off" : `${n} ${n === 1 ? "page" : "pages"}`;
+    if (key === "rasterCachePages") return String(n);
     return `${n}%`;
   }
   function fill(value) {
@@ -108,7 +115,8 @@ export function qualitySettings(onApply) {
       const out = dialog.querySelector(`[data-value="${key}"]`);
       if (out) out.textContent = formatValue(key, n);
     }
-    for (const button of dialog.querySelectorAll("[data-preset]")) button.setAttribute("aria-pressed", String(JSON.stringify(value) === JSON.stringify(presets[button.dataset.preset])));
+    const preset = presetOf(value);
+    for (const button of dialog.querySelectorAll("[data-preset]")) button.setAttribute("aria-pressed", String(preset === button.dataset.preset));
     dialog.querySelector(".quality-sample").style.filter = `contrast(${value.contrast}%) brightness(${value.brightness}%)`;
   }
   document.getElementById("qualityOpen").onclick = () => {
@@ -125,7 +133,7 @@ export function qualitySettings(onApply) {
   const resetBtn = dialog.querySelector("[data-reset]");
   if (resetBtn) {
     resetBtn.onclick = () => {
-      fill(presets.balanced);
+      fill(normalizeQuality(presets.balanced));
       form.elements.zoomDetail.checked = presetZoomDetail("balanced");
       if (form.elements.rasterOnZoom) form.elements.rasterOnZoom.checked = presetRasterOnZoom("balanced");
       const fastInk = fastInkEl();
@@ -180,6 +188,6 @@ export function qualitySettings(onApply) {
   return {
     get: () => ({ quality: { ...current }, detail, rasterOnZoom, fastLiveInk, multiCorePdf }),
     set: (next, nextDetail = detail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk, nextMultiCore = multiCorePdf) =>
-      save(normalizeQuality(next), nextDetail === true, nextRaster, nextFastInk, nextMultiCore),
+      save(normalizeQuality({ rasterCachePages: current.rasterCachePages, ...next }), nextDetail === true, nextRaster, nextFastInk, nextMultiCore),
   };
 }

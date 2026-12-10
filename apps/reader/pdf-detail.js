@@ -79,17 +79,20 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const pdf = { left: r.left + place.x * kx, top: r.top + place.y * ky, width: place.width * kx, height: place.height * ky };
     const seen = detailBox(pdf, view, 0);
     if (seen[2] <= seen[0] || seen[3] <= seen[1]) return dropDetail(p);
-    const key = JSON.stringify([background, width, app.displayQuality, globalThis.devicePixelRatio || 1]);
-    const have = pageDetail(p)?.detail;
-    if (have?.key === key && have.box[0] <= seen[0] + 1e-3 && have.box[1] <= seen[1] + 1e-3 && have.box[2] >= seen[2] - 1e-3 && have.box[3] >= seen[3] - 1e-3) return;
+    const key = JSON.stringify([background, width, app.displayQuality?.scale, app.displayQuality?.megapixels, globalThis.devicePixelRatio || 1]);
+    const detail = pageDetail(p)?.detail;
+    const have = detail?.key === key ? detail.box : null;
+    const needsHorizontalDetail = have && (have[0] > seen[0] + 1e-3 || have[2] < seen[2] - 1e-3);
+    if (have && !needsHorizontalDetail && have[1] <= seen[1] + 1e-3 && have[3] >= seen[3] - 1e-3) return;
     const kind = render.dataset.paper && !(p.inkItems > INK_HEAVY) ? "canvas" : "url";
-    const full = rasterTarget(place, pdf.width, undefined, app.displayQuality);
-    // At moderate zoom, a small full-page tile stays sharp through subsequent pans.
-    const box = !full.capped && Math.max(full.width, full.height) <= DETAIL_MAX_SIDE && full.width * full.height <= 6_000_000
+    // Sharpen the visible region on zoom. Expand only if a later sideways pan needs more detail.
+    const full = needsHorizontalDetail && rasterTarget(place, pdf.width, undefined, app.displayQuality);
+    const box = full && !full.capped && Math.max(full.width, full.height) <= DETAIL_MAX_SIDE && full.width * full.height <= 6_000_000
       ? [0, 0, 1, 1]
       : detailBox(pdf, view, DETAIL_MARGIN);
-    const tile = await app.backgrounds.region(background, pdf.width, box, app.displayQuality, kind, () => p.render === render && render.isConnected && p.near);
-    if (p.render !== render || !render.isConnected || p.el.clientWidth !== width || !app.zoomDetail) {
+    const stillCurrent = () => p.render === render && render.isConnected && p.el.clientWidth === width && app.zoomDetail;
+    const tile = await app.backgrounds.region(background, pdf.width, box, app.displayQuality, kind, () => stillCurrent() && p.near);
+    if (!stillCurrent()) {
       if (typeof tile.raster === "string") URL.revokeObjectURL(tile.raster);
       else if (tile.raster?.localName === "canvas") { tile.raster.width = 0; tile.raster.height = 0; }
       return;

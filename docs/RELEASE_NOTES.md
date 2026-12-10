@@ -1,3 +1,9 @@
+## What's new in 2.1.64
+
+- PDF zoom sharpens the visible region first. A sideways pan can expand it to a reusable full-page image when it fits the raster budget.
+- The PDF raster cache keeps nearby pages ahead of distant ones under the same memory budget for every document.
+- Display quality includes a separate limit for how many PDF page images the reader keeps.
+
 ## What's new in 2.1.63
 
 - Zoomed PDFs reuse a full-page detail image while panning when the page fits the raster budget.

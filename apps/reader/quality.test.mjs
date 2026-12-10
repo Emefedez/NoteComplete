@@ -4,15 +4,19 @@ import { normalizeQuality, presets, presetOf, presetRasterOnZoom, zoomDetailFrom
 import { rasterTarget } from './pdf-background.js';
 
 test('quality preferences reject invalid storage and bound memory controls', () => {
-  assert.deepEqual(normalizeQuality(null), presets.balanced);
-  assert.deepEqual(normalizeQuality({ scale: NaN, megapixels: '24' }), presets.balanced);
-  assert.deepEqual(normalizeQuality({ scale: 99, megapixels: 999, contrast: 0, brightness: -1, preloadPages: 99, keptPages: 99 }), { scale: 4, megapixels: 48, contrast: 75, brightness: 75, preloadPages: 20, keptPages: 12 });
+  const balanced = { ...presets.balanced, rasterCachePages: 24 };
+  assert.deepEqual(normalizeQuality(null), balanced);
+  assert.deepEqual(normalizeQuality({ scale: NaN, megapixels: '24' }), balanced);
+  assert.deepEqual(normalizeQuality({ scale: 99, megapixels: 999, contrast: 0, brightness: -1, preloadPages: 99, keptPages: 99, rasterCachePages: 99 }), { scale: 4, megapixels: 48, contrast: 75, brightness: 75, preloadPages: 20, keptPages: 12, rasterCachePages: 24 });
+  assert.equal(normalizeQuality({ rasterCachePages: 0 }).rasterCachePages, 1);
+  assert.equal(normalizeQuality({ rasterCachePages: 6.7 }).rasterCachePages, 7);
   assert.equal(normalizeQuality({}).keptPages, 0, 'recent pages kept ready: off unless chosen');
   assert.equal(normalizeQuality({ keptPages: 6 }).keptPages, 6);
   assert.equal(normalizeQuality({ keptPages: -1 }).keptPages, 0);
   assert.equal(normalizeQuality({ preloadPages: -5 }).preloadPages, 0);
   assert.equal(normalizeQuality({ preloadPages: 3.7 }).preloadPages, 4);
   assert.equal(presetOf(presets.ultra), 'ultra');
+  assert.equal(presetOf({ ...presets.sharp, rasterCachePages: 3 }), 'sharp');
   assert.equal(presetRasterOnZoom('ultra'), true);
   assert.equal(presetRasterOnZoom('sharp'), false);
 });

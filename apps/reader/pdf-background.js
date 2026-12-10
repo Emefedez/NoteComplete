@@ -1,4 +1,4 @@
-import { normalizeQuality } from "./quality.js";
+import { MAX_PDF_RASTERS, normalizeQuality, normalizeRasterCachePages } from "./quality.js";
 import { lagLog } from "./lag-log.js";
 let pdfjs;
 export async function openPdf(data) {
@@ -256,7 +256,7 @@ export function backgroundPlacement(background, size) {
   return { x, y, width, height, share: width / size[0] };
 }
 
-export const RASTERS_KEPT = 3;
+export const RASTERS_KEPT = MAX_PDF_RASTERS;
 const RASTER_CACHE_BYTES = 96 * 1024 * 1024;
 
 export const CANVAS_MAX_SIDE = 4096;
@@ -435,14 +435,15 @@ export async function pngOf(canvas) {
 }
 
 export class PdfBackgrounds {
-  constructor(read, { maxKept = RASTERS_KEPT, multiCore = true } = {}) {
+  constructor(read, { maxKept = RASTERS_KEPT, multiCore = true, activePage = () => null } = {}) {
     this.read = read;
     this.documents = new Map();
     this.images = new Map();
     this.rasters = new Map();
     this.drawing = new Map();
     this.wants = new Map();
-    this.maxKept = Math.max(RASTERS_KEPT, Number(maxKept) || RASTERS_KEPT);
+    this.maxKept = normalizeRasterCachePages(maxKept);
+    this.activePage = activePage;
     this.rendersSinceCleanup = 0;
     this.cleanupTimer = 0;
     this.prefetched = new Map();
@@ -667,7 +668,7 @@ export class PdfBackgrounds {
       if (item.box) {
         item.resolve({ raster: shown, box: res.box });
       } else {
-        this.keepRaster(item.key, shown, res);
+        this.keepRaster(item.key, shown, res, item.pageIndex);
         item.resolve(shown);
       }
     } catch (err) {
@@ -741,21 +742,30 @@ export class PdfBackgrounds {
     work.catch(() => { this.prefetched.delete(pkey); });
     this.prefetched.set(pkey, work);
   }
-  setMaxKept(limit) {
-    this.maxKept = Math.max(RASTERS_KEPT, Math.min(48, Math.round(Number(limit) || RASTERS_KEPT)));
-    this.trimRasters();
-  }
-  keepRaster(key, raster, { width, height }) {
+  keepRaster(key, raster, { width, height }, pageIndex) {
     // Use decoded RGBA size for both canvases and PNGs shown as images.
-    this.rasters.set(key, { raster, bytes: width * height * 4 });
+    this.rasters.set(key, { raster, bytes: width * height * 4, pageIndex });
+    this.trimRasters(key);
+  }
+  setMaxKept(limit) {
+    const maxKept = normalizeRasterCachePages(limit);
+    if (this.maxKept === maxKept) return;
+    this.maxKept = maxKept;
     this.trimRasters();
   }
-  trimRasters() {
+  trimRasters(incoming) {
+    const active = this.activePage();
     let bytes = 0;
     for (const entry of this.rasters.values()) bytes += entry.bytes;
     while (this.rasters.size > this.maxKept || (this.rasters.size > 1 && bytes > RASTER_CACHE_BYTES)) {
-      const [oldest, old] = this.rasters.entries().next().value;
-      this.rasters.delete(oldest);
+      let victim, farthest = -1;
+      for (const [key, entry] of this.rasters) {
+        if (key === incoming) continue; // A caller is about to attach this raster.
+        const distance = Number.isInteger(active) && Number.isInteger(entry.pageIndex) ? Math.abs(entry.pageIndex - active) : 0;
+        if (distance > farthest) { victim = key; farthest = distance; }
+      }
+      const old = this.rasters.get(victim);
+      this.rasters.delete(victim);
       bytes -= old.bytes;
       this.release(old.raster);
     }
@@ -764,7 +774,7 @@ export class PdfBackgrounds {
     const rasterSettings = settings ? { scale: settings.scale, megapixels: settings.megapixels } : settings;
     return JSON.stringify([background, size, Math.ceil(displayWidth), rasterSettings, globalThis.devicePixelRatio || 1, kind]);
   }
-  peekRaster(background, size, displayWidth = size?.[0], settings, kind = "canvas") {
+  peekRaster(background, size, displayWidth = size?.[0], settings, kind = "canvas", pageIndex) {
     if (size === undefined && background && typeof background === "object") {
       let fallback = null;
       for (const [k, { raster }] of [...this.rasters.entries()].reverse()) {
@@ -781,14 +791,15 @@ export class PdfBackgrounds {
     const key = typeof background === "string" ? background : this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.rasters.get(key);
     if (kept) {
+      if (Number.isInteger(pageIndex)) kept.pageIndex = pageIndex;
       this.rasters.delete(key);
       this.rasters.set(key, kept);
     }
     return kept?.raster ?? null;
   }
-  async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null) {
+  async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null, pageIndex) {
     const key = this.rasterKey(background, size, displayWidth, settings, kind);
-    const kept = this.peekRaster(key);
+    const kept = this.peekRaster(background, size, displayWidth, settings, kind, pageIndex);
     if (kept) return kept;
     const wants = this.wants.get(key) || [];
     wants.push(wanted || (() => true));
@@ -829,12 +840,12 @@ export class PdfBackgrounds {
           this.release(shown);
           throw Error("Document closed");
         }
-        this.keepRaster(key, shown, target);
+        this.keepRaster(key, shown, target, pageIndex);
         return shown;
       }, isWanted);
     };
     const job = this._usePool(kind)
-      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, isWanted, fallback: runMainThread })
+      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, pageIndex, isWanted, fallback: runMainThread })
       : runMainThread();
     this.drawing.set(key, job);
     try { return await job; } finally { this.drawing.delete(key); this.wants.delete(key); }

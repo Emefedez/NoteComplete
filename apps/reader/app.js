@@ -332,7 +332,6 @@ function preloadCacheSize() {
   const count = Math.max(0, Math.min(20, Math.round(Number(displayQuality?.preloadPages ?? 2))));
   return Math.max(3, Math.min(24, count + 1));
 }
-const pdfRasterCacheSize = () => Math.max(6, preloadCacheSize());
 const KEEP_EXTRA_PX = 300;
 function keepMargin() {
   return `${preloadMarginPx() + KEEP_EXTRA_PX}px 0px`;
@@ -544,10 +543,10 @@ const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, r
   fastLiveInk = fastInk !== false;
   multiCorePdf = multiCore !== false;
   backgrounds?.setMultiCore?.(multiCorePdf);
+  backgrounds?.setMaxKept(value.rasterCachePages);
   if (value.contrast === 100 && value.brightness === 100) document.documentElement.style.removeProperty("--page-filter");
   else document.documentElement.style.setProperty("--page-filter", `contrast(${value.contrast}%) brightness(${value.brightness}%)`);
   if (preloadChanged) {
-    backgrounds?.setMaxKept(pdfRasterCacheSize());
     viewCache.setMaxEntries(preloadCacheSize() * 2);
     trimParsed();
     attachPageObserver();
@@ -1112,7 +1111,7 @@ async function load(file, preparedDocument = null) {
     backgrounds = new PdfBackgrounds((resource) => {
       if (token !== epoch) throw Error("Document closed");
       return call("pdf", { resource });
-    }, { maxKept: pdfRasterCacheSize(), multiCore: multiCorePdf });
+    }, { activePage: () => page, maxKept: displayQuality?.rasterCachePages, multiCore: multiCorePdf });
     $("title").textContent = result.title || "Untitled note";
     document.title = `${$("title").textContent} — NoteComplete`;
     tabBar.update({ title: $("title").textContent, dirty: dirty && changed }); sendInbox?.publish();
@@ -2024,7 +2023,7 @@ async function renderPage(p, provided) {
       ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
     let kept = sameBg && pdfKey === p.pdfKey ? previous : null;
     const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
-    const cached = place ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind) : null;
+    const cached = place ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind, p.index) : null;
     let earlyRaster = null;
     const stillNearNow = () => {
       if (note !== epoch || token !== p.token || version !== revision) return false;
@@ -2040,6 +2039,7 @@ async function renderPage(p, provided) {
         displayQuality,
         kind,
         stillNearNow,
+        p.index,
       );
       earlyRaster.catch(() => {});
     }
@@ -2195,6 +2195,7 @@ async function renderPage(p, provided) {
         displayQuality,
         kind,
         () => note === epoch && token === p.token && version === revision && (p.near || Math.abs(p.index - page) <= 1),
+        p.index,
       ));
       if (note !== epoch || token !== p.token || version !== revision) return;
       let nextEl;

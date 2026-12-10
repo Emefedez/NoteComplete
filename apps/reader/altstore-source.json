@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.63",
+          "version": "2.1.64",
           "date": "2026-12-10",
-          "localizedDescription": "NoteComplete v2.1.63 keeps zoomed PDF pages sharp while panning and makes opened Moovi files available in Recent.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.63/NoteComplete-iPad-v2.1.63.ipa",
+          "localizedDescription": "NoteComplete v2.1.64 sharpens the visible PDF area first when zooming and keeps nearby pages in the raster cache.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.64/NoteComplete-iPad-v2.1.64.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

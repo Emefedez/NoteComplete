@@ -186,8 +186,8 @@ test("page rasters: one render per page and size, the last few kept, URLs revoke
   }
 });
 
-test("the PDF raster cache keeps six fit-width pages and evicts by decoded pixel cost", () => {
-  const backgrounds = new PdfBackgrounds(async () => new Uint8Array(), { maxKept: 6 });
+test("the PDF raster cache evicts by decoded pixel cost", () => {
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
   const released = [];
   backgrounds.release = (raster) => released.push(raster);
   const fit = { width: 1668, height: 2360 };
@@ -201,6 +201,24 @@ test("the PDF raster cache keeps six fit-width pages and evicts by decoded pixel
   assert.deepEqual(released, ["blob:fit-1", "blob:fit-2", "blob:fit-3", "blob:fit-4"]);
   assert.equal(backgrounds.peekRaster("0"), "blob:fit-0");
   assert.equal(backgrounds.peekRaster("large"), "blob:large");
+});
+
+test("the PDF raster cache favors pages near the active page over recent distant pages", () => {
+  let active = 5;
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array(), { maxKept: 3, activePage: () => active });
+  const released = [];
+  backgrounds.release = (raster) => released.push(raster);
+  const keep = (page) => backgrounds.keepRaster(String(page), `blob:page-${page}`, { width: 100, height: 100 }, page);
+
+  for (const page of [5, 4, 0, 6]) keep(page);
+  assert.deepEqual(released, ["blob:page-0"]);
+  active = 0;
+  keep(1);
+  assert.deepEqual(released, ["blob:page-0", "blob:page-6"]);
+  assert.equal(backgrounds.peekRaster("4"), "blob:page-4");
+  backgrounds.setMaxKept(1);
+  assert.deepEqual(released, ["blob:page-0", "blob:page-6", "blob:page-5", "blob:page-4"]);
+  assert.equal(backgrounds.peekRaster("1"), "blob:page-1");
 });
 
 test("a failed PDF resource open allows the next request to retry", async () => {
@@ -244,7 +262,7 @@ test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cle
       cleanup() { cleanups++; },
       loadingTask: { destroy() { destroyed++; return Promise.resolve(); } },
     });
-    const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
+    const backgrounds = new PdfBackgrounds(async () => new Uint8Array(), { maxKept: 3 });
     backgrounds.document = async (id) => {
       if (!backgrounds.documents.has(id)) {
         docOpens++;
