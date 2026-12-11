@@ -19,25 +19,26 @@ async function readIncoming(uri, bundled) {
  try{return await FileSystem.readAsStringAsync(`${FileSystem.cacheDirectory}incoming/${token}`,{encoding:FileSystem.EncodingType.Base64});}
  finally{files.release(token);}
 }
-const appInfo = `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile, canMicPermission: true, canBluetooth: true, canBridge: true, canDriveWrite: true, canNativePencil: Platform.OS === 'ios', canIdleDisplayLink: Platform.OS === 'ios' && !!files?.setReaderIdle })};document.documentElement.classList.add('nc-native-app');true;`;
+const appInfo = bundledReader => `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, bundledReader, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile, canMicPermission: true, canBluetooth: true, canBridge: true, canDriveWrite: true, canNativePencil: Platform.OS === 'ios', canIdleDisplayLink: Platform.OS === 'ios' && !!files?.setReaderIdle })};document.documentElement?.classList.add('nc-native-app');true;`;
 export default function App() {
  const web = useRef(null), sharing = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
+ const [reloading, setReloading] = useState(false);
  const [notice, setNotice] = useState('');
  const [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
  const dark = useColorScheme() === 'dark';
  const background = dark ? '#1c2839' : '#f1f5f9', ink = dark ? '#e8eef8' : '#202d40';
  const bundled = (Platform.OS === 'android' || Platform.OS === 'ios') && Constants.appOwnership !== 'expo' && !process.env.EXPO_PUBLIC_READER_URL;
- const [localUri, setLocalUri] = useState('');
+ const [localReader, setLocalReader] = useState(null);
  useEffect(() => {
   if (!bundled) return;
   let active = true;
   const mod = requireNativeModule('ReaderServer');
   mod.start().then(value => {
-    if (active) setLocalUri(value);
+    if (active) setLocalReader({uri:value, attempt});
     if (typeof mod.checkOtaUpdate === 'function') {
       mod.checkOtaUpdate().then(res => {
         if (active && res?.updated) {
-          setNotice(`NoteComplete updated (${res.downloaded || 1} files). Restart or tap Reload to apply.`);
+          setNotice(`NoteComplete update ready. Tap Reload to apply.`);
         }
       }).catch(() => {});
     }
@@ -45,7 +46,7 @@ export default function App() {
   return () => { active = false; };
  }, [bundled, attempt]);
  let uri, configError;
- try { uri = bundled ? localUri : readerURL(process.env.EXPO_PUBLIC_READER_URL, Constants.expoConfig?.hostUri, Constants.expoConfig?.extra?.readerPort); }
+ try { uri = bundled ? localReader?.uri : readerURL(process.env.EXPO_PUBLIC_READER_URL, Constants.expoConfig?.hostUri, Constants.expoConfig?.extra?.readerPort); }
  catch (e) { configError = e.message; }
  if(!incoming.current)incoming.current=new IncomingFiles({read:uri=>readIncoming(uri,bundled),release:file=>{if(file.data?.token)files?.release?.(file.data.token);},post:message=>web.current?.postMessage(JSON.stringify(message)),error:e=>setNotice('Could not open that file: '+e.message),describe:files?.describe?uri=>files.describe(uri):null});
  useEffect(()=>{const subscription=Linking.addEventListener('url',event=>incoming.current.open(event.url));Linking.getInitialURL().then(url=>incoming.current.open(url)).catch(e=>setError(e.message));
@@ -66,6 +67,12 @@ export default function App() {
   try {
    if(!allowsNavigation(event.nativeEvent.url,uri)||event.nativeEvent.url==='about:blank')return;
    const message=JSON.parse(event.nativeEvent.data);
+   if (message.type === 'notecomplete-reader-reload' && bundled && reloading) {
+    setReloading(false);
+    if (message.error) setNotice(message.error + ' Tap Reload to try again.');
+    else { setNotice(''); setAttempt(a=>a+1); }
+    return;
+   }
    if(message.type==='notecomplete-reader-idle' && typeof message.idle==='boolean'){
     await files?.setReaderIdle?.(message.idle);
     return;
@@ -196,15 +203,30 @@ export default function App() {
    } finally { sharing.current = false; }
   } catch (e) { if (request) reply({id:request.id,error:e.message}); }
  }
+ function reloadReader() {
+  setReloading(true);
+  web.current?.injectJavaScript(`
+   (async () => {
+    try {
+     await window.notecompleteTabHost.saveForReload();
+     const registrations = await navigator.serviceWorker?.getRegistrations() || [];
+     await Promise.all(registrations.map(registration => registration.unregister()));
+     window.ReactNativeWebView.postMessage(JSON.stringify({type:'notecomplete-reader-reload'}));
+    } catch (error) {
+     window.ReactNativeWebView.postMessage(JSON.stringify({type:'notecomplete-reader-reload',error:error.message}));
+    }
+   })();true;
+  `);
+ }
  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView edges={Platform.OS === 'ios' ? [] : ['top', 'bottom', 'left', 'right']} style={[styles.root,{backgroundColor:background}]}>
   <StatusBar hidden={Platform.OS === 'ios'} style={dark ? 'light' : 'dark'}/>
-  {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text>{notice.includes('Reload') ? <Pressable accessibilityRole="button" onPress={()=>{setNotice('');setAttempt(a=>a+1);}} style={{padding:12}}><Text style={{color:'#438ee3',fontWeight:'600'}}>Reload</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Dismiss notice" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
+  {notice ? <View style={styles.notice}><Text style={{color:ink,flex:1}}>{notice}</Text>{notice.includes('Reload') ? <Pressable accessibilityRole="button" disabled={reloading} onPress={reloadReader} style={{padding:12}}><Text style={{color:'#438ee3',fontWeight:'600'}}>Reload</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Dismiss notice" onPress={()=>setNotice('')} style={{padding:12}}><Text style={{color:ink}}>Dismiss</Text></Pressable></View> : null}
   {error || configError ? <View style={styles.message}>
    <Text style={[styles.title,{color:ink}]}>Your notebook is within reach.</Text>
    <Text style={[styles.description,{color:ink}]}>{bundled ? 'The bundled reader could not start. Try opening it again.' : 'Keep your computer and phone on the same Wi-Fi, with the reader running on your computer.'}</Text>
    <Text selectable style={[styles.detail,{color:ink}]}>{error || configError}</Text>
    <Pressable accessibilityRole="button" style={styles.retry} onPress={()=>{setError('');setAttempt(attempt+1);}}><Text style={styles.retryText}>Reconnect</Text></Pressable>
-  </View> : !uri ? <View style={styles.loading}><ActivityIndicator size="large" color="#438ee3"/></View> : <WebView key={attempt} ref={web} source={{uri}} style={{flex:1,backgroundColor:background}}
+  </View> : !uri ? <View style={styles.loading}><ActivityIndicator size="large" color="#438ee3"/></View> : <WebView key={localReader?.attempt ?? attempt} ref={web} source={{uri}} style={{flex:1,backgroundColor:background}}
    originWhitelist={[new URL(uri).origin]} onShouldStartLoadWithRequest={request=>{if(allowsNavigation(request.url,uri))return true;if(/^https?:\/\//.test(request.url))Linking.openURL(request.url).catch(()=>{});return false;}}
    onLoadStart={()=>{incoming.current.setReady(false);driveSession.current.generation++;files?.setReaderIdle?.(false)?.catch(()=>{});}} onMessage={onMessage} onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError(`Could not open the reader (${event.nativeEvent.statusCode}).`)}
    startInLoadingState renderLoading={()=> <View style={[styles.loading,{backgroundColor:background}]}><ActivityIndicator size="large" color="#438ee3"/><Text style={[styles.description,{color:ink}]}>Preparing your workspace…</Text></View>}
@@ -213,7 +235,7 @@ export default function App() {
    scrollEnabled={false} bounces={false} allowsBackForwardNavigationGestures={false} allowsLinkPreview={false}
    hideKeyboardAccessoryView={true} cacheEnabled={true}
    setSupportMultipleWindows={false} javaScriptEnabled domStorageEnabled textZoom={100}
-   injectedJavaScriptBeforeContentLoaded={appInfo}
+   injectedJavaScriptBeforeContentLoaded={appInfo(bundled)}
   />}
  </SafeAreaView></SafeAreaProvider>;
 }

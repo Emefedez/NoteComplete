@@ -12,6 +12,14 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
   function show(result) {
     offer = result;
     delete $('updateGo').dataset.restart;
+    if (result.install === 'reader') {
+      $('updateText').textContent = 'Reader update ready';
+      $('updateChip').title = `Reload NoteComplete to apply the reader update to ${result.version}`;
+      $('updateGo').dataset.restart = '1';
+      buttons('Reload', true, false);
+      $('updateChip').hidden = false;
+      return;
+    }
     const android = result.install === 'apk' && result.downloadState;
     const ready = result.install === 'downloaded' || android === 'ready';
     $('updateText').textContent = ready ? `Version ${result.version} downloaded`

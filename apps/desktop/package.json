@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.1.68",
+  "version": "2.1.69",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -47,6 +47,7 @@
       "terminate-process.js",
       "tabs.js",
       "updater.js",
+      "reader-update.js",
       "branch-build.js",
       "session.js",
       "prefab-folder.js",

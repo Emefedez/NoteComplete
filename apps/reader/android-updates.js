@@ -25,14 +25,21 @@ function queueNative(tag) {
   });
 }
 export function androidUpdates({ app, fetch = globalThis.fetch, storage = globalThis.localStorage, queue = queueNative, open = (url) => location.assign(url) }) {
-  const current = String(app?.version || '').replace(/^v/i, '');
+  const installed = String(app?.version || '').replace(/^v/i, '');
+  const readerVersion = app?.bundledReader
+    ? Promise.resolve().then(() => fetch('./precache.json', { cache: 'no-store' }))
+      .then(response => response.ok ? response.json() : null)
+      .then(manifest => newer(manifest?.version, installed) ? manifest.version : installed)
+      .catch(() => installed)
+    : Promise.resolve(installed);
   const read = () => { try { return { checkOnOpen: true, skipped: [], ...JSON.parse(storage.getItem(KEY) || '{}') }; } catch { return { checkOnOpen: true, skipped: [] }; } };
   const write = (change) => { try { storage.setItem(KEY, JSON.stringify({ ...read(), ...change })); } catch {   } };
   return {
-    async settings() { return { current, checkOnOpen: read().checkOnOpen }; },
+    async settings() { return { current: await readerVersion, checkOnOpen: read().checkOnOpen }; },
     async setCheckOnOpen(on) { write({ checkOnOpen: on === true }); },
     async skip(version) { write({ skipped: [...new Set([...read().skipped, String(version)])] }); },
     async check(manual = false) {
+      const current = await readerVersion;
       if (!manual && !read().checkOnOpen) return { current };
       if (!parseVersion(current)) return { current, error: 'this copy does not say its version' };
       let releases;

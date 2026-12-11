@@ -20,7 +20,8 @@ import { transcriber } from './transcriber.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { tabStore, findDropTarget } from './tabs.js';
-import { updater } from './updater.js';
+import { readerUpdater } from './reader-update.js';
+import { newer, updater } from './updater.js';
 import { branchBuilder } from './branch-build.js';
 import { saveSession, takeSession, sessionOf, readLastDocuments, writeLastDocuments } from './session.js';
 import { prefabFolder, userPrefabPath } from './prefab-folder.js';
@@ -47,7 +48,7 @@ const root = fileURLToPath(new URL('./reader/', import.meta.url));
 const appIcon = path.join(root, 'icon-512.png');
 const windowIcon = process.platform === 'darwin' ? undefined : appIcon;
 if (process.platform === 'win32') app.setAppUserModelId('com.notecomplete.desktop');
-const prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(root, 'prefabs') });
+let prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(root, 'prefabs') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'notecomplete', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true,
 } }]);
@@ -622,6 +623,12 @@ app.on('second-instance', (_event, argv, workingDirectory) => {
 });
 app.whenReady().then(async () => {
   if (!primary) return;
+  const reader = app.isPackaged ? await readerUpdater({
+    bundled: root, storage: path.join(app.getPath('userData'), 'reader-updates'), version: app.getVersion(),
+  }) : null;
+  if (reader?.root && reader.root !== root) {
+    prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(reader.root, 'prefabs') });
+  }
   integrateLinux({ iconPath: appIcon }).catch(() => {   });
   try { const z = Number(JSON.parse(await readFile(uiFile(), 'utf8')).zoom); if (UI_SIZES.includes(z)) uiZoom = z; } catch {   }
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(readerPermissionAllowed(home, permission, details?.requestingUrl || contents?.getURL?.(), details?.mediaTypes || [])));
@@ -657,13 +664,13 @@ app.whenReady().then(async () => {
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('', { status: 405 });
     try {
       const relative = decodeURIComponent(new URL(request.url).pathname).replace(/^\//, '');
-      const user = relative.startsWith('prefabs-user/') ? userPrefabPath(relative, { folder: await prefabs.folder(), shipped: path.join(root, 'prefabs') }) : null;
+      const user = relative.startsWith('prefabs-user/') ? userPrefabPath(relative, { folder: await prefabs.folder(), shipped: path.join(reader?.root || root, 'prefabs') }) : null;
       if (relative.startsWith('prefabs-user/') && !user) return new Response('Not found', { status: 404 });
-      const response = await net.fetch(pathToFileURL(user || assetPath(root, request.url)).href);
+      const response = await net.fetch(pathToFileURL(user || assetPath(reader?.root || root, request.url)).href);
       const headers = new Headers(response.headers);
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
-      headers.set('Cache-Control', !user && app.isPackaged ? 'public, max-age=3600, immutable' : 'no-store');
+      headers.set('Cache-Control', 'no-store');
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     catch { return new Response('Not found', { status: 404 }); }
@@ -1120,7 +1127,19 @@ app.whenReady().then(async () => {
   const updates = updater({ app, stateFile: path.join(app.getPath('userData'), 'updates.json') });
   let opening = null, openedAt = 0, downloaded = null;
   async function checkRelease(manual) {
+    const settings = await updates.settings();
+    if (reader && (manual || settings.checkOnOpen)) {
+      const version = await reader.check().catch(error => {
+        log.write?.(`reader update: ${error.message}`);
+        return null;
+      });
+      if (version) return { current: reader.version, version, install: 'reader' };
+    }
     const result = await updates.check({ manual });
+    if (reader) {
+      result.current = reader.version;
+      if (result.version && !newer(result.version, reader.version)) return { current: reader.version };
+    }
     if (result.install !== 'download' || result.skipped) return result;
     try {
       const file = await updates.install();
@@ -1170,21 +1189,12 @@ app.whenReady().then(async () => {
   ipcMain.handle('branch:log', guarded(async () => { const err = await shell.openPath(branches.logFile); return !err; }));
   app.on('will-quit', () => { branches.cancel(); sendBridge?.stop().catch(() => {}); });
   ipcMain.handle('update:skip', guarded(async (_event, version) => { await updates.skip(String(version)); opening = null; }));
-  ipcMain.handle('update:settings', guarded(() => updates.settings()));
+  ipcMain.handle('update:settings', guarded(async () => ({ ...await updates.settings(), current: reader?.version || app.getVersion() })));
   ipcMain.handle('update:check-on-open', guarded(async (_event, on) => { await updates.setCheckOnOpen(on); opening = null; }));
   ipcMain.handle('update:page', guarded((_event, url) => shell.openExternal(/^https:\/\/github\.com\/Emefedez\/NoteComplete\/releases\/[\w./-]+$/.test(String(url)) ? String(url) : 'https://github.com/Emefedez/NoteComplete/releases')));
   ipcMain.handle('update:restart', guarded(async () => {
     updating = true;
-    const ask = (contents) => Promise.race([
-      contents.executeJavaScript('window.notecompleteSession ? window.notecompleteSession() : null', true),
-      new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
-    ]).catch(() => null);
-    const open = await Promise.all([...windows.values()].map(async (win) => ({
-      tabs: await Promise.all(tabs.list(win.id).map(async (tab) => {
-        const contents = views.get(tab.id)?.webContents;
-        return { active: tab.active, state: contents && !contents.isDestroyed() ? await ask(contents) : null };
-      })),
-    })));
+    const open = await collectSession([...windows.values()], true);
     await saveSession(sessionFile(), open).catch((error) => log.write?.(`session: ${error.message}`));
     updates.restart();
   }));

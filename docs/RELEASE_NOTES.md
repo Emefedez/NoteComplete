@@ -1,3 +1,8 @@
+## What's new in 2.1.69
+
+- Windows, macOS, and Linux can download compatible reader changes and apply them with **Reload** in the update prompt.
+- iOS and Android use the packaged reader update feed and reopen tabs after **Reload**. Changes to the native app still use the platform installer.
+
 ## What's new in 2.1.68
 
 - Dense PDF pages load faster and nearby pages stay ready when revisited. A cached PDF background can appear while its ink is loading.

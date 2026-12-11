@@ -10,6 +10,8 @@ if (!built) await rename(path.join(out, 'index.html'), path.join(out, 'app.html'
 const tabs = (await readFile(path.join(root, 'apps/reader/tabs.html'), 'utf8')).replace('content="./index.html"', 'content="./app.html"');
 await writeFile(path.join(out, 'index.html'), tabs);
 const precache = JSON.parse(await readFile(path.join(out, 'precache.json'), 'utf8'));
+// The native apps use the packaged entry page and the same hashed assets as the website.
+await writeFile(path.join(out, 'reader-update.json'), JSON.stringify(precache) + '\n');
 for (const name of ['index.html', 'app.html']) {
   precache.files[name] = createHash('sha256').update(await readFile(path.join(out, name))).digest('hex').slice(0, 16);
   if (!precache.shell.includes(name)) precache.shell.push(name);

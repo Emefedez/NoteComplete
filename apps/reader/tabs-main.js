@@ -27,5 +27,6 @@ host.install = async () => {
   await event.prompt();
   return (await event.userChoice).outcome;
 };
-host.open();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {   });
+const native = window.notecompleteApp?.bundledReader;
+if (!native || !host.restoreReload()) host.open();
+if (!native && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {   });

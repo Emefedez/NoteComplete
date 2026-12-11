@@ -176,8 +176,19 @@ class ReaderServerModule : Module() {
     OnActivityEntersForeground { installStylusHoverHook() }
     AsyncFunction("start") {
       installStylusHoverHook()
+      val context = requireNotNull(appContext.reactContext)
+      val ota = otaRootDir(context)
+      val pending = File(context.filesDir, "reader-ota-pending")
+      val backup = File(context.filesDir, "reader-ota-backup")
+      if (!ota.exists() && backup.exists()) backup.renameTo(ota)
+      if (isValidOtaDir(pending, currentAppVersion(context))) {
+        backup.deleteRecursively()
+        if (!ota.exists() || ota.renameTo(backup)) {
+          if (pending.renameTo(ota)) backup.deleteRecursively()
+          else backup.renameTo(ota)
+        }
+      }
       if (server == null) {
-        val context = requireNotNull(appContext.reactContext)
         val assets = context.assets
         assets.open("reader/index.html").close()
         incomingDir(context.cacheDir).listFiles()?.forEach { it.delete() }
@@ -281,9 +292,14 @@ class ReaderServerModule : Module() {
   private fun performOtaUpdate(context: android.content.Context): Map<String, Any> {
     val remoteBase = "https://emefedez.github.io/NoteComplete/"
     return try {
-      val manifestBytes = httpGetBytes("${remoteBase}precache.json", 10_000, 15_000)
+      val manifestBytes = httpGetBytes("${remoteBase}reader-update.json", 10_000, 15_000)
         ?: return mapOf("updated" to false, "reason" to "http-error")
       val remoteObj = JSONObject(String(manifestBytes, Charsets.UTF_8))
+      val bundled = context.assets.open("reader/precache.json").bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+      val native = bundled.optJSONObject("native")?.optString("mobile").orEmpty()
+      if (native.isEmpty() || native != remoteObj.optJSONObject("native")?.optString("mobile")) {
+        return mapOf("updated" to false, "reason" to "native-update-required")
+      }
       val remoteFilesObj = remoteObj.optJSONObject("files")
         ?: return mapOf("updated" to false, "reason" to "invalid-manifest")
       val remoteFiles = LinkedHashMap<String, String>()
@@ -292,7 +308,7 @@ class ReaderServerModule : Module() {
         val k = keys.next()
         remoteFiles[k] = remoteFilesObj.optString(k, "")
       }
-      if (remoteFiles.isEmpty()) return mapOf("updated" to false, "reason" to "invalid-manifest")
+      if (!remoteFiles.containsKey("index.html")) return mapOf("updated" to false, "reason" to "invalid-manifest")
 
       val appVer = currentAppVersion(context)
       val otaDir = otaRootDir(context)
@@ -315,7 +331,7 @@ class ReaderServerModule : Module() {
       } catch (_: Exception) { }
 
       val changedCount = remoteFiles.count { (rel, hash) -> localFiles[rel] != hash }
-      if (changedCount == 0) {
+      if (changedCount == 0 && remoteFiles.size == localFiles.size) {
         return mapOf("updated" to false, "upToDate" to true)
       }
 
@@ -325,7 +341,8 @@ class ReaderServerModule : Module() {
 
       var downloaded = 0
       for ((rel, hash) in remoteFiles) {
-        if (rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) continue
+        require(rel.split('/').none { it.isEmpty() || it.startsWith(".") } &&
+          !rel.contains('\\') && rel != "precache.json" && hash.matches(Regex("[a-f0-9]{16}")))
         val dest = File(staging, rel)
         dest.parentFile?.mkdirs()
         val sameHash = localFiles[rel] == hash
@@ -338,7 +355,7 @@ class ReaderServerModule : Module() {
               copied = true
             }
           }
-          if (!copied) {
+          if (!copied && !otaValid) {
             try {
               context.assets.open("reader/$rel").use { inp ->
                 dest.outputStream().use { out -> inp.copyTo(out) }
@@ -348,11 +365,14 @@ class ReaderServerModule : Module() {
           }
         }
         if (!copied) {
-          val encodedPath = rel.split("/").joinToString("/") { seg ->
+          val source = if (rel == "index.html") "app.html" else rel
+          val encodedPath = source.split("/").joinToString("/") { seg ->
             URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
           }
-          val fileBytes = httpGetBytes("$remoteBase$encodedPath", 10_000, 30_000)
+          val fileBytes = httpGetBytes("$remoteBase$encodedPath?v=$hash", 10_000, 30_000)
             ?: throw java.io.IOException("Failed to fetch $rel")
+          val actual = MessageDigest.getInstance("SHA-256").digest(fileBytes).take(8).joinToString("") { "%02x".format(it) }
+          require(actual == hash) { "Reader update checksum mismatch for $rel" }
           dest.writeBytes(fileBytes)
           downloaded++
         }
@@ -362,11 +382,9 @@ class ReaderServerModule : Module() {
       File(staging, ".bundle-version").writeText(appVer, Charsets.UTF_8)
       File(staging, ".ready").writeText("1", Charsets.UTF_8)
 
-      if (otaDir.exists()) otaDir.deleteRecursively()
-      if (!staging.renameTo(otaDir)) {
-        staging.copyRecursively(otaDir, overwrite = true)
-        staging.deleteRecursively()
-      }
+      val pending = File(context.filesDir, "reader-ota-pending")
+      pending.deleteRecursively()
+      check(staging.renameTo(pending)) { "Could not stage reader update" }
       sendEvent("onOtaUpdated", mapOf("downloaded" to downloaded))
       mapOf("updated" to true, "downloaded" to downloaded)
     } catch (e: Exception) {

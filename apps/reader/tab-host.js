@@ -34,7 +34,7 @@ export class TabList {
 
 export function tabHost({ container, reader = './index.html', documentTitle = 'NoteComplete', prewarm = true }) {
   const list = new TabList(), frames = new Map(), listeners = new Map(), closers = new Map();
-  const idleStates = new Map();
+  const idleStates = new Map(), reloadStates = new Map();
   let lastIdle = false;
   function publishIdle() {
     const native = globalThis.ReactNativeWebView;
@@ -111,6 +111,11 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
   function bridge(id) {
     id = Number(id);
     return {
+      takeReloadState: async () => {
+        const state = reloadStates.get(id) ?? null;
+        reloadStates.delete(id);
+        return state;
+      },
       list: async () => list.list().map((t) => ({ ...t, active: t.current, current: t.id === id })),
       open: async () => { open(); },
       activate: async (tab) => { list.activate(Number(tab)); show(); },
@@ -133,5 +138,25 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
       } catch {}
     });
   }
-  return { open, close, bridge, list };
+  async function saveForReload() {
+    const saved = await Promise.all(list.list().map(async tab => {
+      const readerWindow = frames.get(tab.id)?.contentWindow;
+      const state = await readerWindow?.notecompleteSession?.();
+      if (tab.dirty && !state?.slot) throw Error(`Save “${tab.title}” before reloading.`);
+      return { active: tab.current, state };
+    }));
+    localStorage.setItem('notecomplete-native-reload', JSON.stringify(saved));
+  }
+  function restoreReload() {
+    const key = 'notecomplete-native-reload';
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    localStorage.removeItem(key);
+    if (!saved?.length) return false;
+    for (const { active, state } of saved) {
+      const id = open({ title: state?.title || 'Home' }, { activate: active });
+      if (state) reloadStates.set(id, state);
+    }
+    return true;
+  }
+  return { open, close, bridge, list, saveForReload, restoreReload };
 }

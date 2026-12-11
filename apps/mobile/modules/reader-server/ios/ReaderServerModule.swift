@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import CryptoKit
 import Network
 import QuartzCore
 import UIKit
@@ -177,6 +178,7 @@ public final class ReaderServerModule: Module {
         }
       }
       self.pencilBridge?.attach()
+      self.activatePendingReader()
       return try self.startLoopbackServer()
     }
 
@@ -197,6 +199,24 @@ public final class ReaderServerModule: Module {
     let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? FileManager.default.temporaryDirectory
     return base.appendingPathComponent("reader-ota", isDirectory: true)
+  }
+
+  private var pendingOtaDir: URL {
+    otaRootDir.deletingLastPathComponent().appendingPathComponent("reader-ota-pending", isDirectory: true)
+  }
+
+  private func activatePendingReader() {
+    let fm = FileManager.default
+    let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    guard fm.fileExists(atPath: pendingOtaDir.appendingPathComponent(".ready").path),
+          (try? String(contentsOf: pendingOtaDir.appendingPathComponent(".bundle-version"), encoding: .utf8)) == current else { return }
+    do {
+      if fm.fileExists(atPath: otaRootDir.path) {
+        _ = try fm.replaceItemAt(otaRootDir, withItemAt: pendingOtaDir, options: .usingNewMetadataOnly)
+      } else {
+        try fm.moveItem(at: pendingOtaDir, to: otaRootDir)
+      }
+    } catch { NSLog("Could not activate reader update: %@", error.localizedDescription) }
   }
 
   private func activeReaderRoot(bundleRoot: URL) -> URL {
@@ -221,7 +241,7 @@ public final class ReaderServerModule: Module {
       return ["updated": false, "reason": "missing-bundle"]
     }
     let remoteBase = "https://emefedez.github.io/NoteComplete/"
-    guard let manifestUrl = URL(string: remoteBase + "precache.json") else {
+    guard let manifestUrl = URL(string: remoteBase + "reader-update.json") else {
       return ["updated": false, "reason": "bad-url"]
     }
     do {
@@ -233,8 +253,15 @@ public final class ReaderServerModule: Module {
         return ["updated": false, "reason": "http-error"]
       }
       guard let remoteObj = try JSONSerialization.jsonObject(with: remoteData) as? [String: Any],
-            let remoteFiles = remoteObj["files"] as? [String: String], !remoteFiles.isEmpty else {
+            let remoteFiles = remoteObj["files"] as? [String: String], remoteFiles["index.html"] != nil else {
         return ["updated": false, "reason": "invalid-manifest"]
+      }
+
+      let bundledData = try Data(contentsOf: bundleRoot.appendingPathComponent("precache.json"))
+      let bundled = try JSONSerialization.jsonObject(with: bundledData) as? [String: Any]
+      guard let native = (bundled?["native"] as? [String: String])?["mobile"],
+            native == (remoteObj["native"] as? [String: String])?["mobile"] else {
+        return ["updated": false, "reason": "native-update-required"]
       }
 
       let currentRoot = activeReaderRoot(bundleRoot: bundleRoot)
@@ -246,7 +273,7 @@ public final class ReaderServerModule: Module {
       }
 
       let changed = remoteFiles.filter { (rel, hash) in localFiles[rel] != hash }
-      if changed.isEmpty {
+      if changed.isEmpty && remoteFiles.count == localFiles.count {
         return ["updated": false, "upToDate": true]
       }
 
@@ -257,16 +284,24 @@ public final class ReaderServerModule: Module {
 
       var downloaded = 0
       for (rel, hash) in remoteFiles {
-        if rel.hasPrefix("/") || rel.contains("..") { continue }
+        guard !rel.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0.isEmpty || $0.hasPrefix(".") }),
+              !rel.contains("\\"), rel != "precache.json",
+              hash.range(of: "^[a-f0-9]{16}$", options: .regularExpression) != nil else {
+          return ["updated": false, "reason": "invalid-asset-path"]
+        }
         let dest = staging.appendingPathComponent(rel)
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         let localSrc = currentRoot.appendingPathComponent(rel)
         if localFiles[rel] == hash, fm.fileExists(atPath: localSrc.path) {
           try fm.copyItem(at: localSrc, to: dest)
         } else {
-          guard let fileUrl = URL(string: remoteBase + (rel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rel)) else {
-            throw NSError(domain: "ReaderOTA", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid file URL: \(rel)"])
+          let source = rel == "index.html" ? "app.html" : rel
+          let asset = manifestUrl.deletingLastPathComponent().appendingPathComponent(source)
+          guard var components = URLComponents(url: asset, resolvingAgainstBaseURL: false) else {
+            return ["updated": false, "reason": "invalid-asset-url"]
           }
+          components.queryItems = [URLQueryItem(name: "v", value: hash)]
+          guard let fileUrl = components.url else { return ["updated": false, "reason": "invalid-asset-url"] }
           var fReq = URLRequest(url: fileUrl)
           fReq.cachePolicy = .reloadIgnoringLocalCacheData
           fReq.timeoutInterval = 30
@@ -274,6 +309,8 @@ public final class ReaderServerModule: Module {
           guard let fHttp = fRes as? HTTPURLResponse, fHttp.statusCode == 200 else {
             throw NSError(domain: "ReaderOTA", code: 2, userInfo: [NSLocalizedDescriptionKey: "HTTP error fetching \(rel)"])
           }
+          let actual = SHA256.hash(data: bytes).prefix(8).map { String(format: "%02x", $0) }.joined()
+          guard actual == hash else { return ["updated": false, "reason": "checksum-mismatch"] }
           try bytes.write(to: dest, options: .atomic)
           downloaded += 1
         }
@@ -284,13 +321,10 @@ public final class ReaderServerModule: Module {
       try Data(currentBundleVer.utf8).write(to: staging.appendingPathComponent(".bundle-version"), options: .atomic)
       try Data("1".utf8).write(to: staging.appendingPathComponent(".ready"), options: .atomic)
 
-      let finalDir = otaRootDir
-      try? fm.removeItem(at: finalDir)
-      try fm.moveItem(at: staging, to: finalDir)
-      await MainActor.run {
-        let types: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
-        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {}
-      }
+      try? fm.removeItem(at: pendingOtaDir)
+      try fm.moveItem(at: staging, to: pendingOtaDir)
+      let types: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+      await WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
       self.sendEvent("onOtaUpdated", ["downloaded": downloaded])
       return ["updated": true, "downloaded": downloaded]
     } catch {
@@ -413,7 +447,7 @@ public final class ReaderServerModule: Module {
       case "html", "htm", "js", "mjs", "css", "json", "webmanifest":
         cacheControl = "no-store"
       default:
-        cacheControl = "public, max-age=31536000, immutable"
+        cacheControl = "no-cache"
       }
       self.sendResponse(conn, status: "200 OK", mime: mime, body: method == "HEAD" ? Data() : body, contentLength: body.count, cacheControl: cacheControl)
     }

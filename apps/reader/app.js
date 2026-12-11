@@ -6315,7 +6315,7 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = "";
   }
 });
-if ("serviceWorker" in navigator) {
+if (!window.notecompleteApp?.bundledReader && "serviceWorker" in navigator) {
   const register = () => navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => import("./prefab-packs.js").then((m) => m.topUp())).catch(() => {   });
   if (/^\/(join|tablet|send)$/.test(location.pathname)) {
     const later = setTimeout(register, 60000);
@@ -6963,7 +6963,7 @@ window.notecompleteSession = async () => {
 };
 async function restoreAfterUpdate() {
   if (window.notecompletePrefabs) await import("./prefab-modules-ui.js").then((m) => m.loadFolderModules()).catch((e) => console.warn(e));
-  const state = await window.notecompleteRestore?.take?.().catch(() => null);
+  const state = await (window.notecompleteRestore?.take?.() ?? window.notecompleteTabs?.takeReloadState?.())?.catch(() => null);
   if (!state) return false;
   try {
     const entry = state.entryKey ? await library.store.get("entries", state.entryKey).catch(() => null) : null;
