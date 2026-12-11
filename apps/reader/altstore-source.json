@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.70",
+          "version": "2.1.71",
           "date": "2026-12-11",
-          "localizedDescription": "NoteComplete v2.1.70 recovers PDF pages after their rendering canvas loses its contents.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.70/NoteComplete-iPad-v2.1.70.ipa",
+          "localizedDescription": "NoteComplete v2.1.71 prioritizes the active PDF page and shows its sidebar thumbnail while the full page renders.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.71/NoteComplete-iPad-v2.1.71.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

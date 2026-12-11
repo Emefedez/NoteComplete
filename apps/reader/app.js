@@ -1794,6 +1794,7 @@ const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, 
   paintTapes,
   pdfImage,
   syncPageMoveMenus,
+  onReady: showThumbnailPaper,
   app: {
     get backgrounds() { return backgrounds; },
     get doc() { return doc; },
@@ -1928,6 +1929,7 @@ function placeholder(p) {
   const raster = shownRaster(p.render || p.paperPreview);
   p.render = null;
   p.paperPreview = null;
+  clearThumbnailPaper(p);
   p.overlay = null;
   releaseLiveCanvas(p);
   p.ink = null;
@@ -2013,6 +2015,30 @@ function rasterPixels(el) {
   if (!el) return 0;
   return el.localName === "img" ? el.naturalWidth * el.naturalHeight : el.width * el.height;
 }
+function clearThumbnailPaper(p) {
+  p.thumbnailPaper?.remove();
+  p.thumbnailPaper = null;
+}
+function showThumbnailPaper(p) {
+  if (panels[p.index] !== p || !isTabForeground() || !(p.visible || p.index === page)) return;
+  if (rasterPixels((p.render || p.paperPreview)?.querySelector(rasterSelector))) {
+    clearThumbnailPaper(p);
+    return;
+  }
+  if (!p.thumbnailPdf || !p.thumbnailReady || p.thumbnailEdits !== pageEdits(p) || !p.thumbUrl) {
+    clearThumbnailPaper(p);
+    return;
+  }
+  if (p.thumbnailPaper?.getAttribute("src") === p.thumbUrl) return;
+  clearThumbnailPaper(p);
+  const image = new Image();
+  image.className = "pdf-thumbnail-preview";
+  image.alt = "";
+  image.src = p.thumbUrl;
+  image.addEventListener("error", () => { if (p.thumbnailPaper === image) clearThumbnailPaper(p); }, { once: true });
+  p.thumbnailPaper = image;
+  p.el.insertBefore(image, p.overlay || null);
+}
 function watchPageRaster(p, node, key, raster) {
   p.stopRasterWatch?.();
   const owner = backgrounds;
@@ -2077,7 +2103,10 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
   };
   const canMount = () => currentRender() && (!preload || wanted()) && (!inViewport || visible());
   try {
-    if (!preload) showCachedPaper(p, generation);
+    if (!preload) {
+      showCachedPaper(p, generation);
+      showThumbnailPaper(p);
+    }
     const result = provided || viewCache.get(p.index) || await pageView(p.index);
     if (!canMount()) return;
     if (gesture?.panel === p) {
@@ -2151,7 +2180,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
           p.paperPreview = null;
         }
         p.overlay = overlay;
-        p.el.replaceChildren(...(locks ? [render, overlay, locks] : [render, overlay]));
+        p.el.replaceChildren(...[render, p.thumbnailPaper, overlay, locks].filter(Boolean));
       }
       mountedPages.delete(p);
       mountedPages.add(p);
@@ -2195,6 +2224,8 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       dropDetail(p);
     }
     p.pdfReady = !bg || !!(previous && rasterPixels(previous));
+    if (p.pdfReady) clearThumbnailPaper(p);
+    else showThumbnailPaper(p);
     if (!bg) p.cachedPaper = null;
     else if (p.pdfReady && p.pdfKey === pdfKey) p.cachedPaper = { generation, key: pdfKey, place };
     if (p.index === page) updateTools(result);
@@ -2217,6 +2248,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
         p.pdfBgKey = pdfBgKey;
         p.rasterPixels = rasterPixels(previous);
         p.pdfReady = p.rasterPixels > 0;
+        if (p.pdfReady) clearThumbnailPaper(p);
       }
     }
     if (!raster) {
@@ -2247,6 +2279,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     p.pdfBgKey = pdfBgKey;
     p.cachedPaper = { generation, key: pdfKey, place };
     p.pdfReady = true;
+    clearThumbnailPaper(p);
     p.rasterWidth = displayWidth;
     p.rasterPixels = rasterPixels(next);
     watchPageRaster(p, next, pdfKey, raster);
@@ -2321,7 +2354,10 @@ function finishSetPage(index) {
   notes?.pageChanged(index);
 }
 function setPage(index, { scrolling = false } = {}) {
-  if (index === page) return;
+  if (index === page) {
+    if (!scrolling && panels[index]) ensurePage(panels[index]);
+    return;
+  }
   panels[page]?.el.classList.remove("active");
   page = index;
   const p = panels[page];
@@ -2344,10 +2380,10 @@ function jump(index, box) {
     syncHistoryNavButtons();
   }
   cancelGesture();
-  setPage(index);
   const viewport = $("viewport"), rect = panels[index].el.getBoundingClientRect();
   const within = box ? (box[1] / panels[index].size[1]) * rect.height - viewport.clientHeight / 3 : -24;
   viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + Math.max(-24, within);
+  setPage(index);
   status(`Page ${index + 1}.`);
 }
 function scrollViewport(key, fast = false) {

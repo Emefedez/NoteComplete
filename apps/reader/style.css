@@ -805,6 +805,13 @@ body.guest-readonly #toolbar [data-tool]:not([data-tool="pan"]), body.guest-read
   position: absolute;
   display: block;
 }
+.sheet > .pdf-thumbnail-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .sheet .overlay {
   contain: layout style;
 }

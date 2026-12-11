@@ -1,3 +1,9 @@
+## What's new in 2.1.71
+
+- The active PDF page renders first. If its full-resolution background is unavailable, the reader shows its cached sidebar thumbnail while it loads.
+- PDF pages recover automatically after a canvas loses its backing pixels or rendering context.
+- On Android, open Noteful notebooks from the in-app file picker or through **Open with** in another app. Incoming files wait for the active tab to load.
+
 ## What's new in 2.1.70
 
 - On Android, open Noteful notebooks from the in-app file picker or through **Open with** in another app. Incoming files wait for the active tab to load.

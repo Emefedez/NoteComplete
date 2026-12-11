@@ -3,7 +3,7 @@ import { imageReady } from "./image-ready.js";
 
 const THUMB_LRU_MAX = 40;
 
-export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, app }) {
+export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, onReady, app }) {
   const thumbQueue = new Set();
   const thumbLru = new Map();
   let thumbEpoch = app.epoch;
@@ -126,6 +126,8 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
         } finally { URL.revokeObjectURL(url); }
         panel.thumbnailReady = true;
         panel.thumbnailEdits = edits;
+        panel.thumbnailPdf = Boolean(result.pdf_background);
+        onReady?.(panel);
       }
     } catch {
     } finally {

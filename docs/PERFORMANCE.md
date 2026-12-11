@@ -115,6 +115,10 @@ The reader now checks the actual mounted raster when it returns to view. It disc
 
 In Chromium at 2× device scale, forced size loss on page 5 recovered visible PDF pixels in **424 ms**. An injected context loss event on page 6 recovered in **332 ms**. The test samples the replacement pixels and requires an image with PDF content. These tests cover raster loss and recovery. The event that triggered the original blank page remains unknown. [Recovery test](../tools/pdf_raster_recovery_e2e.mjs)
 
+The foreground PDF queue now takes the active page first, then other visible pages, then preloads and zoom details. Priority tracks the page number in the reader, and raster reuse still uses the PDF resource, its source page and placement, and the requested raster settings. If the reader has no usable raster, it can reuse the current thumbnail from the page list for that page. The thumbnail already contains ink, so the reader shows it as a single preview and removes it when the real raster is ready.
+
+With the replacement raster held in the same Chromium test, the sidebar thumbnail appeared in **13 ms** for both pages. After the test released the raster, the total time from loss to the full PDF was **346 ms** on page 5 and **345 ms** on page 6. The test verifies that the preview uses the same image as the sidebar and disappears once the full PDF has rendered.
+
 ## What keeps it light
 
 - **Far pages are placeholders.** Outside the nearby band and the bounded recent-page list, the page keeps its size and drops mounted ink, selectable text and search highlights. The PDF raster can still be reused from its cache. Before 1.1.12 the text and search layers stayed referenced, about 520 elements per PDF page. A 193-page PDF held more than 100,000 nodes and about 1 GB after one scroll through.

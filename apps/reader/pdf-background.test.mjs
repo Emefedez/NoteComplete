@@ -265,16 +265,17 @@ test("an overdue PDF raster uses its fallback only once it is visible", async ()
 test("a visible PDF raster overtakes queued preload and detail work", async () => {
   const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
   const order = [];
-  let release, visible = false;
+  let release, active = false;
   const current = backgrounds.oneAtATime(() => new Promise(resolve => { release = resolve; }));
-  const page = backgrounds.oneAtATime(() => order.push("page"), () => true, () => visible);
+  const page = backgrounds.oneAtATime(() => order.push("active"), () => true, () => true, () => active);
+  const neighbor = backgrounds.oneAtATime(() => order.push("neighbor"), () => true, () => true);
   const preload = backgrounds.oneAtATime(() => order.push("preload"));
   const obsolete = backgrounds.oneAtATime(assert.fail, () => false);
   const wasDropped = assert.rejects(obsolete, /No longer shown/);
-  visible = true;
+  active = true;
   release();
-  await Promise.all([current, page, preload, wasDropped]);
-  assert.deepEqual(order, ["page", "preload"]);
+  await Promise.all([current, page, neighbor, preload, wasDropped]);
+  assert.deepEqual(order, ["active", "neighbor", "preload"]);
 });
 
 test("encoder failure falls back with the original PDF pixels", async () => {

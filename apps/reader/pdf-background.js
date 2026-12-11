@@ -443,6 +443,7 @@ export async function pngOf(canvas) {
 
 function nextRasterJob(queue) {
   let nearest = -1;
+  let priority = -1;
   for (let i = queue.length - 1; i >= 0; i--) {
     const job = queue[i];
     if (job.isWanted && !job.isWanted()) {
@@ -450,8 +451,12 @@ function nextRasterJob(queue) {
       job.reject(Error("No longer shown"));
       if (nearest >= 0) nearest--;
     } else {
-      if (job.isVisible?.()) return i;
-      if (nearest < 0) nearest = i;
+      if (job.isActive?.()) return i;
+      const rank = job.isVisible?.() ? 1 : 0;
+      if (rank > priority) {
+        nearest = i;
+        priority = rank;
+      }
     }
   }
   return nearest;
@@ -590,7 +595,8 @@ export class PdfBackgrounds {
   }
   recoverVisibleRasters() {
     const now = performance.now();
-    for (const [key, wait] of this.visibleWaits) {
+    const waits = [...this.visibleWaits].sort((a, b) => Number(!!b[1].isActive?.()) - Number(!!a[1].isActive?.()));
+    for (const [key, wait] of waits) {
       if (now < wait.deadline || !wait.checks.some(visible => visible())) continue;
       if (this._recoverVisibleRaster(key)) {
         clearTimeout(wait.retry);
@@ -855,15 +861,17 @@ export class PdfBackgrounds {
     const kept = this.peekRaster(background, size, displayWidth, settings, kind, pageIndex);
     if (kept) return kept;
     const wants = this.wants.get(key) || [];
-    wants.push(wanted || (() => true));
+    wants.push({ wanted, pageIndex, visible });
     this.wants.set(key, wants);
     if (this.drawing.has(key)) {
-      if (visible) this.visibleWaits.get(key)?.checks.push(visible);
       return this.drawing.get(key);
     }
-    const checks = visible ? [visible] : [];
-    const isWanted = () => wants.some((w) => w());
-    const isVisible = () => checks.some((check) => check());
+    const isWanted = () => wants.some(w => !w.wanted || w.wanted());
+    const isVisible = () => wants.some(w => w.visible?.());
+    const isActive = () => {
+      const active = this.activePage();
+      return Number.isInteger(active) && wants.some(w => w.pageIndex === active && w.visible?.());
+    };
     const runMainThread = async () => {
       const doc = await this.document(background.resource_id);
       if (!isWanted()) throw Error("No longer shown");
@@ -888,16 +896,16 @@ export class PdfBackgrounds {
         }
         this.keepRaster(key, shown, target, pageIndex);
         return shown;
-      }, isWanted, isVisible);
+      }, isWanted, isVisible, isActive);
     };
     const pooled = this._usePool(kind);
     const job = pooled
-      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, pageIndex, isWanted, isVisible, fallback: runMainThread })
+      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, pageIndex, isWanted, isVisible, isActive, fallback: runMainThread })
       : runMainThread();
     this.drawing.set(key, job);
     let watchdog;
     if (pooled) {
-      this.visibleWaits.set(key, { checks, deadline: performance.now() + PDF_VISIBLE_WAIT_MS });
+      this.visibleWaits.set(key, { checks: [isVisible], isActive, deadline: performance.now() + PDF_VISIBLE_WAIT_MS });
       watchdog = setTimeout(() => this.recoverVisibleRasters(), PDF_VISIBLE_WAIT_MS + 1);
       watchdog.unref?.();
     }
@@ -911,9 +919,9 @@ export class PdfBackgrounds {
       this.wants.delete(key);
     }
   }
-  oneAtATime(work, isWanted = null, isVisible = null) {
+  oneAtATime(work, isWanted = null, isVisible = null, isActive = null) {
     return new Promise((resolve, reject) => {
-      this.queue.push({ work, isWanted, isVisible, resolve, reject });
+      this.queue.push({ work, isWanted, isVisible, isActive, resolve, reject });
       if (!this.pumping) this._pumpQueue();
     });
   }
