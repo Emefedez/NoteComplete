@@ -1,3 +1,8 @@
+## What's new in 2.1.70
+
+- On Android, open Noteful notebooks from the in-app file picker or through **Open with** in another app. Incoming files wait for the active tab to load.
+- PDF pages recover automatically when their canvas loses its backing pixels or rendering context.
+
 ## What's new in 2.1.69
 
 - Windows, macOS, and Linux can download compatible reader changes and apply them with **Reload** in the update prompt.

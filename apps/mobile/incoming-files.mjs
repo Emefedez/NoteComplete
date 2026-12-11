@@ -94,9 +94,9 @@ export function incomingFile(uri) {
 }
 export class IncomingFiles {
  constructor({read,post,error,describe,release}) { Object.assign(this,{read,post,error,describe,release}); this.queue=[]; this.sequence=0; this.ready=false; this.busy=false; this.current=null; }
- open(uri) {
+ open(uri, {name, origin} = {}) {
   const file=incomingFile(uri); if (!file || this.current?.uri===uri || this.queue.some(f=>f.uri===uri)) return;
-  this.queue.push({...file,id:++this.sequence}); this.flush();
+  this.queue.push({...file,id:++this.sequence,pickedName:name,origin:origin||file.origin}); this.flush();
  }
  setReady(ready) { this.ready=ready; if (ready) { if(this.current?.data) this.post(this.message()); else this.flush(); } }
  message() { const {id,name,origin,data}=this.current; return {type:'noteful-import',id,name,...(origin?{origin}:{}),...data}; }
@@ -104,7 +104,8 @@ export class IncomingFiles {
   if(!this.ready || this.busy || this.current || !this.queue.length) return;
   this.busy=true; this.current=this.queue.shift();
   try {
-   if (this.describe) { try { this.current.name=incomingName(this.current.uri, await this.describe(this.current.uri) || {}); } catch {   } }
+   if (this.current.pickedName) this.current.name=this.current.pickedName;
+   else if (this.describe) { try { this.current.name=incomingName(this.current.uri, await this.describe(this.current.uri) || {}); } catch {   } }
    const data=await this.read(this.current.uri); this.current.data=typeof data==='string'?{base64:data}:data; if(this.ready)this.post(this.message());
   }
   catch(error) { this.error(error); this.current=null; }

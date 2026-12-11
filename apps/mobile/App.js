@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import {requireNativeModule, requireOptionalNativeModule} from 'expo';
 import {WebView} from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
+import { getDocumentAsync } from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import {mobileDriveToken} from './drive-auth.mjs';
 import {IncomingFiles} from './incoming-files.mjs';
@@ -21,7 +22,7 @@ async function readIncoming(uri, bundled) {
 }
 const appInfo = bundledReader => `window.notecompleteApp=${JSON.stringify({ platform: Platform.OS, bundledReader, version: Constants.expoConfig?.version || Constants.nativeApplicationVersion || '', canQueueUpdate: !!files?.queueUpdate && Platform.Version >= 29, canShareQr: !!files?.shareFile, canMicPermission: true, canBluetooth: true, canBridge: true, canDriveWrite: true, canNativePencil: Platform.OS === 'ios', canIdleDisplayLink: Platform.OS === 'ios' && !!files?.setReaderIdle })};document.documentElement?.classList.add('nc-native-app');true;`;
 export default function App() {
- const web = useRef(null), sharing = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
+ const web = useRef(null), sharing = useRef(false), picking = useRef(false), incoming = useRef(null), driveSession = useRef({generation:0,busy:false});
  const [reloading, setReloading] = useState(false);
  const [notice, setNotice] = useState('');
  const [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
@@ -49,8 +50,12 @@ export default function App() {
  try { uri = bundled ? localReader?.uri : readerURL(process.env.EXPO_PUBLIC_READER_URL, Constants.expoConfig?.hostUri, Constants.expoConfig?.extra?.readerPort); }
  catch (e) { configError = e.message; }
  if(!incoming.current)incoming.current=new IncomingFiles({read:uri=>readIncoming(uri,bundled),release:file=>{if(file.data?.token)files?.release?.(file.data.token);},post:message=>web.current?.postMessage(JSON.stringify(message)),error:e=>setNotice('Could not open that file: '+e.message),describe:files?.describe?uri=>files.describe(uri):null});
- useEffect(()=>{const subscription=Linking.addEventListener('url',event=>incoming.current.open(event.url));Linking.getInitialURL().then(url=>incoming.current.open(url)).catch(e=>setError(e.message));
-  let shared, pencilSub;try{for(const u of files?.takeShared?.()||[])incoming.current.open(u);shared=files?.addListener?.('onShared',event=>{for(const u of event?.uris||[])incoming.current.open(u);});pencilSub=files?.addListener?.('onPencilAction',event=>{web.current?.injectJavaScript(`window.dispatchEvent(new CustomEvent('notecomplete:pencil-action',{detail:${JSON.stringify(event||{})}}));true;`);});}catch(e){setNotice('Could not open the shared file: '+e.message);}
+ useEffect(()=>{
+  // The Android module handles both cold launches and new VIEW intents on an existing activity.
+  const nativeIntents=Platform.OS==='android' && files?.takeShared;
+  const subscription=nativeIntents?null:Linking.addEventListener('url',event=>incoming.current.open(event.url));
+  if(!nativeIntents)Linking.getInitialURL().then(url=>incoming.current.open(url)).catch(e=>setError(e.message));
+  let shared, pencilSub;try{shared=files?.addListener?.('onShared',event=>{for(const u of event?.uris||[])incoming.current.open(u);});for(const u of files?.takeShared?.()||[])incoming.current.open(u);pencilSub=files?.addListener?.('onPencilAction',event=>{web.current?.injectJavaScript(`window.dispatchEvent(new CustomEvent('notecomplete:pencil-action',{detail:${JSON.stringify(event||{})}}));true;`);});}catch(e){setNotice('Could not open the shared file: '+e.message);}
   const backSub = Platform.OS === 'android' ? BackHandler.addEventListener('hardwareBackPress', () => {
     web.current?.postMessage(JSON.stringify({ type: 'notecomplete-back' }));
     return true;
@@ -60,7 +65,7 @@ export default function App() {
       web.current?.postMessage(JSON.stringify({ type: 'notecomplete-app-background' }));
     }
   });
-  return()=>{subscription.remove();shared?.remove();pencilSub?.remove();backSub?.remove();appSub?.remove();};},[]);
+  return()=>{subscription?.remove();shared?.remove();pencilSub?.remove();backSub?.remove();appSub?.remove();};},[]);
  const reply = result => web.current?.postMessage(JSON.stringify({type:'noteful-export-result', ...result}));
  async function onMessage(event) {
   let request;
@@ -112,6 +117,19 @@ export default function App() {
    }
    if(message.type==='noteful-ready'){incoming.current.setReady(true);return;}
    if(message.type==='noteful-import-result'){incoming.current.acknowledge(message.id);return;}
+   if(message.type==='notecomplete-pick-file' && Platform.OS==='android'){
+    if(picking.current)return;
+    picking.current=true;
+    try{
+     const result=await getDocumentAsync({type:'*/*',copyToCacheDirectory:!files?.stage});
+     if(!result.canceled){
+      const file=result.assets[0];
+      if(file)incoming.current.open(file.uri,{name:file.name,origin:'File picker'});
+     }
+    }catch(error){setNotice('Could not open that file: '+error.message);}
+    finally{picking.current=false;}
+    return;
+   }
    if(message.type==='notecomplete-camera-permission'&&Number.isSafeInteger(message.id)){
     let granted=Platform.OS!=='android';
     if(!granted){

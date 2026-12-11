@@ -30,4 +30,5 @@ export function receiveNativeFiles({open,canReplace,isBusy,status}) {
   finally{pending.delete(message.id);completed.add(message.id);reply(message.id,failure);}
  }
  window.addEventListener('message',receive);document.addEventListener('message',receive);
+ return receive;
 }

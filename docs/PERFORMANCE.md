@@ -107,6 +107,14 @@ On the M1 Max under Headless Chromium 158 with 4× CPU throttling and 2× device
 
 The revisit reused the same SVG node in all three candidate runs. With the ink response deliberately held, the cached PDF paper showed in a median of **15.3 ms**, compared with **16.7 ms** between idle animation frames in the same browser. Direct cache reuse is already within that frame interval. Both builds showed paper throughout the moderate scroll. The extreme fling still passed unrendered intermediate pages. The separate injected-stall run recovered through the fallback renderer in **1.37 s** from the jump. These are headless browser measurements. Physical iPad and installed-app behavior remain unverified.
 
+#### Recovering a blank PDF page with a visible thumbnail
+
+The running Linux app showed a white page 5 in *EsquemasAlgoritmicos_ProgramacionDinamica* while the thumbnails for pages 5 and 6 still showed the PDF. The original raster state could not be captured before the window closed. In a separate AppImage 2.1.69 session with that PDF, forcing the canvases for pages 5 and 6 to lose their backing size reproduced the symptom. Each page still had its SVG and remained blank after 1.5 seconds.
+
+The reader now checks the actual mounted raster when it returns to view. It discards cached canvases whose dimensions no longer match their backing size. A canvas that loses its backing while mounted, or emits a context loss event, is replaced with an encoded PDF image. The other page layers stay mounted.
+
+In Chromium at 2× device scale, forced size loss on page 5 recovered visible PDF pixels in **424 ms**. An injected context loss event on page 6 recovered in **332 ms**. The test samples the replacement pixels and requires an image with PDF content. These tests cover raster loss and recovery. The event that triggered the original blank page remains unknown. [Recovery test](../tools/pdf_raster_recovery_e2e.mjs)
+
 ## What keeps it light
 
 - **Far pages are placeholders.** Outside the nearby band and the bounded recent-page list, the page keeps its size and drops mounted ink, selectable text and search highlights. The PDF raster can still be reused from its cache. Before 1.1.12 the text and search layers stayed referenced, about 520 elements per PDF page. A 193-page PDF held more than 100,000 nodes and about 1 GB after one scroll through.

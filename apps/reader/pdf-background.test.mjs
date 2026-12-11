@@ -231,6 +231,19 @@ test("a failed PDF resource open allows the next request to retry", async () => 
   await assert.rejects(backgrounds.document("pdf"), /read attempt 2/);
 });
 
+test("a cached canvas with a discarded backing size cannot satisfy a raster request", () => {
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
+  const paper = { resource_id: "pdf", page_index: 4 };
+  const key = backgrounds.rasterKey(paper, [100, 150]);
+  const canvas = { width: 200, height: 300, isConnected: true };
+  backgrounds.keepRaster(key, canvas, canvas);
+  assert.equal(backgrounds.peekRaster(key), canvas);
+  canvas.width = canvas.height = 1;
+  assert.equal(backgrounds.peekRaster(paper), null);
+  assert.equal(backgrounds.peekRaster(key), null);
+  assert.equal(backgrounds.rasters.size, 0);
+});
+
 test("an overdue PDF raster uses its fallback only once it is visible", async () => {
   const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
   let visible = false, calls = 0, raster;

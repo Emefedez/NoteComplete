@@ -35,6 +35,31 @@ test('a background tab playing audio keeps native rendering active', (t) => {
   assert.deepEqual(messages, [true, false, true]);
 });
 
+test('native imports wait for the active reader and ignore messages from child frames', (t) => {
+  const saved = [globalThis.window, globalThis.document, globalThis.ReactNativeWebView];
+  t.after(() => {
+    [globalThis.window, globalThis.document, globalThis.ReactNativeWebView] = saved;
+  });
+  let dispatch;
+  const sent = [], received = [];
+  globalThis.window = { addEventListener() {} };
+  globalThis.document = {
+    createElement: () => ({ remove() {} }),
+    addEventListener(type, receive) { if (type === 'message') dispatch = receive; },
+  };
+  globalThis.ReactNativeWebView = { postMessage: (data) => sent.push(JSON.parse(data)) };
+  const host = tabHost({ container: { append() {} }, prewarm: false });
+  const active = host.open();
+  const background = host.open({}, { activate: false });
+  host.bridge(background).nativeReaderReady(() => assert.fail('inactive reader received the file'));
+  dispatch({ source: {}, data: { type: 'noteful-import', id: 1 } });
+  dispatch({ data: JSON.stringify({ type: 'noteful-import', id: 2 }) });
+  assert.deepEqual(sent, []);
+  host.bridge(active).nativeReaderReady(({ data }) => received.push(data.id));
+  assert.deepEqual(sent, [{ type: 'noteful-ready' }]);
+  assert.deepEqual(received, [2]);
+});
+
 test('tab strip calls onCurrent when clicking the current tab or switching back to it', async () => {
   const nodes = new Map();
   const makeEl = () => {

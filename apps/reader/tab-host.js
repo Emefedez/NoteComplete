@@ -35,6 +35,32 @@ export class TabList {
 export function tabHost({ container, reader = './index.html', documentTitle = 'NoteComplete', prewarm = true }) {
   const list = new TabList(), frames = new Map(), listeners = new Map(), closers = new Map();
   const idleStates = new Map(), reloadStates = new Map();
+  const nativeReaders = new Map();
+  let pendingImport = null, nativeReady = false;
+  function deliverImport() {
+    const receive = nativeReaders.get(list.current);
+    if (!pendingImport || !receive) return;
+    const message = pendingImport;
+    pendingImport = null;
+    void receive({ data: message });
+  }
+  function receiveImport(event) {
+    if (!globalThis.ReactNativeWebView || event.source) return;
+    let message;
+    try { message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; }
+    catch { return; }
+    if (message?.type !== 'noteful-import' || !Number.isSafeInteger(message.id)) return;
+    pendingImport = message;
+    deliverImport();
+  }
+  function readyForImports() {
+    if (!nativeReaders.has(list.current)) return;
+    if (!nativeReady && globalThis.ReactNativeWebView) {
+      nativeReady = true;
+      globalThis.ReactNativeWebView.postMessage(JSON.stringify({ type: 'noteful-ready' }));
+    }
+    deliverImport();
+  }
   let lastIdle = false;
   function publishIdle() {
     const native = globalThis.ReactNativeWebView;
@@ -60,6 +86,7 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
     }
     broadcast();
     publishIdle();
+    readyForImports();
   };
   function makeFrame(id, title, params = {}) {
     const frame = document.createElement('iframe');
@@ -105,6 +132,7 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
   function close(id) {
     frames.get(id)?.remove();
     frames.delete(id); listeners.delete(id); closers.delete(id); idleStates.delete(id);
+    nativeReaders.delete(id);
     if (!list.remove(id)) open();
     show();
   }
@@ -128,9 +156,12 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
       onCloseRequest: (callback) => { closers.set(id, callback); },
       busy: async () => {},
       readerIdle: (state) => { idleStates.set(id, state); publishIdle(); },
+      nativeReaderReady: (receive) => { nativeReaders.set(id, receive); readyForImports(); },
     };
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('message', receiveImport);
+    document.addEventListener('message', receiveImport);
     window.addEventListener('notecomplete:pencil-action', (event) => {
       const activeFrame = frames.get(list.current);
       try {

@@ -255,6 +255,9 @@ if (!window.notecompleteTabs && tabParams.has("tab") && window.parent !== window
 if (window.parent !== window) {
   try {
     if (!window.notecompleteApp && window.parent.notecompleteApp) window.notecompleteApp = window.parent.notecompleteApp;
+    if (!window.ReactNativeWebView && window.parent.ReactNativeWebView) {
+      window.ReactNativeWebView = { postMessage: (message) => window.parent.ReactNativeWebView.postMessage(message) };
+    }
     if (window.parent.document?.documentElement?.classList?.contains("nc-native-app")) document.documentElement.classList.add("nc-native-app");
   } catch {   }
 }
@@ -495,7 +498,9 @@ const renderQueue = new Set();
 let renderPumping = false;
 let preloadTimer = 0;
 const viewCache = new ViewCache();
-const needsPage = (p) => !p.render || p.pdfMissed;
+const needsPage = (p) => !p.render || p.pdfMissed || (
+  p.view?.pdf_background && (!p.pdfReady || !rasterPixels(p.render.querySelector(rasterSelector)))
+);
 function ensurePage(p, options) {
   if (needsPage(p) && !p.loading) renderPage(p, p.view, options);
 }
@@ -861,9 +866,11 @@ const engine = new Engine({
     status("Ready. Everything is processed on your device.");
     openFromAddress();
     restoreAfterUpdate().then((restored) => { if (!restored) openLaunched(); });
-    window.ReactNativeWebView?.postMessage(
-      JSON.stringify({ type: "noteful-ready" }),
-    );
+    if (window.ReactNativeWebView && window.notecompleteTabs?.nativeReaderReady) {
+      window.notecompleteTabs.nativeReaderReady(receiveNativeFile);
+    } else {
+      window.ReactNativeWebView?.postMessage(JSON.stringify({ type: "noteful-ready" }));
+    }
   },
   onFatal: (text) => { hideBootSplash(); status(text, true); },
   onError(message) {
@@ -1916,6 +1923,8 @@ placeToolbarActions();
 syncPagePanel();
 function placeholder(p) {
   dropDetail(p);
+  p.stopRasterWatch?.();
+  p.stopRasterWatch = null;
   const raster = shownRaster(p.render || p.paperPreview);
   p.render = null;
   p.paperPreview = null;
@@ -2001,7 +2010,36 @@ function attachRaster(render, raster, place, size) {
   return raster;
 }
 function rasterPixels(el) {
+  if (!el) return 0;
   return el.localName === "img" ? el.naturalWidth * el.naturalHeight : el.width * el.height;
+}
+function watchPageRaster(p, node, key, raster) {
+  p.stopRasterWatch?.();
+  const owner = backgrounds;
+  const lost = () => {
+    if (panels[p.index] !== p || node.parentNode !== p.render) return;
+    p.stopRasterWatch?.();
+    p.stopRasterWatch = null;
+    p.pdfReady = false;
+    p.pdfMissed = true;
+    p.pdfKey = null;
+    p.rasterPixels = 0;
+    if (node.localName === "canvas") p.pdfPreferImage = true;
+    removeRaster(node);
+    owner.forgetRaster(key, raster);
+    if (p.visible || p.index === page) ensurePage(p);
+  };
+  const observer = new MutationObserver(() => {
+    if (rasterPixels(node) !== p.rasterPixels) lost();
+  });
+  if (node.localName === "canvas") observer.observe(node, { attributeFilter: ["width", "height"] });
+  node.addEventListener("contextlost", lost);
+  node.addEventListener("error", lost);
+  p.stopRasterWatch = () => {
+    observer.disconnect();
+    node.removeEventListener("contextlost", lost);
+    node.removeEventListener("error", lost);
+  };
 }
 function showCachedPaper(p, generation) {
   const paper = p.cachedPaper;
@@ -2053,7 +2091,8 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     const bg = result.pdf_background;
     const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.size[0], $("viewport").clientWidth);
     const place = bg && backgroundPlacement(bg, p.size);
-    const quality = displayQuality, kind = inkItems > INK_HEAVY ? "url" : "canvas";
+    const quality = displayQuality;
+    const kind = p.pdfPreferImage || inkItems > INK_HEAVY ? "url" : "canvas";
     const pdfBgKey = bg && JSON.stringify([bg, p.size]);
     const pdfKey = bg && backgrounds.rasterKey(bg, p.size, displayWidth * place.share, quality, kind);
     let previous = render.querySelector(rasterSelector);
@@ -2147,6 +2186,8 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
 
     p.el.querySelector(":scope > .page-error")?.remove();
     if (!bg || p.pdfBgKey !== pdfBgKey) {
+      p.stopRasterWatch?.();
+      p.stopRasterWatch = null;
       removeRaster(previous);
       previous = null;
       p.pdfKey = p.pdfBgKey = null;
@@ -2158,7 +2199,14 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     else if (p.pdfReady && p.pdfKey === pdfKey) p.cachedPaper = { generation, key: pdfKey, place };
     if (p.index === page) updateTools(result);
     updatePagePreview(p);
-    if (!bg || (p.pdfReady && p.pdfKey === pdfKey)) return;
+    if (!bg) return;
+    if (p.pdfReady && p.pdfKey === pdfKey) {
+      if (!p.stopRasterWatch) {
+        p.rasterPixels = rasterPixels(previous);
+        watchPageRaster(p, previous, pdfKey, exactRaster() || previous);
+      }
+      return;
+    }
 
     dropDetail(p);
     let raster = exactRaster();
@@ -2201,6 +2249,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     p.pdfReady = true;
     p.rasterWidth = displayWidth;
     p.rasterPixels = rasterPixels(next);
+    watchPageRaster(p, next, pdfKey, raster);
     updatePagePreview(p);
   } catch (e) {
     if (!currentRender()) return;
@@ -6518,7 +6567,7 @@ function stepZoom(direction) {
   keyZoom(direction);
 }
 
-receiveNativeFiles({ open: openImportedFile, canReplace, isBusy: busy, status });
+const receiveNativeFile = receiveNativeFiles({ open: openImportedFile, canReplace, isBusy: busy, status });
 
 function dockNoteAudioToGlobalBar() {
   const hasAudio = audio.entries?.length > 0 && (!audio.paused || audio.time > 0);
@@ -7789,6 +7838,10 @@ setupCloudGuideDialog({
 });
 async function openLocal() {
   const bridge = window.notecompleteFiles;
+  if (!bridge?.openFile && window.notecompleteApp?.platform === "android" && window.ReactNativeWebView) {
+    window.ReactNativeWebView.postMessage(JSON.stringify({ type: "notecomplete-pick-file" }));
+    return;
+  }
   if (!bridge?.openFile) return $("file").click();
   try {
     const chosen = await bridge.openFile();

@@ -241,6 +241,7 @@ class ReaderServerModule : Module() {
       val intent = appContext.currentActivity?.intent ?: return@Function emptyList<String>()
       val uris = sharedUris(intent)
       intent.removeExtra(Intent.EXTRA_STREAM)
+      if (intent.action == Intent.ACTION_VIEW && uris.isNotEmpty()) intent.data = null
       uris
     }
     OnNewIntent { intent ->
@@ -442,6 +443,7 @@ private fun httpGetBytes(urlStr: String, connectMs: Int, readMs: Int): ByteArray
 
 @Suppress("DEPRECATION")
 private fun sharedUris(intent: Intent): List<String> = when (intent.action) {
+  Intent.ACTION_VIEW -> listOfNotNull(intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }?.toString())
   Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.toString())
   Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.map { it.toString() } ?: emptyList()
   else -> emptyList()

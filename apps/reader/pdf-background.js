@@ -786,7 +786,7 @@ export class PdfBackgrounds {
   }
   keepRaster(key, raster, { width, height }, pageIndex) {
     // Use decoded RGBA size for both canvases and PNGs shown as images.
-    this.rasters.set(key, { raster, bytes: width * height * 4, pageIndex });
+    this.rasters.set(key, { raster, width, height, bytes: width * height * 4, pageIndex });
     this.trimRasters(key);
   }
   setMaxKept(limit) {
@@ -819,11 +819,12 @@ export class PdfBackgrounds {
   peekRaster(background, size, displayWidth = size?.[0], settings, kind = "canvas", pageIndex) {
     if (size === undefined && background && typeof background === "object") {
       let fallback = null;
-      for (const [k, { raster }] of [...this.rasters.entries()].reverse()) {
+      for (const [k] of [...this.rasters.entries()].reverse()) {
         try {
           const [bg] = JSON.parse(k);
           if (bg?.resource_id === background.resource_id && bg?.page_index === background.page_index) {
-            if (typeof raster !== "string" && raster?.width > 0 && raster?.height > 0) return raster;
+            const raster = this.peekRaster(k);
+            if (raster && typeof raster !== "string") return raster;
             if (!fallback && raster) fallback = raster;
           }
         } catch {}
@@ -833,6 +834,11 @@ export class PdfBackgrounds {
     const key = typeof background === "string" ? background : this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.rasters.get(key);
     if (kept) {
+      const { raster, width, height } = kept;
+      if (typeof raster !== "string" && (raster.width !== width || raster.height !== height)) {
+        this.forgetRaster(key, raster);
+        return null;
+      }
       if (Number.isInteger(pageIndex)) kept.pageIndex = pageIndex;
       this.rasters.delete(key);
       this.rasters.set(key, kept);
