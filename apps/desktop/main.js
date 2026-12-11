@@ -45,7 +45,8 @@ const log = appLog(path.join(app.getPath('userData'), 'logs'));
 log.write(`[NC] start ${app.getVersion()} pid ${process.pid}`);
 const root = fileURLToPath(new URL('./reader/', import.meta.url));
 const appIcon = path.join(root, 'icon-512.png');
-const windowIcon = process.platform === 'linux' ? appIcon : undefined;
+const windowIcon = process.platform === 'darwin' ? undefined : appIcon;
+if (process.platform === 'win32') app.setAppUserModelId('com.notecomplete.desktop');
 const prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(root, 'prefabs') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'notecomplete', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true,

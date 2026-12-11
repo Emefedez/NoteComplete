@@ -1,3 +1,10 @@
+## What's new in 2.1.68
+
+- Dense PDF pages load faster and nearby pages stay ready when revisited. A cached PDF background can appear while its ink is loading.
+- Long eraser sweeps and text-heavy page rendering are faster. Opening large notebooks uses less WebAssembly memory.
+- Staff paper previews match the generated sheets. Markdown previews offer smaller zoom stops and scale textual analysis diagrams with the document.
+- iPad refresh improves installation feedback. Windows uses the NoteComplete icon and groups its windows under the app's taskbar identity.
+
 ## What's new in 2.1.67
 
 - The new logo has softly rounded corners and appears in Linux launchers and windows and on the Android and iOS startup screens. Installed web apps and the AltStore source use updated icon URLs.

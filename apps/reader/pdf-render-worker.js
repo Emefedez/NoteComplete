@@ -185,7 +185,7 @@ async function encodeBlob(canvas) {
 }
 
 async function handleRender(msg) {
-  const { reqId, id, pageIndex, displayWidth, pixelRatio = 1, settings, box } = msg;
+  const { reqId, id, pageIndex, displayWidth, pixelRatio = 1, settings, kind, box } = msg;
   const docPromise = docs.get(id);
   if (!docPromise) throw new Error(`Document ${id} is not open in worker`);
   const doc = await docPromise;
@@ -213,7 +213,7 @@ async function handleRender(msg) {
       Math.max(target.width, target.height) > CANVAS_MAX_SIDE
       || target.width * target.height > CANVAS_MAX_PIXELS
     );
-    if (tooLargeForCanvas) {
+    if (kind === "url" || tooLargeForCanvas) {
       const blob = await encodeBlob(canvas);
       scheduleScratchShrink();
       self.postMessage({
@@ -221,7 +221,7 @@ async function handleRender(msg) {
         blob,
         width: target.width,
         height: target.height,
-        box: null,
+        box: target.box || null,
       });
     } else {
       const bitmap = canvas.transferToImageBitmap();

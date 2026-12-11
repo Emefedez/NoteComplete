@@ -22,6 +22,7 @@ export const PUBLIC_ANISETTE_SERVERS = [
 ];
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const REFRESH_THRESHOLD_MS = 5 * 24 * 60 * 60 * 1000; // > 5 days since last sign (within 48h of 7-day expiry)
+const NOTE_COMPLETE_BUNDLE_ID = 'com.notecomplete.viewer';
 
 export const IOS_SIGNER_TOOLS = [
   'plumesign',
@@ -118,6 +119,63 @@ function buildToolEnv(platform, extraEnv = null) {
 function extractVersionFromIpaName(fileName) {
   const m = /^NoteComplete-iPad-(.+)\.ipa$/i.exec(String(fileName || ''));
   return m ? m[1] : 'unknown';
+}
+
+export async function installNoteCompleteWithPymobiledevice(runExec, bin, connection, signedPath, version, {
+  env,
+  wait = (ms) => new Promise(resolve => setTimeout(resolve, ms)),
+} = {}) {
+  const expectedVersion = String(version).replace(/^v/i, '');
+  const readApps = async () => {
+    try {
+      const { stdout } = await runExec(bin, ['apps', 'list', '--type', 'User', ...connection], {
+        env, timeout: 8000, maxBuffer: 8 * 1024 * 1024,
+      });
+      const apps = JSON.parse(stdout);
+      if (apps && typeof apps === 'object' && !Array.isArray(apps)) return apps;
+    } catch {
+      // The device can temporarily disappear while installation_proxy is reconnecting.
+    }
+    return null;
+  };
+  const before = await readApps();
+  let output;
+  try {
+    const result = await runExec(bin, ['apps', 'install', ...connection, signedPath], { env, timeout: 240_000 });
+    return { ok: true, ...result };
+  } catch (error) {
+    const stdout = String(error.stdout || '');
+    const stderr = String(error.stderr || '');
+    const detail = `${stdout}\n${stderr}`;
+    if (!/upload complete/i.test(detail) || !/connection was terminated abruptly/i.test(detail)) {
+      const message = (stderr.trim() || stdout.trim() || error.message).split(/\r?\n/)
+        .filter(line => !/run again with -v/i.test(line)).at(-1) || 'Check the iPad connection and try again.';
+      return { ok: false, message: `Could not install NoteComplete. ${message}`, stdout, stderr };
+    }
+    output = { stdout, stderr };
+  }
+  for (let attempt = 0; before && attempt < 3; attempt++) {
+    if (attempt) await wait(1000);
+    const after = await readApps();
+    const matching = Object.entries(after || {}).filter(([id, app]) =>
+      (id === NOTE_COMPLETE_BUNDLE_ID || id.startsWith(`${NOTE_COMPLETE_BUNDLE_ID}.`)) &&
+      app?.CFBundleShortVersionString === expectedVersion && !app.IsPlaceholder && app.ProfileValidated === true
+    );
+    if (matching.some(([id, app]) => {
+      const previous = before[id];
+      return !previous || previous.IsPlaceholder ||
+        previous.CFBundleShortVersionString !== expectedVersion ||
+        (Number.isInteger(app.SequenceNumber) && Number.isInteger(previous.SequenceNumber) &&
+          app.SequenceNumber > previous.SequenceNumber);
+    })) {
+      return { ok: true, recovered: true, ...output };
+    }
+  }
+  return {
+    ok: false,
+    message: 'The iPad connection dropped after the IPA uploaded. The refresh could not be confirmed. Open NoteComplete on the iPad to check it, then retry with the iPad unlocked if needed.',
+    ...output,
+  };
 }
 
 export function isTwoFactorPrompt(text) {
@@ -1051,28 +1109,20 @@ export function createIosSigner({
             { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
           );
           if (!signRes?.ok) return signRes;
-          // 3. Install signed IPA over Wi-Fi / USB via pymobiledevice3 + netmuxd socket
-          return await runInteractiveProcess(
-            pymdBin,
-            ['apps', 'install', '--usbmux', netmuxdSock, '--udid', targetUdid, signedPath],
-            env,
-            {
-              label: 'pymobiledevice3',
-              onSuccess: async ({ stdout, stderr }) => {
-                const record = await recordSign(targetUdid, cachedIpa.version);
-                return {
-                  ok: true,
-                  udid: targetUdid,
-                  version: cachedIpa.version,
-                  signedAt: record.signedAt,
-                  expiresAt: record.expiresAt,
-                  message: `Signed and installed NoteComplete (${cachedIpa.version}) on iPad ${targetUdid} via plumesign + pymobiledevice3.`,
-                  stdout,
-                  stderr,
-                };
-              },
-            },
+          const result = await installNoteCompleteWithPymobiledevice(
+            runExec, pymdBin, ['--usbmux', netmuxdSock, '--udid', targetUdid], signedPath, cachedIpa.version, { env },
           );
+          if (!result.ok) return result;
+          const record = await recordSign(targetUdid, cachedIpa.version);
+          return {
+            ...result,
+            udid: targetUdid,
+            version: cachedIpa.version,
+            signedAt: record.signedAt,
+            expiresAt: record.expiresAt,
+            message: `NoteComplete ${cachedIpa.version} is installed on your iPad.` +
+              (result.recovered ? ' The iPad confirmed the update after reconnecting.' : ''),
+          };
         }
 
         return await runInteractiveProcess(

@@ -11,7 +11,7 @@ export const presets = {
     { zoomDetail: false, rasterOnZoom: false, fastLiveInk: true },
   ),
   balanced: makePreset(
-    { scale: 2, megapixels: 10, contrast: 100, brightness: 100, preloadPages: 2, keptPages: 0 },
+    { scale: 2, megapixels: 10, contrast: 100, brightness: 100, preloadPages: 2, keptPages: 2 },
     { zoomDetail: true, rasterOnZoom: false, fastLiveInk: true },
   ),
   sharp: makePreset(

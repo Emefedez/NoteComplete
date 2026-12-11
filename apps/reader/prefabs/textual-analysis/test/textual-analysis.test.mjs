@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalize, findOccurrences, occurrences, classify, candidateAt, removeCandidate, update, setText, merge, move, suggestName, nextColour, textBlocks, PALETTE } from '../model.js';
 import { render } from '../render.js';
+import { sanitizeSvg } from '../../kit/svg.js';
 
 const defaultSpec = JSON.parse(readFileSync(new URL('../module.json', import.meta.url))).prefabs[0].spec;
 const card = {
@@ -167,7 +168,16 @@ test('rendered textual-analysis lines use a single text element per line and wra
       { name: 'Coordinador', text: 'coordinador', kind: 'class' },
     ],
   };
-  const { svg } = render(spec);
-  assert.match(svg, /<text [^>]*xml:space="preserve">[^<]*paciente[^<]*cuidador/);
+  const svg = sanitizeSvg(render(spec).svg);
+  const statement = svg.match(/<text [^>]*xml:space="preserve">([\s\S]*?)<\/text>/)?.[1];
+  assert.match(statement, />paciente<\/tspan>.*>, <\/tspan>.*>cuidador<\/tspan>/);
+  const highlightRects = [...svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)"[^>]*fill-opacity="0.88"/g)];
+  assert.equal(highlightRects.length, 4);
+  for (const [index, word] of ['paciente', 'cuidador', 'nutricionista', 'coordinador'].entries()) {
+    const [, x, length] = statement.match(new RegExp(`<tspan x="([\\d.]+)" textLength="([\\d.]+)" lengthAdjust="spacingAndGlyphs">${word}</tspan>`));
+    const [, rectX, rectWidth] = highlightRects[index];
+    assert.ok(Math.abs(Number(x) - Number(rectX) - 2) < 0.02);
+    assert.ok(Math.abs(Number(rectWidth) - Number(length) - 4) < 0.02);
+  }
   assert.doesNotMatch(svg, />DocumentacionNutricionista<\/text>/, 'long single-word class name wraps inside column');
 });

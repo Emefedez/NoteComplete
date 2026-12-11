@@ -180,6 +180,23 @@ fn eraser_reaches_shapes_drawn_as_objects() {
     }
 }
 #[test]
+fn eraser_keeps_the_segment_across_a_chunk_boundary_and_counts_tangent_hits() {
+    let mut e = Editor::create_document("Eraser", &[[595., 842.]], &[]).unwrap();
+    let path: Vec<_> = (0..35).map(|i| [20. + f64::from(i) * 10., 50.]).collect();
+    for y in [55., 55.01] {
+        e.add_line(0, Line::new(vec![[185., y]], 2., [0., 0., 0., 1.]))
+            .unwrap();
+    }
+    assert_eq!(e.erase_path(0, &path, 4.).unwrap(), 1);
+    assert!(e.selection(0, "new:0").is_err());
+    assert!(e.selection(0, "new:1").is_ok());
+    e.undo();
+    assert!(e.selection(0, "new:0").is_ok());
+    e.redo();
+    assert!(e.selection(0, "new:0").is_err());
+}
+
+#[test]
 fn every_page_resized_at_once_is_one_undo_step() {
     let mut e = exam();
     let sizes = |e: &Editor| e.view(0).unwrap()["page_sizes"].clone();

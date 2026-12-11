@@ -10,7 +10,8 @@ test('quality preferences reject invalid storage and bound memory controls', () 
   assert.deepEqual(normalizeQuality({ scale: 99, megapixels: 999, contrast: 0, brightness: -1, preloadPages: 99, keptPages: 99, rasterCachePages: 99 }), { scale: 4, megapixels: 48, contrast: 75, brightness: 75, preloadPages: 20, keptPages: 12, rasterCachePages: 24 });
   assert.equal(normalizeQuality({ rasterCachePages: 0 }).rasterCachePages, 1);
   assert.equal(normalizeQuality({ rasterCachePages: 6.7 }).rasterCachePages, 7);
-  assert.equal(normalizeQuality({}).keptPages, 0, 'recent pages kept ready: off unless chosen');
+  assert.equal(normalizeQuality({}).keptPages, 2, 'balanced keeps nearby recent pages ready');
+  assert.equal(normalizeQuality({ keptPages: 0 }).keptPages, 0, 'existing opt-out is honored');
   assert.equal(normalizeQuality({ keptPages: 6 }).keptPages, 6);
   assert.equal(normalizeQuality({ keptPages: -1 }).keptPages, 0);
   assert.equal(normalizeQuality({ preloadPages: -5 }).preloadPages, 0);

@@ -81,7 +81,7 @@ import { decorateIcons, icon } from "./icons.js";
 import { qualitySettings } from "./quality.js";
 import { PdfBackgrounds, backgroundPlacement, openPdf, copyCanvas } from "./pdf-background.js";
 import { PRESETS, SPACE, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
-import { CANVAS_START_UNITS, NEW_DOC_PRESETS, PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, computePaperSize, buildPaperPdf } from "./paper-template.js";
+import { CANVAS_START_UNITS, NEW_DOC_PRESETS, PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, computePaperSize, buildPaperPdf, staffPaperPreview } from "./paper-template.js";
 import { handwritingConverter } from "./convert.js";
 import { examController } from "./exam.js";
 import { cheatsheetController } from "./cheatsheet.js";
@@ -139,7 +139,7 @@ import { stepStrokeWidth, toolWidths } from "./tool-widths.js";
 import { layerPanelController } from "./layer-panel.js";
 import { pageThumbnails } from "./page-thumbnails.js";
 import { pdfDetail } from "./pdf-detail.js";
-import { ViewCache, READS, SINGLE_PAGE_OPS } from "./view-cache.js";
+import { ViewCache } from "./view-cache.js";
 import { createModelExplorer } from "./model-explorer.js";
 import { buildProjectModel, extractPrefabsFromPages, planRename } from "./project-model.js";
 import { installMotion, motion, motionScales } from "./motion.js";
@@ -297,6 +297,7 @@ const chromeState = new ChromeState();
 let panels = [],
   observer = null,
   keepObserver = null,
+  visibleObserver = null,
   thumbnailObserver = null,
   scrollFrame = 0,
   zoom = "fit";
@@ -341,6 +342,8 @@ function keepMargin() {
 function unmountPage(p) {
   p.token++;
   p.pdfMissed = false;
+  p.rasterPixels = 0;
+  mountedPages.delete(p);
   p.view = null;
   p.shown = null;
   p.pendingView = null;
@@ -351,86 +354,86 @@ function unmountPage(p) {
   clearTimeout(p.textLayerTimer);
   placeholder(p);
 }
-const unmountDue = new Set();
+const mountedPages = new Set();
+const visiblePages = new Set();
+const RECENT_SVG_CHARS = 12_000_000;
+const RECENT_RASTER_PIXELS = 24_000_000;
 let unmountTimer = 0;
 const idle = globalThis.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 1000 }) : (fn) => setTimeout(fn, 200);
-function unmountSoon(p) {
-  unmountDue.add(p);
+function unmountSoon() {
   if (!unmountTimer) unmountTimer = idle(unmountFar);
-}
-const parsedPages = new Map();
-function keepParsed(p, deadline) {
-  const limit = displayQuality?.keptPages ?? 0;
-  const view = p.view;
-  if (!limit || !view || typeof view.svg !== "string" || viewCache.views.get(p.index) !== view) return;
-  if (!deadline || deadline.didTimeout || !(deadline.timeRemaining?.() > 8)) return;
-  if (parsedPages.get(p.index)?.view === view) return;
-  const template = document.createElement("template");
-  template.innerHTML = view.svg;
-  parsedPages.delete(p.index);
-  parsedPages.set(p.index, { view, content: template.content });
-  for (const index of parsedPages.keys()) {
-    if (parsedPages.size <= limit) break;
-    parsedPages.delete(index);
-  }
-}
-function trimParsed() {
-  const limit = displayQuality?.keptPages ?? 0;
-  for (const index of parsedPages.keys()) {
-    if (parsedPages.size <= limit) break;
-    parsedPages.delete(index);
-  }
 }
 function unmountFar(deadline) {
   unmountTimer = 0;
-  let done = 0;
-  for (const p of unmountDue) {
-    if (done++ && !deadline?.didTimeout && !(deadline?.timeRemaining?.() > 8)) break;
-    unmountDue.delete(p);
-    if (panels[p.index] !== p || p.kept || p.near || Math.abs(p.index - page) <= 1 || gesture?.panel === p) continue;
-    if (p.view || p.render || p.loading) {
-      keepParsed(p, deadline);
+  let slots = displayQuality?.keptPages ?? 0;
+  let chars = RECENT_SVG_CHARS, pixels = RECENT_RASTER_PIXELS;
+  const recent = [...mountedPages].reverse()
+    .filter(p => !p.visible && !p.kept && !p.near && Math.abs(p.index - page) > 1 && gesture?.panel !== p)
+    .sort((a, b) => Math.abs(a.index - page) - Math.abs(b.index - page));
+  let removed = false;
+  for (const p of recent) {
+    const size = p.shown?.svg?.length || 0;
+    const cost = p.rasterPixels || 0;
+    if (slots > 0 && size <= chars && cost <= pixels) {
+      slots--;
+      chars -= size;
+      pixels -= cost;
+    } else {
+      if (removed && deadline && !deadline.didTimeout && deadline.timeRemaining() < 5) {
+        unmountSoon();
+        return;
+      }
       unmountPage(p);
+      removed = true;
     }
   }
-  if (unmountDue.size) unmountTimer = idle(unmountFar);
 }
 function attachPageObserver() {
   observer?.disconnect();
   keepObserver?.disconnect();
+  visibleObserver?.disconnect();
+  visiblePages.clear();
   renderQueue.clear();
-  unmountDue.clear();
-  if (!panels.length) return;
+  if (!panels.length || hibernated) return;
   const viewport = $("viewport");
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const p = panels[Number(entry.target.dataset.page)];
-        if (!p || p.el !== entry.target) continue;
-        p.near = entry.isIntersecting;
-        if (!p.near) renderQueue.delete(p);
-        else if (p.view && p.pdfMissed && !p.loading) renderPage(p, p.view);
-        else if (!p.view) {
-          const box = entry.boundingClientRect, root = entry.rootBounds, margin = preloadMarginPx();
-          if (!root || (box.bottom > root.top + margin && box.top < root.bottom - margin)) renderPage(p);
-          else queueRender(p);
-        }
+  const currentPanel = ({ target }) => {
+    const panel = panels[Number(target.dataset.page)];
+    return panel?.el === target ? panel : null;
+  };
+  visibleObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const p = currentPanel(entry);
+      if (!p) continue;
+      p.visible = entry.isIntersecting;
+      if (p.visible) {
+        visiblePages.add(p);
+        renderQueue.delete(p);
+        ensurePage(p, { inViewport: true });
+      } else {
+        visiblePages.delete(p);
+        unmountSoon();
       }
-    },
-    { root: viewport, rootMargin: preloadMargin() },
-  );
-  keepObserver = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const p = panels[Number(entry.target.dataset.page)];
-        if (!p || p.el !== entry.target) continue;
-        p.kept = entry.isIntersecting;
-        if (!p.kept) unmountSoon(p);
-      }
-    },
-    { root: viewport, rootMargin: keepMargin() },
-  );
+    }
+  }, { root: viewport });
+  observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const p = currentPanel(entry);
+      if (!p) continue;
+      p.near = entry.isIntersecting;
+      if (!p.near) renderQueue.delete(p);
+      else if (!p.visible && needsPage(p)) queueRender(p);
+    }
+  }, { root: viewport, rootMargin: preloadMargin() });
+  keepObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const p = currentPanel(entry);
+      if (!p) continue;
+      p.kept = entry.isIntersecting;
+      if (!p.kept) unmountSoon();
+    }
+  }, { root: viewport, rootMargin: keepMargin() });
   for (const p of panels) {
+    visibleObserver.observe(p.el);
     observer.observe(p.el);
     keepObserver.observe(p.el);
   }
@@ -448,19 +451,21 @@ function hibernateTab() {
   observer = null;
   keepObserver?.disconnect();
   keepObserver = null;
+  visibleObserver?.disconnect();
+  visibleObserver = null;
+  visiblePages.clear();
   thumbnailObserver?.disconnect();
   thumbnailObserver = null;
   renderQueue.clear();
-  unmountDue.clear();
+  mountedPages.clear();
   thumbQueue.clear();
   thumbsDue.clear();
   for (const p of panels) {
-    if (p.render || p.view) unmountPage(p);
+    if (p.render || p.view || p.paperPreview) unmountPage(p);
     else releaseLiveCanvas(p);
   }
   backgrounds?.hibernate?.({ destroyDocs: true });
   viewCache.clear();
-  parsedPages.clear();
   find.hibernate?.();
   pageBottomsCache = null;
 }
@@ -470,10 +475,7 @@ function wakeTab() {
   attachPageObserver();
   if (pagesPanelShown() && !pageListDirty) observeThumbnails();
   const current = panels[page];
-  if (current && !current.view) {
-    current.near = true;
-    renderPage(current);
-  }
+  if (current) ensurePage(current);
 }
 function syncTabVisibility() {
   if (!isTabForeground()) {
@@ -482,60 +484,51 @@ function syncTabVisibility() {
     clearTimeout(hibernateTimer);
     hibernateTimer = 0;
     if (hibernated) wakeTab();
+    else {
+      for (const p of visiblePages) ensurePage(p);
+      schedulePreload();
+    }
   }
 }
 document.addEventListener("visibilitychange", syncTabVisibility);
 const renderQueue = new Set();
 let renderPumping = false;
+let preloadTimer = 0;
 const viewCache = new ViewCache();
-const OFFSCREEN_WAIT_MAX_MS = 600;
+const needsPage = (p) => !p.render || p.pdfMissed;
+function ensurePage(p, options) {
+  if (needsPage(p) && !p.loading) renderPage(p, p.view, options);
+}
 function queueRender(p) {
   renderQueue.add(p);
-  pumpRenders();
+  schedulePreload();
 }
-const wantsRender = (p) => panels[p.index] === p && p.near && !p.view && !p.loading;
-function nextFrame() {
-  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+const viewportReady = () => visiblePages.size > 0 && [...visiblePages].every(p => p.render && !p.loading && !p.pdfMissed);
+function schedulePreload() {
+  if (renderPumping || preloadTimer || !renderQueue.size || hibernated || !isTabForeground()) return;
+  if ([...visiblePages].some(p => p.loading)) return;
+  const wait = viewportReady() ? 32 : Math.max(0, SCROLL_SETTLE_MS - (performance.now() - lastScrollAt));
+  preloadTimer = setTimeout(() => {
+    preloadTimer = 0;
+    if (performance.now() - lastScrollAt < SCROLL_SETTLE_MS && !viewportReady()) schedulePreload();
+    else void preloadPage();
+  }, wait + 1);
 }
-async function offscreenPause(p) {
-  const start = performance.now();
-  const vp = $("viewport");
-  for (;;) {
-    if (!wantsRender(p)) return;
-    const now = performance.now();
-    if (now - lastScrollAt >= SCROLL_SETTLE_MS || now - start >= OFFSCREEN_WAIT_MAX_MS) return;
-    const top = p.el.offsetTop, bottom = top + p.el.offsetHeight, reach = vp.clientHeight * 1.5;
-    if (bottom > vp.scrollTop - reach && top < vp.scrollTop + vp.clientHeight + reach) return;
-    await new Promise((resolve) => setTimeout(resolve, 32));
+async function preloadPage() {
+  if (hibernated || !isTabForeground() || [...visiblePages].some(p => p.loading)) return;
+  let next = null;
+  for (const p of renderQueue) {
+    if (panels[p.index] !== p || !p.near || !needsPage(p) || p.loading) renderQueue.delete(p);
+    else if (!next || Math.abs(p.index - page) < Math.abs(next.index - page)) next = p;
   }
-}
-async function pumpRenders() {
-  if (renderPumping) return;
+  if (!next) return;
+  renderQueue.delete(next);
   renderPumping = true;
   try {
-    while (renderQueue.size) {
-      const note = epoch;
-      let next = null;
-      for (const p of renderQueue) {
-        if (!wantsRender(p)) renderQueue.delete(p);
-        else if (!next || Math.abs(p.index - page) < Math.abs(next.index - page)) next = p;
-      }
-      if (!next) break;
-      renderQueue.delete(next);
-      await offscreenPause(next);
-      if (note !== epoch) continue;
-      if (!wantsRender(next)) continue;
-      const version = revision;
-      let view = null;
-      try { view = await pageView(next.index); } catch {   }
-      if (note !== epoch) continue;
-      if (!wantsRender(next)) continue;
-      renderPage(next, view && version === revision ? view : undefined);
-      if (Math.abs(next.index - page) > 2) await nextFrame();
-    }
+    await renderPage(next, next.view, { preload: true });
   } finally {
     renderPumping = false;
-    if (renderQueue.size) queueMicrotask(pumpRenders);
+    schedulePreload();
   }
 }
 const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, rasterOnZoom, fastInk, multiCore) => {
@@ -550,7 +543,7 @@ const quality = qualitySettings((value, rasterChanged, detail, preloadChanged, r
   else document.documentElement.style.setProperty("--page-filter", `contrast(${value.contrast}%) brightness(${value.brightness}%)`);
   if (preloadChanged) {
     viewCache.setMaxEntries(preloadCacheSize() * 2);
-    trimParsed();
+    unmountSoon();
     attachPageObserver();
   }
   if (rasterChanged) redrawPdfPages();
@@ -827,12 +820,9 @@ function call(op, args = {}, transfer = null) {
     : (args.bytes instanceof ArrayBuffer || ArrayBuffer.isView(args.bytes) ? [args.bytes] : []);
   const list = [...new Set(raw.map((x) => (ArrayBuffer.isView(x) ? x.buffer : x)).filter((x) => x instanceof ArrayBuffer))];
   const answered = lagLog.call(op);
-  viewCache.sending(op, page);
-  if (!READS.has(op)) {
-    if (SINGLE_PAGE_OPS.has(op) && Number.isInteger(page)) parsedPages.delete(page);
-    else parsedPages.clear();
-  }
-  const reply = engine.call({ op, page, ...args }, list);
+  const request = { op, page, ...args };
+  viewCache.sending(op, request.page);
+  const reply = engine.call(request, list);
   reply.then(answered, answered);
   return reply;
 }
@@ -912,10 +902,14 @@ function reset({ opening = false, keepSession = false } = {}) {
   releaseAllLiveCanvases();
   observer?.disconnect();
   keepObserver?.disconnect();
+  visibleObserver?.disconnect();
+  clearTimeout(preloadTimer);
+  preloadTimer = 0;
   renderQueue.clear();
-  unmountDue.clear();
+  for (const p of panels) if (p.render || p.paperPreview) placeholder(p);
+  mountedPages.clear();
+  visiblePages.clear();
   viewCache.clear();
-  parsedPages.clear();
   thumbnailObserver?.disconnect();
   thumbnailObserver = null;
   thumbQueue.clear();
@@ -1086,7 +1080,7 @@ async function load(file, preparedDocument = null) {
       notebook: prepared.kind === "notebook",
       name: file?.name || "",
       page: 0,
-    });
+    }, preparedDocument ? null : prepared.bytes);
     reset({ opening: true, keepSession: true });
     if (launchedHandles.has(file)) saveFileHandle = launchedHandles.get(file);
     activeFileName = nextFileName;
@@ -1733,7 +1727,7 @@ const shownRaster = (render) => {
   if (el) return el.localName === "img" ? el.getAttribute("src") : el;
   return render?.querySelector("[data-background] > image:not(.pdf-detail)")?.getAttribute("href");
 };
-let lastScrollAt = 0, lastViewportScrollAt = -Infinity;
+let lastScrollAt = 0;
 const { ZOOM_DETAIL_PAUSE_MS, dropDetail, pdfImage, rasterWidthFor, scheduleDetail } = pdfDetail({
   $,
   INK_HEAVY,
@@ -1922,8 +1916,9 @@ placeToolbarActions();
 syncPagePanel();
 function placeholder(p) {
   dropDetail(p);
-  const raster = shownRaster(p.render);
+  const raster = shownRaster(p.render || p.paperPreview);
   p.render = null;
+  p.paperPreview = null;
   p.overlay = null;
   releaseLiveCanvas(p);
   p.ink = null;
@@ -1986,9 +1981,42 @@ async function decodePictures(render) {
   await Promise.race([Promise.allSettled(decoding), new Promise((done) => setTimeout(done, 300))]);
   return true;
 }
-async function renderPage(p, provided) {
+const rasterSelector = ":scope > canvas.pdf-raster, :scope > img.pdf-raster";
+function removeRaster(el) {
+  if (!el) return;
+  el.remove();
+  backgrounds?.release(el.localName === "canvas" ? el : el.getAttribute("src"));
+}
+function attachRaster(render, raster, place, size) {
+  if (typeof raster === "string") {
+    const current = render.querySelector(rasterSelector);
+    if (current?.getAttribute("src") === raster) return current;
+    raster = rasterImg(raster, place, size);
+  } else {
+    if (raster.parentNode === render) return raster;
+    if (raster.isConnected) raster = copyCanvas(raster);
+    placeRaster(raster, place, size);
+  }
+  render.prepend(raster);
+  return raster;
+}
+function rasterPixels(el) {
+  return el.localName === "img" ? el.naturalWidth * el.naturalHeight : el.width * el.height;
+}
+function showCachedPaper(p, generation) {
+  const paper = p.cachedPaper;
+  if (p.render || p.paperPreview || !paper || paper.generation !== generation) return;
+  const raster = backgrounds.peekRaster(paper.key, undefined, undefined, undefined, undefined, p.index);
+  if (!raster) return;
+  const preview = Object.assign(document.createElement("div"), { className: "render" });
+  Object.assign(preview.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+  attachRaster(preview, raster, paper.place, p.size);
+  p.el.append(preview);
+  p.paperPreview = preview;
+}
+async function renderPage(p, provided, { preload = false, inViewport = false } = {}) {
   clearTimeout(p.renderTimer);
-  if (panels[p.index] !== p) return;
+  if (panels[p.index] !== p || hibernated) return;
   if (gesture?.panel === p) {
     p.stale = true;
     return;
@@ -2000,252 +2028,209 @@ async function renderPage(p, provided) {
   p.retry = false;
   p.pdfMissed = false;
   p.loading = true;
-  const token = ++p.token,
-    version = revision,
-    note = epoch;
+  const token = ++p.token, version = revision, note = epoch;
+  const generation = viewCache.pageGeneration(p.index);
+  const currentRender = () => note === epoch && token === p.token && generation === viewCache.pageGeneration(p.index);
+  const wanted = () => currentRender() && isTabForeground() && (p.visible || p.near || p.index === page);
+  const visible = () => {
+    if (!currentRender() || !isTabForeground()) return false;
+    const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
+    return box.bottom > view.top && box.top < view.bottom && box.right > view.left && box.left < view.right;
+  };
+  const canMount = () => currentRender() && (!preload || wanted()) && (!inViewport || visible());
   try {
-    const result = provided || (await pageView(p.index));
-    if (note !== epoch || token !== p.token || version !== revision) return;
+    if (!preload) showCachedPaper(p, generation);
+    const result = provided || viewCache.get(p.index) || await pageView(p.index);
+    if (!canMount()) return;
     if (gesture?.panel === p) {
       p.stale = true;
       return;
     }
     const shows = provided && provided === p.view ? p.viewRevision : version;
-    p.view = result;
-    p.viewRevision = shows;
-    const itemCount = (result.visible_imported || 0) + (result.visible_added || 0);
-    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.el.clientWidth || p.size[0], $("viewport").clientWidth);
-    const inkItems = result.pdf_background ? itemCount : null;
-    const kind = result.pdf_background && (inkItems > INK_HEAVY ? "url" : "canvas");
-    const rasterQual = displayQuality ? { scale: displayQuality.scale, megapixels: displayQuality.megapixels } : displayQuality;
-    const pdfBgKey = result.pdf_background ? JSON.stringify([result.pdf_background, p.size]) : null;
-    const pdfKey = result.pdf_background && JSON.stringify([result.pdf_background, p.size, displayWidth, rasterQual, globalThis.devicePixelRatio || 1, kind]);
-    const sameBg = Boolean(result.pdf_background && p.pdfBgKey && p.pdfBgKey === pdfBgKey);
-    const previous = result.pdf_background
-      ? p.render?.querySelector(":scope > canvas.pdf-raster, :scope > img.pdf-raster, [data-background] > image:not(.pdf-detail)") : null;
-    let kept = sameBg && pdfKey === p.pdfKey ? previous : null;
-    const place = result.pdf_background && !kept ? backgroundPlacement(result.pdf_background, p.size) : null;
-    const cached = place ? backgrounds?.peekRaster(result.pdf_background, p.size, displayWidth * place.share, displayQuality, kind, p.index) : null;
-    let earlyRaster = null;
-    const currentRender = () => note === epoch && token === p.token && version === revision;
-    const visibleRaster = () => {
-      if (!currentRender() || !isTabForeground()) return false;
-      if (previous?.isConnected && (previous.localName === "canvas" ? previous.width > 0 : previous.localName !== "img" || previous.naturalWidth > 0)) return false;
-      const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
-      return box.bottom > view.top && box.top < view.bottom && box.right > view.left && box.left < view.right;
-    };
-    const stillNearNow = () => {
-      if (!currentRender()) return false;
-      const vp = $("viewport");
-      const top = p.el.offsetTop, bottom = top + p.el.offsetHeight, reach = vp.clientHeight * 1.5;
-      return bottom > vp.scrollTop - reach && top < vp.scrollTop + vp.clientHeight + reach;
-    };
-    if (result.pdf_background && !kept && !cached && backgrounds && stillNearNow()) {
-      earlyRaster = backgrounds.raster(
-        result.pdf_background,
-        p.size,
-        displayWidth * place.share,
-        displayQuality,
-        kind,
-        stillNearNow,
-        p.index,
-        visibleRaster,
-      );
-      earlyRaster.catch(() => {});
+    const reuseHost = p.render?.parentNode === p.el && p.overlay?.parentNode === p.el;
+    const render = reuseHost ? p.render : p.paperPreview || Object.assign(document.createElement("div"), { className: "render" });
+    const inkItems = (result.visible_imported || 0) + (result.visible_added || 0);
+    const bg = result.pdf_background;
+    const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.size[0], $("viewport").clientWidth);
+    const place = bg && backgroundPlacement(bg, p.size);
+    const quality = displayQuality, kind = inkItems > INK_HEAVY ? "url" : "canvas";
+    const pdfBgKey = bg && JSON.stringify([bg, p.size]);
+    const pdfKey = bg && backgrounds.rasterKey(bg, p.size, displayWidth * place.share, quality, kind);
+    let previous = render.querySelector(rasterSelector);
+    const exactRaster = () => backgrounds.peekRaster(pdfKey, undefined, undefined, undefined, undefined, p.index);
+    const requestRaster = () => backgrounds.raster(bg, p.size, displayWidth * place.share, quality, kind, wanted, p.index, visible);
+    // Warm the cache while the SVG is prepared. Look it up again at attachment time:
+    // another page may have evicted the raster while this page's pictures decoded.
+    let earlyRaster = false;
+    if (bg && !(previous && p.pdfKey === pdfKey && rasterPixels(previous)) && !exactRaster() && (p.near || visible())) {
+      earlyRaster = true;
+      requestRaster().catch(() => {});
     }
-    // Lookahead prefetch next 2 pages' WASM view + PDF.js operator list in background
-    for (let ahead = 1; ahead <= 2; ahead++) {
-      const nextIdx = p.index + ahead;
-      if (nextIdx >= panels.length || panels[nextIdx].view) continue;
-      if (!viewCache.get(nextIdx)) {
-        pageView(nextIdx).then((v) => {
-          if (note === epoch && v?.pdf_background) backgrounds?.prefetch?.(v.pdf_background);
-        }).catch(() => {});
-      }
-    }
-    const reuseHost = Boolean(p.render && p.render.isConnected && p.render.parentNode === p.el && p.overlay && p.overlay.isConnected);
-    const render = reuseHost ? p.render : document.createElement("div");
-    if (!reuseHost) render.className = "render";
-    const stage = reuseHost ? document.createElement("div") : render;
-    const parsed = parsedPages.get(p.index);
-    if (parsed?.view === result) {
-      stage.append(document.importNode(parsed.content, true));
-      parsedPages.delete(p.index);
-      parsedPages.set(p.index, parsed);
-    } else stage.innerHTML = externalizeSvgDataImages(result.svg);
-    if (result.tapes?.length || result.svg.includes("ncTape")) paintTapes(stage, p.index);
-    if ((result.svg.includes("data:image/") || stage.querySelector('image[href^="blob:"]')) && await decodePictures(stage) && (note !== epoch || token !== p.token || version !== revision || gesture?.panel === p)) {
-      if (gesture?.panel === p) p.stale = true;
-      return;
-    }
-    const newSvg = stage.querySelector(":scope > svg");
-    if (result.pdf_background) underPaper(render, newSvg);
-    if (reuseHost) {
-      const oldSvg = render.querySelector(":scope > svg");
-      if (oldSvg && newSvg) oldSvg.replaceWith(newSvg);
-      else if (newSvg) render.append(newSvg);
-      if (!result.pdf_background) {
-        for (const old of render.querySelectorAll(":scope > canvas.pdf-raster, :scope > img.pdf-raster")) {
-          old.remove();
-          backgrounds?.release(old.localName === "img" ? old.getAttribute("src") : old);
+    if (!reuseHost || p.shown !== result) {
+      const stage = reuseHost || p.paperPreview ? document.createElement("div") : render;
+      stage.innerHTML = externalizeSvgDataImages(result.svg);
+      if (result.tapes?.length || result.svg.includes("ncTape")) paintTapes(stage, p.index);
+      if (result.svg.includes("data:image/") || stage.querySelector('image[href^="blob:"]')) {
+        await decodePictures(stage);
+        if (!canMount() || gesture?.panel === p) {
+          if (gesture?.panel === p) p.stale = true;
+          return;
         }
+      }
+      const svg = stage.querySelector(":scope > svg");
+      if (bg) underPaper(render, svg);
+      else {
         delete render.dataset.paper;
         render.style.removeProperty("background-color");
-        dropDetail(p);
-      } else if (!kept) {
-        dropDetail(p);
-        if (cached) {
-          if (typeof cached === "string") render.prepend(rasterImg(cached, place, p.size));
-          else {
-            const canvas = cached.isConnected && cached.parentNode !== render ? copyCanvas(cached) : cached;
-            render.prepend(placeRaster(canvas, place, p.size));
-          }
-          if (previous && previous !== cached) {
-            previous.remove();
-            backgrounds?.release(previous.localName === "canvas" ? previous : previous.getAttribute(previous.localName === "img" ? "src" : "href"));
-          }
-          p.pdfKey = pdfKey;
-          p.pdfBgKey = pdfBgKey;
-          p.rasterWidth = displayWidth;
-          kept = cached;
-        }
       }
-      if (result.tapes?.length) applyTapes({ ...p, view: result }, render);
-      keepHeld(p, shows, true);
-      const typing = textBox.isTypingOn(p);
-      const oldLock = p.el.querySelector(":scope > .lock-layer");
-      const nextLock = lockMarks(result);
-      if (oldLock && nextLock) oldLock.replaceWith(nextLock);
-      else if (oldLock) oldLock.remove();
-      else if (nextLock) p.overlay.after(nextLock);
-      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${itemCount} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
-      showHeic(render, result.svg);
-      p.shown = result;
-      p.inkItems = inkItems;
-      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .resize-frame")) p.el.append(resizeFrame(p));
-      textBox.restoreOnRender(p, shows, typing);
-    } else {
-      if (kept) {
-        if (kept.localName === "canvas" || kept.localName === "img") render.prepend(kept);
-        else render.querySelector("[data-background]")?.append(kept);
-      } else if (result.pdf_background) {
-        if (cached) {
-          if (typeof cached === "string") render.prepend(rasterImg(cached, place, p.size));
-          else {
-            const canvas = cached.isConnected && cached.parentNode !== render ? copyCanvas(cached) : cached;
-            render.prepend(placeRaster(canvas, place, p.size));
-          }
-          if (previous) backgrounds?.release(previous.localName === "canvas" ? previous : previous.getAttribute(previous.localName === "img" ? "src" : "href"));
-          p.pdfKey = pdfKey;
-          p.pdfBgKey = pdfBgKey;
-          p.rasterWidth = displayWidth;
-          kept = cached;
-        } else if (previous) {
-          if (previous.localName === "canvas" || previous.localName === "img") render.prepend(previous);
-          else render.querySelector("[data-background]")?.append(previous);
-        }
-      }
-      if (result.tapes?.length) applyTapes({ ...p, view: result }, render);
-      const overlay = document.createElementNS(ns, "svg");
-      overlay.classList.add("overlay");
-      overlay.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
-      if (p.overlay) overlay.append(...p.overlay.querySelectorAll(":scope > .remote-ink"));
-      dropDetail(p);
-      releaseLiveCanvas(p);
-      p.render = render;
-      p.overlay = overlay;
-      keepHeld(p, shows, true);
+      p.view = p.shown = result;
+      p.viewRevision = shows;
+      p.inkItems = bg ? inkItems : null;
       const typing = textBox.isTypingOn(p);
       const locks = lockMarks(result);
-      p.el.replaceChildren(...(locks ? [render, overlay, locks] : [render, overlay]));
-      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${itemCount} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
+      if (reuseHost) {
+        const oldSvg = render.querySelector(":scope > svg");
+        if (oldSvg && svg) oldSvg.replaceWith(svg);
+        else if (svg) render.append(svg);
+        const oldLock = p.el.querySelector(":scope > .lock-layer");
+        if (oldLock && locks) oldLock.replaceWith(locks);
+        else if (oldLock) oldLock.remove();
+        else if (locks) p.overlay.after(locks);
+      } else {
+        if (stage !== render && svg) render.append(svg);
+        const overlay = document.createElementNS(ns, "svg");
+        overlay.classList.add("overlay");
+        overlay.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
+        if (p.overlay) overlay.append(...p.overlay.querySelectorAll(":scope > .remote-ink"));
+        dropDetail(p);
+        releaseLiveCanvas(p);
+        p.render = render;
+        if (p.paperPreview) {
+          render.style.removeProperty("position");
+          render.style.removeProperty("inset");
+          render.style.removeProperty("pointer-events");
+          p.paperPreview = null;
+        }
+        p.overlay = overlay;
+        p.el.replaceChildren(...(locks ? [render, overlay, locks] : [render, overlay]));
+      }
+      mountedPages.delete(p);
+      mountedPages.add(p);
+      if (!p.visible && !p.kept) unmountSoon();
+      if (result.tapes?.length) applyTapes(p, render);
+      keepHeld(p, shows, true);
+      if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
       showHeic(render, result.svg);
-      p.shown = result;
-      p.inkItems = inkItems;
-      if (resizeMode?.page === p.index) p.el.append(resizeFrame(p));
+      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .resize-frame")) p.el.append(resizeFrame(p));
       textBox.restoreOnRender(p, shows, typing);
+      pdfEdit.fontsFor(p);
+      if (result.texts?.length) typesetMath(render, result.texts);
+      if (result.svg.includes("sticky")) syncStickyNotes(p, render, `${epoch}`);
+      if (svg && (result.texts?.length || result.svg.includes("<text")) && /\p{Script=Han}/u.test(result.svg)) rubySvg(svg).catch(() => {});
+      find.paint(p);
+      p.needsSelectable = tool === "draw" || tool === "erase" || performance.now() - lastScrollAt < SELECTABLE_SCROLL_SETTLE_MS;
+      if (!p.needsSelectable) find.selectable(p);
+      else if (tool !== "draw" && tool !== "erase") scheduleSelectableSettle();
+      p.ink = result.timings?.length ? indexTimedInk(render, result.timings) : [];
+      p.inkRevision = revision;
+      p.addedInkKey = "";
+      p.addedInk = [];
+      for (const item of p.ink) {
+        item.el.setAttribute("data-timed-ink", "");
+        const title = document.createElementNS(ns, "title");
+        title.textContent = `Pan: click to seek audio to ${item.timing.start.toFixed(1)} seconds.`;
+        item.el.prepend(title);
+      }
+      if (p.ink.length) syncInk();
+      if (tool === "select" || result.shapes?.length) shapeHandles(p);
     }
-    pdfEdit.fontsFor(p);
-    if (result.texts?.length) typesetMath(render, result.texts);
-    if (result.svg.includes("sticky")) syncStickyNotes({ ...p, view: result }, render, `${epoch}`);
-    const svgEl = render.querySelector(":scope > svg");
-    if (svgEl && (result.texts?.length || result.svg.includes("<text")) && /\p{Script=Han}/u.test(result.svg)) rubySvg(svgEl).catch(() => {});
-    find.paint(p);
-    if (tool === "draw" || tool === "erase" || performance.now() - lastScrollAt < SELECTABLE_SCROLL_SETTLE_MS) {
-      p.needsSelectable = true;
-      if (tool !== "draw" && tool !== "erase") scheduleSelectableSettle();
-    } else {
-      p.needsSelectable = false;
-      find.selectable(p);
+
+    p.el.querySelector(":scope > .page-error")?.remove();
+    if (!bg || p.pdfBgKey !== pdfBgKey) {
+      removeRaster(previous);
+      previous = null;
+      p.pdfKey = p.pdfBgKey = null;
+      p.rasterWidth = p.rasterPixels = 0;
+      dropDetail(p);
     }
-    p.pdfReady = !result.pdf_background || !!kept;
-    p.ink = result.timings?.length ? indexTimedInk(render, result.timings) : [];
-    p.inkRevision = revision;
-    p.addedInkKey = "";
-    p.addedInk = [];
-    for (const item of p.ink) {
-      item.el.setAttribute("data-timed-ink", "");
-      const title = document.createElementNS(ns, "title");
-      title.textContent = `Pan: click to seek audio to ${item.timing.start.toFixed(1)} seconds`;
-      item.el.prepend(title);
-    }
-    if (p.ink.length) syncInk();
-    if (tool === "select" || result.shapes?.length) shapeHandles(p);
+    p.pdfReady = !bg || !!(previous && rasterPixels(previous));
+    if (!bg) p.cachedPaper = null;
+    else if (p.pdfReady && p.pdfKey === pdfKey) p.cachedPaper = { generation, key: pdfKey, place };
     if (p.index === page) updateTools(result);
     updatePagePreview(p);
-    if (result.pdf_background && !kept) {
-      if (!earlyRaster) {
-        await scrollPause(p);
-        if (note !== epoch || token !== p.token || version !== revision) return;
+    if (!bg || (p.pdfReady && p.pdfKey === pdfKey)) return;
+
+    dropDetail(p);
+    let raster = exactRaster();
+    if (!raster && !previous) {
+      const cached = backgrounds.peekRaster(bg);
+      if (cached) {
+        previous = attachRaster(render, cached, place, p.size);
+        p.pdfBgKey = pdfBgKey;
+        p.rasterPixels = rasterPixels(previous);
+        p.pdfReady = p.rasterPixels > 0;
       }
-      let raster = await (earlyRaster || backgrounds.raster(
-        result.pdf_background,
-        p.size,
-        displayWidth * place.share,
-        displayQuality,
-        kind,
-        () => note === epoch && token === p.token && version === revision && (p.near || Math.abs(p.index - page) <= 1),
-        p.index,
-        visibleRaster,
-      ));
-      if (note !== epoch || token !== p.token || version !== revision) return;
-      let nextEl;
-      if (typeof raster === "string") {
-        nextEl = rasterImg(raster, place, p.size);
-        render.prepend(nextEl);
-      } else {
-        if (raster.isConnected && raster.parentNode !== render) raster = copyCanvas(raster);
-        nextEl = placeRaster(raster, place, p.size);
-        render.prepend(nextEl);
-      }
-      if (previous && previous !== nextEl && render.contains(previous)) {
-        previous.remove();
-        backgrounds.release(previous.localName === "canvas" ? previous : previous.getAttribute(previous.localName === "img" ? "src" : "href"));
-      }
-      p.pdfKey = pdfKey;
-      p.pdfBgKey = pdfBgKey;
-      p.pdfReady = true;
-      p.rasterWidth = displayWidth;
-      updatePagePreview(p);
     }
+    if (!raster) {
+      if (!earlyRaster && !visible() && !wanted()) throw Error("No longer shown");
+      raster = await requestRaster();
+      if (!currentRender()) return;
+      // Another request may have displaced a resolved raster before we could attach it.
+      if (!exactRaster() && !raster?.isConnected) {
+        raster = await requestRaster();
+        if (!currentRender()) return;
+        if (!exactRaster() && !raster?.isConnected) throw Error("No longer shown");
+      }
+    }
+    const next = attachRaster(render, raster, place, p.size);
+    try {
+      if (next.localName === "img" && !rasterPixels(next)) await next.decode();
+    } catch (error) {
+      removeRaster(next);
+      backgrounds.forgetRaster(pdfKey, raster);
+      throw error;
+    }
+    if (!currentRender()) {
+      if (next !== previous && next.parentNode === render) removeRaster(next);
+      return;
+    }
+    if (previous !== next) removeRaster(previous);
+    p.pdfKey = pdfKey;
+    p.pdfBgKey = pdfBgKey;
+    p.cachedPaper = { generation, key: pdfKey, place };
+    p.pdfReady = true;
+    p.rasterWidth = displayWidth;
+    p.rasterPixels = rasterPixels(next);
+    updatePagePreview(p);
   } catch (e) {
-    if (e?.message === "No longer shown") p.pdfMissed = true;
-    else if (note === epoch && token === p.token) {
-      const error = document.createElement("p");
-      error.className = "page-error";
+    if (!currentRender()) return;
+    p.pdfMissed = true;
+    if (e?.message !== "No longer shown") {
+      let error = p.el.querySelector(":scope > .page-error");
+      if (!error) {
+        error = Object.assign(document.createElement("p"), { className: "page-error" });
+        p.el.append(error);
+      }
       error.textContent = "Could not display this page: " + e.message;
-      p.el.append(error);
       for (const h of p.held || []) if (h.revision <= version) for (const el of h.els) el.remove();
       p.held = (p.held || []).filter((h) => h.revision > version);
     }
   } finally {
     p.loading = false;
-    if (note === epoch && panels[p.index] === p) {
-      if (p.near && (p.retry || version !== revision || token !== p.token))
-        renderPage(p);
-      else if (p.near && p.pdfMissed && p.view) renderPage(p, p.view);
-      else if (p.view?.pdf_background) scheduleDetail();
+    if (p.paperPreview && (!currentRender() || (inViewport && !visible()))) {
+      const preview = p.paperPreview;
+      p.paperPreview = null;
+      const raster = shownRaster(preview);
+      preview.remove();
+      if (note === epoch) backgrounds?.release(raster);
+    }
+    if (!hibernated && note === epoch && panels[p.index] === p) {
+      if (p.retry || !currentRender()) {
+        if (p.visible || p.index === page) renderPage(p);
+        else if (p.near) queueRender(p);
+      } else if (p.view?.pdf_background) scheduleDetail();
       if (p.index === page) $("svg").disabled = !p.pdfReady;
+      schedulePreload();
     }
   }
 }
@@ -2281,7 +2266,8 @@ function finishSetPage(index) {
   if (!p) return;
   markPage();
   if (p.view) updateTools(p.view);
-  else renderPage(p);
+  ensurePage(p);
+  unmountSoon();
   updateZoom();
   notes?.pageChanged(index);
 }
@@ -2340,7 +2326,7 @@ function scrollViewport(key, fast = false) {
   return true;
 }
 const barState = new ChromeState();
-const SCROLL_SETTLE_MS = 150, SCROLL_WAIT_MAX_MS = 400, SELECTABLE_SCROLL_SETTLE_MS = 350;
+const SCROLL_SETTLE_MS = 150, SELECTABLE_SCROLL_SETTLE_MS = 350;
 let selectableSettleTimer = 0;
 function flushDeferredSelectable() {
   if (!doc || !panels.length || tool === "draw" || tool === "erase") return;
@@ -2367,18 +2353,6 @@ function scheduleSelectableSettle() {
     flushDeferredSelectable();
   }, wait);
 }
-async function scrollPause(p) {
-  const start = performance.now();
-  const vp = $("viewport");
-  for (;;) {
-    const top = p.el.offsetTop, bottom = top + p.el.offsetHeight;
-    if (bottom > vp.scrollTop && top < vp.scrollTop + vp.clientHeight) return;
-    const now = performance.now();
-    const since = now - lastScrollAt;
-    if (since >= SCROLL_SETTLE_MS || now - start >= SCROLL_WAIT_MAX_MS) return;
-    await new Promise((resolve) => setTimeout(resolve, Math.max(16, SCROLL_SETTLE_MS - since)));
-  }
-}
 let barCompactTimer = 0;
 let pageBottomsCache = null, pageBottomsKey = "";
 function getPageBottoms() {
@@ -2395,7 +2369,7 @@ function getPageBottoms() {
   return bottoms;
 }
 $("viewport").onscroll = () => {
-  lastViewportScrollAt = lastScrollAt = performance.now();
+  lastScrollAt = performance.now();
   const nextCompact = barState.observe($("viewport").scrollTop);
   clearTimeout(barCompactTimer);
   barCompactTimer = setTimeout(() => {
@@ -2403,6 +2377,9 @@ $("viewport").onscroll = () => {
     document.body.classList.toggle("bar-compact", nextCompact);
     pageBottomsCache = null;
     backgrounds?.recoverVisibleRasters();
+    for (const p of visiblePages) ensurePage(p);
+    schedulePreload();
+    unmountSoon();
   }, SCROLL_SETTLE_MS);
   scheduleDetail();
   scheduleSelectableSettle();
@@ -2431,10 +2408,6 @@ $("viewport").onscroll = () => {
       else high = mid;
     }
     setPage(low, { scrolling: true });
-  }
-  for (let i = low; i <= Math.min(panels.length - 1, low + 2); i++) {
-    const q = panels[i];
-    if (q && !q.view && !q.loading) renderPage(q);
   }
 };
 let toolSettingsAuto = true, optionsOpen = true;
@@ -2638,7 +2611,7 @@ async function action(op, args = {}, hold = null) {
   const token = epoch;
   try {
     const result = await mutate(op, args);
-    if (token !== epoch) return;
+    if (token !== epoch || result?.unchanged) return;
     if (op === "draw") {
       const line = args.line;
       const name = line.shape && !args.recognized ? "shape" : line.tool === 1 ? "highlight" : line.tool === 2 ? "tape" : "draw";
@@ -2828,7 +2801,7 @@ async function applyShared({ op, args }, mine, live = null) {
   let held = false;
   try {
     const result = await viewAfter(await call(op, args));
-    if (!mine && doc && !edited(op, args, result)) {
+    if (!mine && doc && !result?.unchanged && !edited(op, args, result)) {
       if (live && panels[args.page]) {
         holdInk(panels[args.page], live).revision = revision;
         held = true;
@@ -4630,6 +4603,15 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
   const signerDialog = $("iosSignerDialog");
   const altSourceDefault = "https://emefedez.github.io/NoteComplete/altstore-source.json";
   let lastSignerStatus = null;
+  const installButtons = ["iosSignerRefresh", "iosSignerRenewSideStore", "iosSignerRenewAltStore", "iosSignerFetchIpa"];
+  const duringIosInstall = (action) => async () => {
+    try {
+      for (const id of installButtons) $(id).disabled = true;
+      await action();
+    } finally {
+      for (const id of installButtons) $(id).disabled = false;
+    }
+  };
   if (signerBtn && window.notecompleteIosSigner) {
     signerBtn.hidden = false;
   }
@@ -4646,7 +4628,7 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       lastSignerStatus = st;
       const foundTools = Object.entries(st.tools || {}).filter(([, info]) => info && (info === true || info.installed)).map(([name]) => name);
       const devices = Array.isArray(st.devices) ? st.devices : [];
-      const cached = st.cachedIpa?.version ? `Cached IPA: v${st.cachedIpa.version}` : "No cached iPad .ipa yet";
+      const cached = st.cachedIpa?.version ? `Cached IPA: v${String(st.cachedIpa.version).replace(/^v/i, "")}` : "No cached iPad .ipa yet";
       $("iosSignerSummary").textContent = st.needsRefresh
         ? `Certificate refresh recommended (<48h left). ${cached}.`
         : `${cached}. ${devices.length ? `${devices.length} iOS/iPadOS device(s) connected.` : "No iPad connected via USB/Wi-Fi right now."}`;
@@ -4825,7 +4807,7 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         }
       };
     }
-    $("iosSignerFetchIpa").onclick = async () => {
+    $("iosSignerFetchIpa").onclick = duringIosInstall(async () => {
       if (!window.notecompleteIosSigner?.fetchLatestIpa) return;
       $("iosSignerResult").textContent = "Downloading latest NoteComplete iPad .ipa from GitHub Releases…";
       try {
@@ -4837,7 +4819,7 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
       } catch (err) {
         $("iosSignerResult").textContent = err?.message || "Failed to download iPad .ipa.";
       }
-    };
+    });
     const runStoreInstall = async (kind, label) => {
       if (!window.notecompleteIosSigner?.installStoreApp) return;
       const appleId = $("iosSignerAppleId")?.value?.trim() || "";
@@ -4858,9 +4840,9 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
         $("iosSignerResult").textContent = err?.message || `Failed to renew ${label}.`;
       }
     };
-    if ($("iosSignerRenewSideStore")) $("iosSignerRenewSideStore").onclick = () => runStoreInstall("sidestore", "SideStore");
-    if ($("iosSignerRenewAltStore")) $("iosSignerRenewAltStore").onclick = () => runStoreInstall("altstore", "AltStore");
-    $("iosSignerRefresh").onclick = async () => {
+    if ($("iosSignerRenewSideStore")) $("iosSignerRenewSideStore").onclick = duringIosInstall(() => runStoreInstall("sidestore", "SideStore"));
+    if ($("iosSignerRenewAltStore")) $("iosSignerRenewAltStore").onclick = duringIosInstall(() => runStoreInstall("altstore", "AltStore"));
+    $("iosSignerRefresh").onclick = duringIosInstall(async () => {
       if (!window.notecompleteIosSigner?.refreshDevice) return;
       const appleId = $("iosSignerAppleId")?.value?.trim() || "";
       const password = $("iosSignerPassword")?.value || "";
@@ -4892,12 +4874,16 @@ $("pencilShortcutClose").onclick = () => $("pencilShortcutDialog").close();
           return;
         }
         if (res?.ok && $("iosSignerPassword")) $("iosSignerPassword").value = "";
-        $("iosSignerResult").textContent = res?.message || (res?.ok ? "iPad IPA refreshed." : "Could not refresh iPad IPA.");
+        const message = res?.message || (res?.ok ? "NoteComplete is installed on your iPad." : "Could not refresh the iPad app.");
+        const nextStep = res?.ok
+          ? "Open NoteComplete on your iPad to complete any verification prompt. If verification fails, try another internet connection."
+          : res?.installHint;
+        $("iosSignerResult").textContent = [message, nextStep].filter(Boolean).join(" ");
         renderIosSignerStatus();
       } catch (err) {
         $("iosSignerResult").textContent = err?.message || "Refresh failed.";
       }
-    };
+    });
   }
   const syncOpen = $("deviceSyncOpen");
   const syncDialog = $("deviceSyncDialog");
@@ -5587,6 +5573,15 @@ if ($("newColorSwatches")) {
   }
 }
 
+function newDocPaperSize(preset, canvas) {
+  return computePaperSize({
+    preset,
+    orientation: newDocOrientation,
+    customMm: [Number($("newWidth").value), Number($("newHeight").value)],
+    canvas,
+  });
+}
+
 function updateNewDocPreview() {
   const dlg = $("newDialog");
   const canvas = newKind() === "canvas";
@@ -5603,6 +5598,15 @@ function updateNewDocPreview() {
     sheet.dataset.template = newDocTemplate;
     sheet.dataset.orient = canvas ? "portrait" : newDocOrientation;
     sheet.dataset.canvas = String(canvas);
+    const size = newDocTemplate === "staff" ? newDocPaperSize(preset, canvas) : [];
+    const preview = size.length ? staffPaperPreview(size, swatch.hex) : "";
+    if (preview) {
+      sheet.style.setProperty("--staff-ratio", String(size[0] / size[1]));
+      sheet.style.backgroundImage = `url("${preview}")`;
+    } else {
+      sheet.style.removeProperty("--staff-ratio");
+      sheet.style.removeProperty("background-image");
+    }
   }
   if ($("newPreviewLabel")) $("newPreviewLabel").textContent = canvas ? "Infinite canvas" : "Paper";
   for (const btn of document.querySelectorAll("#newPaperStrip .nd-paper-card")) {
@@ -5650,6 +5654,7 @@ $("newPreset").onchange = () => {
   updateNewDocPreview();
 };
 $("newCount").oninput = updateNewDocPreview;
+$("newWidth").oninput = $("newHeight").oninput = updateNewDocPreview;
 if ($("newOrientPortrait")) $("newOrientPortrait").onclick = () => { newDocOrientation = "portrait"; updateNewDocPreview(); };
 if ($("newOrientLandscape")) $("newOrientLandscape").onclick = () => { newDocOrientation = "landscape"; updateNewDocPreview(); };
 for (const box of document.querySelectorAll('[name="newKind"]')) box.onchange = newKindChanged;
@@ -6059,12 +6064,7 @@ $("newCreate").onclick = async () => {
   if (!canReplace()) return;
   const canvas = newKind() === "canvas";
   const preset = $("newPreset").value, count = canvas ? 1 : Math.max(1, Math.min(200, Math.round(Number($("newCount").value) || 1)));
-  const size = computePaperSize({
-    preset,
-    orientation: newDocOrientation,
-    customMm: [Number($("newWidth").value), Number($("newHeight").value)],
-    canvas,
-  });
+  const size = newDocPaperSize(preset, canvas);
   if (!size.every((n) => Number.isFinite(n) && n > 0)) return status("Choose a page size.", true);
   const format = newFormat(document.querySelector('[name="newFormat"]:checked')?.value);
   try {
@@ -8645,8 +8645,12 @@ $("ocrOpen").onclick = () => find.openOcr(page);
 function restructure(result, focus, message) {
   observer?.disconnect();
   keepObserver?.disconnect();
+  visibleObserver?.disconnect();
+  clearTimeout(preloadTimer);
+  preloadTimer = 0;
   renderQueue.clear();
-  unmountDue.clear();
+  mountedPages.clear();
+  visiblePages.clear();
   thumbnailObserver?.disconnect();
   selection.clear();
   for (const p of panels) {

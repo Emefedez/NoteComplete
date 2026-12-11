@@ -2248,7 +2248,7 @@
   <p id="iosSignerTools" class="muted"></p>
   <p id="iosSignerDevices" class="muted"></p>
   <form id="iosSignerCreds" class="ios-signer-creds" autocomplete="off">
-    <p class="muted" style="margin:0 0 6px"><strong>Direct install / refresh with Apple ID</strong> (or use <em>Start AltServer</em> below to log in &amp; sync directly in AltStore on your iPad):</p>
+    <p style="margin:0 0 6px"><strong>Install or refresh with your Apple ID</strong></p>
     <div class="ios-signer-fields">
       <input id="iosSignerAppleId" type="email" placeholder="Apple ID (email)" autocomplete="username" />
       <input id="iosSignerPassword" type="password" placeholder="Apple ID password" autocomplete="current-password" />
@@ -2267,13 +2267,13 @@
     </div>
   </form>
   <p id="iosSignerPortalInfo" class="muted" hidden></p>
-  <p id="iosSignerResult" class="muted" aria-live="polite"></p>
+  <p id="iosSignerResult" role="status"></p>
   <div class="ocr-actions">
-    <button id="iosSignerRefresh" type="button" class="primary">Install / Refresh NoteComplete</button>
+    <button id="iosSignerRefresh" type="button" class="primary" data-icon="restart">Install / Refresh NoteComplete</button>
     <button id="iosSignerRenewSideStore" type="button">Install / Renew SideStore</button>
     <button id="iosSignerRenewAltStore" type="button">Install / Renew AltStore</button>
     <button id="iosSignerTogglePortal" type="button">Start iPad Web Portal</button>
-    <button id="iosSignerFetchIpa" type="button">Download Latest iPad .ipa</button>
+    <button id="iosSignerFetchIpa" type="button" data-icon="import">Download Latest iPad .ipa</button>
     <button id="iosSignerCopySource" type="button">Copy AltStore Source URL</button>
     <button id="iosSignerCopyLinuxSetup" type="button" title="Copy the 1-line Linux setup command for plumesign, pymobiledevice3, netmuxd &amp; usbmuxd">Copy Linux Setup Command</button>
     <button id="iosSignerReload" type="button">Recheck</button>

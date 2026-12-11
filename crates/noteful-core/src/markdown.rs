@@ -656,7 +656,7 @@ impl Editor {
             return Self::open_project_archive(data);
         }
         let (note, notes) = unpack_notecomplete(data)?;
-        let mut editor = Self::open(&note)?;
+        let mut editor = Self::open_owned(note)?;
         editor.markdown = notes;
         if let Some(chinese) = notecomplete_chinese(data) {
             editor.set_chinese(chinese).ok();

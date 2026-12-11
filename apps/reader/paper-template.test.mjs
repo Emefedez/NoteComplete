@@ -6,6 +6,7 @@ import {
   buildPaperPdf,
   computePaperSize,
   findPaperColor,
+  staffPaperPreview,
 } from './paper-template.js';
 
 test('computePaperSize respects portrait, landscape, custom, and infinite canvas', () => {
@@ -27,6 +28,34 @@ test('buildPaperPdf returns empty buffer for default plain white blank paper', (
   const size = computePaperSize({ preset: 'a4', orientation: 'portrait' });
   const bytes = buildPaperPdf({ sizes: [size], template: 'blank', color: '#ffffff' });
   assert.equal(bytes.byteLength, 0);
+});
+
+test('staff preview and PDF use the same page dimensions and staff positions', () => {
+  for (const [options, staves] of [
+    [{ preset: 'a4' }, 5],
+    [{ preset: 'a4', orientation: 'landscape' }, 3],
+    [{ preset: 'custom', customMm: [100, 160] }, 2],
+  ]) {
+    const size = computePaperSize(options);
+    const preview = decodeURIComponent(staffPaperPreview(size, '#ffffff').split(',')[1]);
+    const [, width, height] = preview.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+    const pdf = new TextDecoder().decode(buildPaperPdf({ sizes: [size], template: 'staff' }));
+    assert.ok(pdf.includes(`/MediaBox [0 0 ${width} ${height}]`));
+    const segments = [...preview.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)];
+    assert.equal(segments.length, 7 * staves);
+    assert.equal(Number(segments[1][2]) - Number(segments[0][2]), 24);
+    assert.equal(Number(segments[7][2]) - Number(segments[0][2]), 162);
+    for (const [, x1, y1, x2, y2] of segments) {
+      const pdfLine = `${x1} ${(Number(height) - Number(y1)).toFixed(2)} m ${x2} ${(Number(height) - Number(y2)).toFixed(2)} l`;
+      assert.ok(pdf.includes(pdfLine), pdfLine);
+    }
+  }
+});
+
+test('a short custom sheet still fits one staff', () => {
+  const size = computePaperSize({ preset: 'custom', customMm: [25, 30] });
+  const preview = decodeURIComponent(staffPaperPreview(size, '#ffffff').split(',')[1]);
+  assert.equal([...preview.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)].length, 7);
 });
 
 test('buildPaperPdf emits valid multi-page PDF 1.4 for grid, dot, ruled, and tinted paper', () => {

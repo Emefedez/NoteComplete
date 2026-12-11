@@ -4,13 +4,14 @@ const args = process.argv.slice(2);
 const flag = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const v = args[i + 1]; args.splice(i, 2); return v; };
 const pages = Number(flag('--pages', 30));
 const strokes = Number(flag('--strokes', 1400));
+const pdf = flag('--pdf', '');
 const out = args[0];
-if (!out) { console.error('usage: node tools/make_heavy_note.mjs out.nfedit [--pages 30] [--strokes 1400]'); process.exit(2); }
+if (!out) { console.error('usage: node tools/make_heavy_note.mjs out.nfedit [--pages 30] [--strokes 1400] [--pdf backing.pdf]'); process.exit(2); }
 
 const pkg = new URL('../apps/reader/pkg/', import.meta.url);
 const wasm = await import(new URL('noteful_wasm.js', pkg));
 await wasm.default({ module_or_path: readFileSync(new URL('noteful_wasm_bg.wasm', pkg)) });
-const session = wasm.EditorSession.create_document('Heavy', JSON.stringify(Array(pages).fill([595, 842])), new Uint8Array());
+const session = wasm.EditorSession.create_document('Heavy', JSON.stringify(Array(pages).fill([595, 842])), pdf ? readFileSync(pdf) : new Uint8Array());
 let seed = 1;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let page = 0; page < pages; page++) {

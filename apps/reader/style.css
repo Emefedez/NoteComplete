@@ -457,7 +457,10 @@ main {
 .text-diagram-editor .uml-status:empty { display: none; }
 .text-diagram .diagram-view { margin: 0 auto; width: max-content; max-width: 100%; overflow: auto; }
 .text-diagram .diagram-view img { display: block; width: calc(var(--diagram-width, 600px) * var(--text-zoom, 1)); max-width: none; height: auto; background: #fff; border-radius: var(--radius-box, 8px); box-shadow: 0 0 0 1px var(--line); }
-body.pages-dark .text-diagram .diagram-view img { filter: invert(0.88) hue-rotate(180deg); }
+:root[data-theme="dark"] body:not(.pages-dark) #textBody :is(.diagram-view, .md-diagram-scalable) > img,
+:root:not([data-theme="dark"]) body.pages-dark #textBody :is(.diagram-view, .md-diagram-scalable) > img {
+  filter: invert(0.88) hue-rotate(180deg);
+}
 .text-diagram .diagram-note { max-width: 760px; margin: 0 auto 16px; padding: 10px 14px; border-radius: var(--radius-box, 8px); background: var(--fill); color: var(--ink); font-size: calc(14px * var(--text-zoom, 1)); }
 .text-diagram .diagram-source { max-width: 760px; margin: 0 auto; white-space: pre-wrap; overflow-wrap: anywhere; font: calc(14px * var(--text-zoom, 1))/1.6 ui-monospace, "JetBrains Mono", monospace; }
 .side-body > .doc-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); container-type: inline-size; }
@@ -3377,7 +3380,6 @@ dialog.new-doc-dialog {
   background-size: 100% 12px;
   background-position: 0 10px;
 }
-.nd-preview-sheet[data-template="staff"],
 .nd-paper-thumb[data-template="staff"] {
   background-image: linear-gradient(
     to bottom,
@@ -3390,6 +3392,18 @@ dialog.new-doc-dialog {
   background-size: calc(100% - 12px) 30px;
   background-position: 6px 10px;
   background-repeat: repeat-y;
+}
+.nd-preview-stage > .nd-preview-sheet[data-template="staff"] {
+  width: min(96%, calc(var(--staff-ratio, 0.71) * 156px));
+  height: auto;
+  aspect-ratio: var(--staff-ratio, 0.71);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+@media (max-width: 520px) {
+  .nd-preview-stage > .nd-preview-sheet[data-template="staff"] {
+    width: min(96%, calc(var(--staff-ratio, 0.71) * 108px));
+  }
 }
 .nd-fields-col {
   display: flex;
@@ -7802,6 +7816,14 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
   gap: 6px;
   max-width: 100%;
 }
+.md-diagram-scalable { overflow-x: auto; }
+.notes-render .md-diagram-scalable > img {
+  display: block;
+  width: calc(min(100%, var(--md-diagram-width, 100%)) * var(--text-preview-zoom, 1));
+  max-width: none;
+  height: auto;
+  margin-inline: auto;
+}
 .md-diagram-bar {
   display: flex;
   justify-content: flex-end;
@@ -7934,8 +7956,7 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
   min-width: 36px;
   min-height: 36px;
   border-radius: 999px;
-  background: var(--nc-rich-accent);
-  border-color: var(--nc-rich-accent);
+  color: var(--accent);
 }
 .agents-dialog {
   width: min(680px, calc(100vw - 24px));
@@ -7947,10 +7968,6 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
   border-radius: calc(var(--radius-box) + 2px) !important;
   padding: 14px 16px !important;
   gap: 10px !important;
-}
-.agents-dialog .primary {
-  background: var(--nc-rich-accent);
-  border-color: var(--nc-rich-accent);
 }
 
 /* Performance UI (#qualityDialog, #lagLogDialog, #motionDialog, .debug-overlay) */
@@ -7979,8 +7996,8 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
   font-weight: 500;
 }
 #qualityDialog .quality-presets button[aria-pressed="true"] {
-  background: var(--nc-rich-accent);
-  color: #ffffff;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
   box-shadow: 0 2px 8px color-mix(in srgb, var(--nc-rich-accent) 30%, transparent);
 }
@@ -8002,12 +8019,6 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-}
-#qualityDialog .quality-actions .primary,
-.lag-log-dialog .primary,
-.motion-dialog .primary {
-  background: var(--nc-rich-accent);
-  border-color: var(--nc-rich-accent);
 }
 .lag-log-dialog,
 .motion-dialog {
@@ -8041,7 +8052,7 @@ dialog.ios-signer-dialog h2 svg,
 dialog.device-sync-dialog h2 svg {
   width: 20px;
   height: 20px;
-  color: var(--nc-rich-accent);
+  color: var(--accent);
   flex: none;
 }
 dialog.ios-signer-dialog .ios-signer-creds {
@@ -8059,10 +8070,17 @@ dialog.ios-signer-dialog .ios-signer-fields input:focus {
   border-color: var(--nc-rich-accent);
   box-shadow: 0 0 0 2.5px var(--nc-rich-accent-soft);
 }
-dialog.ios-signer-dialog .primary,
-dialog.device-sync-dialog .primary {
-  background: var(--nc-rich-accent);
-  border-color: var(--nc-rich-accent);
+#iosSignerResult {
+  overflow-wrap: anywhere;
+}
+.ios-signer-fields input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.bar-menu .menu-content :is(#iosSignerOpen, #agentsOpen):enabled > svg,
+#deviceSyncOpen:enabled > svg,
+.ios-signer-dialog .ocr-actions > button:enabled > svg {
+  color: var(--accent);
 }
 dialog.ios-signer-dialog .ocr-actions {
   gap: 8px;

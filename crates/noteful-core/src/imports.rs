@@ -611,6 +611,6 @@ impl Editor {
         out.extend(crate::MAGIC);
         out.extend((at as u64).to_be_bytes());
         out.extend(length.to_be_bytes());
-        Self::open(&out)
+        Self::open_owned(out)
     }
 }

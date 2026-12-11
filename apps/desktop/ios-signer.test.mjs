@@ -8,6 +8,7 @@ import {
   ALTSTORE_SOURCE_URL,
   createIosSigner,
   findDisableHeartbeatNetmuxdPids,
+  installNoteCompleteWithPymobiledevice,
   isTwoFactorPrompt,
   isUnixSocketAlive,
   SEVEN_DAYS_MS,
@@ -19,6 +20,47 @@ async function makeTempState() {
   const dir = await mkdtemp(path.join(tmpdir(), 'nc-ios-signer-'));
   return { stateDir: dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
+
+test('a disconnect after upload only reports success once the iPad confirms the refresh', async () => {
+  const id = 'com.notecomplete.viewer.TEAM123';
+  const old = { CFBundleShortVersionString: '2.1.67', SequenceNumber: 40, ProfileValidated: true };
+  const refreshed = { ...old, SequenceNumber: 41 };
+  const connection = ['--usbmux', '/test.sock', '--udid', 'test-ipad'];
+  const cases = [
+    { before: {}, after: { [id]: refreshed }, recovered: true },
+    { before: { [id]: old }, after: { [id]: refreshed }, recovered: true },
+    { before: { [id]: old }, after: { [id]: old }, recovered: false },
+    { before: {}, after: { [id]: { ...refreshed, IsPlaceholder: true } }, recovered: false },
+    { before: {}, after: { [id]: { ...refreshed, ProfileValidated: false } }, recovered: false },
+    { before: {}, after: { [id]: { ...refreshed, CFBundleShortVersionString: '2.1.66' } }, recovered: false },
+    { before: null, after: { [id]: refreshed }, recovered: false },
+  ];
+  for (const { before, after, recovered } of cases) {
+    let queries = 0;
+    let installs = 0;
+    const runExec = async (bin, args) => {
+      assert.equal(bin, 'pymobiledevice3');
+      if (args[1] === 'list') {
+        assert.deepEqual(args.slice(2), ['--type', 'User', ...connection]);
+        const apps = queries++ ? after : before;
+        if (!apps) throw Error('Device unavailable');
+        return { stdout: JSON.stringify(apps), stderr: '' };
+      }
+      assert.deepEqual(args, ['apps', 'install', ...connection, 'signed.ipa']);
+      installs++;
+      throw Object.assign(Error('exit code 1'), {
+        stderr: 'INFO Upload complete.\nERROR Connection was terminated abruptly.',
+      });
+    };
+    const result = await installNoteCompleteWithPymobiledevice(
+      runExec, 'pymobiledevice3', connection, 'signed.ipa', 'v2.1.67', { wait: async () => {} },
+    );
+    assert.equal(result.ok, recovered);
+    assert.equal(installs, 1);
+    if (recovered) assert.equal(result.recovered, true);
+    else assert.match(result.message, /could not be confirmed/);
+  }
+});
 
 test('detectTools and listDevices parse idevice_id and ideviceinfo cleanly', async () => {
   const { stateDir, cleanup } = await makeTempState();

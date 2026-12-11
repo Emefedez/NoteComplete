@@ -258,7 +258,7 @@ export function backgroundPlacement(background, size) {
 
 export const RASTERS_KEPT = MAX_PDF_RASTERS;
 const RASTER_CACHE_BYTES = 96 * 1024 * 1024;
-const PDF_VISIBLE_WAIT_MS = 500;
+const PDF_VISIBLE_WAIT_MS = 900;
 
 export const CANVAS_MAX_SIDE = 4096;
 export const CANVAS_MAX_PIXELS = 16_000_000;
@@ -276,19 +276,23 @@ export function copyCanvas(source) {
 }
 const SCRATCH_IDLE_MS = 2000;
 const ENCODER_IDLE_MS = 10_000;
-let scratchCanvas = null, scratchShrinkTimer = 0;
+let scratchCanvas = null, scratchShrinkTimer = 0, scratchInUse = false;
 function acquireScratchCanvas(width, height) {
+  const create = () => typeof OffscreenCanvas === "function"
+    ? new OffscreenCanvas(width, height)
+    : Object.assign(document.createElement("canvas"), { width, height });
+  if (scratchInUse) return create();
   if (scratchShrinkTimer) { clearTimeout(scratchShrinkTimer); scratchShrinkTimer = 0; }
-  if (!scratchCanvas) {
-    scratchCanvas = typeof OffscreenCanvas === "function"
-      ? new OffscreenCanvas(Math.max(1, width), Math.max(1, height))
-      : document.createElement("canvas");
+  if (!scratchCanvas) scratchCanvas = create();
+  else {
+    scratchCanvas.width = width;
+    scratchCanvas.height = height;
   }
-  scratchCanvas.width = width;
-  scratchCanvas.height = height;
+  scratchInUse = true;
   return scratchCanvas;
 }
 function releaseScratchCanvas(canvas, kept) {
+  if (canvas === scratchCanvas) scratchInUse = false;
   if (kept === canvas) {
     if (scratchCanvas === canvas) scratchCanvas = null;
     return;
@@ -306,7 +310,7 @@ function releaseScratchCanvas(canvas, kept) {
 }
 function shrinkScratchNow() {
   if (scratchShrinkTimer) { clearTimeout(scratchShrinkTimer); scratchShrinkTimer = 0; }
-  if (scratchCanvas) { scratchCanvas.width = 1; scratchCanvas.height = 1; }
+  if (scratchCanvas && !scratchInUse) { scratchCanvas.width = 1; scratchCanvas.height = 1; }
 }
 async function settled(canvas) {
   try {
@@ -420,19 +424,54 @@ export async function pngOf(canvas) {
   const worker = encoderWorker();
   if (!worker) return onMainThread(canvas);
   clearEncoderIdleTimer();
+  let bitmap, id;
   try {
-    const bitmap = typeof canvas.transferToImageBitmap === "function"
-      ? canvas.transferToImageBitmap()
-      : await createImageBitmap(canvas);
-    const id = ++encodes;
+    // Keep the source pixels available if encoding in the worker fails.
+    bitmap = await createImageBitmap(canvas);
+    id = ++encodes;
     return await new Promise((resolve, reject) => {
       waiting.set(id, { resolve, reject });
       worker.postMessage({ id, bitmap }, [bitmap]);
     });
   } catch {
+    waiting.delete(id);
+    bitmap?.close?.();
     if (waiting.size === 0) scheduleEncoderIdleTerminate();
     return onMainThread(canvas);
   }
+}
+
+function nextRasterJob(queue) {
+  let nearest = -1;
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const job = queue[i];
+    if (job.isWanted && !job.isWanted()) {
+      queue.splice(i, 1);
+      job.reject(Error("No longer shown"));
+      if (nearest >= 0) nearest--;
+    } else {
+      if (job.isVisible?.()) return i;
+      if (nearest < 0) nearest = i;
+    }
+  }
+  return nearest;
+}
+
+async function renderPdfPage(page, canvas, viewport, isWanted) {
+  const task = page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport, intent: "display", annotationMode: 0 });
+  if (isWanted && typeof task.cancel === "function") {
+    task.onContinue = (resume) => {
+      if (isWanted()) resume();
+      else task.cancel();
+    };
+  }
+  try {
+    await task.promise;
+  } catch (error) {
+    if (isWanted && !isWanted()) throw Error("No longer shown");
+    throw error;
+  }
+  if (isWanted && !isWanted()) throw Error("No longer shown");
 }
 
 export class PdfBackgrounds {
@@ -448,7 +487,6 @@ export class PdfBackgrounds {
     this.activePage = activePage;
     this.rendersSinceCleanup = 0;
     this.cleanupTimer = 0;
-    this.prefetched = new Map();
     this.queue = [];
     this.pumping = false;
     this.closed = false;
@@ -470,7 +508,7 @@ export class PdfBackgrounds {
     return this.multiCore
       && !this.closed
       && !this._poolBroken
-      && kind === "canvas"
+      && (kind === "canvas" || kind === "url")
       && canUseWorkerPool()
       && this.document === PdfBackgrounds.prototype.document;
   }
@@ -553,7 +591,18 @@ export class PdfBackgrounds {
   recoverVisibleRasters() {
     const now = performance.now();
     for (const [key, wait] of this.visibleWaits) {
-      if (now >= wait.deadline && wait.checks.some(visible => visible()) && this._recoverVisibleRaster(key)) this.visibleWaits.delete(key);
+      if (now < wait.deadline || !wait.checks.some(visible => visible())) continue;
+      if (this._recoverVisibleRaster(key)) {
+        clearTimeout(wait.retry);
+        this.visibleWaits.delete(key);
+      } else if (!wait.retry) {
+        // The worker can still be waiting for the PDF bytes and have no message to time out.
+        wait.retry = setTimeout(() => {
+          wait.retry = 0;
+          this.recoverVisibleRasters();
+        }, 200);
+        wait.retry.unref?.();
+      }
     }
   }
   _workerCall(slot, msg, transfer = []) {
@@ -617,42 +666,23 @@ export class PdfBackgrounds {
       }
       return;
     }
-    // Drop stale off-screen items before dispatching or spawning workers.
-    for (let i = this._poolQueue.length - 1; i >= 0; i--) {
-      const item = this._poolQueue[i];
-      if (item.isWanted && !item.isWanted()) {
-        this._poolQueue.splice(i, 1);
-        item.reject(Error("No longer shown"));
-      }
-    }
     while (this._poolQueue.length > 0) {
-      let slot = null;
-      for (const candidate of this._pool) {
-        if (!candidate.dead && candidate.inFlight === 0) {
-          slot = candidate;
-          break;
-        }
-      }
+      const index = nextRasterJob(this._poolQueue);
+      if (index < 0) break;
+      const item = this._poolQueue[index];
+      let slot = this._pool.find(candidate => !candidate.dead && candidate.inFlight === 0);
       if (!slot) {
-        const nextItem = this._poolQueue[this._poolQueue.length - 1];
-        const limit = this._targetPoolSize(nextItem.background.resource_id);
-        if (this._pool.length < limit) {
-          try {
-            slot = this._spawnPoolWorker();
-          } catch {
-            this._poolBroken = true;
-            this._pumpPool();
-            return;
-          }
-        } else {
-          break;
+        const limit = this._targetPoolSize(item.background.resource_id);
+        if (this._pool.length >= limit) break;
+        try {
+          slot = this._spawnPoolWorker();
+        } catch {
+          this._poolBroken = true;
+          this._pumpPool();
+          return;
         }
       }
-      const item = this._poolQueue.pop();
-      if (item.isWanted && !item.isWanted()) {
-        item.reject(Error("No longer shown"));
-        continue;
-      }
+      this._poolQueue.splice(index, 1);
       this._runOnWorker(slot, item);
     }
   }
@@ -670,6 +700,7 @@ export class PdfBackgrounds {
         displayWidth: item.displayWidth,
         pixelRatio: globalThis.devicePixelRatio || 1,
         settings: item.settings,
+        kind: item.kind,
         box: item.box || null,
       });
       this._poolEverSucceeded = true;
@@ -699,7 +730,7 @@ export class PdfBackgrounds {
         item.resolve(shown);
       }
     } catch (err) {
-      if (err?._poolWorkerError && !this.closed && item.fallback && (!item.isWanted || item.isWanted())) {
+      if (err?.message !== "No longer shown" && !this.closed && item.fallback && (!item.isWanted || item.isWanted())) {
         item.fallback().then(item.resolve, item.reject);
       } else {
         item.reject(err);
@@ -752,23 +783,6 @@ export class PdfBackgrounds {
       }
     }, 2500);
     this.cleanupTimer?.unref?.();
-  }
-  prefetch(background) {
-    if (!background || this.closed) return;
-    if (this._usePool("canvas")) {
-      this._rawDoc(background.resource_id).catch(() => {});
-      return;
-    }
-    const pkey = `${background.resource_id}:${background.page_index}`;
-    if (this.prefetched.has(pkey)) return;
-    if (this.prefetched.size >= 4) {
-      const oldest = this.prefetched.keys().next().value;
-      this.prefetched.delete(oldest);
-    }
-    const work = this.document(background.resource_id)
-      .then((doc) => doc.getPage(background.page_index + 1));
-    work.catch(() => { this.prefetched.delete(pkey); });
-    this.prefetched.set(pkey, work);
   }
   keepRaster(key, raster, { width, height }, pageIndex) {
     // Use decoded RGBA size for both canvases and PNGs shown as images.
@@ -825,6 +839,11 @@ export class PdfBackgrounds {
     }
     return kept?.raster ?? null;
   }
+  forgetRaster(key, raster) {
+    if (this.rasters.get(key)?.raster !== raster) return;
+    this.rasters.delete(key);
+    this.release(raster);
+  }
   async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null, pageIndex, visible = null) {
     const key = this.rasterKey(background, size, displayWidth, settings, kind);
     const kept = this.peekRaster(background, size, displayWidth, settings, kind, pageIndex);
@@ -836,30 +855,20 @@ export class PdfBackgrounds {
       if (visible) this.visibleWaits.get(key)?.checks.push(visible);
       return this.drawing.get(key);
     }
+    const checks = visible ? [visible] : [];
     const isWanted = () => wants.some((w) => w());
-    const runMainThread = () => {
-      const pkey = `${background.resource_id}:${background.page_index}`;
-      let pagePromise = this.prefetched.get(pkey);
-      if (!pagePromise) {
-        pagePromise = this.document(background.resource_id)
-          .then((doc) => doc.getPage(background.page_index + 1));
-        pagePromise.catch(() => {});
-      } else {
-        this.prefetched.delete(pkey);
-      }
+    const isVisible = () => checks.some((check) => check());
+    const runMainThread = async () => {
+      const doc = await this.document(background.resource_id);
+      if (!isWanted()) throw Error("No longer shown");
+      const page = await doc.getPage(background.page_index + 1);
       return this.oneAtATime(async () => {
-        if (!isWanted()) throw Error("No longer shown");
-        const page = await pagePromise;
-        if (!isWanted()) {
-          page.cleanup?.();
-          throw Error("No longer shown");
-        }
         const target = rasterTarget(page.getViewport({ scale: 1 }), displayWidth, undefined, settings);
         const viewport = page.getViewport({ scale: target.scale });
         const canvas = acquireScratchCanvas(target.width, target.height);
         let shown;
         try {
-          await page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport, intent: "display", annotationMode: 0 }).promise;
+          await renderPdfPage(page, canvas, viewport, isWanted);
           shown = rasterKind(kind, target) === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
         } finally {
           releaseScratchCanvas(canvas, shown);
@@ -873,16 +882,16 @@ export class PdfBackgrounds {
         }
         this.keepRaster(key, shown, target, pageIndex);
         return shown;
-      }, isWanted);
+      }, isWanted, isVisible);
     };
     const pooled = this._usePool(kind);
     const job = pooled
-      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, pageIndex, isWanted, fallback: runMainThread })
+      ? this._enqueuePool({ background, size, displayWidth, settings, kind, key, pageIndex, isWanted, isVisible, fallback: runMainThread })
       : runMainThread();
     this.drawing.set(key, job);
     let watchdog;
-    if (pooled && visible) {
-      this.visibleWaits.set(key, { checks: [visible], deadline: performance.now() + PDF_VISIBLE_WAIT_MS });
+    if (pooled) {
+      this.visibleWaits.set(key, { checks, deadline: performance.now() + PDF_VISIBLE_WAIT_MS });
       watchdog = setTimeout(() => this.recoverVisibleRasters(), PDF_VISIBLE_WAIT_MS + 1);
       watchdog.unref?.();
     }
@@ -890,14 +899,15 @@ export class PdfBackgrounds {
       return await job;
     } finally {
       clearTimeout(watchdog);
+      clearTimeout(this.visibleWaits.get(key)?.retry);
       this.visibleWaits.delete(key);
       this.drawing.delete(key);
       this.wants.delete(key);
     }
   }
-  oneAtATime(work, isWanted = null) {
+  oneAtATime(work, isWanted = null, isVisible = null) {
     return new Promise((resolve, reject) => {
-      this.queue.push({ work, isWanted, resolve, reject });
+      this.queue.push({ work, isWanted, isVisible, resolve, reject });
       if (!this.pumping) this._pumpQueue();
     });
   }
@@ -906,18 +916,9 @@ export class PdfBackgrounds {
     this.pumping = true;
     try {
       while (this.queue.length) {
-        // LIFO: render the most recently requested still-visible page first, dropping stale off-screen jobs immediately.
-        let picked = null;
-        while (this.queue.length) {
-          const item = this.queue.pop();
-          if (item.isWanted && !item.isWanted()) {
-            item.reject(Error("No longer shown"));
-            continue;
-          }
-          picked = item;
-          break;
-        }
-        if (!picked) break;
+        const index = nextRasterJob(this.queue);
+        if (index < 0) break;
+        const [picked] = this.queue.splice(index, 1);
         const done = lagLog.begin("drawing a PDF page");
         try {
           picked.resolve(await picked.work());
@@ -935,7 +936,7 @@ export class PdfBackgrounds {
   region(background, cssWidth, box, settings, kind = "canvas", wanted = null) {
     const runMainThread = () => this.oneAtATime(() => {
       if (wanted && !wanted()) throw Error("No longer shown");
-      return this.drawRegion(background, cssWidth, box, settings, kind);
+      return this.drawRegion(background, cssWidth, box, settings, kind, wanted);
     }, wanted);
     if (this._usePool(kind)) {
       return this._enqueuePool({
@@ -950,7 +951,7 @@ export class PdfBackgrounds {
     }
     return runMainThread();
   }
-  async drawRegion(background, cssWidth, box, settings, kind) {
+  async drawRegion(background, cssWidth, box, settings, kind, wanted) {
     const doc = await this.document(background.resource_id);
     const page = await doc.getPage(background.page_index + 1);
     let canvas = null;
@@ -959,7 +960,7 @@ export class PdfBackgrounds {
       const target = regionTarget(page.getViewport({ scale: 1 }), cssWidth, box, undefined, settings);
       const viewport = page.getViewport({ scale: target.scale, offsetX: -target.left, offsetY: -target.top });
       canvas = acquireScratchCanvas(target.width, target.height);
-      await page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport, intent: "display", annotationMode: 0 }).promise;
+      await renderPdfPage(page, canvas, viewport, wanted);
       shown = kind === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
       if (this.closed) throw Error("Document closed");
       return { raster: shown, box: target.box };
@@ -985,7 +986,6 @@ export class PdfBackgrounds {
   clear() {
     clearTimeout(this.cleanupTimer);
     this.cleanupTimer = 0;
-    this.prefetched.clear();
     this.images.clear();
     const old = [...this.rasters.values()];
     this.rasters.clear();
@@ -995,7 +995,8 @@ export class PdfBackgrounds {
     const existing = this.documents.get(id);
     if (existing) return existing;
     const task = (async () => {
-      const data = await this.read(id);
+      const raw = await this._rawDocs.get(id)?.catch(() => null);
+      const data = raw ? raw.slice() : await this.read(id);
       if (this.closed) throw Error("Document closed");
       const doc = await openPdf(data);
       if (this.closed) {

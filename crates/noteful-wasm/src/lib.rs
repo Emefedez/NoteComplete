@@ -78,9 +78,9 @@ impl EditorSession {
 #[wasm_bindgen]
 impl EditorSession {
     #[wasm_bindgen(constructor)]
-    pub fn new(data: &[u8]) -> Result<EditorSession, Failure> {
+    pub fn new(data: Vec<u8>) -> Result<EditorSession, Failure> {
         Ok(Self {
-            inner: noteful_core::Editor::open(data)?,
+            inner: noteful_core::Editor::open_owned(data)?,
         })
     }
     pub fn load_project(data: &str) -> Result<EditorSession, Failure> {
@@ -97,20 +97,20 @@ impl EditorSession {
     /// A note the importer (pkg/import) made from a Goodnotes or Notability notebook, with the
     /// notebook kept as the project's origin.
     pub fn open_imported(
-        noteful: &[u8],
+        noteful: Vec<u8>,
         format: &str,
         name: &str,
-        origin: &[u8],
+        origin: Vec<u8>,
     ) -> Result<EditorSession, Failure> {
-        let mut inner = if noteful_core::is_project_archive(noteful) {
-            noteful_core::Editor::open_project_bytes(noteful)?
+        let mut inner = if noteful_core::is_project_archive(&noteful) {
+            noteful_core::Editor::open_project_bytes(&noteful)?
         } else {
-            noteful_core::Editor::open(noteful)?
+            noteful_core::Editor::open_owned(noteful)?
         };
         inner.set_origin(Some(noteful_core::Origin {
             format: format.into(),
             name: name.into(),
-            bytes: origin.to_vec(),
+            bytes: origin,
         }));
         Ok(Self { inner })
     }
@@ -986,7 +986,7 @@ mod tests {
     #[test]
     fn errors_keep_the_cores_message_and_items_name_their_display_page() {
         let data = include_bytes!("../../../samples/Examen wuolah.noteful");
-        let mut session = super::EditorSession::new(data).unwrap();
+        let mut session = super::EditorSession::new(data.to_vec()).unwrap();
         let core = noteful_core::Editor::open(data).unwrap();
         assert_eq!(
             session.view(99).unwrap_err().0,

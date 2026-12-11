@@ -194,6 +194,8 @@ const SVG_ATTR_CASE = {
   refx: 'refX',
   refy: 'refY',
   markerunits: 'markerUnits',
+  textlength: 'textLength',
+  lengthadjust: 'lengthAdjust',
 };
 const SAFE_SVG_ATTRS = new Set([
   'xmlns', 'viewbox', 'preserveaspectratio', 'width', 'height',
@@ -201,7 +203,7 @@ const SAFE_SVG_ATTRS = new Set([
   'd', 'points', 'transform', 'fill', 'fill-opacity', 'fill-rule',
   'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset',
   'stroke-linecap', 'stroke-linejoin', 'stroke-opacity', 'opacity',
-  'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor',
+  'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'textlength', 'lengthadjust', 'xml:space',
   'dominant-baseline', 'id', 'class', 'style',
   'markerwidth', 'markerheight', 'refx', 'refy', 'orient', 'markerunits',
   'marker-start', 'marker-mid', 'marker-end',

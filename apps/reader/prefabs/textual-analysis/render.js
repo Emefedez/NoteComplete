@@ -20,45 +20,70 @@ const charWidth = (c) => {
   if (/[0-9]/.test(b)) return 0.56;
   return 0.55;
 };
-export const textWidth = (s, size = FONT, bold = false) => [...String(s)].reduce((w, c) => w + charWidth(c), 0) * size * (bold ? 1.08 : 1);
-
-function splitLongWord(word, maxWidth, size, bold) {
-  if (textWidth(word, size, bold) <= maxWidth) return [word];
-  const chunks = [];
-  let cur = '', cw = 0;
-  for (const ch of [...word]) {
-    const w = charWidth(ch) * size * (bold ? 1.08 : 1);
-    if (cur && cw + w > maxWidth) { chunks.push(cur); cur = ch; cw = w; }
-    else { cur += ch; cw += w; }
+let measureContext;
+export function textWidth(text, size = FONT, bold = false, italic = false) {
+  const value = String(text);
+  measureContext ??= globalThis.document?.createElement('canvas').getContext('2d');
+  if (measureContext) {
+    measureContext.font = `${italic ? 'italic ' : ''}${bold ? 700 : 400} ${size}px ${FAMILY}`;
+    return measureContext.measureText(value).width;
   }
-  if (cur) chunks.push(cur);
-  return chunks;
+  return [...value].reduce((w, c) => w + charWidth(c), 0) * size * (bold ? 1.08 : 1);
 }
 
 function layout(runs, width, size, boldAll = false, indent = 0) {
-  const lines = [[]];
-  let x = indent;
-  const maxLineW = Math.max(24, width - indent);
-  runs.forEach((run, r) => {
-    const bold = boldAll || run.bold;
-    for (const rawPiece of run.text.split(/(\s+)/)) {
-      if (!rawPiece) continue;
-      const space = /^\s+$/.test(rawPiece);
-      const parts = space ? [' '] : splitLongWord(rawPiece, maxLineW, size, bold);
-      for (const piece of parts) {
-        const w = textWidth(piece, size, bold);
-        if (!space && x + w > width && lines.at(-1).some((p) => !p.space)) {
-          while (lines.at(-1).at(-1)?.space) lines.at(-1).pop();
-          lines.push([]);
-          x = indent;
-        }
-        if (space && x === indent) continue;
-        lines.at(-1).push({ text: piece, x, w, run: r, space });
-        x += w;
-      }
+  const tokens = [];
+  runs.forEach((run, index) => {
+    for (const text of run.text.match(/\s+|\S+/gu) || []) {
+      const space = /^\s/u.test(text);
+      const last = tokens.at(-1);
+      const fragment = { text: space ? ' ' : text, run: index };
+      if (space && last?.space) continue;
+      if (!space && last && !last.space) last.fragments.push(fragment);
+      else tokens.push({ space, fragments: [fragment] });
     }
   });
-  return lines.filter((l) => l.length);
+
+  const lines = [];
+  let line = [], space = [];
+  const append = (spans, fragments) => {
+    const next = spans.slice();
+    for (const { text, run } of fragments) {
+      const previous = next.at(-1);
+      const sameRun = previous?.run === run;
+      const x = sameRun ? previous.x : previous?.end ?? indent;
+      const value = sameRun ? previous.text + text : text;
+      const end = x + textWidth(value, size, boldAll || runs[run].bold, runs[run].italic);
+      if (sameRun) next.pop();
+      next.push({ text: value, run, x, end });
+    }
+    return next;
+  };
+  for (const token of tokens) {
+    if (token.space) { space = token.fragments; continue; }
+    let next = append(line, [...(line.length ? space : []), ...token.fragments]);
+    if (line.length && next.at(-1).end > width) {
+      lines.push(line);
+      line = [];
+      next = append(line, token.fragments);
+    }
+    if (next.at(-1).end <= width) line = next;
+    else {
+      for (const fragment of token.fragments) {
+        for (const text of fragment.text) {
+          const piece = { ...fragment, text };
+          const withPiece = append(line, [piece]);
+          if (line.length && withPiece.at(-1).end > width) {
+            lines.push(line);
+            line = append([], [piece]);
+          } else line = withPiece;
+        }
+      }
+    }
+    space = [];
+  }
+  if (line.length) lines.push(line);
+  return lines;
 }
 const wrapPlain = (text, width, size) => layout([{ text: String(text ?? '') }], width, size).map((l) => l.map((p) => p.text).join(''));
 
@@ -77,30 +102,26 @@ function drawText(model, top) {
     const looks = block.runs.map((r) => look(model, r));
     const lines = layout(block.runs, W - 2 * PAD - 6, size, block.heading, indent);
     if (block.bullet) parts.push(`<text x="${PAD + block.level * 18 + 3}" y="${y + size}" font-size="${size}" fill="${INK}">${escapeHtml(block.bullet)}</text>`);
-    for (const line of lines) {
-      const spans = [];
-      for (const p of line) {
-        const last = spans.at(-1);
-        if (last && last.run === p.run) { last.x1 = p.x + p.w; last.text += p.text; }
-        else spans.push({ run: p.run, x0: p.x, x1: p.x + p.w, text: p.text });
-      }
+    for (const spans of lines) {
       for (const s of spans) {
-        const l = looks[s.run], x0 = PAD + s.x0 - 2, w = s.x1 - s.x0 + 4;
-        if (l.fill) parts.push(`<rect x="${x0.toFixed(1)}" y="${(y + 1.5).toFixed(1)}" width="${w.toFixed(1)}" height="${size + 4.5}" rx="4" fill="${l.fill}" fill-opacity="0.88"/>`);
-        if (l.underline) parts.push(`<rect x="${x0.toFixed(1)}" y="${(y + size + 3).toFixed(1)}" width="${w.toFixed(1)}" height="2" rx="1" fill="${l.underline}"/>`);
+        const l = looks[s.run], x0 = PAD + s.x - 2, w = s.end - s.x + 4;
+        if (l.fill) parts.push(`<rect x="${x0.toFixed(2)}" y="${(y + 1.5).toFixed(1)}" width="${w.toFixed(2)}" height="${size + 4.5}" rx="4" fill="${l.fill}" fill-opacity="0.88"/>`);
+        if (l.underline) parts.push(`<rect x="${x0.toFixed(2)}" y="${(y + size + 3).toFixed(1)}" width="${w.toFixed(2)}" height="2" rx="1" fill="${l.underline}"/>`);
       }
       const lineWeight = block.heading ? ' font-weight="700"' : '';
+      // Keep exported text and highlights on the same coordinates if the viewer substitutes a font.
       const inner = spans.map((s) => {
         const run = block.runs[s.run], l = looks[s.run];
         const attrs = [
+          ` x="${(PAD + s.x).toFixed(2)}"`,
+          s.end > s.x ? ` textLength="${(s.end - s.x).toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : '',
           !block.heading && run.bold ? ' font-weight="700"' : '',
           run.italic ? ' font-style="italic"' : '',
           l.ink ? ` fill="${l.ink}"` : '',
         ].join('');
-        const escaped = escapeHtml(s.text);
-        return attrs ? `<tspan${attrs}>${escaped}</tspan>` : escaped;
+        return `<tspan${attrs}>${escapeHtml(s.text)}</tspan>`;
       }).join('');
-      parts.push(`<text x="${(PAD + line[0].x).toFixed(1)}" y="${y + size}" font-size="${size}"${lineWeight} fill="${INK}" xml:space="preserve">${inner}</text>`);
+      parts.push(`<text x="${(PAD + spans[0].x).toFixed(2)}" y="${y + size}" font-size="${size}"${lineWeight} fill="${INK}" xml:space="preserve">${inner}</text>`);
       y += Math.round(size * 1.6);
     }
     y += block.bullet ? 2 : 8;

@@ -1,7 +1,8 @@
 use crate::{
     editor::{added_svg, Edit, Line},
     manipulation::{
-        adjusted_line, bounds, item_svg, sort_stack, stack_place, IMPORTED, OVER, UNDER,
+        adjusted_line, bounds, item_geometry, item_svg, sort_stack, stack_place,
+        transformed_bounds, IMPORTED, OVER, UNDER,
     },
     Adjustment, Editor, Error, Image, Layer, Page, Part, PdfBackground, Result,
 };
@@ -414,9 +415,15 @@ impl Editor {
              height=\"{h}\" style=\"isolation:isolate\">{defs}{content}</svg>"
         );
 
+        let text_bounds = |item: &crate::scene::Item| {
+            transformed_bounds(
+                &item_geometry(item),
+                facts.adjustments.get(item.id.as_str()).copied(),
+            )
+        };
         let imported_texts = p.items.iter().filter(|i| shown(&i.id)).filter_map(|i| {
             let mut t = serde_json::to_value(i.text.as_ref()?).ok()?;
-            t["bounds"] = json!(self.current_bounds(page, &i.id).unwrap_or(i.bounds));
+            t["bounds"] = json!(text_bounds(i));
             t["id"] = json!(i.id);
             t["imported"] = json!(true);
             Some(t)
@@ -428,7 +435,7 @@ impl Editor {
             .filter_map(|(id, image)| {
                 let item = image.item(id.clone());
                 let mut t = serde_json::to_value(item.text.as_ref()?).ok()?;
-                t["bounds"] = json!(self.current_bounds(page, id).ok()?);
+                t["bounds"] = json!(text_bounds(&item));
                 t["id"] = json!(id);
                 if let Some(layout) = image.text.as_ref().and_then(|b| b.layout.as_ref()) {
                     t["layout"] = json!(layout);

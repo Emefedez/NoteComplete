@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.67",
-          "date": "2026-12-10",
-          "localizedDescription": "NoteComplete v2.1.67 refreshes the app logo on desktop and web, and includes the updated iPad app in the release.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.67/NoteComplete-iPad-v2.1.67.ipa",
+          "version": "2.1.68",
+          "date": "2026-12-11",
+          "localizedDescription": "NoteComplete v2.1.68 loads dense PDF pages faster and keeps nearby pages ready to revisit.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.68/NoteComplete-iPad-v2.1.68.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

@@ -118,6 +118,23 @@ impl Editor {
         self.scene.pages.len()
     }
     pub fn page_order(&self) -> Vec<usize> {
+        self.cached_page_order().clone()
+    }
+    fn cached_page_order(&self) -> std::cell::Ref<'_, Vec<usize>> {
+        let valid = self
+            .page_order_at
+            .borrow()
+            .as_ref()
+            .is_some_and(|(at, _)| *at == self.cursor);
+        if !valid {
+            let order = self.compute_page_order();
+            *self.page_order_at.borrow_mut() = Some((self.cursor, order));
+        }
+        std::cell::Ref::map(self.page_order_at.borrow(), |kept| {
+            &kept.as_ref().unwrap().1
+        })
+    }
+    fn compute_page_order(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.original_pages()).collect();
         let mut next = self.original_pages();
         for edit in &self.history[..self.cursor] {
@@ -160,13 +177,13 @@ impl Editor {
         self.commit(Edit::MovePage { from, to })
     }
     pub fn slot(&self, display: usize) -> Result<usize> {
-        self.page_order()
+        self.cached_page_order()
             .get(display)
             .copied()
             .ok_or_else(|| Error::new(0, "Page outside document"))
     }
     pub fn display_index(&self, slot: usize) -> Option<usize> {
-        self.page_order().iter().position(|s| *s == slot)
+        self.cached_page_order().iter().position(|s| *s == slot)
     }
     pub(crate) fn sync_inserted(&mut self) -> Result<()> {
         let mut pages = Vec::new();

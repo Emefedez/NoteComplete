@@ -35,16 +35,88 @@ The default notes are:
 
 `node tools/ui_latency_bench.mjs` (after a web build) opens the same 193-page note at a slow tablet's speed (Chrome's CPU throttling, 4× by default), then taps menus, tool buttons, dialogs, the right-click menu and a colour, and times each from the moment the pointer goes down to the frame that shows the answer painted. Each tap is repeated (`--runs N`, default 3) and the median is reported, slowest first. `--only text` measures only the steps whose name contains it, and `--json file` saves the results.
 
+### Erasing, long edit histories and notebook opening
+
+`tools/reader_hotpaths_bench.mjs` compares a baseline build with the current reader. It builds deterministic fixtures and checks that both builds return the same erase counts, drawing patches, and text-heavy page view. The optional browser pass opens the fixture through the file picker, runs the same reader action the eraser uses on release, checks that a hit removes the expected SVG item, and verifies that undo restores it.
+
+Build the baseline first and copy the four files below into a scratch directory. Rebuild the current checkout before running the benchmark. Pass `--browser` with Playwright available and set `CHROMIUM` to use an installed Chromium executable. Pass `--open` with a large native `.noteful` file to time session creation and the input copy, using fresh WebAssembly memory for each measurement.
+
+```sh
+mkdir -p /tmp/nc-perf-baseline
+cp apps/reader/{app.js,worker.js,pkg/noteful_wasm.js,pkg/noteful_wasm_bg.wasm} /tmp/nc-perf-baseline/
+# Run these from the current checkout.
+python3 tools/build_web.py
+node tools/reader_hotpaths_bench.mjs /tmp/nc-perf-baseline --browser --open /path/to/large.noteful
+```
+
+The eraser now rejects distant strokes and groups of gesture segments by their bounds before checking exact distances. A miss returns without creating a page view or replacing the existing SVG. Page-number lookup reuses the order of the pages across ink edits. Text bounds reuse the adjustments and items already gathered for the page. A native notebook passes its freshly read buffer to the worker by transfer, and Rust keeps the bytes received by WebAssembly as the archive's backing storage. [Eraser and session](../crates/noteful-core/src/editor.rs) · [Page order](../crates/noteful-core/src/pages.rs) · [Text bounds](../crates/noteful-core/src/view.rs) · [Reader](../apps/reader/app.js)
+
+#### Results on 11 December 2026
+
+Baseline `e72bfc4`, Apple M1 Max on Asahi Linux, Node 26.13.1 and headless Chromium 158. The ink fixture has 1,401 strokes and the sweep has 600 points. These are medians after warmup, with the builds alternating order. Erase and Chromium each used 15 samples, the text view used 9, and drawing used 101 consecutive edits. Opening used 5 fresh sessions per build with file reading outside the timer.
+
+| Workload | Before | After | Speedup |
+|---|---:|---:|---:|
+| Eraser sweep into blank area, WebAssembly | 45.073 ms | 0.277 ms | 163× |
+| Eraser sweep that removes one stroke, WebAssembly | 44.831 ms | 0.287 ms | 156× |
+| Diagonal sweep through the ink, WebAssembly | 42.765 ms | 0.905 ms | 47× |
+| Eraser tap, WebAssembly | 0.155 ms | 0.175 ms | 0.89× |
+| Build a view with 3,000 text boxes, WebAssembly | 343.167 ms | 89.241 ms | 3.85× |
+| Draw a line after 120,000 edits, WebAssembly | 0.537 ms | 0.011 ms | 50× |
+| Draw a line in a short session, WebAssembly | 0.006 ms | 0.006 ms | ~1× |
+| Open a 243.3 MiB native notebook, WebAssembly | 227.032 ms | 205.780 ms | 1.10× |
+| Eraser miss to reply, Chromium reader | 58.045 ms | 0.540 ms | 107× |
+| Eraser hit to frame, Chromium reader | 67.855 ms | 22.640 ms | 3.00× |
+
+WebAssembly linear memory grew by **582.3 MiB before and 339.0 MiB after**, the minimum of five opens in each build. The difference equals the input file size. The benchmark also checked that the first page view had the same hash in both builds. Linear memory capacity and process RSS measure different things.
+
+#### Measured lower limits
+
+- **A visible erase on this renderer schedule.** Removing the same SVG node directly, bypassing input handling, history, the worker, and the page rebuild, reached the next animation frame in **16.66 ms** in the optimized run. The same control measured **12.91 ms** in the baseline run. A 100× improvement from 67.855 ms would need a frame in **0.68 ms**. With the gesture started at the frame phase used in the test, even the direct DOM update took about one frame. Presentation on a physical display was outside this headless measurement.
+- **Replying to a miss.** An otherwise empty worker round trip took **0.190 ms**. The optimized eraser replied in **0.540 ms**, including geometry, message handling, and reader action cleanup. The browser case has no visible stroke change to wait for.
+- **Opening this native file with the current WebAssembly interface.** Allocating and copying the 243.3 MiB input into fresh WebAssembly memory took **20.677 ms** by itself. A 100× improvement from 227.032 ms would allow **2.27 ms** for the entire open. Reaching that target for this file would require changing which bytes cross into WebAssembly before the notebook becomes usable. The open also validates the archive and builds the scene.
+
+These runs cover the shared reader and the WebAssembly engine on one machine. CPU throttling, physical Pencil input, compositor presentation, and installed Electron or mobile memory were outside this run.
+
+### Loading and revisiting dense PDF pages
+
+The viewport now drives page loading. Visible pages request their view first. The reader warms one nearby page at a time when the viewport already has its page content, and drops obsolete requests before spending time parsing their SVG. PDF workers handle both bitmap pages and the encoded images used under heavy ink. Visible paper has priority over background preloading and zoom-detail tiles, and a stalled visible worker can still fall back to the main PDF renderer. The fallback keeps its source pixels until the image is encoded.
+
+The reader keeps the existing SVG and paper nodes for nearby pages. **Balanced** now keeps up to two additional recently visited pages mounted by default. This extra retention honors saved settings, including **Off**, and is capped at 12 million SVG characters and 24 million raster pixels. The separate PDF raster cache still has its decoded-pixel budget. When only the PDF raster is cached, the reader can display that paper while it waits for the page's ink. If a valid raster is already on screen at a different resolution, it stays there until the replacement is ready. [Reader](../apps/reader/app.js) · [PDF queue and cache](../apps/reader/pdf-background.js) · [Raster worker](../apps/reader/pdf-render-worker.js)
+
+To reproduce the dense-page benchmark, save the baseline's `app.js`, `pdf-background.js`, `pdf-render-worker.js`, `view-cache.js` and `quality.js` in a scratch directory. Build the reader, then create an 18-page PDF backing by concatenating six copies of `samples/Examen wuolah.pdf` with `pdfunite`. Use the same backing and WebAssembly build for each run.
+
+```sh
+node tools/make_heavy_note.mjs /tmp/dense.nfedit --pages 18 --strokes 1400 --pdf /tmp/backing.pdf
+node tools/page_loading_bench.mjs /tmp/dense.nfedit --baseline /tmp/page-baseline --cpu 4 --runs 3
+node tools/page_loading_bench.mjs /tmp/dense.nfedit --cpu 4 --stall-worker
+```
+
+The benchmark runs the file picker, moderate scrolling, page-number jumps, a recent-page revisit, and a synthetic fling. It waits for the ink SVG and an actual decoded PDF image or populated canvas. A separate cache check holds the ink response after simulating eviction of the live page while keeping its raster cached. The fault run suppresses one PDF worker response and waits for the visible page to recover.
+
+On the M1 Max under Headless Chromium 158 with 4× CPU throttling and 2× device scale, the test used 1,400 strokes and roughly 1.25 million SVG characters per page. These are medians from three alternating baseline and candidate runs. The jump row combines five jumps per run.
+
+| Workload | Before | After |
+|---|---:|---:|
+| File-picker open to first page ready | 1,217 ms | 1,130 ms |
+| Jump to ink | 49 ms | 16 ms |
+| Jump to ink and PDF paper | 1,335 ms | 566 ms |
+| Revisit to ink and PDF paper | 645 ms | 5.3 ms |
+| Fling landing to ink and PDF paper | 1,400 ms | 433 ms |
+| Worst frame in the fling | 217 ms | 117 ms |
+
+The revisit reused the same SVG node in all three candidate runs. With the ink response deliberately held, the cached PDF paper showed in a median of **15.3 ms**, compared with **16.7 ms** between idle animation frames in the same browser. Direct cache reuse is already within that frame interval. Both builds showed paper throughout the moderate scroll. The extreme fling still passed unrendered intermediate pages. The separate injected-stall run recovered through the fallback renderer in **1.37 s** from the jump. These are headless browser measurements. Physical iPad and installed-app behavior remain unverified.
+
 ## What keeps it light
 
-- **Pages away from the view are placeholders.** A page more than 600 px outside the view keeps only its size. Its drawing, PDF raster, selectable-text layer and search highlights go. Before 1.1.12 the text and search layers stayed referenced, about 520 elements per PDF page; a 193-page PDF held more than 100,000 nodes and about 1 GB after one scroll through.
+- **Far pages are placeholders.** Outside the nearby band and the bounded recent-page list, the page keeps its size and drops mounted ink, selectable text and search highlights. The PDF raster can still be reused from its cache. Before 1.1.12 the text and search layers stayed referenced, about 520 elements per PDF page. A 193-page PDF held more than 100,000 nodes and about 1 GB after one scroll through.
 - **The PDF under the ink.** pdf.js draws the page into a canvas, which is then shown in one of two ways (`pdf-background.js`):
   - **Pages with little ink** show the canvas itself, as a still bitmap (`bitmaprenderer`). Its memory goes the moment the page leaves the view.
   - **Pages with more than 100 ink elements** show a PNG inside the page's SVG. A canvas is a compositing layer of its own, and while a stroke is drawn over it Chromium checks every ink element against that layer each frame: about 10 ms a frame with a few hundred strokes, against 2 ms for a picture. The PNG is encoded in a worker (`raster-encoder.js`); `toDataURL` on the main thread took 60–100 ms per page.
 
   - **Rasters larger than 4096 px a side (or 16 MP)**, as on a page zoomed in, are also a PNG, whatever the ink. A canvas reaches the screen as one GPU texture, and many Android tablets (Xiaomi Pad 5) take none that large: the canvas was not drawn at all. A picture is drawn in tiles.
 
-  Either way, the last 3 rasters are kept for scrolling back. When pages are added or removed and the page list is rebuilt, the old pages let go of their rasters as pages leaving the view do, and stop drawing: the new pages take the kept rasters.
+  Either way, the raster cache favors pages near the active page and enforces the configured page limit and a 96 MiB decoded-pixel budget. One raster can occupy the cache by itself. When the page list is rebuilt, the old page elements release their display rasters and the new pages can use the cached ones.
 - **Rasters as large as the screen needs.** The quality setting's scale is for a 2× screen. A 1× screen gets half as many pixels per side (Balanced 2× becomes 1×), never fewer than it shows. Moving the window to another screen, or changing the browser zoom, draws the PDF again.
 - **Thumbnails** are drawn when they come into view in the pages panel, and again only when their own page changes, once the pen pauses. Before 1.1.12, every page scrolled past drew its thumbnail, and after any edit every page drew it again. The thumbnails' small PDF images are kept least-recently-used, so the page being written on keeps its own.
 - **Search words** read while scrolling are saved once scrolling settles. They used to be written for every page shown, each write copying every page read so far.

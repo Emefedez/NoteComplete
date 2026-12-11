@@ -303,7 +303,12 @@ const onDocument = {
     for (const line of args.lines || []) { session.draw(page, JSON.stringify({ ...line, joined: !first })); first = false; }
     for (const image of args.images || []) { session.add_image(page, JSON.stringify({ ...image, joined: !first })); first = false; }
   }),
-  erase: edit((args, page) => session.erase(page, JSON.stringify(args.points), args.radius)),
+  erase(args, page) {
+    if (session.erase(page, JSON.stringify(args.points), args.radius)) return view(page);
+    // This synchronous edit left the session alone, so existing views still match.
+    state--;
+    return { unchanged: true };
+  },
   insertHandwritten: edit((args) => session.insert_handwritten(args.at, args.markdown, JSON.stringify(args.options || {}))),
   insertPages: edit((args) => session.insert_pages(args.at, JSON.stringify(args.pages), args.pdf ? JSON.stringify(args.pdf) : undefined)),
   insertProjectPages: edit((args) => session.insert_project_pages(args.at, new Uint8Array(args.bytes), args.from ?? undefined, args.to ?? undefined)),

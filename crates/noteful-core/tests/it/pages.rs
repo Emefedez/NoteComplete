@@ -90,6 +90,19 @@ fn inserted_pages_keep_earlier_edits_on_their_pages_through_undo_project_and_exp
 }
 
 #[test]
+fn cached_page_order_follows_an_edit_that_discards_redo() {
+    let mut e = Editor::create_document("Pages", &[[595., 842.]; 3], &[]).unwrap();
+    e.move_page(0, 2).unwrap();
+    assert_eq!(e.slot(0).unwrap(), 1);
+    e.undo();
+    e.add_line(0, line()).unwrap();
+    assert_eq!(e.slot(0).unwrap(), 0);
+    e.redo();
+    assert_eq!(e.page_order(), vec![0, 1, 2]);
+    assert_eq!(e.view(0).unwrap()["visible_added"], 1);
+}
+
+#[test]
 fn inserted_pdf_pages_embed_the_pdf_and_place_it_in_a_wider_page() {
     let pdf = b"%PDF-1.7\ninserted slides\n%%EOF".to_vec();
     let mut editor = Editor::create_document("Base", &[[1091., 1543.]], &[]).unwrap();

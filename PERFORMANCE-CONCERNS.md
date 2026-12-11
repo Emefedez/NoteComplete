@@ -24,11 +24,11 @@ This document details the memory footprint, scaling characteristics, and identif
 | 3 | `pageList` / `thumbQueue` retention | **Fixed** in `reset()` |
 | 4 | Orphaned child processes, `running` Map | **Fixed**: tab destruction cancels AI and transcription work; empty owners are dropped (tested in `ai-runner.test.mjs`) |
 | 5 | "Unbounded undo history" | **Not a bug, no change** (see below) |
-| 6 | Buffer duplication on open | Open (needs a streaming or transferable open path) |
+| 6 | Buffer duplication on open | **Reduced**: the file picker transfers its freshly read buffer to the worker and the editor keeps the WebAssembly-side archive allocation. Electron file delivery and the input copy into WebAssembly still contribute to peak memory. See [measurements](docs/PERFORMANCE.md#erasing-long-edit-histories-and-notebook-opening). |
 | 7 | Whole page re-rendered after every edit | **Fixed**: added-line SVG cached and history walked once (`view.rs`), and `draw` answers with the new item alone (`Editor::drawn`, `draw-patch.js`, `addDrawn` in `app.js`); see [docs/CLEANUP-PLAN.md](docs/CLEANUP-PLAN.md#p1-every-edit-re-renders-the-whole-page) |
 | 8 | Auto-save serialises the note twice a minute | **Fixed**: `Editor::content_digest` hashes the export in the core without allocating or transferring the `.noteful` buffer, and `contentDigestCache` skips recomputing when the history mark has not moved; see [docs/CLEANUP-PLAN.md](docs/CLEANUP-PLAN.md#p3-auto-save-serialises-the-note-twice) |
 
-Peak memory while a *new* large note opens (old and new session coexist until the new one validates) is unchanged.
+When replacing a notebook, the old and new sessions coexist until the new one validates. The historical telemetry below predates the buffer ownership changes.
 
 ## 2. Live Runtime Telemetry
 
@@ -118,7 +118,7 @@ The codebase already employs several sound memory patterns that should be preser
 2. **Worker recycling (done):** `Engine.release()` (`apps/reader/engine.js`) terminates and respawns the worker when the closed note was at least `RECYCLE_BYTES` (32 MB), returning its WebAssembly memory to the system.
 3. **DOM teardown (done):** `reset()` clears `thumbQueue` and `#pageList`.
 4. **Process teardown (done):** `main.js` calls `ai.cancel(id)` and `asr.cancel(id)` when a tab's page is destroyed (closing a tab or window); `ai-runner.js` removes an owner's entry when its last request ends.
-5. **Remaining:** IPC and WASM copy count when opening large notes (item 6); history checkpointing (item 5) if long sessions prove a problem.
+5. **Remaining:** Electron IPC copies and the JavaScript-to-WebAssembly copy for large notes (item 6); history checkpointing (item 5) if long sessions prove a problem.
 
 ## Sharing and drawing tablets (2026-11-01)
 
@@ -129,6 +129,8 @@ The codebase already employs several sound memory patterns that should be preser
 - Remote notes edits re-set the TinyMDE content (one rebuild per remote change); fine for notes, not for very long ones typed by many people at once.
 
 ## Moving into pages with much ink or many prefabs (2026-11-23)
+
+The [current page-loading report](docs/PERFORMANCE.md#loading-and-revisiting-dense-pdf-pages) covers mounted-page retention and the visible PDF queue. The numbers below are from the earlier ink-only improvement.
 
 Measured with `tools/page_nav_bench.mjs` on a note from `tools/make_heavy_note.mjs` (30 A4 pages, 1,400 lines each, about 1.4 MB of SVG per page, the density of the densest page in the samples) at 4× CPU throttling, three runs each:
 

@@ -135,6 +135,6 @@ impl Editor {
             .collect::<Result<Vec<_>>>()?;
         let mut project = project;
         project.origin = None;
-        Self::from_project(project, &source, origin, audio)
+        Self::from_project(project, source, origin, audio)
     }
 }

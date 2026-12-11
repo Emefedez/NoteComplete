@@ -31,18 +31,18 @@ export const MARKDOWN_PREVIEW_RATES = [
   { value: 'relaxed', title: 'Relaxed', sub: 'Refresh less often', small: 750, large: 1500 },
 ];
 
-export function zoomControl({ key = ZOOM_KEY, out, into, value, apply }) {
+export function zoomControl({ key = ZOOM_KEY, out, into, value, apply, stops = ZOOMS }) {
   let zoom = 1;
-  try { const z = Number(localStorage.getItem(key)); if (ZOOMS.includes(z)) zoom = z; } catch {   }
+  try { const z = Number(localStorage.getItem(key)); if (stops.includes(z)) zoom = z; } catch {   }
   const show = () => {
     value.textContent = `${Math.round(zoom * 100)}%`;
-    out.disabled = zoom <= ZOOMS[0];
-    into.disabled = zoom >= ZOOMS.at(-1);
+    out.disabled = zoom <= stops[0];
+    into.disabled = zoom >= stops.at(-1);
     apply(zoom);
   };
   const step = (dir) => {
-    const i = ZOOMS.indexOf(zoom);
-    zoom = dir === 0 ? 1 : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
+    const i = stops.indexOf(zoom);
+    zoom = dir === 0 ? 1 : stops[Math.max(0, Math.min(stops.length - 1, i + dir))];
     try { localStorage.setItem(key, String(zoom)); } catch {   }
     show();
   };
@@ -602,7 +602,12 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     }
     body.replaceChildren(...nodes);
   }
-  const zoomer = zoomControl({ ...zoom, key: 'notecomplete-text-preview-zoom', apply: (z) => { root.style.setProperty('--text-preview-zoom', String(z)); root.style.setProperty('--text-zoom', String(z)); } });
+  const zoomer = zoomControl({
+    ...zoom,
+    key: 'notecomplete-text-preview-zoom',
+    stops: [0.5, 0.6, ...ZOOMS],
+    apply: (z) => { root.style.setProperty('--text-preview-zoom', String(z)); root.style.setProperty('--text-zoom', String(z)); },
+  });
   const editorZoomer = editorZoom
     ? zoomControl({ ...editorZoom, key: 'notecomplete-text-editor-zoom', apply: (z) => root.style.setProperty('--text-editor-zoom', String(z)) })
     : zoomer;
@@ -715,12 +720,18 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (editPrefab && markdown && !isDiagram()) {
       const imgs = [...body.querySelectorAll('img[src^="data:image/svg+xml"]')];
       if (imgs.length) {
-        import('./chinese/zh-menu.js').then(({ extractPrefabSpecFromDataUri, renderedPrefabMarkdown }) => {
+        import('./chinese/zh-menu.js').then(async ({ extractPrefabSpecFromDataUri, renderedPrefabDataUri, renderedPrefabMarkdown }) => {
           if (!current()) return;
           for (const img of imgs) {
             const rawSrc = img.getAttribute('src') || '';
             const spec = extractPrefabSpecFromDataUri(rawSrc);
             if (!spec || img.parentElement?.classList.contains('md-diagram-wrap')) continue;
+            if (spec.type === 'textual-analysis') {
+              const { render } = await import('./prefabs/textual-analysis/render.js');
+              if (!current()) return;
+              const src = renderedPrefabDataUri(spec, render(spec).svg);
+              if (img.getAttribute('src') !== src) img.src = src;
+            }
             const wrap = body.ownerDocument.createElement('figure');
             wrap.className = 'md-diagram-wrap';
             const bar = body.ownerDocument.createElement('figcaption');
@@ -731,6 +742,14 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
             btn.textContent = 'Edit diagram';
             btn.title = 'Open this diagram in the visual editor';
             const normalizedSpec = (!spec.type && spec.diagram) ? { type: 'uml', ...spec } : spec;
+            if (['uml', 'textual-analysis'].includes(normalizedSpec.type)) {
+              wrap.classList.add('md-diagram-scalable');
+              const sizeDiagram = () => {
+                if (img.naturalWidth) img.style.setProperty('--md-diagram-width', `${img.naturalWidth}px`);
+              };
+              img.addEventListener('load', sizeDiagram);
+              sizeDiagram();
+            }
             const openEditor = async (e) => {
               e?.preventDefault?.();
               e?.stopPropagation?.();

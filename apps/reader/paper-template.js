@@ -73,6 +73,35 @@ function fmt(n) {
   return Number(n).toFixed(2).replace(/\.00$/, '');
 }
 
+function staffLines(width, height) {
+  // Match the roomy Staff thumbnail at A4 scale, shrinking only if one staff would not fit.
+  const topMargin = 54, bottomMargin = 34, normalLineGap = 24;
+  const scale = Math.min(1, height / (topMargin + 4 * normalLineGap + bottomMargin));
+  const lineGap = normalLineGap * scale;
+  const staffHeight = 4 * lineGap;
+  const staffPitch = 162 * scale;
+  const left = Math.min(34, width * 0.06), right = width - left;
+  const staffCount = Math.max(1, 1 + Math.floor((height - (topMargin + bottomMargin) * scale - staffHeight) / staffPitch));
+  const lines = [];
+  for (let staff = 0; staff < staffCount; staff++) {
+    const top = topMargin * scale + staff * staffPitch;
+    for (let i = 0; i < 5; i++) {
+      const y = top + i * lineGap;
+      lines.push([left, y, right, y]);
+    }
+    lines.push([left, top, left, top + staffHeight], [right, top, right, top + staffHeight]);
+  }
+  return lines;
+}
+
+export function staffPaperPreview(size, color) {
+  const [width, height] = size.map(n => n / UNITS_PER_POINT);
+  if (![width, height].every(n => Number.isFinite(n) && n > 0)) return '';
+  const path = staffLines(width, height).map(([x1, y1, x2, y2]) => `M${fmt(x1)} ${fmt(y1)}L${fmt(x2)} ${fmt(y2)}`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}"><path d="${path}" fill="none" stroke="${findPaperColor(color).line}" stroke-width="0.75" vector-effect="non-scaling-stroke"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 /**
  * Generates a lightweight vector PDF 1.4 with the requested paper color and
  * ruling pattern (blank, grid, dot, ruled) at the exact document page sizes.
@@ -124,26 +153,9 @@ export function buildPaperPdf({ sizes = [], template = 'blank', color = '#ffffff
     }
     ops.push('S');
   } else if (tpl === 'staff') {
-    // Standard 12-stave A4 handwritten manuscript paper (pentagramas):
-    // 3.0 mm (~8.5 pt) per staff space -> 12 mm (~34 pt) staff height, ~10 mm (~28 pt) inter-staff gap
-    const lineGap = 8.5; // 3.0 mm between staff lines
-    const staffHeight = lineGap * 4; // 34 pt (~12 mm)
-    const staffGap = 28; // ~9.9 mm between staves (room for ledger lines without wasted space)
-    const staffPitch = staffHeight + staffGap;
-    const marginX = Math.min(34, wPt * 0.06);
-    const topMargin = 48;
-    const bottomMargin = 34;
-    const x1 = marginX;
-    const x2 = wPt - marginX;
     ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 0.75 w`);
-    for (let topY = hPt - topMargin; topY - staffHeight >= bottomMargin; topY -= staffPitch) {
-      for (let i = 0; i < 5; i++) {
-        const y = topY - i * lineGap;
-        ops.push(`${fmt(x1)} ${fmt(y)} m ${fmt(x2)} ${fmt(y)} l`);
-      }
-      // Left & right barlines framing each pentagrama
-      ops.push(`${fmt(x1)} ${fmt(topY)} m ${fmt(x1)} ${fmt(topY - staffHeight)} l`);
-      ops.push(`${fmt(x2)} ${fmt(topY)} m ${fmt(x2)} ${fmt(topY - staffHeight)} l`);
+    for (const [x1, y1, x2, y2] of staffLines(wPt, hPt)) {
+      ops.push(`${fmt(x1)} ${fmt(hPt - y1)} m ${fmt(x2)} ${fmt(hPt - y2)} l`);
     }
     ops.push('S');
   }

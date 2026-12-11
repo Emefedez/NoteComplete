@@ -355,6 +355,7 @@ pub struct Editor {
     pub(crate) chinese: ProjectChinese,
     pub(crate) added_svg: std::cell::RefCell<Vec<Option<Box<str>>>>,
     pub(crate) layers_at: std::cell::RefCell<Option<(usize, Vec<crate::Layer>)>>,
+    pub(crate) page_order_at: std::cell::RefCell<Option<(usize, Vec<usize>)>>,
     pub(crate) origin: Option<Origin>,
 }
 
@@ -396,23 +397,98 @@ fn segments_hit(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2], radius: f64)
         .iter()
         .any(|v| *v <= radius)
 }
-fn hits(path: &[[f64; 2]], ink: &[[f64; 2]], radius: f64) -> bool {
-    for (i, a) in path.iter().enumerate() {
-        let b = path.get(i + 1).unwrap_or(a);
-        for (j, c) in ink.iter().enumerate() {
-            let d = ink.get(j + 1).unwrap_or(c);
-            if segments_hit(*a, *b, *c, *d, radius) {
-                return true;
-            }
+#[derive(Clone, Copy)]
+struct HitBounds {
+    min: [f64; 2],
+    max: [f64; 2],
+}
+impl HitBounds {
+    fn new(points: &[[f64; 2]]) -> Self {
+        let mut min = [f64::INFINITY; 2];
+        let mut max = [f64::NEG_INFINITY; 2];
+        for &[x, y] in points {
+            min = [min[0].min(x), min[1].min(y)];
+            max = [max[0].max(x), max[1].max(y)];
+        }
+        Self { min, max }
+    }
+
+    fn overlaps(self, other: Self, radius: f64) -> bool {
+        (0..2).all(|axis| {
+            !(self.max[axis] + radius < other.min[axis]
+                || other.max[axis] + radius < self.min[axis])
+        })
+    }
+}
+
+struct EraserPath<'a> {
+    points: &'a [[f64; 2]],
+    bounds: HitBounds,
+    chunks: Vec<(&'a [[f64; 2]], HitBounds)>,
+}
+impl<'a> EraserPath<'a> {
+    fn new(points: &'a [[f64; 2]]) -> Self {
+        // Adjacent chunks share an endpoint so every segment belongs to a chunk.
+        const SEGMENTS: usize = 16;
+        let chunks = (0..points.len().saturating_sub(1))
+            .step_by(SEGMENTS)
+            .map(|start| {
+                let chunk = &points[start..(start + SEGMENTS + 1).min(points.len())];
+                (chunk, HitBounds::new(chunk))
+            })
+            .collect();
+        Self {
+            points,
+            bounds: HitBounds::new(points),
+            chunks,
         }
     }
-    false
+
+    fn hits(&self, ink: &[[f64; 2]], radius: f64) -> bool {
+        let Some(&last) = ink.last() else {
+            return false;
+        };
+        if let &[p] = self.points {
+            let hit = |a: [f64; 2], b: [f64; 2]| {
+                (0..2).all(|axis| {
+                    !(p[axis] + radius < a[axis].min(b[axis])
+                        || a[axis].max(b[axis]) + radius < p[axis])
+                }) && (point_distance(p, a, b) <= radius
+                    || point_distance(a, p, p) <= radius
+                    || point_distance(b, p, p) <= radius)
+            };
+            return ink.windows(2).any(|pair| hit(pair[0], pair[1])) || hit(last, last);
+        }
+        let hit_segment = |a, b| {
+            ink.windows(2)
+                .any(|pair| segments_hit(a, b, pair[0], pair[1], radius))
+                || segments_hit(a, b, last, last, radius)
+        };
+        let ink_bounds = HitBounds::new(ink);
+        if !self.bounds.overlaps(ink_bounds, radius) {
+            return false;
+        }
+        self.chunks.iter().any(|(chunk, bounds)| {
+            bounds.overlaps(ink_bounds, radius)
+                && chunk.windows(2).any(|pair| hit_segment(pair[0], pair[1]))
+        }) || self
+            .points
+            .last()
+            .is_some_and(|&last| hit_segment(last, last))
+    }
 }
 impl Editor {
     pub fn open(source: &[u8]) -> Result<Self> {
         let scene = Scene::parse(source)?;
-        Ok(Self {
-            source: source.to_vec(),
+        Ok(Self::from_scene(source.to_vec(), scene))
+    }
+    pub fn open_owned(source: Vec<u8>) -> Result<Self> {
+        let scene = Scene::parse(&source)?;
+        Ok(Self::from_scene(source, scene))
+    }
+    fn from_scene(source: Vec<u8>, scene: Scene) -> Self {
+        Self {
+            source,
             scene,
             history: Vec::new(),
             cursor: 0,
@@ -430,8 +506,9 @@ impl Editor {
             chinese: ProjectChinese::default(),
             added_svg: Default::default(),
             layers_at: Default::default(),
+            page_order_at: Default::default(),
             origin: None,
-        })
+        }
     }
     pub(crate) fn page(&self, page: usize) -> Result<&crate::Page> {
         self.scene
@@ -497,6 +574,10 @@ impl Editor {
         })
     }
     pub(crate) fn additions(&self, page: usize) -> impl Iterator<Item = (String, &Line)> {
+        self.added_lines(page)
+            .map(|(index, line)| (format!("new:{index}"), line))
+    }
+    fn added_lines(&self, page: usize) -> impl Iterator<Item = (usize, &Line)> {
         let mut replacements = HashMap::new();
         for edit in &self.history[..self.cursor] {
             if let Edit::Replace { page: p, id, line } = edit {
@@ -510,9 +591,13 @@ impl Editor {
             .enumerate()
             .filter_map(move |(i, e)| match e {
                 Edit::Add { page: p, line } if *p == page => {
-                    let id = format!("new:{i}");
-                    let line = replacements.get(id.as_str()).copied().unwrap_or(line);
-                    Some((id, line))
+                    let line = if replacements.is_empty() {
+                        line
+                    } else {
+                        let id = format!("new:{i}");
+                        replacements.get(id.as_str()).copied().unwrap_or(line)
+                    };
+                    Some((i, line))
                 }
                 _ => None,
             })
@@ -537,6 +622,15 @@ impl Editor {
                 Some((at, _)) if !layers_changed && *at == self.cursor => *at += 1,
                 _ => *kept = None,
             }
+        }
+        let order_changed = matches!(
+            edit,
+            Edit::InsertPages { .. } | Edit::DeletePage { .. } | Edit::MovePage { .. }
+        );
+        let kept = self.page_order_at.get_mut();
+        match kept {
+            Some((at, _)) if !order_changed && *at == self.cursor => *at += 1,
+            _ => *kept = None,
         }
         self.history.truncate(self.cursor);
         self.added_svg.get_mut().truncate(self.cursor);
@@ -695,6 +789,7 @@ impl Editor {
         if !points_valid(path) || !radius.is_finite() || !(0.1..=100.).contains(&radius) {
             return Err(Error::new(0, "Invalid eraser path"));
         }
+        let path = EraserPath::new(path);
         let deleted = self.deleted(page);
         let adjustments = self.adjustments(page);
         let layers = self.layers();
@@ -718,30 +813,33 @@ impl Editor {
                         )?
                         .hit
                     };
-                    hits(
-                        path,
-                        &points,
-                        radius + a.width.unwrap_or(item.radius * 2.) / 2.,
-                    )
+                    path.hits(&points, radius + a.width.unwrap_or(item.radius * 2.) / 2.)
                 } else {
-                    hits(path, item.hit_points(), radius + item.radius)
+                    path.hits(item.hit_points(), radius + item.radius)
                 }
             {
                 ids.push(item.id.clone());
             }
         }
-        for (id, line) in self.additions(page) {
-            if editable(line.layer)
-                && !locked(&id, false)
-                && !deleted.contains(id.as_str())
-                && if let Some(a) = adjustments.get(id.as_str()) {
-                    let line = crate::manipulation::adjusted_line(line, a);
-                    hits(path, &line.points, radius + line.width / 2.)
-                } else {
-                    hits(path, &line.points, radius + line.width / 2.)
-                }
+        let needs_id = !adjustments.is_empty() || !deleted.is_empty();
+        for (index, line) in self.added_lines(page) {
+            if !editable(line.layer) {
+                continue;
+            }
+            let id = needs_id.then(|| format!("new:{index}"));
+            if id
+                .as_deref()
+                .is_some_and(|id| locked(id, false) || deleted.contains(id))
             {
-                ids.push(id);
+                continue;
+            }
+            let adjusted = id
+                .as_deref()
+                .and_then(|id| adjustments.get(id))
+                .map(|a| crate::manipulation::adjusted_line(line, a));
+            let line = adjusted.as_ref().unwrap_or(line);
+            if path.hits(&line.points, radius + line.width / 2.) {
+                ids.push(id.unwrap_or_else(|| format!("new:{index}")));
             }
         }
         let count = ids.len();
@@ -1274,7 +1372,7 @@ impl Editor {
                     .map_err(|e| Error::new(0, e.to_string()))
             })
             .collect::<Result<Vec<_>>>()?;
-        Self::from_project(project, &source, origin, audio)
+        Self::from_project(project, source, origin, audio)
     }
     pub fn open_project_bytes(data: &[u8]) -> Result<Self> {
         if crate::project_archive::is_project_archive(data) {
@@ -1285,7 +1383,7 @@ impl Editor {
     }
     pub(crate) fn from_project(
         project: Project,
-        source: &[u8],
+        source: Vec<u8>,
         origin: Option<Origin>,
         audio: Vec<Vec<u8>>,
     ) -> Result<Self> {
@@ -1302,7 +1400,7 @@ impl Editor {
         {
             return Err(Error::new(0, "Unsupported or invalid project"));
         }
-        let mut editor = Self::open(source)?;
+        let mut editor = Self::open_owned(source)?;
         editor.origin = origin;
         let mut live: HashMap<usize, HashMap<String, usize>> = HashMap::new();
         let mut erased: HashMap<usize, HashSet<String>> = HashMap::new();

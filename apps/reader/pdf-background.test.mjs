@@ -249,6 +249,43 @@ test("an overdue PDF raster uses its fallback only once it is visible", async ()
   assert.equal(backgrounds.visibleWaits.size, 0);
 });
 
+test("a visible PDF raster overtakes queued preload and detail work", async () => {
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array());
+  const order = [];
+  let release, visible = false;
+  const current = backgrounds.oneAtATime(() => new Promise(resolve => { release = resolve; }));
+  const page = backgrounds.oneAtATime(() => order.push("page"), () => true, () => visible);
+  const preload = backgrounds.oneAtATime(() => order.push("preload"));
+  const obsolete = backgrounds.oneAtATime(assert.fail, () => false);
+  const wasDropped = assert.rejects(obsolete, /No longer shown/);
+  visible = true;
+  release();
+  await Promise.all([current, page, preload, wasDropped]);
+  assert.deepEqual(order, ["page", "preload"]);
+});
+
+test("encoder failure falls back with the original PDF pixels", async () => {
+  const { pngOf, terminateIdleEncoder } = await import("./pdf-background.js?encoder-failure");
+  const { Worker, OffscreenCanvas, createImageBitmap } = globalThis;
+  let hasPixels = true;
+  globalThis.OffscreenCanvas = class {};
+  globalThis.createImageBitmap = async () => ({ close() {} });
+  globalThis.Worker = class {
+    postMessage({ id }) { queueMicrotask(() => this.onmessage({ data: { id, error: "encoder stopped" } })); }
+    terminate() {}
+  };
+  try {
+    const canvas = {
+      transferToImageBitmap() { hasPixels = false; return { close() {} }; },
+      convertToBlob: async ({ type }) => new Blob([hasPixels ? "paper" : "blank"], { type }),
+    };
+    assert.equal(await (await pngOf(canvas)).text(), "paper");
+  } finally {
+    terminateIdleEncoder();
+    Object.assign(globalThis, { Worker, OffscreenCanvas, createImageBitmap });
+  }
+});
+
 test("pdf-background: OffscreenCanvas scratch transfer, bitmaprenderer wipe, cleanup every 8 renders, peekRaster & hibernate", async () => {
   const own = !globalThis.document;
   globalThis.document ??= {};

@@ -202,7 +202,11 @@ const markdownAlt = (text, max = 90) => {
 };
 
 export function renderedPrefabMarkdown(spec, svg, title) {
-  return `![${markdownAlt(title)}](${markdownUri(embedPrefabSpecInSvg(svg, spec))})`;
+  return `![${markdownAlt(title)}](${renderedPrefabDataUri(spec, svg)})`;
+}
+
+export function renderedPrefabDataUri(spec, svg) {
+  return markdownUri(embedPrefabSpecInSvg(svg, spec));
 }
 
 export async function markdownPrefabBlockForSpec(rawSpec) {

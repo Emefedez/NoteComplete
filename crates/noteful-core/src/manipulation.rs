@@ -171,6 +171,11 @@ pub(crate) fn item_geometry(item: &Item) -> Geometry {
         }
     }
 }
+pub(crate) fn transformed_bounds(g: &Geometry, adjustment: Option<&Adjustment>) -> [f64; 4] {
+    let m = adjustment.unwrap_or(&Adjustment::default()).matrix(g);
+    let [x, y, w, h] = g.bounds;
+    bounds(&[[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(|c| point(m, c)))
+}
 pub(crate) const UNDER: f64 = 0.;
 pub(crate) const IMPORTED: f64 = 1.;
 pub(crate) const OVER: f64 = 2.;
@@ -718,14 +723,7 @@ impl Editor {
     pub(crate) fn current_bounds(&self, page: usize, id: &str) -> Result<[f64; 4]> {
         let g = self.geometry(page, id)?;
         let adjustments = self.adjustments(page);
-        let a = adjustments.get(id).copied().cloned().unwrap_or_default();
-        let m = a.matrix(&g);
-        let [x, y, w, h] = g.bounds;
-        let corners: Vec<_> = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]
-            .iter()
-            .map(|c| point(m, *c))
-            .collect();
-        Ok(bounds(&corners))
+        Ok(transformed_bounds(&g, adjustments.get(id).copied()))
     }
     fn pick(
         &self,
