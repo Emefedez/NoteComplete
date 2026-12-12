@@ -9,6 +9,70 @@ try {
   browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   const p = await browser.newPage({ viewport: { width: 1512, height: 950 }, deviceScaleFactor: 2 });
   await openReader(p, server.origin);
+  await p.evaluate(async () => {
+    const { PdfBackgrounds } = await import('./pdf-background.js');
+    const save = PdfBackgrounds.prototype.backUpPage;
+    PdfBackgrounds.prototype.backUpPage = async function (...args) {
+      window.pdfOwner = this;
+      await save.apply(this, args);
+    };
+  });
+  await p.setInputFiles('#file', file);
+  await p.waitForSelector('.sheet .pdf-raster');
+  await p.locator('#pagesToggle').evaluate(button => {
+    if (button.getAttribute('aria-expanded') !== 'true') button.click();
+  });
+  await p.waitForFunction(() => window.pdfOwner?.backup?.pageIndex === 0);
+  const warm = await p.evaluate(async () => {
+    const owner = window.pdfOwner;
+    const { width, height, blob } = owner.backup;
+    const sheet = document.querySelector('.sheet[data-page="0"]');
+    const canvas = sheet.querySelector('canvas.pdf-raster');
+    const start = performance.now();
+    canvas.width = 0;
+    while (performance.now() - start < 2000) {
+      await new Promise(requestAnimationFrame);
+      const image = sheet.querySelector('img.pdf-raster');
+      if (image?.naturalWidth !== width || image.naturalHeight !== height) continue;
+      await image.decode();
+      await new Promise(requestAnimationFrame);
+      return { elapsed: performance.now() - start, bytes: blob.size };
+    }
+    return null;
+  });
+  assert(warm && warm.bytes <= 4 * 1024 * 1024, 'Expected a bounded full-resolution page backup');
+  console.log(`Warm recovery: ${Math.round(warm.elapsed)} ms, ${warm.bytes} encoded bytes.`);
+  assert(warm.elapsed < 100, 'Warm recovery exceeded 100 ms');
+  const resumed = await p.evaluate(async () => {
+    const owner = window.pdfOwner;
+    const { width, height } = owner.backup;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise(resolve => setTimeout(resolve, 5300));
+    if (owner.rasters.size) throw Error('Tab did not release its decoded rasters');
+    delete document.visibilityState;
+    const start = performance.now();
+    document.dispatchEvent(new Event('visibilitychange'));
+    while (performance.now() - start < 2000) {
+      const image = document.querySelector('.sheet[data-page="0"] img.pdf-raster');
+      if (image?.naturalWidth === width && image.naturalHeight === height) {
+        await image.decode();
+        await new Promise(requestAnimationFrame);
+        return performance.now() - start;
+      }
+      await new Promise(requestAnimationFrame);
+    }
+    throw Error('Missing full-resolution image on tab resume');
+  });
+  console.log(`Tab resume: ${Math.round(resumed)} ms.`);
+  assert(resumed < 100, 'Tab resume exceeded 100 ms');
+  // Reopen without a backup to exercise thumbnail fallback on both kinds of canvas loss.
+  await p.goto("about:blank");
+  await openReader(p, server.origin);
+  await p.evaluate(async () => {
+    const { PdfBackgrounds } = await import('./pdf-background.js');
+    PdfBackgrounds.prototype.backUpPage = () => {};
+  });
   await p.setInputFiles('#file', file);
   await p.waitForSelector('.sheet .pdf-raster');
   await p.locator('#pagesToggle').evaluate(button => {

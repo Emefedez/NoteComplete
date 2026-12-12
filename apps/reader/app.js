@@ -470,7 +470,11 @@ function hibernateTab() {
     else releaseLiveCanvas(p);
   }
   backgrounds?.hibernate?.({ destroyDocs: true });
+  const current = panels[page];
+  const paper = current?.cachedPaper;
+  const valid = paper && paper.generation === viewCache.pageGeneration(page);
   viewCache.clear();
+  if (valid) paper.generation = viewCache.pageGeneration(page);
   find.hibernate?.();
   pageBottomsCache = null;
 }
@@ -484,7 +488,11 @@ function wakeTab() {
 }
 function syncTabVisibility() {
   if (!isTabForeground()) {
-    if (!hibernated && !hibernateTimer) hibernateTimer = setTimeout(hibernateTab, HIBERNATE_DELAY_MS);
+    if (!hibernated && !hibernateTimer) {
+      // A quick tab switch can precede the scroll-settle timer.
+      if (panels[page]) backUpCurrentPage();
+      hibernateTimer = setTimeout(hibernateTab, HIBERNATE_DELAY_MS);
+    }
   } else {
     clearTimeout(hibernateTimer);
     hibernateTimer = 0;
@@ -2053,7 +2061,8 @@ function watchPageRaster(p, node, key, raster) {
     p.pdfMissed = true;
     p.pdfKey = null;
     p.rasterPixels = 0;
-    if (node.localName === "canvas") p.pdfPreferImage = true;
+    if (node.localName === "canvas" && owner.backup?.key !== key) p.pdfPreferImage = true;
+    if (node.localName === "img" && owner.backup?.key === key) owner.backup = null;
     removeRaster(node);
     owner.forgetRaster(key, raster);
     if (p.visible || p.index === page) ensurePage(p);
@@ -2271,6 +2280,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       if (next.localName === "img" && !rasterPixels(next)) await next.decode();
     } catch (error) {
       removeRaster(next);
+      if (paperOwner.backup?.key === pdfKey) paperOwner.backup = null;
       paperOwner.forgetRaster(pdfKey, raster);
       throw error;
     }
@@ -2288,6 +2298,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     p.rasterWidth = displayWidth;
     p.rasterPixels = rasterPixels(next);
     watchPageRaster(p, next, pdfKey, raster);
+    schedulePageBackup(p);
     updatePagePreview(p);
   } catch (e) {
     if (!currentRender()) return;
@@ -2353,10 +2364,24 @@ function updateTools(result, { light = false } = {}) {
   if (!light) $("svg").disabled = !panels[page]?.pdfReady;
 }
 let pageSettleTimer = 0;
+let pageBackupTimer;
+function backUpCurrentPage() {
+  clearTimeout(pageBackupTimer);
+  const p = panels[page];
+  if (!p?.pdfReady || !p.pdfKey) return;
+  const node = p.render?.querySelector(rasterSelector);
+  if (node) void backgrounds.backUpPage(p.pdfKey, node, page);
+}
+function schedulePageBackup(p) {
+  if (p.index !== page) return;
+  clearTimeout(pageBackupTimer);
+  pageBackupTimer = setTimeout(backUpCurrentPage, 100);
+}
 function finishSetPage(index) {
   const p = panels[index];
   if (!p) return;
   markPage();
+  schedulePageBackup(p);
   if (p.view) updateTools(p.view);
   ensurePage(p);
   unmountSoon();

@@ -790,6 +790,32 @@ export class PdfBackgrounds {
     }, 2500);
     this.cleanupTimer?.unref?.();
   }
+  // Keep one lossless, encoded page across canvas loss and tab hibernation.
+  // Never retain an extra decoded image or canvas for this backup.
+  async backUpPage(key, node, pageIndex) {
+    if (this.closed || !key || pageIndex !== this.activePage() || this.backup?.key === key) return;
+    if (this.encoding) {
+      this.nextBackup = { key, node, pageIndex };
+      return;
+    }
+    const width = node.naturalWidth || node.width, height = node.naturalHeight || node.height;
+    if (!width || !height || (node.localName === "canvas" && width * height > CANVAS_MAX_PIXELS)) return;
+    this.encoding = true;
+    try {
+      const blob = node.localName === "canvas"
+        ? await new Promise(resolve => node.toBlob(resolve, "image/png"))
+        : await fetch(node.src).then(response => response.blob());
+      if (this.closed || pageIndex !== this.activePage() || !blob?.size || blob.size > 4 * 1024 * 1024) return;
+      this.backup = { key, blob, width, height, pageIndex };
+    } catch {
+      // A discarded or inaccessible canvas still has the PDF renderer as fallback.
+    } finally {
+      this.encoding = false;
+      const next = this.nextBackup;
+      this.nextBackup = null;
+      if (next?.node.isConnected) void this.backUpPage(next.key, next.node, next.pageIndex);
+    }
+  }
   keepRaster(key, raster, { width, height }, pageIndex) {
     // Use decoded RGBA size for both canvases and PNGs shown as images.
     this.rasters.set(key, { raster, width, height, bytes: width * height * 4, pageIndex });
@@ -838,6 +864,10 @@ export class PdfBackgrounds {
       return fallback;
     }
     const key = typeof background === "string" ? background : this.rasterKey(background, size, displayWidth, settings, kind);
+    if (!this.rasters.has(key) && this.backup?.key === key && this.backup.pageIndex === pageIndex) {
+      const url = URL.createObjectURL(this.backup.blob);
+      this.keepRaster(key, url, this.backup, pageIndex);
+    }
     const kept = this.rasters.get(key);
     if (kept) {
       const { raster, width, height } = kept;
@@ -1099,6 +1129,7 @@ export class PdfBackgrounds {
   }
   close() {
     this.closed = true;
+    this.backup = this.nextBackup = null;
     this.clear();
     shrinkScratchNow();
     terminateIdleEncoder();

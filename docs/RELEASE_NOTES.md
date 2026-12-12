@@ -1,3 +1,7 @@
+## What's new in 2.1.73
+
+- Returning to a tab or recovering a lost canvas can restore the full-resolution PDF page directly from a lossless snapshot. Each tab keeps at most one compressed snapshot up to 4 MiB.
+
 ## What's new in 2.1.72
 
 - Fixed missing handwriting on Noteful pages containing strokes with pixel-eraser outlines.

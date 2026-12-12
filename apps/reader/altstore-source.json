@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.72",
+          "version": "2.1.73",
           "date": "2026-12-12",
-          "localizedDescription": "NoteComplete v2.1.72 restores missing Noteful handwriting, retries interrupted PDF rendering and adds multi-character selection in Markdown previews.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.72/NoteComplete-iPad-v2.1.72.ipa",
+          "localizedDescription": "NoteComplete v2.1.73 restores the current PDF page from a small lossless cache when you return to a tab.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.73/NoteComplete-iPad-v2.1.73.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
