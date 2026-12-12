@@ -147,7 +147,15 @@ function officePrefabHook() {
         if (style.display !== 'none' && style.visibility !== 'hidden') injectIntoMenu(ul);
       }
     };
-    const obs = new MutationObserver(() => scanMenus());
+    // Office edits can mutate hundreds of nodes before a single paint.
+    let scanFrame = 0;
+    const obs = new MutationObserver(() => {
+      if (scanFrame) return;
+      scanFrame = requestAnimationFrame(() => {
+        scanFrame = 0;
+        scanMenus();
+      });
+    });
     const startObserver = () => {
       if (document.body) obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
     };

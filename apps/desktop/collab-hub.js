@@ -310,7 +310,13 @@ export class CollabHub {
     for (const p of this.members()) if (p.synced) this.send(p, data);
     if (this.checkEvery && entry.seq % this.checkEvery === 0) this.check();
     if (this.checkInterval && !this.checkTimer) {
-      this.checkTimer = setInterval(() => { if (this.seq > this.checked) this.check(); }, this.checkInterval);
+      this.checkTimer = setInterval(() => {
+        if (this.seq > this.checked) this.check();
+        if (this.checked === this.seq) {
+          clearInterval(this.checkTimer);
+          this.checkTimer = null;
+        }
+      }, this.checkInterval);
       this.checkTimer.unref?.();
     }
   }

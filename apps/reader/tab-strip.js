@@ -18,6 +18,11 @@ export function tabStrip(bridge, { dirty, beforeClose = () => true, onCurrent = 
     const activeChanged = self && wasActive !== nowActive;
     const switchedIn = wasActive === false && nowActive === true;
     wasActive = self ? nowActive : null;
+    // Hidden views still receive lifecycle events, but only the visible strip needs DOM updates.
+    if (self && !nowActive) {
+      if (activeChanged) onActiveChange?.(false);
+      return;
+    }
     document.body.classList.toggle('has-tabs', tabs.length > 0);
     strip.hidden = false;
     const items = tabs.length > 0 ? tabs.map(tab => {

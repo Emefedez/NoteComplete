@@ -1,3 +1,8 @@
+## What's new in 2.1.74
+
+- Battery saver now defaults to on for supported iPads. It pauses high-refresh display updates on still screens and wakes on touch. Existing preferences are respected.
+- Paused audio controls stop redrawing. Background tabs, Office menus, live AI output and collaboration sessions also do less work when idle.
+
 ## What's new in 2.1.73
 
 - Returning to a tab or recovering a lost canvas can restore the full-resolution PDF page directly from a lossless snapshot. Each tab keeps at most one compressed snapshot up to 4 MiB.

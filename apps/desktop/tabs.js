@@ -51,9 +51,10 @@ export function tabStore() {
     update(tabId, { title, dirty }) {
       const tab = tabs.get(tabId);
       if (!tab) return false;
+      const previousTitle = tab.title, previousDirty = tab.dirty;
       if (typeof title === 'string') tab.title = title.trim().slice(0, 200) || 'Home';
       if (typeof dirty === 'boolean') tab.dirty = dirty;
-      return true;
+      return tab.title !== previousTitle || tab.dirty !== previousDirty;
     },
     windowOf: tabId => tabs.get(tabId)?.window ?? null,
     active: windowId => windows.get(windowId)?.active ?? null,

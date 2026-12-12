@@ -112,6 +112,7 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
       if ('preservesPitch' in audio) audio.preservesPitch = true;
     }
     const labelRate = Number(curRate.toFixed(2));
+    if (speedBtn.textContent === `${labelRate}×`) return;
     speedBtn.textContent = `${labelRate}×`;
     speedBtn.classList.toggle('is-custom', Math.abs(curRate - 1) > 0.001);
     speedBtn.setAttribute('aria-label', `Playback speed ${labelRate}×`);
@@ -123,11 +124,16 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
     const muted = external ? Boolean(external.isMuted?.()) : audio.muted;
     bar.classList.toggle('is-playing', playing);
     bar.classList.toggle('is-muted', muted);
-    playBtn.replaceChildren(icon(playing ? 'pause' : 'play'));
-    playBtn.title = playing ? 'Pause' : 'Play';
-    playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    headsetBtn.setAttribute('aria-pressed', String(muted));
-    headsetBtn.title = muted ? 'Unmute audio' : 'Mute audio';
+    const action = playing ? 'Pause' : 'Play';
+    if (playBtn.title !== action || !playBtn.firstChild) {
+      playBtn.replaceChildren(icon(playing ? 'pause' : 'play'));
+      playBtn.title = action;
+      playBtn.setAttribute('aria-label', action);
+    }
+    if (headsetBtn.getAttribute('aria-pressed') !== String(muted)) {
+      headsetBtn.setAttribute('aria-pressed', String(muted));
+      headsetBtn.title = muted ? 'Unmute audio' : 'Mute audio';
+    }
     if (external) {
       const t = external.getTitle?.() || 'Note audio';
       if (titleEl.textContent !== t) { titleEl.textContent = t; titleEl.title = `${t} — click to open Audio panel`; }
@@ -140,23 +146,33 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
     const d = dur ?? (external ? external.getDuration() : (Number.isFinite(audio.duration) ? audio.duration : 0));
     const pct = d > 0 ? Math.max(0, Math.min(100, (c / d) * 100)) : 0;
     if (!seeking) {
-      seek.max = String(d > 0 ? d : 100);
+      const maximum = String(d > 0 ? d : 100);
+      if (seek.max !== maximum) seek.max = maximum;
       seek.value = String(d > 0 ? Math.min(d, c) : 0);
     }
     seek.style.setProperty('--ga-pct', `${pct.toFixed(2)}%`);
-    timeEl.textContent = `${formatAudioClock(c)} / ${formatAudioClock(d)}`;
+    const label = `${formatAudioClock(c)} / ${formatAudioClock(d)}`;
+    if (timeEl.textContent !== label) timeEl.textContent = label;
+  }
+
+  function refreshExternal() {
+    if (!external) return;
+    syncPlayState();
+    if (external.isPaused()) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      paintProgress();
+    } else if (!raf) {
+      paintProgress();
+      raf = requestAnimationFrame(tick);
+    }
   }
 
   function tick() {
-    if (external) {
-      syncPlayState();
-      paintProgress();
-      raf = requestAnimationFrame(tick);
-      return;
-    }
+    raf = 0;
+    if (external?.isPaused()) return refreshExternal();
     paintProgress();
-    if (!audio.paused && !audio.ended) raf = requestAnimationFrame(tick);
-    else raf = 0;
+    if (external || (!audio.paused && !audio.ended)) raf = requestAnimationFrame(tick);
   }
 
   function jumpBy(delta) {
@@ -180,7 +196,7 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
   backBtn.onclick = () => jumpBy(-SKIP_SEC);
   fwdBtn.onclick = () => jumpBy(SKIP_SEC);
   playBtn.onclick = async () => {
-    if (external) { await external.togglePlay?.(); syncPlayState(); paintProgress(); return; }
+    if (external) { await external.togglePlay?.(); refreshExternal(); return; }
     if (!url) return;
     if (audio.paused || audio.ended) {
       try { await audio.play(); } catch (e) { status(e.message || 'Could not play audio.', true); }
@@ -268,10 +284,9 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
     cancelAnimationFrame(raf);
     external = adapter;
     bar.classList.add('is-external');
-    syncPlayState();
-    paintProgress();
+    raf = 0;
+    refreshExternal();
     showBar();
-    raf = requestAnimationFrame(tick);
   }
 
   function close() {
@@ -320,6 +335,7 @@ export function globalAudioController({ bar, header = null, status = () => {} } 
   return {
     playFile,
     attachExternal,
+    refreshExternal,
     detachExternal,
     close,
     get isOpen() { return Boolean(url || external); },

@@ -183,14 +183,20 @@ export function jobChip({ status }) {
     const body = liveDialog.querySelector('#jobLiveBody');
     const count = liveDialog.querySelector('#jobLiveCount');
     const agents = monitor.active();
-    count.textContent = agents.length ? `${agents.length} running` : '';
+    const summary = agents.length ? `${agents.length} running` : '';
+    if (count.textContent !== summary) count.textContent = summary;
     if (!agents.length) {
+      clearInterval(liveTick);
+      liveTick = 0;
+      if (body.querySelector('.job-live-empty')) return;
       const empty = document.createElement('p');
       empty.className = 'muted job-live-empty';
       empty.textContent = 'No AI agents currently running. Completed output is cleared automatically.';
       body.replaceChildren(empty);
       return;
     }
+    liveTick ||= setInterval(renderLive, 1000);
+    body.querySelector('.job-live-empty')?.remove();
     const existing = new Map(Array.from(body.querySelectorAll('.job-live-agent'), el => [Number(el.dataset.agentId), el]));
     const nextIds = new Set(agents.map(a => a.id));
     for (const [id, el] of existing) {
@@ -207,15 +213,17 @@ export function jobChip({ status }) {
         card.innerHTML = `<header class="job-live-agent-head"><strong></strong><span class="muted"></span></header><pre class="job-live-out"></pre>`;
         body.append(card);
       }
-      card.querySelector('strong').textContent = a.label;
-      card.querySelector('span').textContent = meta;
+      const title = card.querySelector('strong'), details = card.querySelector('span');
+      if (title.textContent !== a.label) title.textContent = a.label;
+      if (details.textContent !== meta) details.textContent = meta;
       const pre = card.querySelector('pre');
-      const stickBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
       const text = a.text || (a.streams
         ? (a.activity ? `Connected — ${a.activity}` : 'Connected — waiting for first model token…')
         : 'Running batch (opened mid-step); next parallel batch will stream live…');
       pre.classList.toggle('is-streaming', !!a.text);
-      if (pre.textContent !== text) pre.textContent = text;
+      if (pre.textContent === text) continue;
+      const stickBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
+      pre.textContent = text;
       if (stickBottom) pre.scrollTop = pre.scrollHeight;
     }
   }
@@ -224,14 +232,14 @@ export function jobChip({ status }) {
     const dlg = ensureLiveDialog();
     monitor.setWatching(true);
     if (!dlg.open) dlg.showModal();
-    liveTick ||= setInterval(renderLive, 1000);
     renderLive();
   }
 
   function render() {
     for (const job of jobs) {
       const seconds = Math.round((Date.now() - job.begun) / 1000);
-      job.label.textContent = `${job.title} · ${job.phase} · ${seconds} s`;
+      const label = `${job.title} · ${job.phase} · ${seconds} s`;
+      if (job.label.textContent !== label) job.label.textContent = label;
       job.bar.style.width = `${Math.round(progressAt({ ...job, inflight: [...job.inflight.values()] }) * 100)}%`;
     }
     if (!jobs.size) { clearInterval(timer); timer = 0; }

@@ -26,8 +26,10 @@ export class TabList {
   update(id, { title, dirty }) {
     const tab = this.get(id);
     if (!tab) return;
+    const previousTitle = tab.title, previousDirty = tab.dirty;
     if (typeof title === 'string' && title) tab.title = title.slice(0, 200);
     if (typeof dirty === 'boolean') tab.dirty = dirty;
+    return tab.title !== previousTitle || tab.dirty !== previousDirty;
   }
   list() { return this.tabs.map((t) => ({ ...t, current: t.id === this.current })); }
 }
@@ -151,7 +153,12 @@ export function tabHost({ container, reader = './index.html', documentTitle = 'N
       closeSelf: async () => close(id),
       move: async (tab, index) => { list.move(Number(tab), Number(index)); broadcast(); },
       detach: async () => false,
-      update: async (state) => { list.update(id, state || {}); const f = frames.get(id); if (f) f.title = list.get(id)?.title || ''; broadcast(); },
+      update: async (state) => {
+        if (!list.update(id, state || {})) return;
+        const frame = frames.get(id);
+        if (frame) frame.title = list.get(id).title;
+        broadcast();
+      },
       onList: (callback) => { listeners.set(id, callback); },
       onCloseRequest: (callback) => { closers.set(id, callback); },
       busy: async () => {},

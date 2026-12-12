@@ -9,7 +9,7 @@ export function batterySaver({ publish, foreground, playing, busy }) {
     "pause", "ended", "seeking", "seeked"];
   const supported = Boolean(publish);
   let enabled = false, idle = false, timer = 0, lastActivity = 0, last;
-  const read = () => { try { return localStorage.getItem(STORAGE_KEY) === "1"; } catch { return false; } };
+  const read = () => { try { return localStorage.getItem(STORAGE_KEY) !== "0"; } catch { return false; } };
   function report() {
     if (!supported) return;
     const state = { idle, playing: playing() };
@@ -43,7 +43,14 @@ export function batterySaver({ publish, foreground, playing, busy }) {
     idle = !pointers.size && !playing() && !busy();
     report();
   }
-  const mutations = supported ? new MutationObserver(() => activity()) : null;
+  const mutations = supported ? new MutationObserver(() => {
+    if (!foreground()) return;
+    if (idle) activity();
+    else {
+      lastActivity = performance.now();
+      if (!timer) timer = setTimeout(checkIdle, QUIET_MS);
+    }
+  }) : null;
   function set(value, { persist = true } = {}) {
     if (!supported) return;
     enabled = supported && value === true;

@@ -584,12 +584,15 @@ const audio = new AudioController(
   (resource) => call("audio", { resource }),
   jump,
   (...a) => {
+    globalAudio.refreshExternal();
     if (markdownAudioKey) updateMarkdownAudio(true);
     else syncInk(...a);
   },
 );
 audio.transcript = new TranscriptController(audio);
 audio.processing = new AudioProcessing(audio.audio);
+audio.audio.addEventListener("ratechange", globalAudio.refreshExternal);
+audio.audio.addEventListener("volumechange", globalAudio.refreshExternal);
 let addedStore = null;
 let markdownAudioKey = "", markdownAudioOpen = 0;
 const markdownAudio = markdownAudioFollow();
@@ -10664,5 +10667,5 @@ $("viewport").addEventListener("pointerdown", (e) => {
   control.closest("label").hidden = !idleRendering.supported;
   $("qualityOpen").addEventListener("click", () => { control.checked = idleRendering.enabled; });
   $("qualityDialog").querySelector("form").addEventListener("submit", () => idleRendering.set(control.checked));
-  $("qualityDialog").querySelector("[data-reset]").addEventListener("click", () => { control.checked = false; });
+  $("qualityDialog").querySelector("[data-reset]").addEventListener("click", () => { control.checked = true; });
 }
