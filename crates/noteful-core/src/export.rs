@@ -217,6 +217,7 @@ fn edited_stroke(out: &mut Vec<u8>, s: &crate::Stroke) {
             }
         }
     }
+    s.encode_outline(out);
 }
 fn edit_object(
     fs: &mut [Field],

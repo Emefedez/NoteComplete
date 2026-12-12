@@ -1,3 +1,9 @@
+## What's new in 2.1.72
+
+- Fixed missing handwriting on Noteful pages containing strokes with pixel-eraser outlines.
+- Visible PDF pages retry interrupted renders when you switch documents.
+- Tap or hold a Chinese character in a Markdown preview to select nearby characters for lookup or stroke order.
+
 ## What's new in 2.1.71
 
 - The active PDF page renders first. If its full-resolution background is unavailable, the reader shows its cached sidebar thumbnail while it loads.

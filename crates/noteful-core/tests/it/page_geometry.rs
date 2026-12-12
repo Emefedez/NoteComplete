@@ -181,6 +181,7 @@ fn pixel_eraser_masks_leave_only_the_visible_runs() {
         bounds: vec![],
         quantized: vec![],
         auxiliary: aux,
+        outline: None,
         style: Default::default(),
     };
     let runs = stroke.visible_runs();

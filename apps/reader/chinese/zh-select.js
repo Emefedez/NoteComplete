@@ -3,7 +3,7 @@ import { openContextMenu } from '../context-menu.js';
 import { adaptMath, adaptMathToLatex, isInsideMathDelimiters } from '../math/math-adapt.js';
 import { openMathAdaptSheet } from '../math/math-adapt-sheet.js';
 import { HIGHLIGHT_COLOURS, wrapHighlight } from '../md-highlight.js';
-import { HAN, hasHan, lookUp, listen, lookupable, editableReplacer } from './zh-menu.js';
+import { HAN, hasHan, htmlHit, lookUp, listen, lookupable, editableReplacer } from './zh-menu.js';
 import {
   translate, translateMany, isPinyin, pinyinToHanzi, alignWords, zhLang, ALIGN_COLOURS,
   TRANSLATE_LANGUAGES, favoriteTranslateLangs, toggleFavoriteTranslateLang, translateLangInfo,
@@ -187,7 +187,7 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     rows.push(buildRow('中文', [
       iconButton('translate', `Translate “${shortText}”`, (t) => openTranslation(t, { near, replace })),
       lookupable(text) && iconButton('search', `Look up ${text.trim()}`, (t) => lookUp(t.trim(), {}, near)),
-      han && [...han].length <= 12 && host.openTracePrefab && iconButton('draw', `Stroke order of ${[...han].slice(0, 12).join('')}`, () => host.openTracePrefab([...han].slice(0, 12).join(''))),
+      han && [...han].length <= 12 && host.openTracePrefab && iconButton('draw', `Stroke order of ${han}`, () => host.openTracePrefab(han, near)),
       han && iconButton('speaker', `Listen to ${shortText}`, (t) => listen(t.trim())),
     ]));
   }
@@ -309,6 +309,7 @@ function currentSelection(lastPointer) {
 
 export function installZhSelection(h = {}) {
   host = { ...host, ...h };
+  installMarkdownChineseTouch();
   let pointer = null, timer = 0;
   const check = () => {
     clearTimeout(timer);
@@ -326,6 +327,9 @@ export function installZhSelection(h = {}) {
   document.addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a')) { pointer = null; check(); } }, true);
   document.addEventListener('pointerdown', (e) => { if (bar && !bar.hidden && !e.target.closest?.('.zh-select-bar')) hideBar(); }, true);
   document.addEventListener('selectionchange', () => {
+    const node = document.getSelection()?.anchorNode;
+    const anchor = node?.parentElement;
+    if (anchor?.closest('.notes-render, .TinyMDE')) check();
     if (bar && !bar.hidden && fromSelection && !bar.contains(document.activeElement) && !String(currentSelection(pointer)?.text || '').trim()) hideBar();
   });
   document.addEventListener('keydown', (e) => {
@@ -429,6 +433,98 @@ export function installZhSelection(h = {}) {
     });
   }, true);
   addEventListener('scroll', () => hideBar(), { capture: true, passive: true });
+}
+
+function pickMarkdownChinese(hit, near) {
+  const chars = [];
+  let at = 0;
+  for (const char of hit.text) {
+    if (HAN.test(char)) chars.push({ char, at });
+    at += char.length;
+  }
+  const active = chars.findIndex(({ at }) => at === hit.index);
+  if (active < 0) return;
+  const start = Math.max(0, active - 11);
+  const selected = new Set([active - start]);
+  const dialog = el('dialog', 'ocr-dialog zh-character-picker');
+  const title = el('h2', '', 'Choose Chinese characters');
+  title.id = 'zhCharacterPickerTitle';
+  dialog.setAttribute('aria-labelledby', title.id);
+  const grid = el('div', 'zh-character-grid');
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', 'Characters');
+  const actions = el('div', 'ocr-actions');
+  const button = (label, run) => {
+    const b = el('button', '', label);
+    b.type = 'button';
+    b.onclick = run;
+    return b;
+  };
+  const value = () => buttons.filter((_, index) => selected.has(index)).map(b => b.textContent).join('');
+  const lookup = button('Look up', () => { const text = value(); dialog.close(); void lookUp(text, {}, near); });
+  const trace = button('Stroke order', () => { const text = value(); dialog.close(); void host.openTracePrefab?.(text, near); });
+  const update = () => {
+    for (const [index, b] of buttons.entries()) {
+      b.setAttribute('aria-pressed', String(selected.has(index)));
+      b.disabled = selected.size >= 12 && !selected.has(index);
+    }
+    lookup.disabled = !lookupable(value());
+    trace.disabled = !selected.size;
+  };
+  const buttons = chars.slice(start, active + 12).map(({ char }, index) => button(char, () => {
+    if (selected.has(index)) selected.delete(index);
+    else selected.add(index);
+    update();
+  }));
+  grid.append(...buttons);
+  actions.append(button('Close', () => dialog.close()), lookup);
+  if (host.openTracePrefab) actions.append(trace);
+  dialog.append(title, grid, actions);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  (near.closest('dialog[open]') || document.body).append(dialog);
+  update();
+  dialog.showModal();
+}
+
+function installMarkdownChineseTouch() {
+  let press = null;
+  const end = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press.target.classList.remove('zh-touch-press');
+    press = null;
+  };
+  document.addEventListener('pointerdown', e => {
+    end();
+    if (!['touch', 'pen'].includes(e.pointerType) || !e.isPrimary || e.button !== 0) return;
+    const target = e.target;
+    const near = target.closest?.('#textBody:not(.text-plain, .text-diagram), #notesRender');
+    if (!near || target.closest('a, button, input, .katex, [data-nc-prefab-spec]')) return;
+    const hit = htmlHit(e.clientX, e.clientY);
+    if (!hit || !near.contains(hit.node)) return;
+    target.classList.add('zh-touch-press');
+    const open = () => {
+      if (press.opened) return;
+      press.opened = true;
+      hideBar();
+      pickMarkdownChinese(hit, near);
+    };
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, target, open, timer: setTimeout(open, 420), opened: false };
+  }, true);
+  document.addEventListener('pointermove', e => {
+    if (e.pointerId === press?.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) end();
+  }, true);
+  document.addEventListener('pointerup', e => {
+    if (e.pointerId !== press?.id) return;
+    press.open();
+    end();
+  }, true);
+  document.addEventListener('pointercancel', end, true);
+  document.addEventListener('contextmenu', e => {
+    if (!press || e.target !== press.target) return;
+    e.preventDefault();
+    press.open();
+  }, true);
 }
 
 let win = null;

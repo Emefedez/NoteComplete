@@ -414,9 +414,11 @@ function attachPageObserver() {
         ensurePage(p, { inViewport: true });
       } else {
         visiblePages.delete(p);
+        p.rasterRetried = false;
         unmountSoon();
       }
     }
+    backgrounds?.recoverVisibleRasters();
   }, { root: viewport });
   observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -489,6 +491,7 @@ function syncTabVisibility() {
     if (hibernated) wakeTab();
     else {
       for (const p of visiblePages) ensurePage(p);
+      backgrounds?.recoverVisibleRasters();
       schedulePreload();
     }
   }
@@ -499,7 +502,7 @@ let renderPumping = false;
 let preloadTimer = 0;
 const viewCache = new ViewCache();
 const needsPage = (p) => !p.render || p.pdfMissed || (
-  p.view?.pdf_background && (!p.pdfReady || !rasterPixels(p.render.querySelector(rasterSelector)))
+  p.view?.pdf_background && (!p.pdfReady || !p.pdfKey || !rasterPixels(p.render.querySelector(rasterSelector)))
 );
 function ensurePage(p, options) {
   if (needsPage(p) && !p.loading) renderPage(p, p.view, options);
@@ -2093,14 +2096,15 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
   p.pdfMissed = false;
   p.loading = true;
   const token = ++p.token, version = revision, note = epoch;
+  const paperOwner = backgrounds;
   const generation = viewCache.pageGeneration(p.index);
   const currentRender = () => note === epoch && token === p.token && generation === viewCache.pageGeneration(p.index);
-  const wanted = () => currentRender() && isTabForeground() && (p.visible || p.near || p.index === page);
   const visible = () => {
     if (!currentRender() || !isTabForeground()) return false;
     const box = p.el.getBoundingClientRect(), view = $("viewport").getBoundingClientRect();
     return box.bottom > view.top && box.top < view.bottom && box.right > view.left && box.left < view.right;
   };
+  const wanted = () => currentRender() && isTabForeground() && (visible() || p.near || p.index === page);
   const canMount = () => currentRender() && (!preload || wanted()) && (!inViewport || visible());
   try {
     if (!preload) {
@@ -2123,10 +2127,10 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     const quality = displayQuality;
     const kind = p.pdfPreferImage || inkItems > INK_HEAVY ? "url" : "canvas";
     const pdfBgKey = bg && JSON.stringify([bg, p.size]);
-    const pdfKey = bg && backgrounds.rasterKey(bg, p.size, displayWidth * place.share, quality, kind);
+    const pdfKey = bg && paperOwner.rasterKey(bg, p.size, displayWidth * place.share, quality, kind);
     let previous = render.querySelector(rasterSelector);
-    const exactRaster = () => backgrounds.peekRaster(pdfKey, undefined, undefined, undefined, undefined, p.index);
-    const requestRaster = () => backgrounds.raster(bg, p.size, displayWidth * place.share, quality, kind, wanted, p.index, visible);
+    const exactRaster = () => paperOwner.peekRaster(pdfKey, undefined, undefined, undefined, undefined, p.index);
+    const requestRaster = () => paperOwner.raster(bg, p.size, displayWidth * place.share, quality, kind, wanted, p.index, visible);
     // Warm the cache while the SVG is prepared. Look it up again at attachment time:
     // another page may have evicted the raster while this page's pictures decoded.
     let earlyRaster = false;
@@ -2242,7 +2246,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     dropDetail(p);
     let raster = exactRaster();
     if (!raster && !previous) {
-      const cached = backgrounds.peekRaster(bg);
+      const cached = paperOwner.peekRaster(bg);
       if (cached) {
         previous = attachRaster(render, cached, place, p.size);
         p.pdfBgKey = pdfBgKey;
@@ -2267,7 +2271,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       if (next.localName === "img" && !rasterPixels(next)) await next.decode();
     } catch (error) {
       removeRaster(next);
-      backgrounds.forgetRaster(pdfKey, raster);
+      paperOwner.forgetRaster(pdfKey, raster);
       throw error;
     }
     if (!currentRender()) {
@@ -2279,6 +2283,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     p.pdfBgKey = pdfBgKey;
     p.cachedPaper = { generation, key: pdfKey, place };
     p.pdfReady = true;
+    p.rasterRetried = false;
     clearThumbnailPaper(p);
     p.rasterWidth = displayWidth;
     p.rasterPixels = rasterPixels(next);
@@ -2287,7 +2292,12 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
   } catch (e) {
     if (!currentRender()) return;
     p.pdfMissed = true;
-    if (e?.message !== "No longer shown") {
+    if (e?.message === "No longer shown") {
+      if (visible() && !p.rasterRetried) {
+        p.rasterRetried = true;
+        p.retry = true;
+      }
+    } else {
       let error = p.el.querySelector(":scope > .page-error");
       if (!error) {
         error = Object.assign(document.createElement("p"), { className: "page-error" });
@@ -2308,7 +2318,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     }
     if (!hibernated && note === epoch && panels[p.index] === p) {
       if (p.retry || !currentRender()) {
-        if (p.visible || p.index === page) renderPage(p);
+        if (visible() || p.visible || p.index === page) renderPage(p);
         else if (p.near) queueRender(p);
       } else if (p.view?.pdf_background) scheduleDetail();
       if (p.index === page) $("svg").disabled = !p.pdfReady;
@@ -9429,10 +9439,20 @@ const study = studyController({
   showNotes: async () => { const api = await notesApi(); if (!api.visible) notesButton().click(); },
   openNotes: async () => { const api = await notesApi(); if (!api.visible) notesButton().click(); api.scrollToIndex?.(api.text.length); },
 });
-async function openTracePrefab(target) {
-  const inTextDoc = textView.visible && !textView.diagram;
+async function openTracePrefab(target, near = null) {
+  const inNotes = Boolean(near?.closest("#notesPanel"));
+  const inTextDoc = !inNotes && textView.visible && !textView.diagram;
   const chosen = await figureEditor({ type: "hanzi", text: target || "你好", show: "steps", grid: "mi", outline: true }, { editing: false });
   if (!chosen) return;
+  if (inNotes) {
+    const { markdownPrefabBlockForSpec } = await import("./chinese/zh-menu.js");
+    const block = await markdownPrefabBlockForSpec(chosen);
+    if (block) {
+      await (await notesApi()).append(block);
+      status(`${prefabName(chosen)} inserted into Notes.`);
+    }
+    return;
+  }
   if (inTextDoc && textView.insertTraceSpec) {
     await textView.insertTraceSpec(chosen);
     status(`${prefabName(chosen)} inserted into Markdown.`);

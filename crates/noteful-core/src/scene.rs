@@ -147,11 +147,25 @@ pub(crate) fn stroke_svg(s: &Stroke) -> Result<String> {
     }
     let mut rgba = s.style.rgba;
     rgba[3] = 1.;
-    let el: String = s
-        .visible_runs()
-        .iter()
-        .map(|(points, radii)| run_svg(points, radii, s.radius, &rgba))
-        .collect();
+    let el: String = if let Some(outline) = &s.outline {
+        let mut d = String::new();
+        // The first path is the ink outline. Subsequent paths cut holes in it.
+        for element in outline.iter().flatten() {
+            d.push(element.svg_command());
+            for [x, y] in element.points() {
+                let _ = write!(d, "{x:.5} {y:.5} ");
+            }
+        }
+        format!(
+            "<path d=\"{d}\" fill=\"{}\" fill-rule=\"evenodd\"/>",
+            color(&rgba)
+        )
+    } else {
+        s.visible_runs()
+            .iter()
+            .map(|(points, radii)| run_svg(points, radii, s.radius, &rgba))
+            .collect()
+    };
     composite(el, s.style.rgba[3], u64::from(s.style.tool))
 }
 pub(crate) fn run_svg(points: &[[f64; 2]], radii: &[f64], radius: f64, rgba: &[f64; 4]) -> String {

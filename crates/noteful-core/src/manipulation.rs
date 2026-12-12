@@ -284,6 +284,11 @@ pub(crate) fn adjusted_stroke(stroke: &Stroke, a: &Adjustment) -> Stroke {
     let m = a.matrix(&g);
     let mut s = stroke.clone();
     s.points = s.points.iter().map(|p| point(m, *p)).collect();
+    if let Some(outline) = &mut s.outline {
+        for element in outline.iter_mut().flatten() {
+            element.points = element.points.map(|p| point(m, p));
+        }
+    }
     if let Some(w) = a.width {
         let factor = if s.radius > 0. {
             w / (2. * s.radius)

@@ -1,6 +1,55 @@
 use crate::{hex, Cursor, Error, Result};
 use serde_json::{json, Value};
 
+const OUTLINE_FLAG: u16 = 0x0100;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StrokePathElement {
+    kind: u16,
+    pub(crate) points: [[f64; 2]; 3],
+}
+impl StrokePathElement {
+    fn arity(kind: u16) -> Option<usize> {
+        [1, 1, 2, 3, 0].get(usize::from(kind)).copied()
+    }
+
+    pub(crate) fn points(&self) -> &[[f64; 2]] {
+        &self.points[..Self::arity(self.kind).unwrap()]
+    }
+
+    pub(crate) fn svg_command(&self) -> char {
+        ['M', 'L', 'Q', 'C', 'Z'][usize::from(self.kind)]
+    }
+}
+
+fn decode_outline(r: &mut Cursor<'_>) -> Result<Vec<Vec<StrokePathElement>>> {
+    let paths = r.uint(8)?;
+    if paths > (r.remaining() / 8) as u64 {
+        return Err(Error::new(r.at(), "Invalid stroke path count"));
+    }
+    let mut outline = Vec::new();
+    for _ in 0..paths {
+        let count = r.uint(8)?;
+        if count > (r.remaining() / 2) as u64 {
+            return Err(Error::new(r.at(), "Invalid stroke path element count"));
+        }
+        let mut path = Vec::new();
+        for _ in 0..count {
+            let at = r.at();
+            let kind = r.uint(2)? as u16;
+            let arity = StrokePathElement::arity(kind)
+                .ok_or_else(|| Error::new(at, "Unsupported stroke path element"))?;
+            let mut points = [[0.; 2]; 3];
+            for point in &mut points[..arity] {
+                *point = [r.float(8)?, r.float(8)?];
+            }
+            path.push(StrokePathElement { kind, points });
+        }
+        outline.push(path);
+    }
+    Ok(outline)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     pub rgba: [f64; 4],
@@ -33,9 +82,25 @@ pub struct Stroke {
     pub bounds: Vec<f64>,
     pub quantized: Vec<[u16; 2]>,
     pub auxiliary: Vec<u8>,
+    pub outline: Option<Vec<Vec<StrokePathElement>>>,
     pub style: Style,
 }
 impl Stroke {
+    pub(crate) fn encode_outline(&self, out: &mut Vec<u8>) {
+        if let Some(paths) = &self.outline {
+            out.extend((paths.len() as u64).to_be_bytes());
+            for path in paths {
+                out.extend((path.len() as u64).to_be_bytes());
+                for element in path {
+                    out.extend(element.kind.to_be_bytes());
+                    for v in element.points().iter().flatten() {
+                        out.extend(v.to_be_bytes());
+                    }
+                }
+            }
+        }
+    }
+
     pub fn eraser_mask(&self) -> Option<Vec<[f64; 2]>> {
         let n = self.points.len();
         let aux = &self.auxiliary;
@@ -147,7 +212,7 @@ pub fn decode_strokes(data: &[u8]) -> Result<Vec<Stroke>> {
         let mut h = Cursor::new(&header, offset + 2);
         let id = h.uint(8)?;
         let flags = h.uint(2)? as u16;
-        if flags & !0x17 != 0 {
+        if flags & !(0x17 | OUTLINE_FLAG) != 0 {
             return Err(Error::new(offset, "Unsupported stroke flags"));
         }
         h.take(16)?;
@@ -207,6 +272,11 @@ pub fn decode_strokes(data: &[u8]) -> Result<Vec<Stroke>> {
                 quantized.push([q[0], q[1]]);
             }
         }
+        let outline = if flags & OUTLINE_FLAG != 0 {
+            Some(decode_outline(&mut r)?)
+        } else {
+            None
+        };
         out.push(Stroke {
             offset,
             size: r.pos - offset,
@@ -223,8 +293,59 @@ pub fn decode_strokes(data: &[u8]) -> Result<Vec<Stroke>> {
             bounds,
             quantized,
             auxiliary,
+            outline,
             style: style.clone(),
         });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixel_erased_outline_is_decoded_before_the_next_stroke() {
+        let mut stroke = vec![0xf1, 1];
+        stroke.extend(1u64.to_be_bytes());
+        stroke.extend(OUTLINE_FLAG.to_be_bytes());
+        stroke.extend([0; 28]);
+        stroke.extend(1f64.to_be_bytes());
+        stroke.extend(0u32.to_be_bytes());
+        stroke.extend(1u32.to_be_bytes());
+        stroke.extend(5f32.to_be_bytes());
+        stroke.extend(5f32.to_be_bytes());
+
+        let mut outline = Vec::new();
+        outline.extend(2u64.to_be_bytes());
+        for (min, max) in [(0f64, 10f64), (4., 6.)] {
+            outline.extend(5u64.to_be_bytes());
+            for (kind, [x, y]) in [
+                (0u16, [min, min]),
+                (1, [max, min]),
+                (1, [max, max]),
+                (1, [min, max]),
+            ] {
+                outline.extend(kind.to_be_bytes());
+                outline.extend(x.to_be_bytes());
+                outline.extend(y.to_be_bytes());
+            }
+            outline.extend(4u16.to_be_bytes());
+        }
+        let mut blob = stroke.clone();
+        blob.extend(&outline);
+        stroke[10..12].copy_from_slice(&0u16.to_be_bytes());
+        blob.extend(stroke);
+
+        let strokes = decode_strokes(&blob).unwrap();
+        assert_eq!(strokes.len(), 2);
+        assert_eq!(strokes[1].offset, strokes[0].size);
+        let mut encoded = Vec::new();
+        strokes[0].encode_outline(&mut encoded);
+        assert_eq!(encoded, outline);
+        let svg = crate::scene::stroke_svg(&strokes[0]).unwrap();
+        assert!(svg.contains("fill-rule=\"evenodd\""));
+        assert!(svg.contains("ZM4.00000 4.00000"));
+        assert!(decode_strokes(&blob[..strokes[0].size - 1]).is_err());
+    }
 }
