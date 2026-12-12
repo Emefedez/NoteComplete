@@ -1,3 +1,9 @@
+## What's new in 2.1.76
+
+- Add a linked candidate table or class summary from the context menu of a textual analysis in Markdown. Saving the analysis updates the linked rows while retaining handwritten notes in the table.
+- Android now uses an adaptive launcher icon with extra room for circular masks and a monochrome layer for themed icons.
+- Desktop packages now include the runtime needed to open and start the local Wi-Fi sync bridge.
+
 ## What's new in 2.1.75
 
 - UML package tabs expand for long titles. Parallel activity branches connect directly to fork and join bars when the actions are aligned.

@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.1.75",
+  "version": "2.1.76",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -66,7 +66,11 @@
       "tunnel.js",
       "package.json",
       "reader/**/*",
-      "agent-runtime/**/*",
+      {
+        "from": "../../agent-runtime",
+        "to": "agent-runtime",
+        "filter": ["**/*.js", "!**/*.test.js", "!tests/**"]
+      },
       "preload.cjs",
       "google-auth.js",
       "dropbox-auth.js",

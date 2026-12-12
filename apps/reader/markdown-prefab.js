@@ -1,3 +1,4 @@
+import { atTableBlock, syncAtTables } from './at-tables.js';
 import { paintEditorHighlights, applyHighlight, stripHighlights } from './md-highlight.js';
 const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?!\s)([^$\n]+?)(?<![\s\\])\$(?![$\d])/g;
 import { paths as iconPaths } from './icons.js';
@@ -202,13 +203,14 @@ export function attachMarkdownPrefabContextMenu({
   editorContainer,
   previewContainer,
   getText,
-  setText,
+  setText: commitText,
   editPrefab = null,
   getEditor = null,
   choosePrefab = null,
   afterInsert = () => {},
   extraEntries = () => [],
 }) {
+  const setText = (next) => commitText(syncAtTables(next, getText()));
   const findPrefabMatches = (md) => {
     const out = [];
     const re = prefabPattern();
@@ -243,6 +245,11 @@ export function attachMarkdownPrefabContextMenu({
         icon: 'draw',
         run: () => openEditorFor({ alt, uri, replaceLine }),
       },
+      ...(spec?.type === 'textual-analysis' ? ['terms', 'classes'].map((type) => ({
+        label: type === 'terms' ? 'Insert linked candidate table' : 'Insert linked class summary',
+        icon: 'table',
+        run: () => replaceLine(fullLine + '\n\n' + atTableBlock(type) + '\n'),
+      })) : []),
       {
         label: 'Zoom / explore image',
         icon: 'image',
@@ -419,7 +426,7 @@ export function attachMarkdownPrefabContextMenu({
       const replaceOccurrence = (replacement) => {
         const md = String(getText() || '');
         const matches = findPrefabMatches(md);
-        const hit = matches.find((x, i) => (occurrence >= 0 && i === occurrence) || x.uri === src) || matches[0];
+        const hit = matches[occurrence] || matches.find((x) => x.uri === src);
         if (!hit) return;
         const before = md.slice(0, hit.index);
         const after = md.slice(hit.index + hit.full.length);

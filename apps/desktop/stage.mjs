@@ -1,4 +1,4 @@
-import { readFile, writeFile, rm, mkdir, copyFile, cp } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir, copyFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { isUtf8 } from 'node:buffer';
 import { promisify } from 'node:util';
@@ -49,11 +49,4 @@ manifest.native = {
 };
 await writeFile(path.join(destination, 'precache.json'), JSON.stringify(manifest) + '\n');
 
-const runtimeSrc = fileURLToPath(new URL('../../agent-runtime/', import.meta.url));
-const runtimeDst = fileURLToPath(new URL('./agent-runtime/', import.meta.url));
-await rm(runtimeDst, { recursive: true, force: true });
-await cp(runtimeSrc, runtimeDst, {
-  recursive: true,
-  filter: (src) => !src.includes(`${path.sep}tests`) && !/\.test\.m?js$/i.test(src),
-});
-console.log('Staged reader assets and agent-runtime; original notes and development dependencies excluded.');
+console.log('Staged reader assets; original notes and development dependencies excluded.');

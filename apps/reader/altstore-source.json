@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.75",
+          "version": "2.1.76",
           "date": "2026-12-12",
-          "localizedDescription": "NoteComplete v2.1.75 improves UML package labels and parallel activity flows.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.75/NoteComplete-iPad-v2.1.75.ipa",
+          "localizedDescription": "NoteComplete v2.1.76 adds linked textual analysis tables and restores the desktop sync bridge.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.76/NoteComplete-iPad-v2.1.76.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

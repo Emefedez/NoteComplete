@@ -984,13 +984,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('ios-signer:altserver-start', guarded(() => iosSigner.startAltServer()));
   ipcMain.handle('ios-signer:altserver-stop', guarded(() => iosSigner.stopAltServer()));
   app.on('will-quit', () => { try { iosSigner.stopAltServer(); } catch {} });
-  const importAgentRuntime = async (rel) => {
-    try {
-      return await import(`./agent-runtime/${rel}`);
-    } catch {
-      return await import(`../../agent-runtime/${rel}`);
-    }
-  };
+  const importAgentRuntime = (rel) => app.isPackaged
+    ? import(`./agent-runtime/${rel}`)
+    : import(`../../agent-runtime/${rel}`);
   async function ensureAgentRuntime(opts = {}) {
     if (!agentRuntime || (opts.kind && opts.kind !== agentRuntime.kind)) {
       const { createAgentRuntime } = await importAgentRuntime('runtimes/index.js');

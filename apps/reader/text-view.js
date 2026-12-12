@@ -1,3 +1,4 @@
+import { syncAtTables } from './at-tables.js';
 import { renderMarkdown } from './rich-text.js';
 import { parse } from './parse-spinner.js';
 import { Engine } from './engine.js';
@@ -768,7 +769,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
                 const nextMd = renderedPrefabMarkdown(updated, svg, img.alt || updated.name || 'Diagram');
                 const escapedSrc = rawSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 const replaced = text.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escapedSrc}\\)`), () => nextMd);
-                if (replaced !== text) setPreviewText(replaced);
+                if (replaced !== text) setPreviewText(syncAtTables(replaced, text));
               } catch (err) { console.warn('Edit diagram failed:', err); }
             };
             btn.addEventListener('click', openEditor);
