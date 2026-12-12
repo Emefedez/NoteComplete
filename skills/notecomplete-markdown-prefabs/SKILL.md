@@ -16,6 +16,14 @@ Use this workflow when creating Markdown documents or inserting NoteComplete pre
    - When adding prefabs to a notebook canvas (`target: "page"`), write to `.nfedit` (not `.noteful`, which flattens prefabs into static images).
 4. Visually inspect the PNG previews returned by `create_markdown` and fix any cramped labels or clipped axes.
 
+## Verify UML layout before delivery
+
+Run `python3 scripts/check_layout.py /path/to/guide.md` from this skill directory after generating or changing UML. It also accepts standalone SVGs from the UML renderer. Requires Python 3, PyGObject and librsvg 2.46+ (Arch packages python-gobject and librsvg). If unavailable, inspect the rendered previews manually and disclose that the automated check was skipped.
+
+- Exit 0 means no detected issues, 1 reports collisions with diagram numbers and SVG coordinates, 2 means no diagrams or invalid arguments. Check that the diagram count matches your document.
+- Move labels and multiplicities away from borders and connectors, increase gaps between nodes, and route return flows through clear space with waypoints. Re-render and repeat. Keep shared segments under 4 SVG units by default. Review intentional junctions individually.
+- Inspect again at reading width. The checker measures rendered text, straight connector crossings and shared runs, and text against lines and rectangular borders. It cannot assess semantics, tiny type, curves, raster images or arbitrary SVG transforms. Use a separate detail view when the overview is dense.
+
 ## Inserting prefabs into existing documents (`add_prefab`)
 
 - **Markdown (`.md`, `.markdown`, `.txt`)**:

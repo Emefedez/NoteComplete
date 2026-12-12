@@ -1,3 +1,8 @@
+## What's new in 2.1.75
+
+- UML package tabs expand for long titles. Parallel activity branches connect directly to fork and join bars when the actions are aligned.
+- The Markdown prefab skill includes a layout checker for overlapping labels, lines through text and connector crossings in UML diagrams.
+
 ## What's new in 2.1.74
 
 - Battery saver now defaults to on for supported iPads. It pauses high-refresh display updates on still screens and wakes on touch. Existing preferences are respected.

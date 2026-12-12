@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.74",
+          "version": "2.1.75",
           "date": "2026-12-12",
-          "localizedDescription": "NoteComplete v2.1.74 reduces idle display updates and avoids unnecessary redraws in background tabs and audio controls.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.74/NoteComplete-iPad-v2.1.74.ipa",
+          "localizedDescription": "NoteComplete v2.1.75 improves UML package labels and parallel activity flows.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.75/NoteComplete-iPad-v2.1.75.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

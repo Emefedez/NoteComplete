@@ -481,3 +481,23 @@ test('compact classes collapse empty compartments, packages clip to body top, an
   const xOf = (s) => Number([...vSvg.matchAll(/<text x="([\d.-]+)"[^>]*>([^<]*)<\/text>/g)].find((m) => m[2] === s)?.[1]);
   assert.ok(xOf('0..1') < 150 && xOf('0..*') < 150 && xOf('tiene') > 150, 'vertical multiplicities sit opposite the middle label');
 });
+
+test('fork and join branches attach directly above or below each action', () => {
+  const elements = [
+    { id: 'start', type: 'fork', bounds: [0, 0, 300, 8] },
+    { id: 'a', type: 'action', name: 'Prepare', bounds: [10, 70, 100, 50] },
+    { id: 'end', type: 'join', bounds: [0, 180, 300, 8] },
+  ];
+  const model = normalizeModel({ diagram: 'activity', elements });
+  assert.deepEqual(connectorPath(model, { from: 'start', to: 'a' }), [[60, 8], [60, 70]]);
+  assert.deepEqual(connectorPath(model, { from: 'a', to: 'end' }), [[60, 120], [60, 180]]);
+});
+
+test('long package titles expand the tab and incoming arrows meet the expanded edge', () => {
+  const model = normalizeModel({ diagram: 'package', elements: [
+    { id: 'p', type: 'package', name: 'Solicitudes de Publicación', bounds: [0, 150, 320, 100] },
+    { id: 'q', type: 'package', name: 'Source', bounds: [0, 0, 320, 80] },
+  ] });
+  assert.deepEqual(connectorPath(model, { from: 'q', to: 'p' }).at(-1), [160, 150]);
+  assert.match(renderUml(model).svg, /M0 168V150H2\d\d/);
+});

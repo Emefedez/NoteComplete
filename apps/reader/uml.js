@@ -551,6 +551,11 @@ function fitRaw(e) {
   return [x, y, w, h];
 }
 
+function folderTabWidth(e, width, scale = 1) {
+  const title = textWidth(e.name, FONT, { bold: true }) + 2 * PAD;
+  return Math.min(width, Math.max(50, title) * scale);
+}
+
 function clip(e, b, toward) {
   const [x, y, w, h] = b, cx = x + w / 2, cy = y + h / 2;
   let dx = toward[0] - cx, dy = toward[1] - cy;
@@ -564,10 +569,15 @@ function clip(e, b, toward) {
     const t = 1 / (Math.abs(dx) / (w / 2) + Math.abs(dy) / (h / 2));
     return [cx + dx * t, cy + dy * t];
   }
+  // Project parallel branches onto the long edge of a fork or join.
+  if (shape === 'bar') {
+    if (w > h && Math.abs(dx) <= w / 2 && Math.abs(dy) > h / 2) return [toward[0], cy + Math.sign(dy) * h / 2];
+    if (h > w && Math.abs(dy) <= h / 2 && Math.abs(dx) > w / 2) return [cx + Math.sign(dx) * w / 2, toward[1]];
+  }
   if (shape === 'folder') {
     const k = textScale(e);
     const th = 18 * k;
-    const tw = Math.min(w * 0.45, Math.max(50, textWidth(e.name, FONT) + 2 * PAD) * k);
+    const tw = folderTabWidth(e, w, k);
     const t = Math.min(Math.abs((w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
     const px = cx + dx * t, py = cy + dy * t;
     if (dy < 0 && Math.abs(py - y) < 0.5 && px > x + tw) {
@@ -621,7 +631,7 @@ const SHAPES = {
     return `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${FILL}" fill-opacity="0.6" stroke="${INK}" stroke-width="1.3"/>` + text(x + w / 2, y + LINE, e.name, styled({ weight: 'bold' }, nameStyleOf(e)));
   },
   folder(e, [x, y, w, h]) {
-    const tw = Math.min(w * 0.45, Math.max(50, textWidth(e.name, FONT) + 2 * PAD)), th = 18;
+    const tw = folderTabWidth(e, w), th = 18;
     return `<path d="M${n(x)} ${n(y + th)}V${n(y)}H${n(x + tw)}V${n(y + th)}" fill="${FILL}" stroke="${INK}" stroke-width="1.3"/><rect x="${n(x)}" y="${n(y + th)}" width="${n(w)}" height="${n(h - th)}" fill="${FILL}" fill-opacity="0.6" stroke="${INK}" stroke-width="1.3"/>` + text(x + PAD, y + th - 5, e.name, styled({ anchor: 'start', weight: 'bold' }, nameStyleOf(e)));
   },
   note(e, [x, y, w, h]) {
@@ -853,7 +863,10 @@ export function connectorPath(model, c, fitted = null) {
     const p = clip(A, a, [bx + ox, by + oy]), q = clip(B, b, [ax + ox, ay + oy]);
     return [[p[0] + ox, p[1] + oy], [q[0] + ox, q[1] + oy]];
   }
-  return [clip(A, a, first), ...way, clip(B, b, last)];
+  const start = clip(A, a, first), end = clip(B, b, last);
+  if (!way.length && ELEMENTS[A.type]?.shape === 'bar') return [start, clip(B, b, start)];
+  if (!way.length && ELEMENTS[B.type]?.shape === 'bar') return [clip(A, a, end), end];
+  return [start, ...way, end];
 }
 
 export function routeAround(model, c) {
