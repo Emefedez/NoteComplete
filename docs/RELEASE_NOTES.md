@@ -1,3 +1,9 @@
+## What's new in 2.1.77
+
+- The reader retries interrupted startup downloads on iPad reload. Desktop opens faster and still keeps a blank tab ready.
+- Notes open at fit width even after zooming another document. Closing a note releases thumbnail and image caches.
+- Textual Analysis uses the editor theme for its color picker. Large VPP diagrams can be edited from preview and applied without losing changes.
+
 ## What's new in 2.1.76
 
 - Add a linked candidate table or class summary from the context menu of a textual analysis in Markdown. Saving the analysis updates the linked rows while retaining handwritten notes in the table.

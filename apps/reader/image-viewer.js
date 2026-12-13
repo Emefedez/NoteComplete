@@ -19,12 +19,20 @@ function setup() {
   const out = document.createElement('button'), value = document.createElement('button'), into = document.createElement('button'), fit = document.createElement('button');
   out.type = into.type = fit.type = value.type = 'button';
   out.textContent = '−'; into.textContent = '+'; fit.textContent = 'Fit';
+  const editor = document.createElement('button');
+  editor.type = 'button'; editor.textContent = 'Open in editor';
+  editor.className = 'image-viewer-edit';
+  editor.onclick = () => {
+    const edit = current?.edit;
+    viewer.close();
+    edit?.();
+  };
   const external = document.createElement('button');
   external.type = 'button'; external.textContent = 'Open in local viewer';
   const close = document.createElement('button');
   close.type = 'button'; close.textContent = '×';
   close.setAttribute('aria-label', 'Close');
-  bar.append(out, value, into, fit, label, external, close);
+  bar.append(out, value, into, fit, label, editor, external, close);
   viewer.replaceChildren(bar, stage);
   viewer.addEventListener('click', (event) => { if (event.target === viewer || event.target === stage) viewer.close(); });
   viewer.addEventListener('close', () => { scale = 1; current = null; apply(); });
@@ -67,22 +75,31 @@ function zoomBy(multiplier, x, y) {
   apply();
   stage.scrollLeft = left; stage.scrollTop = top;
 }
+export function imageBytes(src) {
+  const comma = src.startsWith('data:') ? src.indexOf(',') : -1;
+  const data = src.slice(comma + 1);
+  if (comma >= 0 && !/;base64$/i.test(src.slice(0, comma))) {
+    return new TextEncoder().encode(decodeURIComponent(data));
+  }
+  const binary = atob(data), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
 async function openLocal(info) {
   if (!info) return;
   const bridge = globalThis.notecompleteFiles;
   if (info.path && bridge?.openExternalPath) return bridge.openExternalPath(info.path);
   if (bridge?.openImageExternal && info.src) {
-    const data = info.src.startsWith('data:') ? info.src.slice(info.src.indexOf(',') + 1) : info.src;
-    const binary = atob(data), bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const bytes = imageBytes(info.src);
     return bridge.openImageExternal({ name: info.name || 'image.svg', bytes, mime: info.mime || 'image/svg+xml' });
   }
   window.open(info.src, '_blank', 'noopener');
 }
-export function openImagePreview(src, alt = '', { path = '', name = '', mime = '' } = {}) {
+export function openImagePreview(src, alt = '', { path = '', name = '', mime = '', edit = null } = {}) {
   const viewer = setup();
   if (!viewer || !src) return;
-  current = { src, path, name: name || alt || 'image', mime: mime || (src.match(/^data:(image\/[\w+.-]+)/) || [])[1] || '' };
+  viewer.querySelector('.image-viewer-edit').hidden = !edit;
+  current = { src, path, edit, name: name || alt || 'image', mime: mime || (src.match(/^data:(image\/[\w+.-]+)/) || [])[1] || '' };
   const img = $('imageViewerImage');
   img.src = src; img.alt = alt || '';
   const label = document.querySelector('.image-viewer-label');

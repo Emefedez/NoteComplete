@@ -163,3 +163,41 @@ Measured locally in headless Chromium using the actual notebook, the normal file
 | Gap between layers, paired per run | 233 ms | 205 ms |
 
 The canvas was 1,041 pixels wide in every run, and the sidebar thumbnail appeared in all twelve opens. The change uses the existing raster queue, PDF resolution, worker and cache limits. These timings describe cold reader contexts on this machine. They do not measure installed Electron performance or process memory.
+
+## Linux ARM64 startup measurements (December 2026)
+
+On an M1 Max with Electron 44.4.3, five paired launches of the 2.1.76
+AppImage gave the following results in milliseconds.
+
+| Build | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 | Median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1103 | 1113 | 1074 | 1128 | 1065 | 1103 |
+| Local build with the spare tab enabled | 517 | 476 | 517 | 511 | 468 | 511 |
+
+Each launch started a fresh process with a shared isolated profile on Xvfb
+at 1280 × 800, using X11 and software rendering. Filesystem caches stayed
+warm. Time starts before spawning the executable and ends when the reader's
+Open control is enabled, sampled via DevTools every 3 ms. No documents were
+restored. This measures readiness for input, not completion of a document
+render. The installed build also passed a separate new-tab check. The spare
+reader was visible and ready 19 ms after requesting a tab, and another spare
+was present 1.75 seconds later.
+
+A minimal unpackaged Electron process with one BaseWindow and one
+WebContentsView reached app readiness in 85–86 ms and an empty data URL's
+DOM readiness in 121–179 ms over six runs. A 100× reduction from 1103 ms
+would require about 11 ms for the whole launch. Even the minimal process
+exceeded that budget before creating its window. This comparison does not
+establish an absolute minimum for NoteComplete.
+
+The largest measured cost was decompressing scattered reads of Electron
+through the AppImage mount. With the updated reader, 1 MiB zstd blocks gave
+a 993 ms median, 128 KiB gave 625 ms, and 32 KiB gave 591 ms in three runs
+per layout. Release builds use 32 KiB blocks. Local builds use 64 KiB blocks
+and store the Electron executable uncompressed, increasing the local
+AppImage from 148 MB to 293 MB. The unpacked build reached 381 ms median.
+
+With the spare reader active, summed process PSS in development builds
+remained around 416 MiB 2.4 seconds after readiness. The thumbnail and SVG
+cleanup targets memory retained after closing documents. These idle runs
+do not measure the amount released after editing.

@@ -1,19 +1,32 @@
 export const RECYCLE_BYTES = 32 * 1024 * 1024;
 
 export class Engine {
-  constructor({ create, threshold = RECYCLE_BYTES, onReady = () => {}, onFatal = () => {}, onError = () => {} }) {
+  constructor({ create, startupRetries = 0, threshold = RECYCLE_BYTES, onReady = () => {}, onFatal = () => {}, onError = () => {} }) {
     Object.assign(this, { create, threshold, onReady, onFatal, onError });
     this.pending = new Map();
     this.request = 0;
     this.size = 0;
-    this.spawn();
+    this.spawn(startupRetries);
   }
-  spawn() {
-    const worker = (this.worker = this.create());
+  spawn(retries = 0, attempt = 0) {
+    const worker = (this.worker = this.create(attempt));
+    let started = false;
+    // A reloading WebView can cancel an in-flight script or WASM fetch.
+    // Only retry a pristine engine. Never replay a transferred buffer or
+    // replace a running editor with an empty session.
+    const retry = () => {
+      if (!retries || started || this.request || this.size) return false;
+      worker.terminate();
+      this.spawn(retries - 1, attempt + 1);
+      return true;
+    };
     worker.onmessage = ({ data }) => {
       if (worker !== this.worker) return;
-      if (data.ready) return this.onReady();
-      if (data.fatal) return this.onFatal(data.fatal);
+      if (data.ready) { started = true; return this.onReady(); }
+      if (data.fatal) {
+        if (!retry()) { this.rejectAll(data.fatal); this.onFatal(data.fatal); }
+        return;
+      }
       const p = this.pending.get(data.id);
       if (!p) return;
       this.pending.delete(data.id);
@@ -21,8 +34,10 @@ export class Engine {
     };
     worker.onerror = (event) => {
       if (worker !== this.worker) return;
-      this.rejectAll(event.message);
-      this.onError(event.message);
+      if (retry()) { event.preventDefault?.(); return; }
+      const message = event.message || 'The document worker could not load. Please reload the reader.';
+      this.rejectAll(message);
+      this.onError(message);
     };
   }
   rejectAll(message) {

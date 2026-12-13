@@ -12,6 +12,18 @@ export const pictureLine = (line) => {
   const m = String(line || '').match(PICTURE_LINE);
   return m && pictureSource(m[2]) ? m : null;
 };
+// A VPP diagram can be several megabytes. Keep its URI out of the
+// regular expression and replace only the selected copy.
+export function replaceDiagramUri(text, uri, occurrence, next) {
+  const marker = `](${uri})`;
+  let at = -1;
+  for (let i = 0; i <= occurrence; i++) {
+    at = text.indexOf(marker, at + 1);
+    if (at < 0) throw Error('The diagram has changed. Reopen it and try again.');
+  }
+  return text.slice(0, at + 2) + next + text.slice(at + 2 + uri.length);
+}
+
 const prefabPattern = () => new RegExp(`!\\[${PREFAB_ALT}\\]\\((data:image\\/svg\\+xml\\S*?)\\)(?=\\s|$)`, 'g');
 
 export const toolbarCommand = (name, title, path, run) => ({
@@ -444,7 +456,11 @@ export function attachMarkdownPrefabContextMenu({
       if (!src) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      import('./image-viewer.js').then((m) => m.openImagePreview(src, img.alt || '', { path: img.dataset.file || '', name: img.alt || 'image' }));
+      const button = img.closest('.md-diagram-wrap')?.querySelector('.md-diagram-edit-btn');
+      import('./image-viewer.js').then((m) => m.openImagePreview(src, img.alt || '', {
+        path: img.dataset.file || '', name: img.alt || 'image',
+        edit: button ? () => button.click() : null,
+      }));
     });
     previewContainer.addEventListener('dblclick', (event) => {
       if (!editPrefab) return;

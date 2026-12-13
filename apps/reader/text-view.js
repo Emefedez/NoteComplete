@@ -6,7 +6,7 @@ import { highlight, langFromName, codeEditor } from './code-highlight.js';
 import { attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
 import { rubyOn, setRuby, rubyElement } from './chinese/ruby.js';
-import { decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
+import { replaceDiagramUri, decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
 import { buildSourceMap } from './md-source-map.js';
 import { resizablePanels } from './panel-resize.js';
 
@@ -721,10 +721,13 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     if (editPrefab && markdown && !isDiagram()) {
       const imgs = [...body.querySelectorAll('img[src^="data:image/svg+xml"]')];
       if (imgs.length) {
-        import('./chinese/zh-menu.js').then(async ({ extractPrefabSpecFromDataUri, renderedPrefabDataUri, renderedPrefabMarkdown }) => {
+        import('./chinese/zh-menu.js').then(async ({ extractPrefabSpecFromDataUri, renderedPrefabDataUri }) => {
           if (!current()) return;
+          const copies = new Map();
           for (const img of imgs) {
             const rawSrc = img.getAttribute('src') || '';
+            const occurrence = copies.get(rawSrc) || 0;
+            copies.set(rawSrc, occurrence + 1);
             const spec = extractPrefabSpecFromDataUri(rawSrc);
             if (!spec || img.parentElement?.classList.contains('md-diagram-wrap')) continue;
             if (spec.type === 'textual-analysis') {
@@ -740,7 +743,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
             const btn = body.ownerDocument.createElement('button');
             btn.type = 'button';
             btn.className = 'md-diagram-edit-btn';
-            btn.textContent = 'Edit diagram';
+            btn.textContent = explorer ? 'Open in editor' : 'Edit diagram';
             btn.title = 'Open this diagram in the visual editor';
             const normalizedSpec = (!spec.type && spec.diagram) ? { type: 'uml', ...spec } : spec;
             if (['uml', 'textual-analysis'].includes(normalizedSpec.type)) {
@@ -766,11 +769,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
                   svg = render(updated).svg;
                 }
                 if (!svg) return;
-                const nextMd = renderedPrefabMarkdown(updated, svg, img.alt || updated.name || 'Diagram');
-                const escapedSrc = rawSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const replaced = text.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escapedSrc}\\)`), () => nextMd);
+                const replaced = replaceDiagramUri(text, rawSrc, occurrence, renderedPrefabDataUri(updated, svg));
                 if (replaced !== text) setPreviewText(syncAtTables(replaced, text));
-              } catch (err) { console.warn('Edit diagram failed:', err); }
+              } catch (err) { tableNotify('Edit diagram failed. ' + err.message, true); }
             };
             btn.addEventListener('click', openEditor);
             img.addEventListener('dblclick', openEditor);

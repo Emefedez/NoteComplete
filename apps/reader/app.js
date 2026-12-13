@@ -16,7 +16,7 @@ import {
   fileKind,
 } from "./media-import.js";
 import { htmlViewer } from "./html-view.js";
-import { externalizeSvgDataImages, isSvgImageDecoded, markSvgImageDecoded } from "./svg-image-cache.js";
+import { clearSvgImageCache, externalizeSvgDataImages, isSvgImageDecoded, markSvgImageDecoded } from "./svg-image-cache.js";
 import { textViewer, isMarkdownName, isDiagramName, zoomControl, MARKDOWN_PREVIEW_RATES } from "./text-view.js";
 import { isRScriptName, decodeText } from "./text-types.js";
 import { textStudy } from "./text-study.js";
@@ -95,7 +95,7 @@ import { addedAudio, AUDIO_TYPES, clock } from "./recorder.js";
 import { audioTimestamp, markdownAudioFollow, parseAudioTimestamp } from "./markdown-audio.js";
 import { TranscriptController } from "./transcript.js";
 import { AudioProcessing } from "./audio-processing.js";
-import { Engine } from "./engine.js";
+import { connectEngine } from "./engine-start.js";
 import { applyDrawPatch, placeDrawnItem } from "./draw-patch.js";
 import { tapeStripes, stripeTapes } from "./tape-stripes.js";
 import { indexTimedInk } from "./ink-timeline.js";
@@ -870,8 +870,7 @@ async function viewAfter(reply) {
 function pageView(index) {
   return viewCache.load(index, (page) => call("view", { page }));
 }
-const engine = new Engine({
-  create: () => new Worker("./worker.js", { type: "module" }),
+const engine = connectEngine({
   onReady() {
     if (ready) return;
     ready = true;
@@ -909,6 +908,10 @@ function reset({ opening = false, keepSession = false } = {}) {
   }
   selection.clear();
   cancelGesture();
+  clearPinch();
+  zoom = "fit";
+  freeFitWidth = 0;
+  $("viewport").scrollLeft = 0;
   chromeState.reset();
   barState.reset();
   document.body.classList.remove("bar-compact");
@@ -933,8 +936,8 @@ function reset({ opening = false, keepSession = false } = {}) {
   viewCache.clear();
   thumbnailObserver?.disconnect();
   thumbnailObserver = null;
-  thumbQueue.clear();
-  thumbsDue.clear();
+  resetThumbnails();
+  clearSvgImageCache();
   backgrounds?.close();
   stopRecording();
   addedStore?.clear();
@@ -1543,8 +1546,8 @@ function observeThumbnails() {
   thumbnailObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        const panel = panels.find((candidate) => candidate.pageButton === entry.target);
-        if (!panel) continue;
+        const panel = panels[entry.target.dataset.pageIndex];
+        if (panel?.pageButton !== entry.target) continue;
         if (!entry.isIntersecting) thumbQueue.delete(panel);
         else if (!panel.thumbnailReady) queueThumbnail(panel);
       }
@@ -1803,7 +1806,7 @@ function setTapeMode(mode) {
   for (const p of panels) applyTapes(p);
   status(mode === "revealed" ? "All tape lifted." : mode === "covered" ? "All tape covering." : "Tape as saved in the note.");
 }
-const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview: _updatePagePreview } = pageThumbnails({
+const { resetThumbnails, markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview: _updatePagePreview } = pageThumbnails({
   call,
   paintTapes,
   pdfImage,
@@ -1812,7 +1815,6 @@ const { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, 
   app: {
     get backgrounds() { return backgrounds; },
     get doc() { return doc; },
-    get epoch() { return epoch; },
     get gesture() { return gesture; },
     get mutationPending() { return mutationPending; },
     get page() { return page; },
@@ -1957,10 +1959,10 @@ function placeholder(p) {
 }
 function spreadFitWidth(space, colGap, spreadMode, pageCount) {
   const gap = Number.isFinite(colGap) && colGap >= 0 ? colGap : 24;
-  const FIT_ZOOM_BOOST = 1.03;
-  if (spreadMode === 2 && pageCount > 1) return Math.max(1, ((space - gap) / 2) * FIT_ZOOM_BOOST);
-  return Math.max(1, space * FIT_ZOOM_BOOST);
+  if (spreadMode === 2 && pageCount > 1) return Math.max(1, (space - gap) / 2);
+  return Math.max(1, space);
 }
+let freeFitWidth = 0;
 function resize() {
   if (!doc) return;
   const fit = zoom === "fit",
@@ -1970,6 +1972,7 @@ function resize() {
     ? 2 * parseFloat(styles.paddingTop)
     : parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
   const viewportWidth = $("viewport").clientWidth;
+  if (!viewportWidth) return; // ResizeObserver retries when a hidden tab becomes visible.
   const space = Math.max(1, viewportWidth - gutter);
   const colGap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 24;
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
@@ -1978,6 +1981,16 @@ function resize() {
     p.el.style.width = (fit ? fitWidth : p.size[0] * zoom) + "px";
     if (p.liveCanvas && gesture?.panel !== p) releaseLiveCanvas(p);
   }
+  // Free alignment adds half a window of panning room on each side.
+  // Center the spread on first layout and width changes, preserving manual
+  // panning on unrelated updates.
+  if (fit && pages.dataset.align === "free") {
+    if (freeFitWidth !== viewportWidth) {
+      const viewport = $("viewport");
+      viewport.scrollLeft = (viewport.scrollWidth - viewportWidth) / 2;
+      freeFitWidth = viewportWidth;
+    }
+  } else freeFitWidth = 0;
   for (const p of panels) {
     if (!zoomRaster) break;
     if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
@@ -6629,13 +6642,17 @@ function updateZoom() {
 }
 function setZoom(value) {
   cancelGesture();
+  clearPinch();
+  freeFitWidth = 0;
+  zoom = value === "fit" ? value : clampZoom(value);
+  resize();
+}
+function clearPinch() {
   if (pinch) {
     clearTimeout(pinch.timer);
     pinch = null;
     $("pages").style.transform = $("pages").style.transformOrigin = $("pages").style.willChange = "";
   }
-  zoom = value === "fit" ? value : clampZoom(value);
-  resize();
 }
 function stepZoom(direction) {
   keyZoom(direction);
@@ -8785,6 +8802,7 @@ function restructure(result, focus, message) {
     p.near = false;
     placeholder(p);
   }
+  resetThumbnails();
   $("pages").replaceChildren();
   buildPages(result.page_sizes);
   $("pageNumber").dataset.max = String(result.pages);

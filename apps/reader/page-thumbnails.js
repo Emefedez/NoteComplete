@@ -6,11 +6,14 @@ const THUMB_LRU_MAX = 40;
 export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, onReady, app }) {
   const thumbQueue = new Set();
   const thumbLru = new Map();
-  let thumbEpoch = app.epoch;
+  let generation = 0;
   let thumbBusy = false;
-  function resetThumbLruIfStale() {
-    if (thumbEpoch === app.epoch) return;
-    thumbEpoch = app.epoch;
+  function resetThumbnails() {
+    generation++;
+    clearTimeout(thumbsTimer);
+    thumbQueue.clear();
+    thumbsDue.clear();
+    markedPage = -1;
     for (const [panel, url] of thumbLru) {
       if (panel.thumbUrl === url) panel.thumbUrl = "";
       URL.revokeObjectURL(url);
@@ -24,7 +27,6 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
     thumbLru.set(panel, url);
   }
   function recordThumbUrl(panel, url) {
-    resetThumbLruIfStale();
     if (panel.thumbUrl && panel.thumbUrl !== url) URL.revokeObjectURL(panel.thumbUrl);
     thumbLru.delete(panel);
     panel.thumbUrl = url;
@@ -43,7 +45,8 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
   function queueThumbnail(panel) { thumbQueue.add(panel); pumpThumbnails(); }
   async function pumpThumbnails() {
     if (thumbBusy) return;
-    const next = [...thumbQueue].sort((a, b) => a.index - b.index)[0];
+    let next;
+    for (const panel of thumbQueue) if (!next || panel.index < next.index) next = panel;
     if (!next) return;
     thumbQueue.delete(next);
     thumbBusy = true;
@@ -52,11 +55,10 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
   async function renderThumbnail(panel) {
     if (panel.thumbnailLoading || panel.thumbnailReady || !app.doc) return;
     panel.thumbnailLoading = true;
-    const note = app.epoch, edits = pageEdits(panel), cache = app.backgrounds;
-    resetThumbLruIfStale();
+    const note = generation, edits = pageEdits(panel), cache = app.backgrounds;
     try {
       const result = panel.view || (await call("view", { page: panel.index }));
-      if (note !== app.epoch) return;
+      if (note !== generation) return;
       const render = document.createElement("div");
       render.innerHTML = result.svg;
       paintTapes(render, `t${panel.index}`);
@@ -69,7 +71,7 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
           try {
             const bgImage = new Image();
             await imageReady(bgImage, peeked);
-            if (note !== app.epoch) return;
+            if (note !== generation) return;
             cachedDrawable = bgImage;
             cachedPlace = place;
           } catch {
@@ -83,6 +85,7 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
           const thumb = panel.pageButton.querySelector(".page-thumb");
           const width = Math.max(80, thumb?.clientWidth || 128);
           const image = await cache.image(result.pdf_background, panel.size, Math.min(width, 160) * place.share);
+          if (note !== generation) return;
           render.querySelector("[data-background]")?.append(pdfImage(image, place));
         }
       }
@@ -104,7 +107,7 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
         const image = new Image();
         try {
           await imageReady(image, url);
-          if (note !== app.epoch || edits !== pageEdits(panel)) return;
+          if (note !== generation || edits !== pageEdits(panel)) return;
           const canvas = document.createElement("canvas");
           canvas.width = width; canvas.height = height;
           const ctx = canvas.getContext("2d");
@@ -117,7 +120,7 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
           ctx.drawImage(image, 0, 0, width, height);
           const blob = await new Promise((done) => canvas.toBlob(done, "image/webp", 0.78));
           canvas.width = canvas.height = 0;
-          if (!blob || note !== app.epoch || edits !== pageEdits(panel)) return;
+          if (!blob || note !== generation || edits !== pageEdits(panel)) return;
           const preview = new Image();
           preview.alt = "";
           preview.src = URL.createObjectURL(blob);
@@ -132,7 +135,7 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
     } catch {
     } finally {
       panel.thumbnailLoading = false;
-      if (note === app.epoch && edits !== pageEdits(panel)) updatePagePreview(panel, true);
+      if (note === generation && edits !== pageEdits(panel)) updatePagePreview(panel, true);
     }
   }
   const thumbsDue = new Set();
@@ -164,5 +167,5 @@ export function pageThumbnails({ call, paintTapes, pdfImage, syncPageMoveMenus, 
     markedPage = app.page;
     syncPageMoveMenus();
   }
-  return { markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview };
+  return { resetThumbnails, markPage, pageEdits, queueThumbnail, refreshThumbnailsSoon, thumbQueue, thumbsDue, updatePagePreview };
 }

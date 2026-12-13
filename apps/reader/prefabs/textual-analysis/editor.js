@@ -374,7 +374,6 @@ export function open(root, { spec, editing, host }) {
   function openColorPop(anchor, i, current) {
     if (colorPop?.anchor === anchor) { closeColorPop(); return; }
     closeColorPop();
-    const hostEl = root.closest('dialog') || document.body;
     const grid = make('div', { className: 'ta-color-grid' }, ...PALETTE.map((hex) => {
       const sw = make('button', { type: 'button', className: `ta-color-swatch${hex.toLowerCase() === String(current).toLowerCase() ? ' active' : ''}`, title: hex });
       sw.style.background = hex;
@@ -393,7 +392,8 @@ export function open(root, { spec, editing, host }) {
     customInput.onchange = () => { const v = customInput.value; model.candidates[i].colour = current; change(update(model, i, { colour: v }), { rebuild: false }); closeColorPop(); };
     const customRow = make('label', { className: 'ta-color-custom' }, make('span', { textContent: 'Custom…' }), customInput);
     const pop = make('div', { className: 'ta-color-pop', role: 'dialog', ariaLabel: 'Highlight colour presets' }, grid, customRow);
-    hostEl.append(pop);
+    // Inherit the active editor theme, including standalone dark mode.
+    root.append(pop);
     const r = anchor.getBoundingClientRect();
     const pr = pop.getBoundingClientRect();
     const left = Math.max(8, Math.min(window.innerWidth - pr.width - 8, r.right - pr.width));
@@ -401,7 +401,7 @@ export function open(root, { spec, editing, host }) {
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
     const outside = (ev) => { if (!pop.contains(ev.target) && ev.target !== anchor) closeColorPop(); };
-    setTimeout(() => document.addEventListener('pointerdown', outside, true));
+    document.addEventListener('pointerdown', outside, true);
     colorPop = { el: pop, anchor, outside };
   }
 

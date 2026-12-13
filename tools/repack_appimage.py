@@ -51,16 +51,19 @@ def compression(image, offset):
     out = subprocess.run(['unsquashfs', '-s', '-o', str(offset), str(image)], capture_output=True, text=True, check=True).stdout
     return next((line.split()[-1] for line in out.splitlines() if line.startswith('Compression')), '?')
 
-def repack(appimage, arch):
+def repack(appimage, arch, fast_local=False):
     head = runtime(arch)
     offset = squashfs_offset(appimage)
-    if compression(appimage, offset) == 'zstd':
+    if not fast_local and compression(appimage, offset) == 'zstd':
         print(f'{appimage.name} is already zstd.')
         return
     with tempfile.TemporaryDirectory(prefix='nc-repack-') as tmp:
         root, image = Path(tmp) / 'root', Path(tmp) / 'image.squashfs'
         subprocess.run(['unsquashfs', '-q', '-no-progress', '-d', str(root), '-o', str(offset), str(appimage)], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(['mksquashfs', str(root), str(image), '-comp', 'zstd', '-Xcompression-level', '15', '-b', '1M',
+        # Electron faults in small, non-contiguous regions of its executable.
+        # Large blocks cause repeated decompression through the FUSE mount.
+        layout = ['-b', '64K', '-action', 'uncompressed@name(notecomplete-desktop)'] if fast_local else ['-b', '32K']
+        subprocess.run(['mksquashfs', str(root), str(image), '-comp', 'zstd', '-Xcompression-level', '12', *layout,
                         '-all-root', '-noappend', '-no-progress', '-quiet'], check=True)
         partial = appimage.with_name(appimage.name + '.partial')
         with open(partial, 'wb') as out:
@@ -78,10 +81,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('appimage', type=Path, nargs='+')
     parser.add_argument('--arch', default=platform.machine(), help='runtime architecture (default: this machine)')
+    parser.add_argument('--fast-local', action='store_true', help='leave Electron uncompressed for faster startup at the cost of a larger local file')
     args = parser.parse_args()
     arch = ARCH.get(args.arch.lower())
     if not arch: sys.exit(f'Unsupported architecture {args.arch}')
-    for appimage in args.appimage: repack(appimage, arch)
+    for appimage in args.appimage: repack(appimage, arch, args.fast_local)
 
 if __name__ == '__main__':
     main()

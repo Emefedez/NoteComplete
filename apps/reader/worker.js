@@ -1,5 +1,13 @@
 import init, { EditorSession, markdown_html, markdown_export, jpeg_pages_pdf, attach_pdf_source, md5_hex, notecomplete_audio, compose_preview, handwriting_dialect, compose_note_file, create_pdf_note_with_tapes, is_project_archive, project_archive_from_json, extract_note_summary, extract_note_pdf } from "./pkg/noteful_wasm.js";
-const ready = init();
+// Retry with a fresh, fully downloaded binary if streaming was interrupted.
+const retry = new URL(import.meta.url).searchParams.get("retry");
+const ready = retry ? (async () => {
+  const url = new URL("./pkg/noteful_wasm_bg.wasm", import.meta.url);
+  url.searchParams.set("retry", retry);
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw Error(`Could not load the document engine (HTTP ${response.status}).`);
+  return init({ module_or_path: await response.arrayBuffer() });
+})() : init();
 // The notebook importer (pkg/import), loaded the first time a notebook is opened.
 let importer = null;
 async function importModule() {

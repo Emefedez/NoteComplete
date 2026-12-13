@@ -413,7 +413,7 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
   else {
     let shown = false;
     const show = () => { const here = windowOf(contents); if (shown || !here) return; shown = true; activate(here, id); };
-    contents.once('dom-ready', () => setTimeout(show, 30));
+    contents.once('dom-ready', show);
     setTimeout(show, 700);
   }
   contents.loadURL(home).catch(error => dialog.showErrorBox('Could not open NoteComplete', error.message));
@@ -666,11 +666,21 @@ app.whenReady().then(async () => {
       const relative = decodeURIComponent(new URL(request.url).pathname).replace(/^\//, '');
       const user = relative.startsWith('prefabs-user/') ? userPrefabPath(relative, { folder: await prefabs.folder(), shipped: path.join(reader?.root || root, 'prefabs') }) : null;
       if (relative.startsWith('prefabs-user/') && !user) return new Response('Not found', { status: 404 });
-      const response = await net.fetch(pathToFileURL(user || assetPath(reader?.root || root, request.url)).href);
+      const file = user || assetPath(reader?.root || root, request.url);
+      // Avoid a second Chromium request per module during startup. Keep
+      // streaming for large vendor bundles, media and range requests.
+      const isolation = {
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'credentialless',
+        'Cache-Control': 'no-store',
+      };
+      if (!user && request.method === 'GET' && !request.headers.has('range')
+          && /^(?:(?:math|chinese|pkg)\/)?[\w-]+\.js$/.test(relative)) {
+        return new Response(await readFile(file), { headers: { ...isolation, 'Content-Type': 'text/javascript' } });
+      }
+      const response = await net.fetch(pathToFileURL(file).href);
       const headers = new Headers(response.headers);
-      headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-      headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
-      headers.set('Cache-Control', 'no-store');
+      for (const [key, value] of Object.entries(isolation)) headers.set(key, value);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     catch { return new Response('Not found', { status: 404 }); }
@@ -1642,8 +1652,11 @@ app.whenReady().then(async () => {
   started = true;
   sendBridge?.start();
   const launchedEuroOffice = process.argv.includes('--euro-office');
-  const restored = await takeSession(sessionFile()).catch(() => null);
-  lastDocuments = await readLastDocuments(lastDocumentsFile()).catch(() => null);
+  const [restored, previous] = await Promise.all([
+    takeSession(sessionFile()).catch(() => null),
+    readLastDocuments(lastDocumentsFile()).catch(() => null),
+  ]);
+  lastDocuments = previous;
   if (restored) setLastDocuments(null);
   const initialFiles = launchQueue.splice(0);
   if (restored) {

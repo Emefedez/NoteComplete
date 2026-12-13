@@ -42,7 +42,7 @@ def main():
     run('node', 'stage.mjs', cwd=DESKTOP)
     run('npx', 'electron-builder', '--linux', 'AppImage', f'--{arch}', '--publish', 'never', cwd=DESKTOP)
     built = max((DESKTOP / 'dist').glob(f'NoteComplete-*-linux-{arch}.AppImage'), key=lambda p: p.stat().st_mtime)
-    run(sys.executable, 'tools/repack_appimage.py', built)
+    run(sys.executable, 'tools/repack_appimage.py', built, '--fast-local')
     digest = hashlib.sha256(built.read_bytes()).hexdigest()
     print(f'Built {built} ({built.stat().st_size / 1e6:.1f} MB, sha256 {digest[:16]}…)')
     if args.no_install: return
