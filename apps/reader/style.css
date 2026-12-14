@@ -8157,7 +8157,12 @@ dialog.ios-signer-dialog .ocr-actions {
 .zh-answer-example { font-size: 12px; margin-top: 12px; }
 .zh-answer-output { line-height: 2; user-select: text; }
 .zh-answer-output ruby { margin-inline: 2px; }
-.zh-answer select { width: 100%; margin-bottom: 8px; }
+.zh-answer :is(input, select) {
+  flex: none; width: 100%; min-width: 0; min-height: var(--control); padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink);
+}
+.zh-answer .pk-window-body > section { flex: none; }
+.zh-answer p { font-size: 13px; line-height: 1.5; margin: 0; }
 .zh-answer [role=status] { margin: 10px 0; }
 .zh-tr-row { display: flex; align-items: flex-start; gap: 6px; }
 .zh-tr-row > p { min-width: 0; flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -1,4 +1,5 @@
 import { annotate, rubyChars, rubySettings, toneOf } from './ruby.js';
+import { zhWindow } from './zh-window.js';
 import { actionIcon } from './controls.js';
 
 // The value in the third column is a practice example, never a fact about the subject.
@@ -101,13 +102,19 @@ export async function generatePattern(question, ai, tag, active = () => true) {
 }
 
 let nextRequest = 0;
+let current = null;
 export function showAnswer(text, ai) {
-
-  const dialog = document.createElement('dialog');
-  dialog.className = 'ocr-dialog zh-answer';
-  dialog.dataset.noZhBar = '';
-  dialog.setAttribute('aria-label', 'Cómo responder');
-  dialog.innerHTML = `<h2>Cómo responder</h2>
+  current?.close();
+  let model, answer, version = 0, pending = null;
+  const win = zhWindow({
+    key: 'zh-answer', title: 'Cómo responder', className: 'zh-answer',
+    width: 440, phoneSheet: false,
+    onClose: () => { current = null; cancel(); },
+  });
+  current = win;
+  const { body, foot } = win;
+  win.el.dataset.noZhBar = '';
+  body.innerHTML = `
     <select data-native aria-label="Ejemplos de DCh1-WB"><option value="">Ejemplos de DCh1-WB…</option></select>
     <input type="text" aria-label="Pregunta" placeholder="Peter 姓什么？">
     <section><p></p><div class="zh-answer-pattern"></div>
@@ -115,17 +122,16 @@ export function showAnswer(text, ai) {
       <div class="zh-answer-example muted"></div>
       <div class="zh-answer-output" lang="zh" aria-live="polite"></div></section>
     <p class="muted" role="status" aria-live="polite"></p>
-    <div class="ocr-actions"><button>Generar con IA</button><span class="spacer"></span><button>Copiar respuesta</button><button>Cerrar</button></div>`;
-  const [question, field] = dialog.querySelectorAll('input');
-  const [ask, copy, close] = dialog.querySelectorAll('button');
-  const section = dialog.querySelector('section'), result = dialog.querySelector('.zh-answer-output');
-  const example = dialog.querySelector('.zh-answer-example');
+  `;
+  foot.innerHTML = `<button type="button">Generar con IA</button><span class="spacer"></span><button>Copiar respuesta</button>`;
+  const [question, field] = body.querySelectorAll('input');
+  const [ask, copy] = foot.querySelectorAll('button');
+  const section = body.querySelector('section'), result = body.querySelector('.zh-answer-output');
+  const example = body.querySelector('.zh-answer-example');
   const hint = section.querySelector('p');
   actionIcon(copy, 'copy');
-  actionIcon(close, 'close');
-  const examples = dialog.querySelector('select'), status = dialog.querySelector('[role=status]');
+  const examples = body.querySelector('select'), status = body.querySelector('[role=status]');
   for (const q of workbookExamples) examples.add(new Option(q, q));
-  let model, answer, version = 0, pending = null;
   function cancel() {
     const tag = pending;
     pending = null;
@@ -138,7 +144,7 @@ export function showAnswer(text, ai) {
     answer = model.prefix + (value || model.example) + model.suffix;
     result.textContent = answer;
     const text = answer, readings = await annotate(text);
-    if (version !== mine || !dialog.open) return;
+    if (version !== mine || !win.el.isConnected) return;
     const chars = rubyChars(text, readings), colours = rubySettings().toneColours;
     const fragment = document.createDocumentFragment();
     let at = 0;
@@ -172,7 +178,7 @@ export function showAnswer(text, ai) {
     if (model.slot === 'apellido' && /^[A-Za-z]+$/.test(model.subject)) {
       hint.textContent += ' También puedes sustituir el nombre por 他 (él) o 她 (ella).';
     }
-    dialog.querySelector('.zh-answer-pattern').textContent = model.prefix + '___' + model.suffix;
+    body.querySelector('.zh-answer-pattern').textContent = model.prefix + '___' + model.suffix;
     render();
   };
   field.oninput = render;
@@ -184,7 +190,7 @@ export function showAnswer(text, ai) {
     const value = question.value.trim();
     if (pending || model || !value) return;
     const tag = pending = 'zh-answer-' + (++nextRequest);
-    const active = () => dialog.open && pending === tag;
+    const active = () => win.el.isConnected && pending === tag;
     ask.disabled = true;
     status.textContent = 'Generando una plantilla con IA…';
     try {
@@ -211,11 +217,7 @@ export function showAnswer(text, ai) {
     else question.focus();
   };
   ask.onclick = generate;
-  close.onclick = () => dialog.close();
-  dialog.onclose = () => { cancel(); dialog.remove(); };
   question.value = text;
-  document.body.append(dialog);
-  dialog.showModal();
   refresh();
   if (model) field.focus();
   else if (/[？?]|吗|嗎|哪|几|幾|什么|什麼|怎么|怎麼|谁|誰|多少|为何|为什么|是不是/u.test(text)) generate();

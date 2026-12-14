@@ -9,7 +9,7 @@ export function modalHost(near = null) {
   const open = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal'));
   return open.at(-1) || null;
 }
-export function zhWindow({ key, title, width = 380, tall = 0, near = null, onClose = null, className = '' }) {
+export function zhWindow({ key, title, width = 380, tall = 0, near = null, onClose = null, className = '', phoneSheet = true }) {
   let win = null;
   const close = () => { win?.destroy(); onClose?.(); };
   const zRaw = parseFloat(document.documentElement.style.zoom);
@@ -17,7 +17,7 @@ export function zhWindow({ key, title, width = 380, tall = 0, near = null, onClo
   const vpTop = document.getElementById('viewport')?.getBoundingClientRect().top;
   const top = vpTop ? vpTop / z : 60;
   const height = tall ? Math.max(260, Math.min(tall, innerHeight / z - top - 24)) : null;
-  win = movableWindow({ key, title, width, minWidth: 280, minHeight: 160, className: `zh-window ${isPhone() ? 'zh-sheet' : ''} ${className}`.trim(), onClose: close, phone: 'sheet' });
+  win = movableWindow({ key, title, width, minWidth: 280, minHeight: 160, className: `zh-window ${phoneSheet && isPhone() ? 'zh-sheet' : ''} ${className}`.trim(), onClose: close, phone: phoneSheet ? 'sheet' : 'floating' });
   if (height) win.el.style.setProperty('--zh-max', `${height}px`);
   const host = modalHost(near);
   if (host) host.append(win.el);

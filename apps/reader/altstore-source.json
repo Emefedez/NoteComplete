@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.79",
+          "version": "2.1.80",
           "date": "2026-12-14",
-          "localizedDescription": "NoteComplete v2.1.79 adds Chinese workbook answer patterns, tone colours and selectable translations.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.79/NoteComplete-iPad-v2.1.79.ipa",
+          "localizedDescription": "NoteComplete v2.1.80 lets you move and resize the Chinese answer window while reading your workbook.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.80/NoteComplete-iPad-v2.1.80.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

@@ -87,6 +87,11 @@ export function movableWindow({ key = 'module', title = '', width = 560, height 
   let pushed = false;
   const apply = (r, store = false) => {
     const area = windowArea();
+    if (phone === 'floating') {
+      // The command bar sits above floating windows. Keep the title and close button reachable.
+      area.top = Math.min(barBottom(), area.height);
+      area.height -= area.top;
+    }
     el.classList.toggle('pk-phone', full());
     if (full()) {
       const top = Math.max(modalTop(), barBottom());
@@ -95,7 +100,7 @@ export function movableWindow({ key = 'module', title = '', width = 560, height 
     }
     const natural = pushed && rect.naturalHeight ? rect.naturalHeight : el.offsetHeight;
     const h = fixedHeight ?? Math.min(natural || r.height || minHeight, area.height);
-    const c = clampRect({ left: r.left - area.left, top: r.top - area.top, width: r.width, height: h }, area, min, GRAB);
+    const c = clampRect({ left: r.left - area.left, top: r.top - area.top, width: r.width, height: h }, area, min, phone === 'floating' ? 0 : GRAB);
     const v = shownRect(c, area);
     pushed = v.left !== c.left || v.top !== c.top || v.width !== c.width || v.height !== c.height;
     rect = { left: Math.round(c.left + area.left), top: Math.round(c.top + area.top), width: Math.round(c.width), height: fixedHeight == null ? null : Math.round(c.height), ...(fixedHeight == null && pushed ? { naturalHeight: Math.round(c.height) } : {}) };

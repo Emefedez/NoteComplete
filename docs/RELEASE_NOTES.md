@@ -1,3 +1,7 @@
+## What's new in 2.1.80
+
+- Drag the Cómo responder window beside a Chinese exercise and keep using the page. Resize it or put it away without losing the answer you are practising.
+
 ## What's new in 2.1.79
 
 - Choose Cómo responder to practise Chinese questions with 25 workbook examples and editable answers. Unmatched questions can generate a new pattern using your AI provider.
