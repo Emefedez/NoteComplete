@@ -537,8 +537,11 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   text = String(text || '').trim().slice(0, MAX);
   if (!text) return null;
   const { zhWindow } = await import('./zh-window.js');
+  const { attachIme, zhButton, characterButton } = await import('./ime.js');
+  const { fieldMode, setFieldMode } = await import('./settings.js');
   win?.close();
-  const w = zhWindow({ key: 'zh-translate', title: 'Translate', width: 480, tall: 580, near, onClose: () => { if (win === w) win = null; } });
+  let ime;
+  const w = zhWindow({ key: 'zh-translate', title: 'Translate', width: 480, tall: 580, near, onClose: () => { ime?.detach(); if (win === w) win = null; } });
   win = w;
   w.el.classList.add('zh-translate');
   let token = 0, source = text, words = null, result = null, colours = false;
@@ -618,9 +621,24 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   if (openSearch) { renderSearchList(); requestAnimationFrame(() => searchInput.focus()); }
 
   const from = el('p', 'muted zh-tr-from');
+  const editor = el('textarea', 'zh-tr-input zh-cjk');
+  editor.rows = 2;
+  editor.maxLength = MAX;
+  editor.dataset.noZhBar = '';
+  editor.value = text;
+  editor.placeholder = 'Escribe o pega texto aquí';
+  editor.setAttribute('aria-label', 'Texto para traducir');
+  const toggle = zhButton(() => editor);
+  ime = attachIme(editor, { getMode: () => fieldMode('translator'), setMode: mode => setFieldMode('translator', mode) });
+  ime.addButton(toggle);
+  const submit = el('button', 'primary', 'Traducir');
+  submit.type = 'button';
+  submit.title = 'Traducir (Intro) · Nueva línea (Mayús + Intro)';
+  const controls = el('div', 'zh-tr-controls');
+  controls.append(toggle, characterButton(toggle), submit);
   const src = el('p', 'zh-tr-source zh-cjk');
   const out = el('p', 'zh-tr-target');
-  w.body.replaceChildren(head, searchPanel, from, src, out);
+  w.body.replaceChildren(head, searchPanel, editor, controls, from, src, out);
   const colourBtn = el('button', 'zh-tr-colours');
   colourBtn.type = 'button';
   colourBtn.title = 'Colour each word and the part of the translation that says it (the dictionary on this device and one more request)';
@@ -637,14 +655,19 @@ export async function openTranslation(text, { near = null, to = null, openSearch
       const selection = document.getSelection();
       const within = selection?.rangeCount && !selection.isCollapsed &&
         target.contains(selection.getRangeAt(0).commonAncestorContainer);
-      const text = within ? selection.toString() : value();
+      const partial = target === editor && editor.selectionStart !== editor.selectionEnd;
+      const text = partial ? editor.value.slice(editor.selectionStart, editor.selectionEnd)
+        : within ? selection.toString() : value();
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
         status('Copied.');
       } catch {
         const range = document.createRange();
-        if (!within) {
+        if (target === editor) {
+          editor.focus();
+          if (!partial) editor.select();
+        } else if (!within) {
           range.selectNodeContents(target);
           selection.removeAllRanges();
           selection.addRange(range);
@@ -657,7 +680,7 @@ export async function openTranslation(text, { near = null, to = null, openSearch
     row.append(target, button);
     return button;
   }
-  const copySource = copyControl('Copy original', src, () => source);
+  const copySource = copyControl('Copy original', editor, () => editor.value);
   const copyTarget = copyControl('Copy translation', out, () => result?.text);
   const replaceBtn = replace ? el('button', 'primary zh-tr-replace') : null;
   if (replaceBtn) {
@@ -677,7 +700,7 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   w.foot.replaceChildren(...[colourBtn, replaceBtn].filter(Boolean));
   w.foot.classList.add('zh-lk-actions');
 
-  async function split() {
+  async function split(source) {
     try {
       const { chinese } = await import('./client.js');
       const runs = await chinese().annotate(source, {});
@@ -693,6 +716,7 @@ export async function openTranslation(text, { near = null, to = null, openSearch
     } catch { return [{ text: source }]; }
   }
   function drawSource(spans = []) {
+    src.hidden = !hasHan(source);
     src.replaceChildren(...words.map((wd, i) => {
       if (!HAN.test(wd.text)) return wd.text;
       const b = el('span', 'zh-tr-word', wd.text);
@@ -746,17 +770,51 @@ export async function openTranslation(text, { near = null, to = null, openSearch
       if (!spans.length) status('No part of the translation could be matched to a word.', true);
     } catch (e) { status(e.message, true); } finally { if (mine === token) colourBtn.disabled = false; }
   }
-  async function run() {
-    const mine = ++token;
-    if (replaceBtn) replaceBtn.disabled = true;
-    copyTarget.disabled = true;
+  function invalidate() {
+    token++;
     result = null;
+    copyTarget.disabled = true;
+    if (replaceBtn) replaceBtn.disabled = true;
+    submit.disabled = copySource.disabled = !editor.value.trim();
+    colourBtn.disabled = true;
+    from.hidden = src.hidden = true;
+    by.textContent = out.textContent = '';
+    w.setTitle('Translate');
+  }
+  editor.oninput = invalidate;
+  editor.onkeydown = e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.defaultPrevented || e.isComposing || e.keyCode === 229 || ime.busy) return;
+    e.preventDefault();
+    run();
+  };
+  submit.onclick = run;
+  async function run() {
+    invalidate();
+    const mine = token, input = editor.value.trim();
+    if (!input) return;
+    const stale = () => mine !== token || win !== w;
     out.replaceChildren(el('span', 'muted', 'Translating…'));
-    by.textContent = '';
     try {
+      source = input;
+      if (!hasHan(input) && isPinyin(input)) {
+        const { chinese } = await import('./client.js');
+        const client = chinese();
+        const han = await pinyinToHanzi(input, (q, opts) => client.candidates(q, opts)).catch(() => '');
+        if (stale()) return;
+        source = han || input;
+        from.hidden = false;
+        from.textContent = han ? 'From pinyin' : 'No characters found for all of the pinyin.';
+      }
+      w.setTitle(`Translate ${[...source].length > 10 ? `${[...source].slice(0, 10).join('')}…` : source}`);
+      const parts = await split(source);
+      if (stale()) return;
+      words = parts;
+      drawSource();
+      colourBtn.hidden = !hasHan(source) || !['es', 'en'].includes(targetLang);
       const srcLang = hasHan(source) ? 'zh-CN' : 'auto';
       const response = await translate(source, { from: srcLang, to: targetLang });
-      if (mine !== token) return;
+      if (stale()) return;
+      colourBtn.disabled = false;
       result = response;
       copyTarget.disabled = !result?.text;
       by.textContent = result.by === 'MyMemory' ? 'MyMemory' : 'Google Translate';
@@ -764,30 +822,15 @@ export async function openTranslation(text, { near = null, to = null, openSearch
       drawTarget();
       paint();
     } catch (e) {
-      if (mine !== token) return;
+      if (stale()) return;
       result = null;
       if (replaceBtn) replaceBtn.disabled = true;
       out.replaceChildren(el('span', 'muted', e.message));
     }
   }
 
-  if (!hasHan(text) && isPinyin(text)) {
-    from.textContent = `From pinyin: ${text}`;
-    src.textContent = 'Reading the pinyin…';
-    const { chinese } = await import('./client.js');
-    const client = chinese();
-    const han = await pinyinToHanzi(text, (input, opts) => client.candidates(input, opts)).catch(() => '');
-    if (win !== w) return w;
-    source = han || text;
-    if (!han) from.textContent = `Pinyin (no characters found for all of it): ${text}`;
-  } else from.hidden = true;
-  w.setTitle(`Translate ${[...source].length > 10 ? `${[...source].slice(0, 10).join('')}…` : source}`);
-  words = await split();
-  if (win !== w) return w;
   colours = coloursWanted();
   colourBtn.setAttribute('aria-pressed', String(colours));
-  drawSource();
-  copySource.disabled = false;
   await run();
   return w;
 }

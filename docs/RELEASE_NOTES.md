@@ -1,3 +1,9 @@
+## What's new in 2.1.81
+
+- Grab opens Chinese characters below the toolbar by default. Shift-click the brush to open them above.
+- Save AI-generated Chinese answer templates on this device and reuse them without another AI request.
+- Edit or paste text in Translate, then press Enter to translate it. Shift+Enter adds a new line.
+
 ## What's new in 2.1.80
 
 - Drag the Cómo responder window beside a Chinese exercise and keep using the page. Resize it or put it away without losing the answer you are practising.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerPattern } from './answer.js';
+import { answerPattern, questionKey } from './answer.js';
 
 test('a name does not supply the missing surname', () => {
   for (const q of ['Peter 姓什么?', 'Peter姓什麼？', '1. Peter 姓 什 么 ？']) {
@@ -51,4 +51,11 @@ test('AI builds a single editable slot from the question only', async () => {
   for (const pattern of ['我会说。','我_说_。','only_']) {
     assert.throws(()=>parsePattern(JSON.stringify({...valid,pattern,example:'blank'})),/válida/);
   }
+});
+
+test('saved questions tolerate OCR spacing and punctuation but preserve names', () => {
+  assert.equal(questionKey(' Peter 姓 什 么？ '), questionKey('Peter姓什么?'));
+  assert.equal(questionKey('你 会说什么语言'), questionKey('你会说什么语言？'));
+  assert.notEqual(questionKey('Peter姓什么？'), questionKey('Anna姓什么？'));
+  assert.notEqual(questionKey('你会说什么语言？'), questionKey('他会说什么语言？'));
 });

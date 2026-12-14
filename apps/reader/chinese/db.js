@@ -1,5 +1,6 @@
 export const DB_NAME = 'notecomplete-chinese';
 export const STORES = {
+  answers: {},
   chosen: {},
   words: {},
   packs: {},

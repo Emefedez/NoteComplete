@@ -1,4 +1,5 @@
 import { annotate, rubyChars, rubySettings, toneOf } from './ruby.js';
+import { withStore } from './db.js';
 import { zhWindow } from './zh-window.js';
 import { actionIcon } from './controls.js';
 
@@ -101,6 +102,11 @@ export async function generatePattern(question, ai, tag, active = () => true) {
   return active() ? parsePattern(text) : null;
 }
 
+export function questionKey(text) {
+  return text.normalize('NFKC').trim().replace(/[?。]+$/u, '').replace(/\s+/gu, ' ')
+    .replace(/(?<=\p{Script=Han}) | (?=\p{Script=Han})/gu, '').trim();
+}
+
 let nextRequest = 0;
 let current = null;
 export function showAnswer(text, ai) {
@@ -115,7 +121,11 @@ export function showAnswer(text, ai) {
   const { body, foot } = win;
   win.el.dataset.noZhBar = '';
   body.innerHTML = `
-    <select data-native aria-label="Ejemplos de DCh1-WB"><option value="">Ejemplos de DCh1-WB…</option></select>
+    <select data-native aria-label="Plantillas guardadas y ejemplos de DCh1-WB">
+      <option value="">Plantillas y ejemplos…</option>
+      <optgroup label="Guardadas en este dispositivo" hidden></optgroup>
+      <optgroup label="DCh1-WB"></optgroup>
+    </select>
     <input type="text" aria-label="Pregunta" placeholder="Peter 姓什么？">
     <section><p></p><div class="zh-answer-pattern"></div>
       <input type="text" aria-label="Dato para la respuesta">
@@ -123,15 +133,44 @@ export function showAnswer(text, ai) {
       <div class="zh-answer-output" lang="zh" aria-live="polite"></div></section>
     <p class="muted" role="status" aria-live="polite"></p>
   `;
-  foot.innerHTML = `<button type="button">Generar con IA</button><span class="spacer"></span><button>Copiar respuesta</button>`;
+  foot.innerHTML = `<button type="button">Generar con IA</button><button type="button" hidden>Guardar plantilla</button><button type="button" hidden>Eliminar plantilla</button><span class="spacer"></span><button>Copiar respuesta</button>`;
   const [question, field] = body.querySelectorAll('input');
-  const [ask, copy] = foot.querySelectorAll('button');
+  const [ask, save, remove, copy] = foot.querySelectorAll('button');
   const section = body.querySelector('section'), result = body.querySelector('.zh-answer-output');
   const example = body.querySelector('.zh-answer-example');
   const hint = section.querySelector('p');
   actionIcon(copy, 'copy');
   const examples = body.querySelector('select'), status = body.querySelector('[role=status]');
-  for (const q of workbookExamples) examples.add(new Option(q, q));
+  const [personal, workbook] = examples.querySelectorAll('optgroup');
+  for (const q of workbookExamples) workbook.append(new Option(q, q));
+  const saved = new Map();
+  actionIcon(remove, 'trash', 'Eliminar plantilla guardada');
+  function listSaved() {
+    const rows = [...saved.values()].sort((a,b) => b.at - a.at);
+    personal.replaceChildren(...rows.map(row => new Option(row.question, row.question)));
+    personal.hidden = !rows.length;
+  }
+  async function storePattern(deleting) {
+    const q = question.value.trim(), key = questionKey(q);
+    const row = { question: q, pattern: model, at: Date.now() };
+    if (deleting && !confirm('¿Eliminar la plantilla guardada para «' + q + '»?')) return;
+    save.disabled = remove.disabled = true;
+    try {
+      await withStore('answers', 'readwrite', store => deleting ? store.delete(key) : store.put(row, key));
+      if (deleting) saved.delete(key);
+      else saved.set(key, row);
+      listSaved();
+      if (model !== row.pattern) return;
+      examples.value = deleting ? '' : q;
+      save.hidden = !deleting;
+      remove.hidden = deleting;
+      status.textContent = deleting ? 'Plantilla eliminada.' : 'Plantilla guardada en este dispositivo.';
+    } catch {
+      if (model === row.pattern) status.textContent = 'No se pudo actualizar la plantilla en este dispositivo.';
+    } finally { save.disabled = remove.disabled = false; }
+  }
+  save.onclick = () => storePattern(false);
+  remove.onclick = () => storePattern(true);
   function cancel() {
     const tag = pending;
     pending = null;
@@ -161,17 +200,19 @@ export function showAnswer(text, ai) {
     fragment.append(text.slice(at));
     result.replaceChildren(fragment);
   }
-  function display(pattern, generated = false) {
+  function display(pattern, origin = 'local') {
     version++;
     model = pattern;
     section.hidden = copy.hidden = !model;
     ask.disabled = !question.value.trim();
     ask.hidden = !!model;
+    save.hidden = origin !== 'ai';
+    remove.hidden = origin !== 'saved';
     if (!model) {
       status.textContent = 'Sin plantilla local. Pulsa Intro para generar una con IA.';
       return;
     }
-    status.textContent = generated ? 'Plantilla generada con IA. Comprueba el ejemplo.' : 'Plantilla local · DCh1-WB';
+    status.textContent = origin === 'saved' ? 'Plantilla guardada · IA' : origin === 'ai' ? 'Plantilla generada con IA. Comprueba el ejemplo.' : 'Plantilla local · DCh1-WB';
     field.value = '';
     field.placeholder = 'Introduce el dato real (' + model.slot + ')';
     hint.textContent = model.hint;
@@ -195,7 +236,7 @@ export function showAnswer(text, ai) {
     status.textContent = 'Generando una plantilla con IA…';
     try {
       const pattern = await generatePattern(value, ai, tag, active);
-      if (active()) display(pattern, true);
+      if (active()) display(pattern, 'ai');
     } catch (error) {
       if (active()) status.textContent = error.message || 'No se pudo generar la plantilla.';
     } finally {
@@ -204,7 +245,11 @@ export function showAnswer(text, ai) {
   }
   const refresh = () => {
     cancel();
-    display(answerPattern(question.value));
+    const row = saved.get(questionKey(question.value));
+    if (row) {
+      examples.value = row.question;
+      display(row.pattern, 'saved');
+    } else display(answerPattern(question.value));
   };
   question.oninput = () => { examples.value = ''; refresh(); };
   question.onkeydown = e => {
@@ -218,8 +263,19 @@ export function showAnswer(text, ai) {
   };
   ask.onclick = generate;
   question.value = text;
-  refresh();
-  if (model) field.focus();
-  else if (/[？?]|吗|嗎|哪|几|幾|什么|什麼|怎么|怎麼|谁|誰|多少|为何|为什么|是不是/u.test(text)) generate();
-  else question.focus();
+  section.hidden = ask.hidden = copy.hidden = true;
+  status.textContent = 'Cargando plantillas…';
+  withStore('answers', 'readonly', store => store.getAll()).then(rows => {
+    for (const row of rows) saved.set(questionKey(row.question), row);
+    listSaved();
+  }).catch(() => {
+    save.disabled = true;
+    save.title = 'El almacenamiento local no está disponible.';
+  }).finally(() => {
+    if (!win.el.isConnected || version || pending) return;
+    refresh();
+    if (model) field.focus();
+    else if (/[？?]|吗|嗎|哪|几|幾|什么|什麼|怎么|怎麼|谁|誰|多少|为何|为什么|是不是/u.test(text)) generate();
+    else question.focus();
+  });
 }

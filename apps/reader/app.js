@@ -8591,6 +8591,15 @@ function showGrabMenu(p, rect, el) {
   const toggle = $("grabZh");
   toggle.setAttribute("aria-expanded", "false");
   toggle.classList.remove("has-chinese");
+  target.placePicker = (preferUp = false) => {
+    target.preferUp = preferUp;
+    const above = menu.offsetTop, below = work.clientHeight - above - menu.offsetHeight;
+    // Keep room for a row of characters and the controls before switching sides.
+    const minRoom = 144;
+    const up = preferUp ? above >= minRoom || above > below : below < minRoom && above > below;
+    menu.classList.toggle("zh-up", up);
+    menu.style.setProperty("--zh-room", Math.max(0, (up ? above : below) - 14) + "px");
+  };
   const position = () => {
     if (grabbed !== target || menu.hidden) return;
     const box = p.el.getBoundingClientRect(), bounds = work.getBoundingClientRect(), k = box.width / p.size[0];
@@ -8598,9 +8607,7 @@ function showGrabMenu(p, rect, el) {
     const y = below + menu.offsetHeight > bounds.height && top > menu.offsetHeight + 8 ? top - menu.offsetHeight - 8 : below;
     menu.style.left = `${Math.max(8, Math.min(bounds.width - menu.offsetWidth - 8, box.left - bounds.left + rect[0] * k))}px`;
     menu.style.top = `${Math.max(8, Math.min(bounds.height - menu.offsetHeight - 8, y))}px`;
-    const above = menu.offsetTop, under = work.clientHeight - above - menu.offsetHeight;
-    menu.classList.toggle("zh-up", above > under);
-    menu.style.setProperty("--zh-room", Math.max(0, Math.max(above, under) - 14) + "px");
+    target.placePicker(target.preferUp);
   };
   position();
   target.observer = new ResizeObserver(position);
@@ -8843,10 +8850,12 @@ $("zhPage").onclick = () => {
   clearGrab();
   openChinesePicker({ page, rect: [0, 0, ...p.size], whole: true });
 };
-$("grabZh").onclick = () => {
+$("grabZh").onclick = event => {
   if (!grabbed) return;
   clearTimeout(grabbed.timer);
-  const expanded = $("grabZh").getAttribute("aria-expanded") !== "true";
+  const expanded = $("grabZh").getAttribute("aria-expanded") !== "true" ||
+    (event.shiftKey && !$("grabMenu").classList.contains("zh-up"));
+  grabbed.placePicker(expanded && event.shiftKey);
   $("grabZh").setAttribute("aria-expanded", String(expanded));
   if (grabbed.picker) grabbed.picker.hidden = !expanded;
   else openChinesePicker(grabbed);

@@ -8168,3 +8168,12 @@ dialog.ios-signer-dialog .ocr-actions {
 .zh-tr-row > p { min-width: 0; flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
 .zh-tr-row :is(.zh-tr-source, .zh-tr-target, .zh-tr-word, .zh-tr-part) { -webkit-user-select: text; user-select: text; }
 .zh-tr-copy { flex: none; }
+.zh-tr-input {
+  flex: 1; min-width: 0; min-height: 3.6em; resize: vertical; user-select: text;
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); font-size: 19px; line-height: 1.4;
+}
+.zh-tr-controls { display: flex; align-items: center; gap: 5px; }
+.zh-tr-controls .primary { margin-inline-start: auto; }
+.zh-tr-controls .zh-action svg { width: 18px; height: 18px; }
+.zh-translate .zh-tr-source { font-size: 17px; }
