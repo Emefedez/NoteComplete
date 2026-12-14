@@ -1,6 +1,6 @@
 import { names, radicalSearch } from "./radical-names.js";
-import { annotate, rubyChars } from "./ruby.js";
-import { icon } from "../icons.js";
+import { annotate, rubyChars, rubySettings, toneOf } from "./ruby.js";
+import { actionIcon } from './controls.js';
 import { decodeChars } from './engine.js';
 import { HAN } from './vocab.js';
 
@@ -74,7 +74,13 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
   const message = dialog.querySelector('[role=status]'), reading = dialog.querySelector('.zh-term-reading');
   const results = dialog.querySelector('.zh-pick-actions'), choices = dialog.querySelector('.zh-part-grid');
   const [drawChar, undo, clear, draw, close, copy, locate, dictionary, commit] = dialog.querySelectorAll('button');
-  drawChar.prepend(icon('hanBrush'));
+  actionIcon(drawChar, 'hanBrush', 'Draw a character');
+  actionIcon(undo, 'undo', 'Undo last component');
+  actionIcon(clear, 'trash', 'Clear components');
+  actionIcon(draw, 'hanBrush');
+  actionIcon(copy, 'copy');
+  actionIcon(locate, 'searchText');
+  actionIcon(close, 'close');
   commit.hidden = !insert;
   locate.hidden = !find;
   if (!insert) dictionary.classList.add('primary');
@@ -93,7 +99,14 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
     clearTimeout(timer);
     if (text) timer = setTimeout(async () => {
       const chars = rubyChars(text, await annotate(text));
-      if (text === term.value.trim()) reading.textContent = chars.map(c => c.pinyin).join(' ');
+      if (text !== term.value.trim()) return;
+      const colours = rubySettings().toneColours;
+      reading.replaceChildren(...chars.map(({ pinyin }) => {
+        const span = document.createElement('span');
+        if (colours) span.className = 'zh-t' + toneOf(pinyin);
+        span.textContent = pinyin + ' ';
+        return span;
+      }));
     }, 120);
   }
   function add(char) {

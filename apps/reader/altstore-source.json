@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.78",
+          "version": "2.1.79",
           "date": "2026-12-14",
-          "localizedDescription": "NoteComplete v2.1.78 adds Samsung Notes import, Chinese OCR with pinyin, and character lookup by handwriting or radicals.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.78/NoteComplete-iPad-v2.1.78.ipa",
+          "localizedDescription": "NoteComplete v2.1.79 adds Chinese workbook answer patterns, tone colours and selectable translations.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.79/NoteComplete-iPad-v2.1.79.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

@@ -262,6 +262,7 @@ async function hitEntries(hit, ctx = () => ({}), near = null) {
   const target = (w && [...w.text].length > 1 ? w.text : c.char);
   const targetCtx = target === c.char ? ctx(c.start, c.end, w?.pinyin?.[k] || '') : ctx(w.start, w.end, w.pinyin.join(' '));
   out.push(translateEntry(target, near, targetCtx?.replace || null));
+  if (host.howToAnswer) out.push({ label: 'Cómo responder', icon: 'chat', run: () => host.howToAnswer(hit.text) });
   out.push(listenEntry(target, target === c.char ? (w?.pinyin?.[k] || '') : ''));
   if (host.openTracePrefab) {
     out.push({ label: `Stroke order of ${target}…`, icon: 'draw', run: () => host.openTracePrefab(target) });
@@ -276,6 +277,7 @@ const selectionEntries = (text, near, replace = null, info = null) => {
   return [
     lookupable(text) && { label: richLookupLabel(clean, info), icon: 'search', run: () => lookUp(clean, replace ? { replace } : {}, near) },
     clean && translateEntry(clean, near, replace),
+    hanOnly && host.howToAnswer && { label: 'Cómo responder', icon: 'chat', run: () => host.howToAnswer(clean) },
     hanOnly && listenEntry(clean),
     hanOnly && host.openTracePrefab && { label: `Stroke order of ${hanOnly}…`, icon: 'draw', run: () => host.openTracePrefab(hanOnly) },
     replace && { label: 'Convert simplified ↔ traditional…', icon: 'swap', run: async () => { const out = await convertFrom(text, near); if (out != null && out !== text) await replace(out); } },
@@ -326,7 +328,7 @@ export async function pageZhPicture(p, x, y) {
   const root = p?.el;
   if (!root) return [];
   const { zhEverUsed, zhSettings } = await import('./settings.js');
-  if (!zhEverUsed() && zhSettings().mode === 'off' && !hasHan(root.textContent)) return [];
+  if (!host.recognizedChinese?.(p) && !zhEverUsed() && zhSettings().mode === 'off' && !hasHan(root.textContent)) return [];
   const { readPictureAt } = await import('./zh-picture.js');
   const hit = await readPictureAt(root, x, y, { script: await scriptNow() }).catch(() => null);
   return hit ? hitEntries(hit, (start, end, reading) => ({ reading }), root) : [];

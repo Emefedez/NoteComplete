@@ -1,3 +1,5 @@
+import { actionIcon } from './controls.js';
+
 // Sample each pen path at equal distances, independent of writing speed.
 function sample(path) {
   const lengths = [0];
@@ -78,6 +80,9 @@ export function drawCharacter(lookup) {
   const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
   const results = dialog.lastElementChild, message = dialog.querySelector('p');
   const [undo, clear, close] = dialog.querySelectorAll('button');
+  actionIcon(undo, "undo");
+  actionIcon(clear, "trash");
+  actionIcon(close, "close");
   const paths = [];
   let active = null, version = 0;
   const worker = new Worker(new URL('./handwrite-worker.js', import.meta.url), { type: 'module' });

@@ -129,7 +129,7 @@ function buildRow(tag, controls) {
   row.append(el('span', 'sel-bar-tag', tag), ...items);
   return row;
 }
-export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null) {
+export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null, question = text) {
   fromSelection = selection;
   const isEditable = typeof replace === 'function';
   const inMathBar = Boolean(near?.closest?.('.math-bar-input'));
@@ -186,6 +186,7 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     const shortText = [...text].length > 12 ? `${[...text].slice(0, 12).join('')}…` : text;
     rows.push(buildRow('中文', [
       iconButton('translate', `Translate “${shortText}”`, (t) => openTranslation(t, { near, replace })),
+      han && host.howToAnswer && iconButton('chat', 'Cómo responder', () => host.howToAnswer(question)),
       lookupable(text) && iconButton('search', `Look up ${text.trim()}`, (t) => lookUp(t.trim(), {}, near)),
       han && [...han].length <= 12 && host.openTracePrefab && iconButton('draw', `Stroke order of ${han}`, () => host.openTracePrefab(han, near)),
       han && iconButton('speaker', `Listen to ${shortText}`, (t) => listen(t.trim())),
@@ -625,10 +626,39 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   colourBtn.title = 'Colour each word and the part of the translation that says it (the dictionary on this device and one more request)';
   colourBtn.append(icon('highlight'), el('span', '', 'Colours'));
   colourBtn.onclick = () => { colours = !colours; wantColours(colours); paint(); };
-  const copyBtn = el('button');
-  copyBtn.type = 'button';
-  copyBtn.append(icon('copy'), el('span', '', 'Copy'));
-  copyBtn.onclick = () => navigator.clipboard?.writeText(result?.text || '').then(() => status('Translation copied.'), () => status('Could not copy.', true));
+  function copyControl(label, target, value) {
+    const button = el('button', 'icon-button zh-tr-copy');
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.append(icon('copy'));
+    button.disabled = true;
+    button.onclick = async () => {
+      const selection = document.getSelection();
+      const within = selection?.rangeCount && !selection.isCollapsed &&
+        target.contains(selection.getRangeAt(0).commonAncestorContainer);
+      const text = within ? selection.toString() : value();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        status('Copied.');
+      } catch {
+        const range = document.createRange();
+        if (!within) {
+          range.selectNodeContents(target);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        status('Text selected. Use Copy on your device.');
+      }
+    };
+    const row = el('div', 'zh-tr-row');
+    target.replaceWith(row);
+    row.append(target, button);
+    return button;
+  }
+  const copySource = copyControl('Copy original', src, () => source);
+  const copyTarget = copyControl('Copy translation', out, () => result?.text);
   const replaceBtn = replace ? el('button', 'primary zh-tr-replace') : null;
   if (replaceBtn) {
     replaceBtn.type = 'button';
@@ -644,7 +674,7 @@ export async function openTranslation(text, { near = null, to = null, openSearch
       } catch (e) { status(e.message, true); }
     };
   }
-  w.foot.replaceChildren(...[colourBtn, copyBtn, replaceBtn].filter(Boolean));
+  w.foot.replaceChildren(...[colourBtn, replaceBtn].filter(Boolean));
   w.foot.classList.add('zh-lk-actions');
 
   async function split() {
@@ -665,10 +695,15 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   function drawSource(spans = []) {
     src.replaceChildren(...words.map((wd, i) => {
       if (!HAN.test(wd.text)) return wd.text;
-      const b = el('button', 'zh-tr-word', wd.text);
-      b.type = 'button';
+      const b = el('span', 'zh-tr-word', wd.text);
+      b.tabIndex = 0;
+      b.setAttribute('role', 'button');
       b.title = `${wd.pinyin ? `${wd.pinyin} · ` : ''}Look up ${wd.text}`;
-      b.onclick = () => lookUp(wd.text, { reading: wd.pinyin }, w.el);
+      const lookup = () => lookUp(wd.text, { reading: wd.pinyin }, w.el);
+      b.onclick = () => { if (document.getSelection()?.isCollapsed) lookup(); };
+      b.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); lookup(); }
+      };
       const hit = spans.find((s) => s.word === i);
       if (hit) b.style.setProperty('--zh-c', hit.colour);
       return b;
@@ -714,12 +749,16 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   async function run() {
     const mine = ++token;
     if (replaceBtn) replaceBtn.disabled = true;
+    copyTarget.disabled = true;
+    result = null;
     out.replaceChildren(el('span', 'muted', 'Translating…'));
     by.textContent = '';
     try {
       const srcLang = hasHan(source) ? 'zh-CN' : 'auto';
-      result = await translate(source, { from: srcLang, to: targetLang });
+      const response = await translate(source, { from: srcLang, to: targetLang });
       if (mine !== token) return;
+      result = response;
+      copyTarget.disabled = !result?.text;
       by.textContent = result.by === 'MyMemory' ? 'MyMemory' : 'Google Translate';
       if (replaceBtn) replaceBtn.disabled = !result?.text;
       drawTarget();
@@ -748,6 +787,7 @@ export async function openTranslation(text, { near = null, to = null, openSearch
   colours = coloursWanted();
   colourBtn.setAttribute('aria-pressed', String(colours));
   drawSource();
+  copySource.disabled = false;
   await run();
   return w;
 }

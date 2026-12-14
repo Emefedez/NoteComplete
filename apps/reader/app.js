@@ -123,8 +123,8 @@ import { runAI, smallSetting } from "./small-model.js";
 import { installModalDialogs, isTouchKeyboardHost } from "./modal-dialogs.js";
 import { chineseField, imeMenuOpen, openSettings as openZhSettings } from "./chinese/ime.js";
 import { configureRuby, noteOpened as zhNoteOpened, rubySvg, rubyForExport, wireRubyControls } from "./chinese/ruby.js";
-import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan, svgHit, lookUp as zhLookUp, lookUpTyped, lookupable } from "./chinese/zh-menu.js";
-import { installZhSelection, showBar as showZhBar } from "./chinese/zh-select.js";
+import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan, svgHit, lookUp as zhLookUp, lookUpTyped } from "./chinese/zh-menu.js";
+import { installZhSelection, openTranslation, showBar as showZhBar } from "./chinese/zh-select.js";
 import { embedChineseFont } from "./chinese/fonts.js";
 import { pageDialogs } from "./page-dialogs.js";
 import { studyImport } from "./study-import.js";
@@ -1336,7 +1336,7 @@ function buildPages(sizes, { deferThumbnails = false } = {}) {
         const area = event.target.closest(".text-editor"), [a, b] = area.selectionBeforeRightClick || [0, 0];
         const chosen = area.value.slice(a, b).trim();
         area.setSelectionRange(a, b);
-        if (lookupable(chosen)) { event.preventDefault(); zhLookUp(chosen, {}, area); return; }
+        if (hasHan(chosen)) { event.preventDefault(); showZhBar(chosen, { right: event.clientX, top: event.clientY, bottom: event.clientY }, area); return; }
         const at = textBox.typedAt(event.clientX, event.clientY);
         if (at && hasHan(String.fromCodePoint(at.text.codePointAt(at.index)))) {
           event.preventDefault();
@@ -3058,7 +3058,9 @@ const { penHoverEnabled } = penHoverAndTips({
 const penActive = () => performance.now() - lastPen < PEN_ACTIVE_MS;
 const FINGER_PANS = new Set(["draw", "highlight", "erase", "tape", "shape", "select", "grab"]);
 let viewOnlyToldAt = -Infinity;
+let highlightRequest = 0;
 function pointerDown(e, p) {
+  highlightRequest++;
   if (collab?.readOnly && (e.pointerType === "pen" || tool !== "pan")) {
     if (e.timeStamp - viewOnlyToldAt > 4000) {
       viewOnlyToldAt = e.timeStamp;
@@ -3874,10 +3876,55 @@ function pointerUp(e) {
           : {}),
       },
     }, hold);
+    if (g.tool === "highlight") showHighlightChinese(g).catch(() => {});
   }
+}
+
+async function showHighlightChinese(g) {
+  const p = g.panel, request = highlightRequest, token = epoch;
+  const alive = () => token === epoch && request === highlightRequest && tool === "highlight" && panels[p.index] === p;
+  const t = g.textMode, layer = p.textLayer;
+  let text = "", x, y, w, h;
+  if (t) {
+    const from = Math.min(t.anchor, t.at), to = Math.max(t.anchor, t.at);
+    text = t.words.slice(from, to + 1).map(word => word.text).join("");
+    const band = t.bands.at(-1);
+    if (!band) return;
+    x = band.x0; y = band.y0; w = band.x1 - x; h = band.y1 - y;
+  } else {
+    const bg = p.view?.pdf_background;
+    const scan = bg && (chinesePages.has(p) || $("zhModeToggle")?.getAttribute("aria-pressed") === "true");
+    if (!scan && !layer?.pdf?.length && !layer?.ocr?.length) return;
+    const xs = g.points.map(pt => pt[0]), ys = g.points.map(pt => pt[1]);
+    x = Math.min(...xs);
+    y = Math.min(...ys) - g.width / 2;
+    w = Math.max(...xs) - x;
+    h = Math.max(...ys) + g.width / 2 - y;
+    if (w < 3 || h < 1) return;
+    const inside = word => word.x + word.w / 2 >= x && word.x + word.w / 2 <= x + w &&
+      word.cy >= y && word.cy <= y + h;
+    if (layer) {
+      // Filter the small highlighted area before ordering or deduplicating text.
+      const within = words => (words || []).filter(({ box }) => box && inside({
+        x: box[0], w: box[2], cy: box[1] + box[3] / 2,
+      }));
+      const pdf = within(layer.pdf), ocr = within(layer.ocr);
+      if (pdf.length || ocr.length) text = readingOrder(textLines({ pdf, ocr })).map(word => word.text).join("");
+    }
+    if (!text && scan) {
+      const { readHighlight } = await import("./chinese/pick.js");
+      const place = backgroundPlacement(bg, p.size);
+      text = await readHighlight(backgrounds, bg, place, [x, y, w, h], alive);
+    }
+  }
+  if (!alive() || !hasHan(text)) return;
+  const box = p.el.getBoundingClientRect(), k = box.width / p.size[0];
+  showZhBar(text.replace(/\s+/g, ""), { right: box.left + (x + w / 2) * k,
+    top: box.top + y * k, bottom: box.top + (y + h) * k });
 }
 async function commitTextHighlight(g) {
   const t = g.textMode;
+  const request = highlightRequest;
   g.el.remove();
   g.dot.remove();
   const click = !t.end || Math.hypot(t.end[0] - g.start[0], t.end[1] - g.start[1]) < 4, word = t.words[t.anchor];
@@ -3888,6 +3935,7 @@ async function commitTextHighlight(g) {
     await action("draw", { page: g.panel.index, line: bandLine(band, rgba, g.layer, i > 0) }, i === t.bands.length - 1 ? hold : null);
   }
   if (!t.bands.length) letGo(hold);
+  else if (request === highlightRequest) await showHighlightChinese(g);
 }
 function selectTool(name, { fromMenu = false } = {}) {
   if (fromMenu && tool === name) return;
@@ -8540,17 +8588,27 @@ function showGrabMenu(p, rect, el) {
   const target = grabbed = { page: p.index, rect, el };
   el.classList.add("grab-ready");
   menu.hidden = false;
-  target.position = () => {
+  const toggle = $("grabZh");
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.classList.remove("has-chinese");
+  const position = () => {
+    if (grabbed !== target || menu.hidden) return;
     const box = p.el.getBoundingClientRect(), bounds = work.getBoundingClientRect(), k = box.width / p.size[0];
     const top = box.top - bounds.top + rect[1] * k, below = top + rect[3] * k + 8;
     const y = below + menu.offsetHeight > bounds.height && top > menu.offsetHeight + 8 ? top - menu.offsetHeight - 8 : below;
     menu.style.left = `${Math.max(8, Math.min(bounds.width - menu.offsetWidth - 8, box.left - bounds.left + rect[0] * k))}px`;
     menu.style.top = `${Math.max(8, Math.min(bounds.height - menu.offsetHeight - 8, y))}px`;
+    const above = menu.offsetTop, under = work.clientHeight - above - menu.offsetHeight;
+    menu.classList.toggle("zh-up", above > under);
+    menu.style.setProperty("--zh-room", Math.max(0, Math.max(above, under) - 14) + "px");
   };
-  target.position();
+  position();
+  target.observer = new ResizeObserver(position);
+  target.observer.observe(work);
+  target.observer.observe(menu);
   target.words = find.wordsIn(p.index, rect).catch(() => "");
   target.words.then(text => {
-    if (grabbed !== target || target.picker || menu.hidden || target.dismissed) return;
+    if (grabbed !== target || target.picker || menu.hidden) return;
     if (hasHan(text)) {
       target.text = text;
       openChinesePicker(target, text);
@@ -8562,6 +8620,7 @@ function showGrabMenu(p, rect, el) {
   });
 }
 function clearGrab() {
+  grabbed?.observer?.disconnect();
   clearTimeout(grabbed?.timer);
   grabbed?.picker?.remove();
   grabbed?.el.remove();
@@ -8786,13 +8845,11 @@ $("zhPage").onclick = () => {
 };
 $("grabZh").onclick = () => {
   if (!grabbed) return;
-  if (grabbed.picker) {
-    grabbed.dismissed = true;
-    clearTimeout(grabbed.timer);
-    grabbed.picker.remove();
-    grabbed.picker = null;
-    grabbed.position();
-  } else openChinesePicker(grabbed);
+  clearTimeout(grabbed.timer);
+  const expanded = $("grabZh").getAttribute("aria-expanded") !== "true";
+  $("grabZh").setAttribute("aria-expanded", String(expanded));
+  if (grabbed.picker) grabbed.picker.hidden = !expanded;
+  else openChinesePicker(grabbed);
 };
 async function openChinesePicker(target, text = "") {
   const p = panels[target.page], token = epoch;
@@ -8804,25 +8861,41 @@ async function openChinesePicker(target, text = "") {
     document.body.append(root);
     root.onclose = () => root.remove();
     root.showModal();
-  } else $("grabMenu").append(root);
+  } else {
+    root.id = "grabZhPanel";
+    root.hidden = $("grabZh").getAttribute("aria-expanded") !== "true";
+    $("grabMenu").append(root);
+  }
   const alive = () => token === epoch && root.isConnected && panels[target.page] === p;
   const close = () => target.whole ? root.close() : clearGrab();
   try {
     const { pickChinese, pdfCrop } = await import("./chinese/pick.js");
     if (!alive()) return;
     pickChinese(root, {
-      text, whole: target.whole, alive, close, resize: () => { if (alive()) target.position?.(); },
+      text, whole: target.whole, alive, close,
+      answer: value => {
+        if (target.whole) close();
+        howToAnswer(value);
+      },
+      translate: value => {
+        if (target.whole) close();
+        openTranslation(value);
+      },
       capture: () => {
         const bg = p.view?.pdf_background;
         return bg && backgrounds?.document
           ? pdfCrop(backgrounds, bg, backgroundPlacement(bg, p.size), target.rect)
           : grabCanvas(target, true);
       },
-      detected: value => { if (value) chinesePages.add(p); target.text = value; },
-      show: (value, button) => {
+      detected: value => {
+        if (value) chinesePages.add(p);
+        if (!target.whole) $("grabZh").classList.toggle("has-chinese", !!value);
+        target.text = value;
+      },
+      show: (value, button, question) => {
         const rect = button.getBoundingClientRect();
         if (target.whole) close();
-        showZhBar(value, rect);
+        showZhBar(value, rect, null, false, null, false, "", null, question);
       },
       draw: () => { close(); $("zhDraw").click(); },
       compose: () => { close(); $("zhCompose").click(); },
@@ -9593,7 +9666,13 @@ async function openTracePrefab(target, near = null) {
   if (!p || !ensureEditableLayer()) return;
   if (await placePrefab(p, chosen)) status(`${prefabName(chosen)} inserted. Double-click or right-click it to edit; one undo removes it.`);
 }
+async function howToAnswer(text) {
+  const { showAnswer } = await import("./chinese/answer.js");
+  showAnswer(text, ai);
+}
 configureZh({
+  howToAnswer,
+  recognizedChinese: p => chinesePages.has(p),
   status,
   decks: () => study.decks(),
   addCards: (cards, opts) => study.addCards(cards, opts),
@@ -9611,7 +9690,7 @@ configureZh({
   openTracePrefab,
 });
 installZhContext();
-installZhSelection({ pageText: (sel) => selectedText(sel), openTracePrefab, status });
+installZhSelection({ howToAnswer, pageText: (sel) => selectedText(sel), openTracePrefab, status });
 const openGeneratedFile = async (file, entry) => {
   if (entry) return openFromLibrary(file, entry);
   if (!canReplace()) return false;

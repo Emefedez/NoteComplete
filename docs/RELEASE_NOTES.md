@@ -1,3 +1,9 @@
+## What's new in 2.1.79
+
+- Choose Cómo responder to practise Chinese questions with 25 workbook examples and editable answers. Unmatched questions can generate a new pattern using your AI provider.
+- The Grab toolbar stays in place. Open its Chinese panel above or below the selection, with tone-coloured pinyin and shortcuts for lookup, translation and stroke order.
+- Highlight Chinese text or right-click characters for study tools. Copy the original, the translation or a selected passage from the translation window.
+
 ## What's new in 2.1.78
 
 - Open Samsung Notes (.sdocx) files with strokes, highlighter marks and tables.

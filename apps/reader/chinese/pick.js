@@ -1,6 +1,7 @@
 import { recognizeRegion } from './zh-picture.js';
-import { annotate, noteChinese, rubyChars } from './ruby.js';
+import { annotate, noteChinese, rubyChars, rubySettings, toneOf } from './ruby.js';
 import { zhSettings } from './settings.js';
+import { actionIcon } from './controls.js';
 import { HAN } from './vocab.js';
 
 export function chineseLines(text) {
@@ -32,6 +33,12 @@ export async function pdfCrop(backgrounds, bg, place, [x, y, w, h]) {
   return canvas;
 }
 
+export async function readHighlight(backgrounds, bg, place, rect, alive) {
+  const script = noteChinese().script || zhSettings().script;
+  const text = await recognizeRegion(() => pdfCrop(backgrounds, bg, place, rect), script, '6', alive);
+  return chineseLines(text);
+}
+
 export function pickChinese(root, host) {
   root.dataset.noZhBar = '';
   const message = document.createElement('span'), grid = document.createElement('div');
@@ -44,10 +51,9 @@ export function pickChinese(root, host) {
   input.rows = 2;
   input.hidden = true;
   root.append(message, grid, input, actions);
-  function button(label, run) {
+  function button(name, label, run) {
     const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
+    actionIcon(b, name, label);
     b.onclick = run;
     actions.append(b);
     return b;
@@ -59,10 +65,24 @@ export function pickChinese(root, host) {
     end = b;
     chars.forEach(({ node }, i) => node.setAttribute('aria-pressed', String(i >= Math.min(a,b) && i <= Math.max(a,b))));
   }
+  function question() {
+    if (start < 0) return input.value.trim();
+    const picked = selected();
+    const lines = chineseLines(input.value).split('\n');
+    return lines.slice(picked[0].line, picked.at(-1).line + 1).join('\n');
+  }
   function choose(i, extend) {
     select(extend && start >= 0 ? start : i, i);
-    host.show(selected().map(c => c.char).join(''), chars[i].node);
+    host.show(selected().map(c => c.char).join(''), chars[i].node, question());
   }
+  grid.oncontextmenu = e => {
+    const node = e.target.closest('[data-index]');
+    if (!node) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (node.getAttribute('aria-pressed') !== 'true') select(+node.dataset.index, +node.dataset.index);
+    host.show(selected().map(c => c.char).join(''), node, question());
+  };
   let drag = null;
   grid.onpointerdown = e => {
     const hit = e.target.closest('[data-index]');
@@ -82,7 +102,11 @@ export function pickChinese(root, host) {
     if (chars[end]) choose(end, true);
   };
   grid.onlostpointercapture = () => { drag = null; };
-  const add = button('Add pinyin', () => {
+  const value = () => start < 0 ? input.value.trim() : selected().map(c => c.char).join('');
+  const translate = button('translate', 'Translate', () => host.translate(value()));
+  const answer = button('chat', 'Cómo responder', () => host.answer(question()));
+  const all = button('select', 'Use all recognized text', () => select(-1, -1));
+  const add = button('text', 'Add pinyin', () => {
     const picked = selected();
     const lines = [];
     for (const c of picked) {
@@ -91,22 +115,21 @@ export function pickChinese(root, host) {
     }
     host.add(lines.map(l => l.words.join(' ')).join('\n'));
   });
-  const copy = button('Copy', async () => {
+  const copy = button('copy', 'Copy', async () => {
     try {
-      await navigator.clipboard.writeText(start < 0 ? input.value : selected().map(c => c.char).join(''));
+      await navigator.clipboard.writeText(value());
       message.textContent = 'Copied Chinese text';
     } catch { message.textContent = 'Clipboard unavailable. Use Edit to copy.'; }
   });
-  const edit = button('Edit', () => {
+  const edit = button('draw', 'Edit', () => {
     input.hidden = !input.hidden;
-    edit.textContent = input.hidden ? 'Edit' : 'Done';
+    actionIcon(edit, input.hidden ? 'draw' : 'check', input.hidden ? 'Edit' : 'Done');
     if (!input.hidden) input.focus();
-    host.resize?.();
   });
-  const retry = button('Scan again', scan);
-  button('Draw 字', host.draw);
-  button('Radicals', host.compose);
-  if (host.whole) button('Close', host.close);
+  const retry = button('restart', 'Scan again', scan);
+  button('hanBrush', 'Draw a character', host.draw);
+  button('table', 'Compose from radicals', host.compose);
+  if (host.whole) button('close', 'Close', host.close);
   async function render() {
     if (!host.alive()) return;
     const mine = ++version;
@@ -115,7 +138,7 @@ export function pickChinese(root, host) {
     chars = [];
     start = end = -1;
     grid.replaceChildren();
-    copy.disabled = !text;
+    answer.disabled = all.disabled = translate.disabled = copy.disabled = !text;
     add.disabled = true;
     message.textContent = text ? 'Tap a character or drag across a phrase' : 'No Chinese found. Try a tighter grab or edit the text.';
     let index = 0, line = 0;
@@ -133,22 +156,23 @@ export function pickChinese(root, host) {
       }
       index += char.length;
     }
-    host.resize?.();
     if (!text) return;
     const readings = rubyChars(text, await annotate(text));
     if (!host.alive() || version !== mine) return;
     const byIndex = new Map(readings.map(c => [c.index, c.pinyin]));
-    for (const c of chars) c.label.textContent = c.pinyin = byIndex.get(c.index) || '';
+    const colours = rubySettings().toneColours;
+    for (const c of chars) {
+      c.label.textContent = c.pinyin = byIndex.get(c.index) || '';
+      if (colours && c.pinyin) c.label.className = 'zh-t' + toneOf(c.pinyin);
+    }
     add.disabled = !readings.length;
     if (!readings.length) message.textContent = 'Pinyin unavailable. Tap a character for Chinese tools.';
-    host.resize?.();
   }
   input.oninput = () => { clearTimeout(timer); timer = setTimeout(render, 160); };
   let sparse = !!host.whole;
   async function scan() {
     retry.disabled = input.disabled = edit.disabled = true;
     message.textContent = 'Recognizing Chinese…';
-    host.resize?.();
     const script = noteChinese().script || zhSettings().script;
     try {
       const result = await recognizeRegion(host.capture, script, sparse ? '11' : '6', host.alive);
@@ -159,9 +183,9 @@ export function pickChinese(root, host) {
     } catch (error) {
       message.textContent = 'Chinese OCR unavailable. Check the language download or use Edit.';
       console.warn('Chinese OCR', error);
-    } finally { retry.disabled = input.disabled = edit.disabled = false; host.resize?.(); }
+    } finally { retry.disabled = input.disabled = edit.disabled = false; }
   }
-  add.disabled = copy.disabled = true;
+  add.disabled = answer.disabled = all.disabled = translate.disabled = copy.disabled = true;
   if (host.text) { input.value = chineseLines(host.text); render(); }
   else scan();
 }
