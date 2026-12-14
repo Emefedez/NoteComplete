@@ -11,6 +11,7 @@ use std::io::{Cursor, Read, Write};
 
 pub mod pdf_edit;
 pub mod rnote;
+pub mod sdocx;
 
 const UNITS_PER_POINT: f64 = 11. / 6.;
 const GOODNOTES_SHAPE_FILL_ALPHA: f32 = 0.18;
@@ -26,6 +27,9 @@ pub fn format_of(bytes: &[u8]) -> Option<&'static str> {
     }
     if !bytes.starts_with(b"PK\x03\x04") {
         return None;
+    }
+    if sdocx::is_sdocx(bytes) {
+        return Some("sdocx");
     }
     let zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     let mut names = zip.file_names();
@@ -73,13 +77,19 @@ pub fn import(name: &str, bytes: &[u8]) -> Result<Imported, String> {
 }
 
 pub fn convert(name: &str, bytes: &[u8]) -> Result<Converted, String> {
-    let format = format_of(bytes).ok_or("Not a Goodnotes, Notability or Rnote notebook")?;
+    let format =
+        format_of(bytes).ok_or("Not a Goodnotes, Notability, Rnote or Samsung Notes notebook")?;
     let mut warnings = Warnings::default();
     let mut canvas = false;
     let (doc, pages, scale) = match format {
         "goodnotes" => goodnotes(bytes)?,
         "rnote" => {
             let (doc, pages, is_canvas) = rnote::pages(bytes, &mut |w| warnings.add(w))?;
+            canvas = is_canvas;
+            (doc, pages, UNITS_PER_POINT)
+        }
+        "sdocx" => {
+            let (doc, pages, is_canvas) = sdocx::pages(bytes, &mut |w| warnings.add(w))?;
             canvas = is_canvas;
             (doc, pages, UNITS_PER_POINT)
         }

@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { readingOf } from './pinyin.js';
 import { zhSettings, fieldMode, setFieldMode, zhEverUsed } from './settings.js';
 
@@ -202,6 +203,43 @@ export function imeReduce(state, k) {
   return { state: s, handled: true };
 }
 
+
+export function characterButton(toggle, doc = document) {
+  const button = doc.createElement('button');
+  button.type = 'button';
+  button.className = 'fmt-trace zh-compose-button';
+  button.title = 'Compose Chinese words from radicals or handwriting';
+  button.setAttribute('aria-label', button.title);
+  button.append(icon('hanBrush', doc));
+  button.onpointerdown = e => e.preventDefault();
+  button.onclick = () => toggle.composeChinese();
+  return button;
+}
+
+function composeInto(el) {
+  const ime = el?.__zhIme;
+  if (!ime) return;
+  const doc = el.ownerDocument, sel = doc.getSelection();
+  const range = sel?.rangeCount && el.contains(sel.anchorNode) && el.contains(sel.focusNode)
+    ? sel.getRangeAt(0).cloneRange() : null;
+  const offsets = 'selectionStart' in el ? [el.selectionStart, el.selectionEnd] : null;
+  ime.composingTerm = true;
+  const restore = () => {
+    if (!el.isConnected || el.__zhIme !== ime) return false;
+    el.focus({ preventScroll: true });
+    if (offsets) el.setSelectionRange(...offsets);
+    else if (range && el.contains(range.commonAncestorContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    return true;
+  };
+  import('./radicals.js').then(({ composeCharacter }) => composeCharacter({
+    insert: text => { if (restore()) ime.write(text); },
+    lookup: text => import('./zh-menu.js').then(m => m.lookUp(text)),
+    onClose: () => { ime.composingTerm = false; if (doc.activeElement === doc.body) restore(); },
+  })).catch(error => { ime.composingTerm = false; restore(); console.error(error); });
+}
 
 let menuModule = null, menuApi = null;
 const menu = () => (menuModule ||= import('./ime-menu.js').then((m) => (menuApi = m)));
@@ -435,7 +473,7 @@ export function attachIme(el, { kind = 'textarea', getMode = () => 'off', setMod
     for (const b of buttons) paintButton(b, st.mode, st.latin);
   }
   const api = {
-    el, kind,
+    el, kind, write,
     get mode() { return st.mode; },
     get busy() { return busy(); },
     get hasCandidates() { return items(st).length > 0; },
@@ -477,6 +515,7 @@ const nextModeName = (m) => (m === 'hanzi' ? 'off' : 'Hanzi');
 export function zhButton(field, { small = false, doc = document } = {}) {
   const b = doc.createElement('button');
   b.type = 'button';
+  b.composeChinese = () => composeInto(field());
   b.className = small ? 'zh-toggle zh-toggle-small' : 'zh-toggle';
   b.addEventListener('pointerdown', (e) => e.preventDefault());
   let pressTimer = 0, long = false;
@@ -511,6 +550,7 @@ async function modeMenu(b, el) {
     { label: 'Simplified 简体', checked: s.script === 'simplified', run: () => zhSettings({ script: 'simplified' }) },
     { label: 'Traditional 繁體', checked: s.script === 'traditional', run: () => zhSettings({ script: 'traditional' }) },
     '-',
+    { label: 'Compose from radicals or handwriting…', icon: 'hanBrush', run: () => composeInto(el) },
     { label: 'Chinese settings…', icon: 'settings', run: () => openSettings() },
   ], { title: 'Chinese input', onClose: () => setTimeout(back, 0) });
 }

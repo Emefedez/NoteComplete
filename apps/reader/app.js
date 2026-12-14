@@ -1160,7 +1160,7 @@ async function load(file, preparedDocument = null) {
     void ensureDocumentCover({ skipExisting: true });
     if (prepared.kind === "notebook") {
       const left = result.import_warnings || [];
-      status(`${({ notability: "Notability notebook", rnote: "Rnote note" })[result.origin?.format] || "Goodnotes notebook"} opened as a note. Save keeps it as a .nfedit project with the notebook inside.${left.length ? ` Not brought over: ${left.join("; ")}.` : ""}`, false);
+      status(`${({ notability: "Notability notebook", rnote: "Rnote note", sdocx: "Samsung Notes notebook" })[result.origin?.format] || "Goodnotes notebook"} opened as a note. Save keeps it as a .nfedit project with the notebook inside.${left.length ? ` Not brought over: ${left.join("; ")}.` : ""}`, false);
     } else status("Document opened.");
     collab?.documentChanged();
     autosave.opened(recovering);
@@ -4485,6 +4485,8 @@ const textModeEntries = () => {
     { key: "zh", label: `Chinese input (${$("zhModeToggle")?.dataset.zhMode || "off"})`, icon: textGlyphIcon($("zhModeToggle")?.textContent || "中", "sans-serif"), active: () => isZh, run: () => { $("zhModeToggle")?.click(); quick.redraw(); }, stay: () => true },
     ...(isZh ? [
       { key: "ruby", label: "Pinyin over Chinese characters", icon: textGlyphIcon("拼", "sans-serif"), active: () => $("zhRubyToggle")?.getAttribute("aria-pressed") === "true", run: () => $("zhRubyToggle")?.click(), stay: () => true },
+      { key: "drawHan", label: "Draw a Chinese character…", icon: icon("hanBrush"), run: () => $("zhDraw").click(), stay: () => false },
+      { key: "composeHan", label: "Compose from radicals…", icon: icon("hanBrush"), run: () => $("zhCompose").click(), stay: () => false },
       { key: "trace", label: "Stroke order…", icon: textGlyphIcon("笔", "sans-serif"), active: () => false, run: () => $("zhTraceToggle")?.click(), stay: () => false },
     ] : []),
   ];
@@ -6580,6 +6582,8 @@ function textToolFlyout(button) {
       },
       ...(isZh ? [
         { label: "Pinyin over characters (拼)", icon: "text", checked: $("zhRubyToggle")?.getAttribute("aria-pressed") === "true", run: () => $("zhRubyToggle")?.click() },
+        { label: "Draw a Chinese character…", icon: "draw", run: () => { close(); $("zhDraw").click(); } },
+        { label: "Compose from radicals…", icon: "hanBrush", run: () => { close(); $("zhCompose").click(); } },
         { label: "Stroke order (笔)…", icon: "draw", run: () => { close(); $("zhTraceToggle")?.click(); } },
       ] : []),
     ], { title: "Text options" });
@@ -8073,7 +8077,7 @@ async function openArchiveMember(member) {
     if (!last) arch = await readArchive(bytes, { name: path, verify: false });
   }
   const leaf = leafPath.split("/").pop().replace(/\.zip$/i, "");
-  const file = new File([bytes], /\.(goodnotes|ntb)$/i.test(leaf) ? leaf : `${leaf}.goodnotes`);
+  const file = new File([bytes], /\.(goodnotes|ntb|sdocx)$/i.test(leaf) ? leaf : `${leaf}.goodnotes`);
   notePath = noteEntryKey = "";
   await load(file);
   await setDocMember(member);
@@ -8132,7 +8136,7 @@ $("htmlSide").onclick = $("textSide").onclick = $("webSide").onclick = () => {
   syncSideButtons();
 };
 let docMember = null, lastNoteMember = null;
-const isNoteMemberName = (name) => /\.(noteful|nfedit|notecomp(lete)?|notepart|goodnotes|ntb)$/i.test(name || "");
+const isNoteMemberName = (name) => /\.(noteful|nfedit|notecomp(lete)?|notepart|goodnotes|ntb|rnote|sdocx)$/i.test(name || "");
 function currentFilePath() {
   if (!doc && !sideView()) return "";
   if (docMember?.source === "local" && docMember.path) return docMember.path;
@@ -8454,7 +8458,7 @@ function documentControls() {
   if ($("textIntoNote")) $("textIntoNote").hidden = !(textView.hasDocument && textView.diagram);
   if ($("textOpenRStudio")) $("textOpenRStudio").hidden = !(textView.hasDocument && isRScriptName(docMember?.name || textView.key || textView.name));
   officeButton();
-  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "navPageBg", "tapeReveal", "tapeCover", "tapeNote"])
+  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "zhPage", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "navPageBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
@@ -8531,19 +8535,35 @@ function grabRect(g) {
 }
 let grabbed = null;
 function showGrabMenu(p, rect, el) {
-  grabbed?.el.remove();
-  grabbed = { page: p.index, rect, el };
+  clearGrab();
+  const menu = $("grabMenu"), work = document.querySelector(".workspace");
+  const target = grabbed = { page: p.index, rect, el };
   el.classList.add("grab-ready");
-  const box = p.el.getBoundingClientRect(), work = document.querySelector(".workspace").getBoundingClientRect(), k = box.width / p.size[0];
-  const menu = $("grabMenu");
   menu.hidden = false;
-  menu.style.left = `${Math.max(8, Math.min(work.width - menu.offsetWidth - 8, box.left - work.left + rect[0] * k))}px`;
-  menu.style.top = `${Math.max(8, Math.min(work.height - menu.offsetHeight - 8, box.top - work.top + (rect[1] + rect[3]) * k + 8))}px`;
-  $("grabZh").hidden = true;
-  const asked = grabbed;
-  find.wordsIn(p.index, rect).then((text) => { if (grabbed === asked && hasHan(text)) { $("grabZh").hidden = false; grabbed.text = text; } }).catch(() => {});
+  target.position = () => {
+    const box = p.el.getBoundingClientRect(), bounds = work.getBoundingClientRect(), k = box.width / p.size[0];
+    const top = box.top - bounds.top + rect[1] * k, below = top + rect[3] * k + 8;
+    const y = below + menu.offsetHeight > bounds.height && top > menu.offsetHeight + 8 ? top - menu.offsetHeight - 8 : below;
+    menu.style.left = `${Math.max(8, Math.min(bounds.width - menu.offsetWidth - 8, box.left - bounds.left + rect[0] * k))}px`;
+    menu.style.top = `${Math.max(8, Math.min(bounds.height - menu.offsetHeight - 8, y))}px`;
+  };
+  target.position();
+  target.words = find.wordsIn(p.index, rect).catch(() => "");
+  target.words.then(text => {
+    if (grabbed !== target || target.picker || menu.hidden || target.dismissed) return;
+    if (hasHan(text)) {
+      target.text = text;
+      openChinesePicker(target, text);
+    } else if (p.view?.pdf_background && (!text.trim() || chinesePages.has(p) || $("zhModeToggle")?.getAttribute("aria-pressed") === "true")) {
+      target.timer = setTimeout(() => {
+        if (grabbed === target && !menu.hidden && !target.picker) openChinesePicker(target);
+      }, 450);
+    }
+  });
 }
 function clearGrab() {
+  clearTimeout(grabbed?.timer);
+  grabbed?.picker?.remove();
   grabbed?.el.remove();
   grabbed = null;
   $("grabMenu").hidden = true;
@@ -8723,7 +8743,9 @@ for (const [id, to] of [["grabFront", "front"], ["grabBack", "back"]]) $(id).onc
 };
 $("grabCopy").onclick = async () => {
   if (!grabbed) return;
-  const text = await find.wordsIn(grabbed.page, grabbed.rect);
+  const target = grabbed;
+  const text = target.text || await target.words;
+  if (target !== grabbed) return;
   if (!text) return status("No text there yet. Run Pages → Recognize text (OCR) on this page to copy handwriting.", true);
   try { await navigator.clipboard.writeText(text); status(`Copied ${text.split(/\s+/).length} words.`); }
   catch { status("The clipboard is not available here.", true); }
@@ -8744,13 +8766,75 @@ $("grabAsk").onclick = async () => {
   clearGrab();
 };
 $("grabCancel").onclick = clearGrab;
-$("grabZh").onclick = () => {
-  if (!grabbed?.text) return;
-  const text = grabbed.text.replace(/\s+/g, hasHan(grabbed.text) ? "" : " ").trim();
-  const r = $("grabMenu").getBoundingClientRect();
-  clearGrab();
-  showZhBar(text, r);
+const chinesePages = new WeakSet();
+$("zhCompose").onclick = async () => {
+  const { composeCharacter } = await import("./chinese/radicals.js");
+  composeCharacter({
+    lookup: text => zhLookUp(text),
+    find: doc && !$("editor").hidden ? text => find.find(text) : null,
+  });
 };
+$("zhDraw").onclick = async () => {
+  const { drawCharacter } = await import("./chinese/handwrite.js");
+  drawCharacter(char => zhLookUp(char));
+};
+$("zhPage").onclick = () => {
+  const p = panels[page];
+  if (!p) return;
+  clearGrab();
+  openChinesePicker({ page, rect: [0, 0, ...p.size], whole: true });
+};
+$("grabZh").onclick = () => {
+  if (!grabbed) return;
+  if (grabbed.picker) {
+    grabbed.dismissed = true;
+    clearTimeout(grabbed.timer);
+    grabbed.picker.remove();
+    grabbed.picker = null;
+    grabbed.position();
+  } else openChinesePicker(grabbed);
+};
+async function openChinesePicker(target, text = "") {
+  const p = panels[target.page], token = epoch;
+  const root = document.createElement(target.whole ? "dialog" : "section");
+  root.className = target.whole ? "ocr-dialog zh-pick" : "zh-pick";
+  root.setAttribute("aria-label", "Chinese OCR and pinyin");
+  target.picker = root;
+  if (target.whole) {
+    document.body.append(root);
+    root.onclose = () => root.remove();
+    root.showModal();
+  } else $("grabMenu").append(root);
+  const alive = () => token === epoch && root.isConnected && panels[target.page] === p;
+  const close = () => target.whole ? root.close() : clearGrab();
+  try {
+    const { pickChinese, pdfCrop } = await import("./chinese/pick.js");
+    if (!alive()) return;
+    pickChinese(root, {
+      text, whole: target.whole, alive, close, resize: () => { if (alive()) target.position?.(); },
+      capture: () => {
+        const bg = p.view?.pdf_background;
+        return bg && backgrounds?.document
+          ? pdfCrop(backgrounds, bg, backgroundPlacement(bg, p.size), target.rect)
+          : grabCanvas(target, true);
+      },
+      detected: value => { if (value) chinesePages.add(p); target.text = value; },
+      show: (value, button) => {
+        const rect = button.getBoundingClientRect();
+        if (target.whole) close();
+        showZhBar(value, rect);
+      },
+      draw: () => { close(); $("zhDraw").click(); },
+      compose: () => { close(); $("zhCompose").click(); },
+      add: value => {
+        if (!alive()) return;
+        close();
+        const [x, y] = target.rect;
+        textBox.placeText(p, [x + 5, y], value).catch(error => status(error.message, true));
+      },
+    });
+  } catch (error) { if (alive()) { close(); status(error.message, true); } }
+}
 $("grabKeep").onclick = async () => {
   if (!grabbed) return;
   try {

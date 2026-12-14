@@ -89,3 +89,21 @@ export async function readPictureAt(root, x, y, { script = 'simplified' } = {}) 
   const { data } = await worker.recognize(shot.canvas, {}, { text: false, blocks: true });
   return hanAt(data, shot.point);
 }
+
+// Serialize crops so rapid grabs never hold several full-page renders in memory.
+let queue = Promise.resolve();
+export function recognizeRegion(capture, script, mode, alive) {
+  const job = queue.then(async () => {
+    if (!alive()) return '';
+    const worker = await reader(script);
+    if (!alive()) return '';
+    const canvas = await capture();
+    try {
+      if (!alive()) return '';
+      const { data } = await worker.recognize(canvas, { tessedit_pageseg_mode: mode }, { text: true });
+      return data.text || '';
+    } finally { canvas.width = canvas.height = 0; }
+  });
+  queue = job.catch(() => {});
+  return job;
+}

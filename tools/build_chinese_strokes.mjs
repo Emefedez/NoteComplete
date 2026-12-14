@@ -58,6 +58,8 @@ export async function build({ write = true } = {}) {
     rmSync(OUT, { recursive: true, force: true });
     mkdirSync(OUT, { recursive: true });
     files.forEach((text, i) => writeFileSync(path.join(OUT, `${String(i).padStart(2, '0')}.json`), text + '\n'));
+    const handwriting = files.flatMap(file => Object.entries(JSON.parse(file)).map(([char, entry]) => [char, entry.m]));
+    writeFileSync(path.join(OUT, 'handwriting.json'), JSON.stringify(handwriting));
     writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(index) + '\n');
     copyFileSync(path.join(DATA, 'ARPHICPL.TXT'), path.join(OUT, 'ARPHICPL.TXT'));
     writeFileSync(path.join(OUT, 'README.txt'), 'Stroke-order data from hanzi-writer-data 2.0.1 (https://github.com/chanind/hanzi-writer-data),\nderived from Make Me a Hanzi (https://github.com/skishore/makemeahanzi), re-encoded for\nNoteComplete (whitespace removed, keys shortened). Licensed under the Arphic Public License:\nsee ARPHICPL.TXT. These files are data, separate from the app\'s code.\n');

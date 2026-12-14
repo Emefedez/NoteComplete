@@ -1438,6 +1438,9 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         const url = await rnoteCover(file).catch(() => null) || inkNoteCoverSvg();
         return void await library.saveCover(key, markNotebookCover(url));
       }
+      if (/\.sdocx$/i.test(name)) {
+        return void await library.saveCover(key, markNotebookCover(inkNoteCoverSvg('SDOCX', 'Samsung Notes')));
+      }
       if (/\.(goodnotes|ntb|zip)$/i.test(name)) {
         const own = await notebookCover(blobReader(file), file.size).catch(() => null);
         const url = own && await shrink(new Blob([own.bytes], { type: own.mime }));

@@ -10,7 +10,7 @@ import { mathKeypad } from "./math-keypad.js";
 import { mathField, styleField, mounted, focusField } from "./math-field.js";
 import { fontStack, importFont, loadImportedFonts, pdfFontHash, CJK_SANS, CJK_SERIF } from "./fonts.js";
 import { fromRuns, remapSpans, withoutKeys, spansFor } from "./rich-spans.js";
-import { attachIme, zhButton } from "./chinese/ime.js";
+import { characterButton, attachIme, zhButton } from "./chinese/ime.js";
 import { imeMenuPressedAt } from "./chinese/ime-menu.js";
 import { fieldMode, setFieldMode } from "./chinese/settings.js";
 import { noteMode, setNoteMode, rubyOn, rubyElement } from "./chinese/ruby.js";
@@ -247,6 +247,7 @@ export function textBoxController({
   } else {
     textFormatBar.append(zhToggle);
   }
+  if (zhSubOptions) zhSubOptions.prepend(characterButton(zhToggle, doc));
   function syncZhSubOptions() {
     const mode = currentZhMode();
     const isZh = mode !== "off";
@@ -853,7 +854,7 @@ export function textBoxController({
     // Leaving the box finishes it, unless the focus went to its format bar (or came back,
     // as when the page is redrawn under it: renderPage).
     area.addEventListener("blur", () => setTimeout(() => {
-      if (textEditor?.area !== area || doc.activeElement === resize || doc.activeElement === area || (textEditor.field && doc.activeElement === textEditor.field) || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000 || Date.now() - imeMenuPressedAt() < 1000) return;
+      if (textEditor?.area !== area || area.__zhIme?.composingTerm || doc.activeElement?.closest?.(".context-menu") || doc.activeElement === resize || doc.activeElement === area || (textEditor.field && doc.activeElement === textEditor.field) || textFormatBar.contains(doc.activeElement) || Date.now() - textFormatPressed < 1000 || Date.now() - imeMenuPressedAt() < 1000) return;
       commit();
     }, 0));
     requestAnimationFrame(() => { area.focus(); handOn(area); unprime(); keepTextVisible(); });

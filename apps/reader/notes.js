@@ -1,6 +1,6 @@
 import { textFind } from './text-find.js';
 import { renderMarkdown } from './rich-text.js';
-import { attachIme, zhButton } from './chinese/ime.js';
+import { characterButton, attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
 import { noteMode, setNoteMode } from './chinese/ruby.js';
 import { MARKER, PREFAB_LINE, decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
@@ -104,13 +104,15 @@ export function notesController({ call, jump, currentPage, store, status, editPr
   const helpBtn = $('notesHelpBtn');
   const headStrip = $('notesHeadStrip');
   let helpSheet = null;
-  if (traceBtn) traceBtn.before(zhNotes);
+  const composeBtn = characterButton(zhNotes);
+  if (traceBtn) traceBtn.before(zhNotes, composeBtn);
   else $('notesMarker').before(zhNotes);
 
   const syncHeadStrip = makeDragScrollStrip(headStrip);
   const zhMode = () => `notes-${key || 'none'}`;
   const syncNotesZh = () => {
     const mode = mdEl()?.__zhIme?.mode || noteMode(fieldMode(zhMode())) || 'off';
+    composeBtn.hidden = mode === 'off';
     if (traceBtn) traceBtn.hidden = mode === 'off';
     syncHeadStrip();
   };

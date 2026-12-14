@@ -25,3 +25,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+The Samsung Notes (`.sdocx`) reader is [sdocx](https://github.com/twangodev/sdocx), pinned at revision `1fae1de9a1920c0a2027bdddf46f470139fd6889` (a Cargo git dependency, `default-features = false`). It is licensed under the GNU General Public License v3.0 (GPL-3.0). See the upstream repository's `LICENSE` file for the full text.

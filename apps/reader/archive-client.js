@@ -1,7 +1,7 @@
 import { isTextName, isOfficeName, isImageName, isAudioName, isVideoName } from './text-types.js';
 
 export const PRELOADED_ARCHIVE = [{ id: '1GREIUvigo', title: '1 GREI ESEI UVIGO - Personal' }];
-const SUPPORTED = /\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|html?|pdf)$/i;
+const SUPPORTED = /\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|sdocx|html?|pdf)$/i;
 export const supportedArchiveFile = name => SUPPORTED.test(name || '') || isImageName(name) || isAudioName(name) || isVideoName(name) || isTextName(name || '') || isOfficeName(name);
 
 export function archiveId(input) {

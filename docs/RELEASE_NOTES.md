@@ -1,3 +1,9 @@
+## What's new in 2.1.78
+
+- Open Samsung Notes (.sdocx) files with strokes, highlighter marks and tables.
+- Press G and drag over Chinese text in a scanned PDF to see pinyin. Select characters to look up meanings, play stroke order or listen. Use Pages → Pick Chinese text & pinyin to scan the current page.
+- Draw a character or combine radicals to build words in text boxes and Markdown. Search for radicals in English or Spanish.
+
 ## What's new in 2.1.77
 
 - The reader retries interrupted startup downloads on iPad reload. Desktop opens faster and still keeps a blank tab ready.

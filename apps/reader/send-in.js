@@ -1,7 +1,7 @@
 import { decodeText, isImageName, isOfficeName, TEXT_EXTENSIONS } from './text-types.js';
 import { pictureFormat } from './media-import.js';
 
-const NOTEBOOK = /\.(noteful|nfedit|notecomp|notecomplete|notepart|goodnotes|ntb|rnote|pdf)$/i;
+const NOTEBOOK = /\.(noteful|nfedit|notecomp|notecomplete|notepart|goodnotes|ntb|rnote|sdocx|pdf)$/i;
 const TEXT = new RegExp(`\\.(${TEXT_EXTENSIONS.join('|')})$`, 'i');
 
 export function sentKind(file, head = new Uint8Array()) {

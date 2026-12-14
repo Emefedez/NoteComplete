@@ -3,7 +3,7 @@ import { renderMarkdown } from './rich-text.js';
 import { parse } from './parse-spinner.js';
 import { Engine } from './engine.js';
 import { highlight, langFromName, codeEditor } from './code-highlight.js';
-import { attachIme, zhButton } from './chinese/ime.js';
+import { characterButton, attachIme, zhButton } from './chinese/ime.js';
 import { fieldMode, setFieldMode } from './chinese/settings.js';
 import { rubyOn, setRuby, rubyElement } from './chinese/ruby.js';
 import { replaceDiagramUri, decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
@@ -178,6 +178,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   globalThis.addEventListener?.('zh-ruby-refresh', syncRubyBtn);
   const zhToggle = edit?.parentElement ? zhButton(() => mde?.editor ? editorHost?.querySelector('.TinyMDE') : editorHost?.querySelector('textarea.doc-editor-plain')) : null;
   if (zhToggle) {
+    if (zhOptionsEl) zhOptionsEl.prepend(characterButton(zhToggle));
     if (zhSlotEl) zhSlotEl.prepend(zhToggle);
     else if (zhOptionsEl && zhOptionsEl.parentElement === edit.parentElement) zhOptionsEl.before(zhToggle);
     else edit.before(zhToggle);

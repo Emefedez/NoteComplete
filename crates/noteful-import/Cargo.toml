@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license = "MIT"
-description = "Goodnotes and Notability notes made into Noteful notes NoteComplete edits"
+description = "Goodnotes, Notability, Rnote and Samsung Notes made into Noteful notes NoteComplete edits"
 
 [dependencies]
 noteful-core = { path = "../noteful-core" }
@@ -13,6 +13,7 @@ base64 = "0.22"
 flate2 = "1"
 pdf-writer = "0.15.0"
 oblyx = { git = "https://github.com/Coobyk/oblyx", rev = "bf005d5d6d16ccf116b6766a5ea31a387b6305cf", default-features = false }
+sdocx = { git = "https://github.com/twangodev/sdocx", rev = "1fae1de9a1920c0a2027bdddf46f470139fd6889", default-features = false }
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 lopdf = { version = "0.45", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

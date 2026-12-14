@@ -37,7 +37,7 @@ export function fileKind(name, bytes) {
   if (bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0x01 && bytes[3] === 0x00 && /\.ico$/i.test(name)) return "image";
   if (bytes.length >= 12 && new TextDecoder("latin1").decode(bytes.subarray(4, 12)).startsWith("ftypavi")) return "image";
   if (pictureFormat(bytes) === "heic") return "image";
-  if (/\.(goodnotes|ntb|rnote)$/i.test(name)) return "notebook";
+  if (/\.(goodnotes|ntb|rnote|sdocx)$/i.test(name)) return "notebook";
   if (/\.html?$/i.test(name)) return "html";
   if (/\.vpp$/i.test(name)) return "vpp";
   if (isOfficeName(name)) return "office";
@@ -62,7 +62,7 @@ export function fileKind(name, bytes) {
   if (!hasExtension(name) && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) return "notebook";
   if (onlyEuroOffice(name)) throw Error(needsOfficeMessage(name));
   throw Error(
-    "Choose a Noteful note, NoteComplete project, Goodnotes, Notability or Rnote notebook, PDF, HTML page, text or Markdown file, Office document (Word, OpenDocument, Excel, PowerPoint, RTF), EPUB, Jupyter notebook, image, audio or video file.",
+    "Choose a Noteful note, NoteComplete project, Goodnotes, Notability, Rnote or Samsung Notes notebook, PDF, HTML page, text or Markdown file, Office document (Word, OpenDocument, Excel, PowerPoint, RTF), EPUB, Jupyter notebook, image, audio or video file.",
   );
 }
 

@@ -17,7 +17,7 @@ async function importModule() {
 async function convertNotebook(name, bytes) {
   const m = await importModule();
   const format = m.notebook_format(bytes);
-  if (!format) throw Error("This is not a Goodnotes, Notability or Rnote notebook.");
+  if (!format) throw Error("This is not a Goodnotes, Notability, Rnote or Samsung Notes notebook.");
   const noteful = m.convert_notebook(name, bytes);
   return { noteful, format, warnings: JSON.parse(m.notebook_warnings()), canvas: m.notebook_is_canvas() };
 }
@@ -141,7 +141,7 @@ const standalone = {
   jpegPagesPdf: (args) => jpeg_pages_pdf(args.data, args.layout, args.title),
   attachPdfSource: (args) => attach_pdf_source(args.pdf, args.source, args.name),
   // Convert any supported notebook/note format (.nfedit, .noteful, .notecomplete, .goodnotes,
-  // .ntb, .rnote) to a .nfedit project archive so it can be merged into another notebook.
+  // .ntb, .rnote, .sdocx) to a .nfedit project archive so it can be merged into another notebook.
   async convertToProject(args) {
     const bytes = new Uint8Array(args.bytes);
     if (args.notecomplete && is_project_archive(bytes)) return bytes;

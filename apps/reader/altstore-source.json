@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.77",
-          "date": "2026-12-13",
-          "localizedDescription": "NoteComplete v2.1.77 retries interrupted reader startup on reload and improves page fitting and diagram editing.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.77/NoteComplete-iPad-v2.1.77.ipa",
+          "version": "2.1.78",
+          "date": "2026-12-14",
+          "localizedDescription": "NoteComplete v2.1.78 adds Samsung Notes import, Chinese OCR with pinyin, and character lookup by handwriting or radicals.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.78/NoteComplete-iPad-v2.1.78.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

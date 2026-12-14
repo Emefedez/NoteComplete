@@ -298,6 +298,7 @@ def main(force=False):
         ROOT / 'apps/reader/vendor/fonts/noto-sans-sc/LICENSE',
         ROOT / 'apps/reader/vendor/chinese/strokes/index.json',
         ROOT / 'apps/reader/vendor/chinese/strokes/00.json',
+        ROOT / 'apps/reader/vendor/chinese/strokes/handwriting.json',
         ROOT / 'apps/reader/vendor/chinese/ime-core.bin',
         ROOT / 'apps/reader/vendor/chinese/chars.bin',
         ROOT / 'apps/reader/vendor/chinese/opencc.bin',

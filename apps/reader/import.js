@@ -1,6 +1,6 @@
 import {fileKind} from './media-import.js';
 import {hasExtension} from './text-types.js';
-const OWN={note:/\.noteful$/i,project:/\.nfedit$/i,notecomplete:/\.(notecomp|notecomplete|notepart)$/i,notebook:/\.(goodnotes|ntb|rnote)$/i,'study-pack':/\.ncstudy$/i,json:/\.json$/i};
+const OWN={note:/\.noteful$/i,project:/\.nfedit$/i,notecomplete:/\.(notecomp|notecomplete|notepart)$/i,notebook:/\.(goodnotes|ntb|rnote|sdocx)$/i,'study-pack':/\.ncstudy$/i,json:/\.json$/i};
 const SUFFIX={note:'.noteful',project:'.nfedit',notecomplete:'.notecomp',notebook:'.goodnotes','study-pack':'.ncstudy',json:'.json',pdf:'.pdf',image:'.png',html:'.html',text:'.txt'};
 export function importName(name,kind){
  const given=(typeof name==='string'&&name.trim())||'Imported file';

@@ -49,6 +49,9 @@ fn notebooks_are_told_apart() {
         format_of(&fixture("notability-pdf.ntb")),
         Some("notability")
     );
+    assert_eq!(format_of(&fixture("sdocx-stroke.sdocx")), Some("sdocx"));
+    assert_eq!(format_of(&fixture("sdocx-table.sdocx")), Some("sdocx"));
+    assert_eq!(format_of(&fixture("sdocx-marker.sdocx")), Some("sdocx"));
     assert_eq!(format_of(&fixture("README.md")), None);
     assert_eq!(format_of(b"PK\x03\x04 not a zip"), None);
     assert!(import("x.goodnotes", b"PK\x03\x04 not a zip").is_err());
@@ -121,6 +124,9 @@ fn imported_notes_edit_save_and_reopen_like_any_note() {
         "goodnotes-pdf.goodnotes",
         "notability-basic.ntb",
         "notability-pdf.ntb",
+        "sdocx-stroke.sdocx",
+        "sdocx-table.sdocx",
+        "sdocx-marker.sdocx",
     ] {
         let bytes = fixture(name);
         let mut editor = import(name, &bytes).unwrap().editor;
@@ -336,4 +342,41 @@ fn ink_added_over_an_imported_picture_is_on_top() {
     assert_eq!(drawn(&editor, 0), "pss");
     let note = editor.export_noteful().unwrap();
     assert_eq!(drawn(&Editor::open(&note).unwrap(), 0), "pss");
+}
+
+#[test]
+fn samsung_notes_strokes_markers_and_tables_import_to_nfedit() {
+    let stroke_bytes = fixture("sdocx-stroke.sdocx");
+    let stroke_note = import("Sketch.sdocx", &stroke_bytes).unwrap();
+    assert!(stroke_note.warnings.is_empty(), "{:?}", stroke_note.warnings);
+    let sp = pages(&stroke_note.editor);
+    assert!(!sp.is_empty());
+    assert!(sp[0].0 >= 1, "expected at least one stroke: {sp:?}");
+    let origin = stroke_note.editor.origin().unwrap();
+    assert_eq!(
+        (origin.format.as_str(), origin.name.as_str()),
+        ("sdocx", "Sketch.sdocx")
+    );
+    assert_eq!(origin.bytes, stroke_bytes);
+
+    let marker_note = import("Highlight.sdocx", &fixture("sdocx-marker.sdocx")).unwrap();
+    let mp = pages(&marker_note.editor);
+    assert!(!mp.is_empty());
+    assert!(mp[0].0 >= 1, "expected marker stroke: {mp:?}");
+    let marker_svg = marker_note.editor.view(0).unwrap()["svg"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        marker_svg.contains("mix-blend-mode:multiply"),
+        "marker strokes should import as highlighters"
+    );
+
+    let table_note = import("Table.sdocx", &fixture("sdocx-table.sdocx")).unwrap();
+    let tp = pages(&table_note.editor);
+    assert!(!tp.is_empty());
+    assert!(
+        tp[0].0 >= 1 && tp[0].1 >= 1,
+        "expected table borders and cell text: {tp:?}"
+    );
 }

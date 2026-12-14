@@ -142,6 +142,8 @@
           <button id="penTestOpen" data-icon="draw" data-palette="Test pen and stylus…" hidden>Test pen and stylus…</button>
           <button id="hoverToolsOpen" data-icon="select" data-palette="Pen hover cursor: which tools show it…" title="Choose which tools show a pen hover cursor on the page (Pan, Select, Pen, Eraser, …)" hidden>Hover cursor tools…</button>
           <button id="viewRubyToggle" data-icon="text" role="menuitemcheckbox" aria-checked="false" data-palette="Pinyin over Chinese characters (拼)" title="Show or hide Pinyin over Chinese characters across notes and Markdown" hidden>Pinyin over characters (拼)</button>
+          <button id="zhCompose" data-icon="hanBrush" data-palette="Compose Chinese characters from radicals">Compose from radicals…</button>
+          <button id="zhDraw" data-icon="hanBrush" data-palette="Draw a Chinese character">Draw a Chinese character…</button>
           <button id="zhSettingsOpen" data-icon="text" data-palette="Chinese input settings" title="Typing Chinese with pinyin: modes, keys, punctuation, and the HSK dictionaries to download or delete" hidden>Chinese input…</button>
           <button id="viewMathMode" data-icon="math" role="menuitemcheckbox" aria-checked="false" data-palette="Math Mode (Ctrl+Shift+M)" title="Show the Math Mode formula bar (CAS, plotting, math text boxes and R statistics figures)" hidden>Math Mode<kbd>Ctrl Shift M</kbd></button>
           <button id="mathSettingsOpen" data-icon="math" data-palette="Math Mode & R Bridge settings" title="Configure Math Mode angle unit, precision, auto-evaluation, and R Commander Studio connection" hidden>Math Mode &amp; R Bridge…</button>
@@ -168,6 +170,7 @@
         <summary role="menuitem">Pages</summary>
         <div class="menu-content" role="menu">
           <button id="gotoPage" data-icon="hash" disabled>Go to page…<kbd>Shift G</kbd></button>
+          <button id="zhPage" data-icon="hanBrush" disabled>Pick Chinese text &amp; pinyin (OCR)…</button>
           <button id="ocrOpen" data-icon="grab" disabled>Recognize text (OCR)…<kbd>Shift O</kbd></button>
           <hr />
           <button id="movePageUp" data-icon="arrowUp" disabled>Move page up</button>
@@ -393,7 +396,7 @@
       <input
         id="file"
         type="file"
-        accept=".noteful,.nfedit,.goodnotes,.ntb,.notepart,.notecomplete,.notecomp,.tar,.zip,.tgz,.gz,.7z,.rar,application/zip,application/gzip,application/x-tar,.html,.htm,.txt,.md,.markdown,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.r,.rdata,.rda,.rds,.csv,.tsv,.docx,.docm,.dotx,.doc,.rtf,.odt,.fodt,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.pptx,.pptm,.ppt,.odp,.epub,.vpp,.ipynb,.log,.json,.yaml,.yml,.xml,.sh,.py,.c,.h,.cpp,.java,.js,.ts,.sql,.tex,.puml,.plantuml,.pu,.iuml,.wsd,text/*,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.jfif,.apng,.ico,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.weba,.mp4,.m4v,.webm,.mkv,.mov,.avi,.ogv,audio/*,video/*,application/pdf,text/html,text/plain,text/markdown,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif"
+        accept=".noteful,.nfedit,.goodnotes,.ntb,.rnote,.sdocx,.notepart,.notecomplete,.notecomp,.tar,.zip,.tgz,.gz,.7z,.rar,application/zip,application/gzip,application/x-tar,.html,.htm,.txt,.md,.markdown,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.r,.rdata,.rda,.rds,.csv,.tsv,.docx,.docm,.dotx,.doc,.rtf,.odt,.fodt,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.pptx,.pptm,.ppt,.odp,.epub,.vpp,.ipynb,.log,.json,.yaml,.yml,.xml,.sh,.py,.c,.h,.cpp,.java,.js,.ts,.sql,.tex,.puml,.plantuml,.pu,.iuml,.wsd,text/*,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.jfif,.apng,.ico,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.weba,.mp4,.m4v,.webm,.mkv,.mov,.avi,.ogv,audio/*,video/*,application/pdf,text/html,text/plain,text/markdown,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif"
         hidden
       /><input
         id="imageFile"
@@ -401,7 +404,7 @@
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,image/svg+xml,.heic,.heif,.svg"
         multiple
         hidden
-      /><input id="pdfPagesFile" type="file" accept=".pdf,.md,.markdown,.nfedit,.noteful,.goodnotes,.ntb,.notepart,.notecomplete,.notecomp,.docx,.docm,.dotx,.odt,.fodt,.pptx,.pptm,.ppt,.odp,.txt,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,application/pdf,text/markdown,text/plain,text/html,image/*" hidden
+      /><input id="pdfPagesFile" type="file" accept=".pdf,.md,.markdown,.nfedit,.noteful,.goodnotes,.ntb,.rnote,.sdocx,.notepart,.notecomplete,.notecomp,.docx,.docm,.dotx,.odt,.fodt,.pptx,.pptm,.ppt,.odp,.txt,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,application/pdf,text/markdown,text/plain,text/html,image/*" hidden
       /><input id="pdfBgFile" type="file" accept=".pdf,application/pdf" hidden
       /><input id="deckFile" type="file" accept=".json,application/json" hidden />
     </div>
@@ -801,7 +804,7 @@
       <footer class="home-foot">
         <span>Downloaded notes are kept in <strong id="libraryFolder">…</strong></span>
         <button id="libraryChoose" type="button" data-icon="folder" hidden>Change folder…</button>
-        <span class="supported-formats">Noteful · NoteComplete (.nfedit, .notecomp) · Goodnotes · Notability · PDF · Word · HTML · Text · Markdown · images · Your documents stay on this device.</span>
+        <span class="supported-formats">Noteful · NoteComplete (.nfedit, .notecomp) · Goodnotes · Notability · Rnote · Samsung Notes (.sdocx) · PDF · Word · HTML · Text · Markdown · images · Your documents stay on this device.</span>
         <span id="homeVersion" class="home-version">v1.1.37</span>
       </footer>
     </section>
@@ -1208,7 +1211,7 @@
         </div>
       </div>
       <div class="workspace">
-        <div id="grabMenu" class="grab-menu grab-icons" role="toolbar" aria-label="Grabbed region" hidden><button id="grabSelect" type="button" class="icon-button" data-icon="select" title="Select what is inside" aria-label="Select what is inside"></button><button id="grabCopyImage" type="button" class="icon-button" data-icon="image" title="Copy region as PNG" aria-label="Copy region as PNG"></button><button id="grabCopy" type="button" class="icon-button" data-icon="copy" title="Copy text" aria-label="Copy text"></button><button id="grabZh" type="button" class="icon-button zh-grab" hidden title="Chinese here: translate, look up, stroke order, listen" aria-label="Chinese in this region">中</button><button id="grabAsk" type="button" class="icon-button primary" data-icon="spark" title="Ask AI" aria-label="Ask AI"></button><button id="grabAttach" type="button" class="icon-button" data-icon="attach" title="Add to chat" aria-label="Add to chat"></button><button id="grabFront" type="button" class="icon-button" data-icon="bringFront" title="Bring what is inside to the front" aria-label="Bring what is inside to the front"></button><button id="grabBack" type="button" class="icon-button" data-icon="sendBack" title="Send what is inside to the back" aria-label="Send what is inside to the back"></button><button id="grabErase" type="button" class="icon-button" data-icon="erase" title="Erase the ink in this region" aria-label="Erase the ink in this region"></button><button id="grabKeep" type="button" class="icon-button" data-icon="star" title="Keep for exercises: shown beside the canvas while filling in a figure" aria-label="Keep for exercises"></button><button id="grabCancel" type="button" class="icon-button" data-icon="close" title="Cancel" aria-label="Cancel"></button></div>
+        <div id="grabMenu" class="grab-menu grab-icons" role="toolbar" aria-label="Grabbed region" hidden><button id="grabSelect" type="button" class="icon-button" data-icon="select" title="Select what is inside" aria-label="Select what is inside"></button><button id="grabCopyImage" type="button" class="icon-button" data-icon="image" title="Copy region as PNG" aria-label="Copy region as PNG"></button><button id="grabCopy" type="button" class="icon-button" data-icon="copy" title="Copy text" aria-label="Copy text"></button><button id="grabZh" type="button" data-icon="hanBrush" class="icon-button zh-grab" title="Recognize Chinese, pinyin and stroke order" aria-label="Chinese OCR and pinyin"></button><button id="grabAsk" type="button" class="icon-button primary" data-icon="spark" title="Ask AI" aria-label="Ask AI"></button><button id="grabAttach" type="button" class="icon-button" data-icon="attach" title="Add to chat" aria-label="Add to chat"></button><button id="grabFront" type="button" class="icon-button" data-icon="bringFront" title="Bring what is inside to the front" aria-label="Bring what is inside to the front"></button><button id="grabBack" type="button" class="icon-button" data-icon="sendBack" title="Send what is inside to the back" aria-label="Send what is inside to the back"></button><button id="grabErase" type="button" class="icon-button" data-icon="erase" title="Erase the ink in this region" aria-label="Erase the ink in this region"></button><button id="grabKeep" type="button" class="icon-button" data-icon="star" title="Keep for exercises: shown beside the canvas while filling in a figure" aria-label="Keep for exercises"></button><button id="grabCancel" type="button" class="icon-button" data-icon="close" title="Cancel" aria-label="Cancel"></button></div>
         <section id="audioBar" class="audio-panel side-panel" hidden aria-label="Audio and transcript">
           <div class="audio-head"><span class="audio-icon" data-icon="headphones"></span><h2 id="recordingTitle"></h2><a id="audioDownload" class="icon-button" title="Download this recording" aria-label="Download this recording" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg></a><button id="audioClose" type="button" class="icon-button" aria-label="Close" title="Close (A)">×</button></div>
           <div class="audio-pick">
