@@ -348,7 +348,11 @@ fn ink_added_over_an_imported_picture_is_on_top() {
 fn samsung_notes_strokes_markers_and_tables_import_to_nfedit() {
     let stroke_bytes = fixture("sdocx-stroke.sdocx");
     let stroke_note = import("Sketch.sdocx", &stroke_bytes).unwrap();
-    assert!(stroke_note.warnings.is_empty(), "{:?}", stroke_note.warnings);
+    assert!(
+        stroke_note.warnings.is_empty(),
+        "{:?}",
+        stroke_note.warnings
+    );
     let sp = pages(&stroke_note.editor);
     assert!(!sp.is_empty());
     assert!(sp[0].0 >= 1, "expected at least one stroke: {sp:?}");

@@ -1,6 +1,5 @@
 use oblyx::doc::{
-    Background, Document, ImageEl, Item, Page, PathEl, PdfBgEl, ShapeEl, ShapeKind, Stroke,
-    TextBox,
+    Background, Document, ImageEl, Item, Page, PathEl, PdfBgEl, ShapeEl, ShapeKind, Stroke, TextBox,
 };
 use sdocx::{
     ArchiveResourceResolver, BoundingBox, Color, Document as SdocxDocument, NativeLine,
@@ -163,7 +162,11 @@ impl<'a> ConvertCtx<'a> {
         Some(key)
     }
 
-    fn attach_media_image(&mut self, media_index: Option<usize>, media_id: Option<u32>) -> Option<String> {
+    fn attach_media_image(
+        &mut self,
+        media_index: Option<usize>,
+        media_id: Option<u32>,
+    ) -> Option<String> {
         if let Some(id) = media_id {
             if let Some(key) = self.img_keys.get(&id) {
                 return Some(key.clone());
@@ -495,7 +498,9 @@ impl<'a> ConvertCtx<'a> {
             };
             match content {
                 RichTextObjectContent::Image(im) => self.push_placed_image(im, items, warn),
-                RichTextObjectContent::Table(table) => self.push_table(table, rtb.bbox, items, warn),
+                RichTextObjectContent::Table(table) => {
+                    self.push_table(table, rtb.bbox, items, warn)
+                }
                 RichTextObjectContent::CodeBlock(code) => {
                     let fallback_bbox = if is_valid_bbox(&code.bbox) {
                         code.bbox
@@ -526,13 +531,16 @@ impl<'a> ConvertCtx<'a> {
             return;
         }
 
-        let font_size_px = f64::from(rtb.font_size.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(14.0))
-            * self.density;
+        let font_size_px = f64::from(
+            rtb.font_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(14.0),
+        ) * self.density;
         let size = self.pt(font_size_px).clamp(6.0, 200.0);
 
-        let (ml, mt) = rtb
-            .margins
-            .map_or((0.0, 0.0), |m| (f64::from(m[0]).max(0.0), f64::from(m[1]).max(0.0)));
+        let (ml, mt) = rtb.margins.map_or((0.0, 0.0), |m| {
+            (f64::from(m[0]).max(0.0), f64::from(m[1]).max(0.0))
+        });
         let x = if rtb.bbox.x_min.is_finite() {
             self.pt(rtb.bbox.x_min + ml)
         } else {
@@ -681,9 +689,7 @@ pub fn pages(
             {
                 if let Some(key) = ctx.attach_pdf(rec.media_id as u32) {
                     let (x, y, w, h) = match pdf_rect(rec.rectangle) {
-                        Some([rx, ry, rw, rh]) => {
-                            (ctx.pt(rx), ctx.pt(ry), ctx.pt(rw), ctx.pt(rh))
-                        }
+                        Some([rx, ry, rw, rh]) => (ctx.pt(rx), ctx.pt(ry), ctx.pt(rw), ctx.pt(rh)),
                         None => (0.0, 0.0, page_w, page_h),
                     };
                     items.push(Item::PdfBackground(PdfBgEl {
