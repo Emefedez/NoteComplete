@@ -174,5 +174,12 @@ export function htmlViewer({ root, frame, title, reload, clear, status, darkScri
     get editing() { return editing; },
     get text() { return source; },
     get name() { return currentTitle || title?.textContent || ''; },
+    setName(nextName, nextKey = null) {
+      if (nextName) {
+        currentTitle = nextName;
+        if (title) title.textContent = nextName;
+      }
+      if (nextKey) key = nextKey;
+    },
   };
 }

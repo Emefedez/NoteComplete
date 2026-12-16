@@ -1055,6 +1055,10 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     get hasDocument() { return Boolean(name); },
     get editing() { return editing; },
     get name() { return name; },
+    setName(nextName, nextKey = null) {
+      if (nextName) name = nextName;
+      if (nextKey) key = nextKey;
+    },
     get key() { return key; },
     get text() { return text; },
   };

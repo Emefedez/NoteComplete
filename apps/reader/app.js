@@ -5670,6 +5670,9 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
     }
     if (delivery.kind === "handle" && delivery.handle) {
       saveFileHandle = delivery.handle;
+      if (delivery.name && (!delivery.overwritten || activeFileName !== delivery.name)) {
+        bindSavedIdentity(delivery.name);
+      }
     }
     console.info(`[NC] save ${as}${inPlace ? " in place" : ""}: ${delivery.kind || "?"} ${delivery.path || delivery.name || ""}${delivery.cancelled ? " (cancelled)" : ""} ${doc?.pages || 0} pages`);
     if (delivery.kind === "local" && delivery.path) {
@@ -5682,6 +5685,7 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
         activeCoverKeyOverride = savedEntry.key;
         rememberDocument(savedEntry.key);
         await setDocMember(localMember(delivery.path, delivery.name));
+        bindSavedIdentity(delivery.name);
       } else if (savedEntry && home?.visible) {
         home.renderRecent?.();
       }
@@ -5694,6 +5698,7 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
         activeCoverKeyOverride = entry.key;
         rememberDocument(entry.key);
         await setDocMember({ key: entry.key, name: entry.name, source: "imported" });
+        bindSavedIdentity(entry.name);
       }
       if (home?.visible) home.renderRecent?.();
     }
@@ -7648,26 +7653,95 @@ async function saveConvertedCopy() {
     status(message);
   } catch (error) { status(error.message, true); }
 }
+function bindSavedIdentity(savedName, { view = null, key = null } = {}) {
+  const cleanName = String(savedName || "").trim();
+  if (!cleanName) return "";
+  const title = cleanName.replace(/\.[^.]+$/, "") || cleanName;
+  activeFileName = cleanName;
+  if (view) {
+    view.setName?.(title, key || cleanName);
+  } else if (doc) {
+    doc.title = title;
+  }
+  $("title").textContent = title;
+  document.title = `${title} — NoteComplete`;
+  tabBar.update({ title, dirty: false });
+  sendInbox?.publish();
+  return title;
+}
 async function saveText() {
   const view = textView.hasDocument ? textView : htmlView.hasDocument ? htmlView : null;
   if (view === textView && converted) return saveConvertedCopy();
-  if (!view || !changed) return;
-  const html = view === htmlView, ext = html ? ".html" : view.markdown ? ".md" : ".txt";
-  const name = docMember?.name || (/\.(md|markdown|txt|html?)$/i.test(view.name) ? view.name : `${view.name}${ext}`);
+  if (!view || (!changed && (docMember || saveFileHandle))) return;
+  const html = view === htmlView;
+  const existingName = docMember?.name || activeFileName || view.name || "";
+  const existingExt = existingName.match(/(\.[a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || "";
+  const ext = html ? ".html" : existingExt || (view.markdown ? ".md" : ".txt");
+  const name = docMember?.name || (existingExt ? existingName : `${view.name || "Untitled"}${ext}`);
+  const mime = html ? "text/html" : view.markdown || ext === ".md" || ext === ".markdown" ? "text/markdown" : "text/plain";
   const content = view.text;
   try {
-    if (docMember?.source === "local" && window.notecompleteFiles?.writeOpened) {
-      await window.notecompleteFiles.writeOpened(docMember.path, new TextEncoder().encode(content));
-      status(`Saved ${name}.`);
+    const delivery = await saveDocumentInPlace({
+      bytes: new TextEncoder().encode(content),
+      suggestedName: name,
+      targetExt: ext,
+      mime,
+      docMember,
+      noteEntryKey,
+      saveFileHandle,
+      bridge: window.notecompleteFiles,
+      library,
+      showSaveFilePicker: window.showSaveFilePicker?.bind(window),
+      download,
+    });
+    if (delivery.cancelled) {
+      status("Save cancelled.");
+      return;
+    }
+    const savedName = delivery.name || name;
+    if (delivery.kind === "handle" && delivery.handle) {
+      saveFileHandle = delivery.handle;
+      bindSavedIdentity(savedName, { view });
+      if (!html) await linkMarkdownAudio(savedName, content);
+      status(`Saved ${savedName}.`);
+    } else if (delivery.kind === "local" && delivery.path) {
+      const boundChanged = !delivery.overwritten || notePath !== delivery.path || docMember?.path !== delivery.path;
+      notePath = delivery.path;
+      const savedEntry = await library.rememberLocal(delivery.path, savedName, delivery.size).catch(() => null);
+      if (boundChanged && savedEntry) {
+        noteEntryKey = savedEntry.key;
+        rememberDocument(savedEntry.key);
+        await setDocMember(localMember(delivery.path, savedName));
+      } else if (!docMember) {
+        await setDocMember(localMember(delivery.path, savedName));
+      }
+      bindSavedIdentity(savedName, { view, key: delivery.path });
+      if (!html) await linkMarkdownAudio(savedName, content, delivery.path);
+      if (home?.visible) home.renderRecent?.();
+      status(`Saved ${savedName}.`);
+    } else if (delivery.kind === "imported" && delivery.entry) {
+      const entry = delivery.entry;
+      const boundChanged = noteEntryKey !== entry.key || docMember?.name !== entry.name;
+      notePath = await library.pathOf(entry).catch(() => "");
+      if (boundChanged) {
+        noteEntryKey = entry.key;
+        rememberDocument(entry.key);
+        await setDocMember({ key: entry.key, name: entry.name, source: "imported" });
+      }
+      bindSavedIdentity(entry.name, { view, key: entry.key });
+      if (!html) await linkMarkdownAudio(entry.name, content);
+      if (home?.visible) home.renderRecent?.();
+      status(delivery.created
+        ? `Saved ${entry.name} in NoteComplete: it is in Recent.`
+        : `Saved ${entry.name}.`);
     } else {
-      if (!html) await linkMarkdownAudio(name, content);
-      await download(content, name, html ? "text/html" : "text/plain");
-      status(`This file isn't on this device, so ${name} was downloaded with the changes.`);
+      if (!html) await linkMarkdownAudio(savedName, content);
+      status(`This file isn't on this device, so ${savedName} was downloaded with the changes.`);
     }
     dirty = changed = false;
     $(html ? "htmlSave" : "textSave").hidden = true;
     tabBar.update({ title: view.name, dirty: false }); sendInbox?.publish();
-    const before = sideFp, after = await noteFingerprint(new File([content], name)).catch(() => "");
+    const before = sideFp, after = await noteFingerprint(new File([content], savedName)).catch(() => "");
     if (before && after && after !== before) {
       await notes?.flush();
       await carryStudy(library.store, before, after, ["decks", "quizzes", "notes", "recordings", "scratch"]);

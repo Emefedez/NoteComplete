@@ -119,6 +119,43 @@ test('web and phone: a new note is kept in the library, listed in Recent, and sa
   assert.deepEqual([...new Uint8Array(await (await library.open(recent[0])).arrayBuffer())], [1, 2, 3]);
 });
 
+test('untitled markdown saves with Markdown filter and subsequent saves overwrite in place', async () => {
+  const writes = [];
+  let seenFilters = null;
+  const bridge = {
+    saveFile: async (suggestedName, bytes, filters) => {
+      seenFilters = filters;
+      return { path: '/notes/MyDraft.md', name: 'MyDraft.md', size: bytes.byteLength };
+    },
+    writeOpened: async (file, bytes) => {
+      writes.push({ file, text: new TextDecoder().decode(bytes) });
+    },
+  };
+  const first = await saveDocumentInPlace({
+    bytes: '# Hello',
+    suggestedName: 'Untitled.md',
+    targetExt: '.md',
+    mime: 'text/markdown',
+    bridge,
+  });
+  assert.equal(first.kind, 'local');
+  assert.equal(first.overwritten, false);
+  assert.equal(first.name, 'MyDraft.md');
+  assert.deepEqual(seenFilters, [{ name: 'Markdown', extensions: ['md', 'markdown'] }]);
+
+  const second = await saveDocumentInPlace({
+    bytes: '# Hello updated',
+    suggestedName: 'MyDraft.md',
+    targetExt: '.md',
+    mime: 'text/markdown',
+    docMember: { source: 'local', path: first.path, name: first.name },
+    bridge,
+  });
+  assert.equal(second.kind, 'local');
+  assert.equal(second.overwritten, true);
+  assert.deepEqual(writes, [{ file: '/notes/MyDraft.md', text: '# Hello updated' }]);
+});
+
 test('an imported .noteful saved as a project moves its Recent entry to the .nfedit copy', async () => {
   const library = new Library({ store: memoryStore(), storage: null });
   const imported = await library.rememberImported(new File([new Uint8Array([7, 7])], 'Tema 3.noteful'), { origin: 'WhatsApp' });

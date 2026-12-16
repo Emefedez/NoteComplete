@@ -1,3 +1,7 @@
+## What's new in 2.1.91
+
+- Saving an untitled Markdown, text, HTML, diagram, or note file now binds the open document to the saved file immediately—updating the title bar, tab name, Recent entry, and allowing subsequent Ctrl+S saves to overwrite in place.
+
 ## What's new in 2.1.90
 
 - Fixed the toolbar Text hover flyout so Font/Size submenus stay open while hovering and formatting toggles update default text style even when no text box is open.

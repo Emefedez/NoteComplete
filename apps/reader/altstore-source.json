@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.90",
+          "version": "2.1.91",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.90 fixes the toolbar Text hover flyout, collapses Chinese right-click actions into a submenu, and fixes missing radical glyphs with pinyin & meaning hover previews.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.90/NoteComplete-iPad-v2.1.90.ipa",
+          "localizedDescription": "NoteComplete v2.1.91 binds newly saved untitled Markdown, text, HTML, diagram, and note files to the saved file so the title, tab, and subsequent Ctrl+S saves update in place.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.91/NoteComplete-iPad-v2.1.91.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

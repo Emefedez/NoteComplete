@@ -14,9 +14,14 @@ async function toUint8Array(data) {
 }
 
 function saveFiltersFor(targetExt) {
-  return targetExt === '.noteful'
-    ? [{ name: 'Noteful note', extensions: ['noteful'] }]
-    : [{ name: 'NoteComplete project', extensions: ['nfedit'] }];
+  const ext = String(targetExt || '').toLowerCase();
+  if (ext === '.noteful') return [{ name: 'Noteful note', extensions: ['noteful'] }];
+  if (ext === '.nfedit') return [{ name: 'NoteComplete project', extensions: ['nfedit'] }];
+  if (ext === '.md' || ext === '.markdown') return [{ name: 'Markdown', extensions: ['md', 'markdown'] }];
+  if (ext === '.html' || ext === '.htm') return [{ name: 'HTML', extensions: ['html', 'htm'] }];
+  if (ext === '.txt') return [{ name: 'Text file', extensions: ['txt'] }];
+  const bare = ext.replace(/^\./, '');
+  return bare ? [{ name: `${bare.toUpperCase()} file`, extensions: [bare] }] : [];
 }
 
 async function ensureReadWritePermission(handle) {
@@ -135,10 +140,11 @@ export async function saveDocumentInPlace({
 
   if (typeof showSaveFilePicker === 'function') {
     try {
+      const filters = saveFiltersFor(targetExt);
       const handle = await showSaveFilePicker({
         suggestedName,
         types: [{
-          description: targetExt === '.noteful' ? 'Noteful note' : 'NoteComplete project',
+          description: filters[0]?.name || 'File',
           accept: { [mime]: [targetExt] },
         }],
       });
