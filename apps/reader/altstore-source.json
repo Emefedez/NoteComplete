@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.86",
+          "version": "2.1.87",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.86 opens recent notebooks at the saved page and shows page controls without hovering.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.86/NoteComplete-iPad-v2.1.86.ipa",
+          "localizedDescription": "NoteComplete v2.1.87 adds optional WebP mode for PDF pages and enables fast 2D ink when you select Sharp.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.87/NoteComplete-iPad-v2.1.87.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

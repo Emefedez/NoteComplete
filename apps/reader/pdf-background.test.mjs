@@ -516,3 +516,23 @@ test("desktop transfers large workbook pages directly while retaining tablet and
   assert.equal(rasterKind("url", workbook, true), "url");
   assert.equal(rasterKind("canvas", { width: 9000, height: 500 }, true), "url");
 });
+
+test("WebP compression is opt-in and falls back to PNG if unavailable", async () => {
+  const { pngOf } = await import("./pdf-background.js?webp-preference");
+  const encoded = [];
+  const canvas = { async convertToBlob({ type }) {
+    encoded.push(type);
+    return new Blob(["page"], { type });
+  } };
+  assert.equal((await pngOf(canvas)).type, "image/png");
+  assert.deepEqual(encoded, ["image/png"]);
+  assert.equal((await pngOf(canvas, true)).type, "image/webp");
+  const fallback = { async convertToBlob({ type }) {
+    if (type === "image/webp") throw Error("unsupported");
+    return new Blob(["page"], { type });
+  } };
+  assert.equal((await pngOf(fallback, true)).type, "image/png");
+  const pages = new PdfBackgrounds(() => {});
+  const key = webpPdf => pages.rasterKey({}, [100, 150], 100, { webpPdf }, "url");
+  assert.notEqual(key(false), key(true));
+});

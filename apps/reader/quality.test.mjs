@@ -67,3 +67,9 @@ test('re-rendering PDF pages on zoom is off unless turned on', () => {
   assert.equal(rasterOnZoomFrom('1'), true);
   assert.equal(rasterOnZoomFrom(true), true);
 });
+
+test('Sharp enables fast 2D ink while Ultra keeps vector ink', async () => {
+  const { presetFastLiveInk } = await import('./quality.js');
+  assert.equal(presetFastLiveInk('sharp'), true);
+  assert.equal(presetFastLiveInk('ultra'), false);
+});

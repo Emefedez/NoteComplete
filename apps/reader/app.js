@@ -2171,7 +2171,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     const displayWidth = rasterWidthFor(parseFloat(p.el.style.width) || p.size[0], $("viewport").clientWidth);
     const place = bg && backgroundPlacement(bg, p.size);
     const quality = displayQuality;
-    const kind = p.pdfPreferImage || inkItems > INK_HEAVY ? "url" : "canvas";
+    const kind = quality.webpPdf || p.pdfPreferImage || inkItems > INK_HEAVY ? "url" : "canvas";
     const pdfBgKey = bg && JSON.stringify([bg, p.size]);
     const pdfKey = bg && paperOwner.rasterKey(bg, p.size, displayWidth * place.share, quality, kind);
     let previous = render.querySelector(rasterSelector);
@@ -10220,7 +10220,7 @@ $("uiReset").onclick = () => applyUiSize(0);
           return webUiZoom;
         },
       },
-      quality: { get: () => quality.get(), set: (value, detail, raster, fastInk, multiCore) => quality.set(value, detail, raster, fastInk, multiCore) },
+      quality,
       batterySaver: { available: () => idleRendering?.supported, get: () => idleRendering?.enabled, set: (on) => idleRendering?.set(on) },
       markdownRate: { get: () => textView.previewRate, set: (rate) => textView.setPreviewRate(rate), choices: MARKDOWN_PREVIEW_RATES },
       markdownTurbo: { get: () => textView.turbo, set: (on) => textView.setTurbo(on) },

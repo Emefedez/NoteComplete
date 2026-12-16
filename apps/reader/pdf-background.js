@@ -398,9 +398,9 @@ function encoderWorker() {
   }
   return encoder;
 }
-async function onMainThread(canvas) {
+async function onMainThread(canvas, useWebp) {
   if (typeof canvas.convertToBlob === "function") {
-    try {
+    if (useWebp) try {
       const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.92 });
       if (blob && blob.type === "image/webp") return blob;
     } catch {}
@@ -411,13 +411,13 @@ async function onMainThread(canvas) {
       (blob) => (blob
         ? resolve(blob)
         : canvas.toBlob((png) => (png ? resolve(png) : reject(Error("Could not draw the PDF page."))), "image/png")),
-      "image/webp",
+      useWebp ? "image/webp" : "image/png",
       0.92,
     ));
 }
-export async function pngOf(canvas) {
+export async function pngOf(canvas, useWebp = false) {
   const worker = encoderWorker();
-  if (!worker) return onMainThread(canvas);
+  if (!worker) return onMainThread(canvas, useWebp);
   clearEncoderIdleTimer();
   let bitmap, id;
   try {
@@ -426,13 +426,13 @@ export async function pngOf(canvas) {
     id = ++encodes;
     return await new Promise((resolve, reject) => {
       waiting.set(id, { resolve, reject });
-      worker.postMessage({ id, bitmap }, [bitmap]);
+      worker.postMessage({ id, bitmap, useWebp }, [bitmap]);
     });
   } catch {
     waiting.delete(id);
     bitmap?.close?.();
     if (waiting.size === 0) scheduleEncoderIdleTerminate();
-    return onMainThread(canvas);
+    return onMainThread(canvas, useWebp);
   }
 }
 
@@ -840,7 +840,7 @@ export class PdfBackgrounds {
     }
   }
   rasterKey(background, size, displayWidth = size[0], settings, kind = "canvas") {
-    const rasterSettings = settings ? { scale: settings.scale, megapixels: settings.megapixels } : settings;
+    const rasterSettings = settings ? { scale: settings.scale, megapixels: settings.megapixels, webpPdf: settings.webpPdf } : settings;
     return JSON.stringify([background, size, Math.ceil(displayWidth), rasterSettings, globalThis.devicePixelRatio || 1, kind]);
   }
   peekRaster(background, size, displayWidth = size?.[0], settings, kind = "canvas", pageIndex) {
@@ -908,7 +908,7 @@ export class PdfBackgrounds {
         let shown;
         try {
           await renderPdfPage(page, canvas, viewport, isWanted);
-          shown = rasterKind(kind, target) === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
+          shown = rasterKind(kind, target) === "url" ? URL.createObjectURL(await pngOf(canvas, settings?.webpPdf)) : await settled(canvas);
         } finally {
           releaseScratchCanvas(canvas, shown);
           page.cleanup?.();
@@ -1000,7 +1000,7 @@ export class PdfBackgrounds {
       const viewport = page.getViewport({ scale: target.scale, offsetX: -target.left, offsetY: -target.top });
       canvas = acquireScratchCanvas(target.width, target.height);
       await renderPdfPage(page, canvas, viewport, wanted);
-      shown = kind === "url" ? URL.createObjectURL(await pngOf(canvas)) : await settled(canvas);
+      shown = kind === "url" ? URL.createObjectURL(await pngOf(canvas, settings?.webpPdf)) : await settled(canvas);
       if (this.closed) throw Error("Document closed");
       return { raster: shown, box: target.box };
     } catch (error) {

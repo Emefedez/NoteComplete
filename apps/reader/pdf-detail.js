@@ -79,12 +79,12 @@ export function pdfDetail({ $, INK_HEAVY, ns, placeRaster, app }) {
     const pdf = { left: r.left + place.x * kx, top: r.top + place.y * ky, width: place.width * kx, height: place.height * ky };
     const seen = detailBox(pdf, view, 0);
     if (seen[2] <= seen[0] || seen[3] <= seen[1]) return dropDetail(p);
-    const key = JSON.stringify([background, width, app.displayQuality?.scale, app.displayQuality?.megapixels, globalThis.devicePixelRatio || 1]);
+    const key = JSON.stringify([background, width, app.displayQuality?.scale, app.displayQuality?.megapixels, app.displayQuality?.webpPdf, globalThis.devicePixelRatio || 1]);
     const detail = pageDetail(p)?.detail;
     const have = detail?.key === key ? detail.box : null;
     const needsHorizontalDetail = have && (have[0] > seen[0] + 1e-3 || have[2] < seen[2] - 1e-3);
     if (have && !needsHorizontalDetail && have[1] <= seen[1] + 1e-3 && have[3] >= seen[3] - 1e-3) return;
-    const kind = render.dataset.paper && !(p.inkItems > INK_HEAVY) ? "canvas" : "url";
+    const kind = !app.displayQuality?.webpPdf && render.dataset.paper && !(p.inkItems > INK_HEAVY) ? "canvas" : "url";
     // Sharpen the visible region on zoom. Expand only if a later sideways pan needs more detail.
     const full = needsHorizontalDetail && rasterTarget(place, pdf.width, undefined, app.displayQuality);
     const box = full && !full.capped && Math.max(full.width, full.height) <= DETAIL_MAX_SIDE && full.width * full.height <= 6_000_000

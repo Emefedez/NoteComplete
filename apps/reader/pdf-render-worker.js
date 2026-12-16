@@ -174,8 +174,8 @@ async function openDocument(id, data) {
   return promise;
 }
 
-async function encodeBlob(canvas) {
-  try {
+async function encodeBlob(canvas, useWebp) {
+  if (useWebp) try {
     const webp = await canvas.convertToBlob({ type: "image/webp", quality: 0.92 });
     if (webp && webp.type === "image/webp") return webp;
   } catch {}
@@ -208,7 +208,7 @@ async function handleRender(msg) {
     }).promise;
 
     if ((box ? kind : rasterKind(kind, target)) === "url") {
-      const blob = await encodeBlob(canvas);
+      const blob = await encodeBlob(canvas, settings?.webpPdf);
       scheduleScratchShrink();
       self.postMessage({
         reqId,

@@ -1,3 +1,8 @@
+## What's new in 2.1.87
+
+- Optional WebP mode in the setup wizard and Display quality may improve stability under memory pressure. It is off by default because pages can open more slowly.
+- Selecting Sharp now enables fast 2D ink. Ultra keeps vector ink.
+
 ## What's new in 2.1.86
 
 - Recents opens the saved page directly and preserves your place when the window changes size.

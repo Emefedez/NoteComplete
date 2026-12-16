@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { presets, presetOf, presetZoomDetail, presetRasterOnZoom, presetFastLiveInk } from './quality.js';
+import { webpControl, presets, presetOf, presetZoomDetail, presetRasterOnZoom, presetFastLiveInk } from './quality.js';
 import { LOCAL_ID, LOCAL_LABEL } from './local-ai.js';
 import { moduleButton, registerBuiltInModules, showsSettings } from './setup-modules.js';
 import { describe as describeAgentTool, AI_FORMAT_OPTIONS, readAiFormat, syncAiFormat, writeAiFormat } from './agents.js';
@@ -221,7 +221,7 @@ export function buildSteps(env) {
         body.append(choiceGrid([
           { value: 'performance', title: 'Battery / Lite', sub: '1× PDFs, lowest RAM & battery, fast 2D live ink, no zoom detail pass', badge: suggested === 'performance' ? 'Suggested' : '' },
           { value: 'balanced', title: 'Balanced', sub: '2× PDFs, idle zoom sharpening, fast 2D live ink', badge: suggested === 'balanced' ? 'Suggested' : '' },
-          { value: 'sharp', title: 'Sharp', sub: '3× high-DPI PDFs, vector SVG live ink, keeps 1 nearby page ready' },
+          { value: 'sharp', title: 'Sharp', sub: '3× high-DPI PDFs, fast 2D live ink, keeps 1 nearby page ready' },
           { value: 'ultra', title: 'Ultra', sub: '4× PDFs, vector live ink, re-renders on zoom, highest RAM & battery' },
         ], current, (v) => {
           const detailOn = presetZoomDetail(v);
@@ -237,7 +237,8 @@ export function buildSteps(env) {
           if (rasterInput) rasterInput.checked = rasterOn;
         }, 2));
         if (!current) body.append(make('p', { className: 'wizard-hint', textContent: 'Now: your own settings from Display quality…. Picking a preset replaces them.' }));
-        body.append(multiCoreToggle, fastInkToggle, detailToggle, rasterToggle);
+        body.append(multiCoreToggle, fastInkToggle, detailToggle, rasterToggle,
+          webpControl(s.quality.get().webpPdf, s.quality.setWebp));
         if (s.batterySaver?.available()) {
           body.append(toggle(s.batterySaver, 'Battery saver when idle',
             'Reduces display updates on still screens while keeping editing, movement and playback responsive.'));
