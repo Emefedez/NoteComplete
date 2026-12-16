@@ -357,6 +357,28 @@ def check_webllm():
 LAZY = ('vendor/libheif/', 'vendor/transformers/', 'vendor/tesseract/', 'vendor/mammoth/', 'vendor/sheetjs/', 'vendor/katex/', 'vendor/mathlive/', 'vendor/darkreader/', 'vendor/tailwind/', 'vendor/pdfjs/cmaps/', 'vendor/pdfjs/standard_fonts/', 'vendor/pdfjs/wasm/', 'vendor/chinese/', 'vendor/fonts/noto-sans-sc')
 
 
+SKIP_READER_DIRS = {'node_modules', 'pkg', 'vendor', 'prefabs', 'test', 'tests'}
+
+
+def verify_manifest_imports(reader, files):
+    """Fail the build if any shipped reader JS module has a relative import missing from precache.json."""
+    imp = re.compile(r"""(?:import|export)\b[^;'"\n]*?\bfrom\s*['"](\.[^'"]+)['"]|import\s*\(\s*['"](\.[^'"]+)['"]\s*\)""")
+    missing = []
+    for rel in sorted(files):
+        if not rel.endswith('.js') or rel.startswith(('vendor/', 'pkg/')):
+            continue
+        text = (reader / rel).read_text(encoding='utf-8', errors='ignore')
+        for g1, g2 in imp.findall(text):
+            spec = (g1 or g2).split('?')[0]
+            if not (spec.endswith('.js') or spec.endswith('.mjs')):
+                continue
+            target = os.path.normpath(os.path.join(os.path.dirname(rel), spec)).replace(os.sep, '/')
+            if target not in files:
+                missing.append(f'{rel} -> {target}')
+    if missing:
+        raise SystemExit('precache.json is missing imported reader modules:\n  ' + '\n  '.join(missing))
+
+
 def write_manifest():
     """precache.json: every file the app ships, with a hash of its contents (the service worker
     downloads a file again only when its hash changes; the desktop and Android apps ship
@@ -364,13 +386,16 @@ def write_manifest():
     reader = ROOT / 'apps/reader'
     names = sorted(p.name for p in reader.iterdir() if p.is_file() and p.suffix in ('.html', '.js', '.css', '.svg', '.png', '.webmanifest'))
     names += sorted(p.relative_to(reader).as_posix() for folder in ('pkg', 'vendor') for p in (reader / folder).rglob('*') if p.is_file() and p.suffix not in ('.map', '.ts'))
-    names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'chinese').glob('*.js'))
-    names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'math').glob('*.js'))
-    for sub in ('links', 'study', 'sync'):
-        if (reader / sub).is_dir():
-            names += sorted(p.relative_to(reader).as_posix() for p in (reader / sub).glob('*.js'))
+    # Auto-discover all reader JS/CSS subfolders (chinese/, math/, links/, study/, sync/, and any future ones)
+    for sub in sorted(p for p in reader.iterdir() if p.is_dir() and not p.name.startswith('.') and p.name not in SKIP_READER_DIRS):
+        names += sorted(
+            p.relative_to(reader).as_posix()
+            for p in sub.rglob('*')
+            if p.is_file() and p.suffix in ('.js', '.css') and '/test/' not in p.as_posix() and not p.name.endswith(('.test.js', '.test.mjs'))
+        )
     names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'prefabs').rglob('*') if p.is_file() and '/test/' not in p.as_posix() and not p.name.endswith('.test.mjs'))
     files = {name: hashlib.sha256((reader / name).read_bytes()).hexdigest()[:16] for name in names}
+    verify_manifest_imports(reader, files)
     shell = [name for name in names if not name.startswith(LAZY) and 'LICENSE' not in name and name != 'sw.js']
     packs = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/prefab_packs.mjs'), str(reader)], text=True))
     lazy = set(packs['lazy'])
