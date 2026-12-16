@@ -14,14 +14,14 @@ Touch/stylus feel and rendering performance are two sides of the same coin. Audi
 
 ## 2. Workstreams & Concrete Design
 
-### 2.1 Held-Finger Modifier ("Shift Key for Tablets")
+### 2.1 Held-Finger Modifier ("Shift Key for Tablets" — Opt-In & Stylus-Gated)
 - **Target files:** `apps/reader/held-modifier.js` (new), `apps/reader/touch.js`, `apps/reader/app.js`
+- **Conflict-Free Design:** Strictly **opt-in** and activates **only while a stylus is actively in contact or hovering** (`penInContact() || penHovering()`). A solo finger hold without the stylus *always* preserves NoteComplete's existing right-click / context-menu hold, and a second finger *always* hands off cleanly to 2-finger pinch/pan or 2-finger Quick Menu hold.
 - **Behavior:** Holding one stationary finger (below `PALM_RADIUS`, drift < 12 px) while drawing with the stylus activates a per-tool modifier:
   - **Pen / Highlighter:** Straight line with 15° angle snapping.
   - **Eraser:** Temporarily flips partial vs. whole-stroke eraser.
   - **Lasso:** Toggles add-to / remove-from selection.
   - **Shapes:** Constrains aspect ratio (square / circle / 45°).
-- A second finger immediately cancels held-modifier and hands off to 2-finger pinch/pan.
 
 ### 2.2 Hover-Flick Radial Quick Menu & Barrel-Button Hardening
 - **Target files:** `apps/reader/quick-menu.js`, `apps/reader/quick-menu.css`, `apps/reader/pen-button.js`
