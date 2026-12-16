@@ -300,75 +300,6 @@ pub fn decode_strokes(data: &[u8]) -> Result<Vec<Stroke>> {
     Ok(out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pixel_erased_outline_is_decoded_before_the_next_stroke() {
-        let mut stroke = vec![0xf1, 1];
-        stroke.extend(1u64.to_be_bytes());
-        stroke.extend(OUTLINE_FLAG.to_be_bytes());
-        stroke.extend([0; 28]);
-        stroke.extend(1f64.to_be_bytes());
-        stroke.extend(0u32.to_be_bytes());
-        stroke.extend(1u32.to_be_bytes());
-        stroke.extend(5f32.to_be_bytes());
-        stroke.extend(5f32.to_be_bytes());
-
-        let mut outline = Vec::new();
-        outline.extend(2u64.to_be_bytes());
-        for (min, max) in [(0f64, 10f64), (4., 6.)] {
-            outline.extend(5u64.to_be_bytes());
-            for (kind, [x, y]) in [
-                (0u16, [min, min]),
-                (1, [max, min]),
-                (1, [max, max]),
-                (1, [min, max]),
-            ] {
-                outline.extend(kind.to_be_bytes());
-                outline.extend(x.to_be_bytes());
-                outline.extend(y.to_be_bytes());
-            }
-            outline.extend(4u16.to_be_bytes());
-        }
-        let mut blob = stroke.clone();
-        blob.extend(&outline);
-        stroke[10..12].copy_from_slice(&0u16.to_be_bytes());
-        blob.extend(stroke);
-
-        let strokes = decode_strokes(&blob).unwrap();
-        assert_eq!(strokes.len(), 2);
-        assert_eq!(strokes[1].offset, strokes[0].size);
-        let mut encoded = Vec::new();
-        strokes[0].encode_outline(&mut encoded);
-        assert_eq!(encoded, outline);
-        let svg = crate::scene::stroke_svg(&strokes[0]).unwrap();
-        assert!(svg.contains("fill-rule=\"evenodd\""));
-        assert!(svg.contains("ZM4.00000 4.00000"));
-        assert!(decode_strokes(&blob[..strokes[0].size - 1]).is_err());
-    }
-
-    #[test]
-    fn rdp_simplification_reduces_collinear_points_while_preserving_sharp_corners() {
-        // L-shape with 20 collinear points per leg and a sharp 90-degree corner at (100, 0)
-        let mut pts = Vec::new();
-        for i in 0..=20 {
-            pts.push([i as f64 * 5.0, 0.0]);
-        }
-        for i in 1..=20 {
-            pts.push([100.0, i as f64 * 5.0]);
-        }
-        let radii = vec![1.5; pts.len()];
-        let (s_pts, s_radii) = super::simplify_stroke_points(&pts, &radii, 0.35);
-        assert_eq!(s_pts.len(), s_radii.len());
-        assert_eq!(s_pts.len(), 3);
-        assert_eq!(s_pts[0], [0.0, 0.0]);
-        assert_eq!(s_pts[1], [100.0, 0.0]);
-        assert_eq!(s_pts[2], [100.0, 100.0]);
-    }
-}
-
 /// Corner-preserving, pressure-aware Ramer–Douglas–Peucker stroke simplification
 /// (inspired by MobiXournal's `StrokeSimplifier`). Anchors sharp turns >= 35°
 /// and preserves endpoints and pressure variations.
@@ -464,4 +395,73 @@ pub fn simplify_stroke_points(
         out_radii.extend_from_slice(radii);
     }
     (out_pts, out_radii)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixel_erased_outline_is_decoded_before_the_next_stroke() {
+        let mut stroke = vec![0xf1, 1];
+        stroke.extend(1u64.to_be_bytes());
+        stroke.extend(OUTLINE_FLAG.to_be_bytes());
+        stroke.extend([0; 28]);
+        stroke.extend(1f64.to_be_bytes());
+        stroke.extend(0u32.to_be_bytes());
+        stroke.extend(1u32.to_be_bytes());
+        stroke.extend(5f32.to_be_bytes());
+        stroke.extend(5f32.to_be_bytes());
+
+        let mut outline = Vec::new();
+        outline.extend(2u64.to_be_bytes());
+        for (min, max) in [(0f64, 10f64), (4., 6.)] {
+            outline.extend(5u64.to_be_bytes());
+            for (kind, [x, y]) in [
+                (0u16, [min, min]),
+                (1, [max, min]),
+                (1, [max, max]),
+                (1, [min, max]),
+            ] {
+                outline.extend(kind.to_be_bytes());
+                outline.extend(x.to_be_bytes());
+                outline.extend(y.to_be_bytes());
+            }
+            outline.extend(4u16.to_be_bytes());
+        }
+        let mut blob = stroke.clone();
+        blob.extend(&outline);
+        stroke[10..12].copy_from_slice(&0u16.to_be_bytes());
+        blob.extend(stroke);
+
+        let strokes = decode_strokes(&blob).unwrap();
+        assert_eq!(strokes.len(), 2);
+        assert_eq!(strokes[1].offset, strokes[0].size);
+        let mut encoded = Vec::new();
+        strokes[0].encode_outline(&mut encoded);
+        assert_eq!(encoded, outline);
+        let svg = crate::scene::stroke_svg(&strokes[0]).unwrap();
+        assert!(svg.contains("fill-rule=\"evenodd\""));
+        assert!(svg.contains("ZM4.00000 4.00000"));
+        assert!(decode_strokes(&blob[..strokes[0].size - 1]).is_err());
+    }
+
+    #[test]
+    fn rdp_simplification_reduces_collinear_points_while_preserving_sharp_corners() {
+        // L-shape with 20 collinear points per leg and a sharp 90-degree corner at (100, 0)
+        let mut pts = Vec::new();
+        for i in 0..=20 {
+            pts.push([i as f64 * 5.0, 0.0]);
+        }
+        for i in 1..=20 {
+            pts.push([100.0, i as f64 * 5.0]);
+        }
+        let radii = vec![1.5; pts.len()];
+        let (s_pts, s_radii) = super::simplify_stroke_points(&pts, &radii, 0.35);
+        assert_eq!(s_pts.len(), s_radii.len());
+        assert_eq!(s_pts.len(), 3);
+        assert_eq!(s_pts[0], [0.0, 0.0]);
+        assert_eq!(s_pts[1], [100.0, 0.0]);
+        assert_eq!(s_pts[2], [100.0, 100.0]);
+    }
 }

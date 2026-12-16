@@ -1,0 +1,28 @@
+{
+  "id": "live-math",
+  "api": 1,
+  "version": "1.0.0",
+  "order": 62,
+  "pack": "maths",
+  "label": "Live Math sheet",
+  "kind": "custom",
+  "output": "picture",
+  "types": ["live-math"],
+  "names": { "live-math": "Live Math sheet" },
+  "groups": { "maths": "Maths" },
+  "prefabs": [
+    {
+      "id": "live-math",
+      "group": "maths",
+      "label": "Live Math sheet",
+      "hint": "Spreadsheet-style equations with live page variables and instant results",
+      "icon": "math",
+      "spec": {
+        "type": "live-math",
+        "title": "Calculations",
+        "angleUnit": "rad",
+        "lines": ["S = 1600", "t = 40", "v = S / t ="]
+      }
+    }
+  ]
+}

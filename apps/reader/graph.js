@@ -1,4 +1,11 @@
 import { compileFunction } from './math-eval.js';
+import {
+  extractPlotParams,
+  compileParameterizedPlot,
+  findPlotRoots,
+  findPlotExtrema,
+  adaptiveSimpsonIntegral,
+} from './math/plot-analysis.js';
 
 const GRID = [0.8, 0.84, 0.9, 1], AXIS = [0.2, 0.22, 0.27, 1], LABEL = [0.35, 0.37, 0.42, 1];
 const LABEL_SIZE = 11;
@@ -27,18 +34,43 @@ const textBox = (text, x, y, layer, { size = LABEL_SIZE, rgba = LABEL, math = fa
   return { base64: '', mime: '', bounds: [x, y, w, h], layer, text: { text, font_size: size, rgba, bold: false, italic: false, font: 'Helvetica', ...(math ? { math: true } : {}) } };
 };
 
-export const GRAPH_DEFAULTS = Object.freeze({ v: 1, functions: [], x: [-5, 5], y: null, grid: true, numbers: true });
+export const GRAPH_DEFAULTS = Object.freeze({
+  v: 1,
+  functions: [],
+  x: [-5, 5],
+  y: null,
+  grid: true,
+  numbers: true,
+  params: {},
+  showRoots: false,
+  showExtrema: false,
+  integral: null,
+});
 const MORE = [[0.82, 0.29, 0.36, 1], [0.16, 0.62, 0.39, 1], [0.56, 0.31, 0.78, 1], [0.94, 0.55, 0, 1]];
 export function graphSpec(value = {}) {
   const spec = { ...GRAPH_DEFAULTS, ...value };
   const range = (r, fallback) => (Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[1] > r[0] ? [r[0], r[1]] : fallback);
+  const functions = (spec.functions || []).map((f) => String(f).trim()).filter(Boolean).slice(0, 6);
+  const rawParams = spec.params && typeof spec.params === 'object' ? spec.params : {};
+  const params = {};
+  for (const name of extractPlotParams(functions)) {
+    const val = Number(rawParams[name]);
+    params[name] = Number.isFinite(val) ? val : 1;
+  }
+  const integral = spec.integral && Number.isFinite(Number(spec.integral.a)) && Number.isFinite(Number(spec.integral.b))
+    ? { fn: Math.max(0, Math.min(functions.length - 1, Number(spec.integral.fn) || 0)), a: Number(spec.integral.a), b: Number(spec.integral.b) }
+    : null;
   return {
     v: 1,
-    functions: (spec.functions || []).map((f) => String(f).trim()).filter(Boolean).slice(0, 6),
+    functions,
     x: range(spec.x, [-5, 5]),
     y: spec.y == null ? null : range(spec.y, null),
     grid: spec.grid !== false,
     numbers: spec.numbers !== false,
+    ...(Object.keys(params).length ? { params } : {}),
+    ...(spec.showRoots ? { showRoots: true } : {}),
+    ...(spec.showExtrema ? { showExtrema: true } : {}),
+    ...(integral ? { integral } : {}),
   };
 }
 
@@ -46,8 +78,18 @@ export function graphItems(box, spec = {}, { rgba = [0.14, 0.42, 0.81, 1], width
   spec = graphSpec(spec);
   const [bx, by, bw, bh] = box;
   const [x0, x1] = spec.x;
+  const params = spec.params || {};
+  const hasParams = Object.keys(params).length > 0;
   const fns = spec.functions.map((tex) => {
-    try { return compileFunction(tex); } catch (error) { throw new Error(`${tex}: ${error.message}`); }
+    try {
+      if (hasParams) {
+        const compiled = compileParameterizedPlot(tex);
+        return (x) => compiled(x, params);
+      }
+      return compileFunction(tex);
+    } catch (error) {
+      throw new Error(`${tex}: ${error.message}`);
+    }
   });
   const samples = fns.map((fn) => Array.from({ length: 481 }, (_, i) => { const x = x0 + (x1 - x0) * i / 480; return [x, fn(x)]; }));
   samples.forEach((s, i) => { if (!s.some((p) => Number.isFinite(p[1]))) throw new Error(`${spec.functions[i]}: no values between ${format(x0)} and ${format(x1)}.`); });
@@ -92,8 +134,34 @@ export function graphItems(box, spec = {}, { rgba = [0.14, 0.42, 0.81, 1], width
     }
     flush();
   });
+  // Optional shaded definite integral & numerical area readout
+  let integralArea = null;
+  if (spec.integral && fns[spec.integral.fn]) {
+    const fn = fns[spec.integral.fn];
+    const { area, polygon } = adaptiveSimpsonIntegral(fn, spec.integral.a, spec.integral.b, { shadeSamples: 48 });
+    if (Number.isFinite(area) && polygon.length >= 3) {
+      integralArea = area;
+      const shadeRgba = [rgba[0], rgba[1], rgba[2], 0.22];
+      const clamped = polygon.map(([x, y]) => [px(x), py(Math.max(y0, Math.min(y1, y)))]);
+      lines.push({ points: clamped, width: 1, rgba: shadeRgba, fill: shadeRgba, tool: 0, layer });
+      images.push(textBox(`∫ = ${format(area)}`, px((spec.integral.a + spec.integral.b) / 2) - 24, by + 6, layer, { size: 11, rgba }));
+    }
+  }
+  // Optional root & extrema annotations
+  if (spec.showRoots && fns[0]) {
+    for (const r of findPlotRoots(fns[0], x0, x1).slice(0, 8)) {
+      images.push(textBox(`• ${format(r)}`, px(r) - 4, ax - 14, layer, { size: 10, rgba }));
+    }
+  }
+  if (spec.showExtrema && fns[0]) {
+    for (const ex of findPlotExtrema(fns[0], x0, x1).slice(0, 8)) {
+      if (ex.y >= y0 && ex.y <= y1) {
+        images.push(textBox(`${ex.kind === 'max' ? '▲' : '▼'} (${format(ex.x)}, ${format(ex.y)})`, px(ex.x) - 18, py(ex.y) - 16, layer, { size: 10, rgba }));
+      }
+    }
+  }
   for (const item of [...lines, ...images]) item.part = { id, kind: 'graph', ...(item === frame ? { spec: JSON.stringify(spec) } : {}) };
-  return { lines, images, range: { x: [x0, x1], y: [y0, y1] }, spec };
+  return { lines, images, range: { x: [x0, x1], y: [y0, y1] }, spec, ...(integralArea != null ? { integralArea } : {}) };
 }
 function edgePoint(a, b, y0, y1, px, py) {
   const edge = (b[1] > y1 || a[1] > y1) ? y1 : y0, t = (edge - a[1]) / (b[1] - a[1]);
