@@ -1,6 +1,9 @@
 import { loadKatex } from './rich-text.js';
+import { createRenderCache, renderCacheKey } from './render-cache.js';
+import { evaluateLiveMathSheet } from './math/live-math.js';
 
 const XHTML = 'http://www.w3.org/1999/xhtml', SVG = 'http://www.w3.org/2000/svg';
+const katexCache = createRenderCache({ maxEntries: 1500, maxBytes: 6 * 1024 * 1024 });
 
 export function mathSegments(text) {
   const source = String(text ?? '');
@@ -18,9 +21,13 @@ export function mathSegments(text) {
 
 export function mathHtml(katex, text) {
   const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  return mathSegments(text).map((p) => p.tex != null
-    ? katex.renderToString(p.tex, { displayMode: p.display, throwOnError: false, output: 'html' })
-    : escape(p.text)).join('');
+  return mathSegments(text).map((p) => {
+    if (p.tex == null) return escape(p.text);
+    const key = renderCacheKey('katex', p.display ? 'd' : 'i', p.tex);
+    return katexCache.getOrRender(key, () =>
+      katex.renderToString(p.tex, { displayMode: p.display, throwOnError: false, output: 'html' })
+    );
+  }).join('');
 }
 
 function boxStyle(el, { size = 16, rgba = [0, 0, 0, 1], align = 0 } = {}) {
@@ -48,7 +55,18 @@ export async function typesetMath(render, texts) {
   if (!boxes.length || !render) return;
   let katex;
   try { katex = await loadKatex(); } catch { return; }
-  for (const t of boxes) {
+  const ordered = boxes
+    .map((t) => ({
+      t,
+      raw: (t.runs || []).map((r) => r.text).join('').replaceAll('​', ''),
+      y: t.frame?.[1] ?? t.bounds?.[1] ?? 0,
+      x: t.frame?.[0] ?? t.bounds?.[0] ?? 0,
+    }))
+    .sort((a, b) => (Math.abs(a.y - b.y) > 12 ? a.y - b.y : a.x - b.x));
+  const live = evaluateLiveMathSheet(ordered.map((o) => ({ id: String(o.t.id), text: o.raw })));
+  const liveById = new Map(live.results.map((r) => [r.id, r]));
+
+  for (const { t, raw } of ordered) {
     const item = render.querySelector(`[data-item="${CSS.escape(t.id)}"]`), group = item?.querySelector('g[data-box]');
     if (!group || group.querySelector(':scope > foreignObject')) continue;
     const [w, h] = group.dataset.box.split(' ').map(Number), run = t.runs?.[0];
@@ -57,7 +75,16 @@ export async function typesetMath(render, texts) {
     const box = document.createElementNS(XHTML, 'div');
     box.className = 'math-box';
     boxStyle(box, { size: run?.font_size, rgba: run?.rgba, align: run?.alignment });
-    box.innerHTML = mathHtml(katex, (t.runs || []).map((r) => r.text).join('').replaceAll('​', ''));
+    box.innerHTML = mathHtml(katex, raw);
+    const res = liveById.get(String(t.id));
+    if (res && res.display != null && (res.kind === 'eval' || res.kind === 'assign-eval')) {
+      const badge = document.createElementNS(XHTML, 'span');
+      badge.className = 'math-live-result';
+      badge.dataset.state = res.state;
+      badge.textContent = ` ${res.display}`;
+      badge.style.cssText = 'opacity:0.72;font-weight:600;margin-left:4px;color:var(--accent,#2563eb);';
+      box.append(badge);
+    }
     fo.append(box);
     group.append(fo);
     for (const el of group.querySelectorAll(':scope > text')) el.setAttribute('visibility', 'hidden');
