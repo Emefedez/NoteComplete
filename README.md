@@ -127,7 +127,7 @@ All AI features run through **your own AI subscription** on desktop (Claude Code
 
 ## The `.nfedit` format
 
-NoteComplete saves natively as **`.nfedit`** — a non-destructive archive ([spec](spec/nfedit-v1.md)) bundling your original source file (`.noteful`, `.pdf`, `.goodnotes`, `.ntb`, `.rnote`, `.sdocx`, or images) alongside strokes, undo history, side Markdown notes, OCR text, audio/transcripts, study decks, Chinese overrides, and editable prefabs. Lighter siblings: **`.notecomp`** and **`.notepart`**.
+NoteComplete saves natively as **`.nfedit`** — a non-destructive archive ([spec](spec/nfedit-v1.md)) bundling your original source file (`.noteful`, `.pdf`, `.goodnotes`, `.ntb`, `.rnote`, `.sdocx`, `.xopp`, `.mobix`/`.pmobix`, `.inkj`, or images) alongside strokes, undo history, side Markdown notes (with `[[wikilinks]]`), OCR text, audio/transcripts, FSRS-6 study decks, Chinese overrides, and editable prefabs (including `live-math` and parameterized `graph` specs). Lighter siblings: **`.notecomp`** and **`.notepart`**.
 
 ---
 

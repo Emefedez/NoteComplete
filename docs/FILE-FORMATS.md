@@ -39,6 +39,7 @@ These are read, never written back over.
 
 | File | Opens as |
 | --- | --- |
+| `.goodnotes`, `.ntb`, `.rnote`, `.sdocx`, `.xopp`, `.mobix`, `.pmobix`, `.inkj` | An editable NoteComplete note (saved as `.nfedit` with the original file kept untouched as `origin`) |
 | PDF, PNG, JPEG, WebP, GIF, BMP, AVIF, ICO | A new note with the file as its pages, to write on |
 | `.html`, `.htm` | The page itself, in its own view |
 | `.md`, `.txt` and other text (source code, `.json`, `.log`, `.rst`, `.adoc`, `.org`, `.rmd`, `.qmd`…) | A text document: Markdown formatted, other text as written; **Edit** saves it back |
@@ -60,4 +61,4 @@ The converted files behave like an opened `.md` file (Find, study tools, MD on o
 
 `![alt](Tema_files/image1.png)` in a `.md` file shows the picture. In the desktop app it is read from beside the file (the document's folder and subfolders, or any subfolder of an opened folder; PNG, JPEG, GIF, WebP, BMP and SVG up to 25 MB; a link that leaves that folder, or follows a symbolic link out of it, is refused). `https://` and `data:image/` pictures show anywhere; a picture that cannot be found shows its description in a dashed box. In the browser, pictures beside a file cannot be read, so open a converted `.docx`/`.odt` (their pictures come with them) or use the desktop app.
 
-**Update (1.2.28):** `.nfedit` version 13 is a tar archive like `.notecomp` (`manifest.json` first, then `note.noteful`, the recordings and, for an imported notebook, the original Goodnotes or Notability file as `origin`). It stores the note as bytes instead of Base64 (a quarter smaller), and older JSON projects keep opening. See [the version 13 archive](../spec/nfedit-v1.md#version-13-archive).
+**Update (1.2.28):** `.nfedit` version 13 is a tar archive like `.notecomp` (`manifest.json` first, then `note.noteful`, the recordings and, for an imported notebook such as `.goodnotes`, `.ntb`, `.rnote`, `.sdocx`, `.xopp`, `.mobix`/`.pmobix`, or `.inkj`, the original file as `origin`). It stores the note as bytes instead of Base64 (a quarter smaller), and older JSON projects keep opening. See [the version 13 archive](../spec/nfedit-v1.md#version-13-archive).

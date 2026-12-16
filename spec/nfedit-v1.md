@@ -123,7 +123,7 @@ A project may have `"canvas": true`. Such a note has exactly one page, which gro
 
 ## Study sets (project version 10)
 
-A project may include `"study": { "decks": […], "quizzes": […], "scratch": […] }`, keeping this note's flashcard decks, generated quizzes, and scratchpad notes/conversations alongside the source archive, edit history, Markdown notes, and recognized handwriting text (`STUDY_LIMIT` 8 MiB; omitted when empty so earlier versions remain valid). Opening an `.nfedit` merges incoming `decks`, `quizzes`, and `scratch` by `id` into local library storage. Added audio recordings stay on-device and travel in `.notecomp` rather than `.nfedit`.
+A project may include `"study": { "decks": […], "quizzes": […], "scratch": […] }`, keeping this note's flashcard decks, generated quizzes, and scratchpad notes/conversations alongside the source archive, edit history, Markdown notes, and recognized handwriting text (`STUDY_LIMIT` 8 MiB; omitted when empty so earlier versions remain valid). Opening an `.nfedit` merges incoming `decks`, `quizzes`, and `scratch` by `id` into local library storage. Cards inside `decks` may carry an optional additive `"fsrs"` object (`due`, `stability`, `difficulty`, `reps`, `lapses`, `lastReview`, `state`) for FSRS-6 spaced repetition scheduling; cards without it remain valid and upgrade lazily on first review. Added audio recordings stay on-device and travel in `.notecomp` rather than `.nfedit`.
 
 ## Added audio recordings (project version 11)
 
@@ -150,20 +150,21 @@ Readers check members by name, not order, after the first. A project's JSON form
 
 ### Imported notebooks (`origin`)
 
-Goodnotes (`.goodnotes`) and Notability (`.ntb`) notebooks open as Noteful notes (crate `noteful-import`, reading them with oblyx). The notebook is rebuilt as an ordinary Noteful note, which is the project's `note.noteful`, so every feature and every edit works on it as on any note:
+External notebooks open as Noteful notes via crate `noteful-import`: **Goodnotes** (`.goodnotes`), **Notability** (`.ntb`), **Rnote** (`.rnote`), **Samsung Notes** (`.sdocx`), **Xournal++** (`.xopp` — gzipped XML, ZIP-packaged `.xopp`, or raw XML, including `<!-- mobix:meta {...} -->` detection), **MobiXournal** (`.mobix` / `.pmobix` — safety-capped ZIP with `manifest.json` and `pages/page-N.json`), and **InkStead** (`.inkj` — strokes, shapes, text, graphs, and object links). The notebook is rebuilt as an ordinary Noteful note, which is the project's `note.noteful`, so every feature and every edit works on it as on any note:
 
-- ink as strokes; typed text as native text boxes; PNG and JPEG pictures as images; unrotated rectangles, ellipses and triangles as shapes (fills kept); other shapes and arrows as their outlines;
+- ink as strokes (with pressure-width modulation where provided); typed text as native text boxes; PNG and JPEG pictures as images; unrotated rectangles, ellipses and triangles as shapes (fills kept); other shapes and arrows as their outlines;
 - the notebook's own PDF pages as vector page backgrounds, at the place the notebook shows them;
 - paper templates, sticky notes, filled drawings and shape fills, which Noteful cannot hold as items, drawn into a vector PDF behind the page (`notebook-paper`) when the page has no PDF of its own; on a PDF page sticky notes become filled rectangles and other fills are left out;
 - anything else (connectors not attached to a path, pictures in other formats) left out, each kind counted in the warnings the importer returns.
 
-Notability coordinates are PDF points and are scaled by 11/6 to page units; Goodnotes pages are already in page units. Notability's pagination is inferred (oblyx slices by height). The notebook itself is kept unchanged as `"origin": {"format": "goodnotes"|"notability", "name": "<file name>"}` in the manifest and the `origin` member (`origin.base64` in the JSON form), so nothing of it is lost even where the conversion is incomplete. Saving never writes the notebook format; it is a `.nfedit` (or a Noteful note on export).
+Notability coordinates are PDF points and are scaled by 11/6 to page units; Goodnotes pages are already in page units. Notability's pagination is inferred (oblyx slices by height). The notebook itself is kept unchanged as `"origin": {"format": "goodnotes"|"notability"|"rnote"|"sdocx"|"xopp"|"mobix"|"inkstead", "name": "<file name>"}` in the manifest and the `origin` member (`origin.base64` in the JSON form), so nothing of it is lost even where the conversion is incomplete. Saving never writes the external notebook format; it saves as `.nfedit` (or a Noteful note on export).
 
 ## Compound objects and their notes
 
 A line or picture added through `Add` may carry `part: {"id", "kind", "spec"?}` (omitted when unset): `id` is 1–64 characters of `A–Z a–z 0–9 - _ :`, the same on every item of one object; `kind` is `graph`, `table` or `prefab`; `spec` (at most 256 KiB) is JSON written by the reader, on one item of the object (its frame). Readers that ignore parts see ordinary items, and Noteful export writes the items as they look.
 
-A `prefab` spec is an exam figure (`"type"`: `histogram`, `bar`, `states`, `timeline`, `plot`, …) or a diagram (`"type":"uml"`). Either may have `"notes"`: Markdown written in the figure's editor (headings, lists, tables, `$…$` maths), kept with the figure and never drawn; omitted when empty. The notes travel wherever the spec does (the project, a copy of the figure, its JSON, a diagram exported as NoteComplete JSON) and are not part of the note's own `markdown` notes.
+- A `graph` spec stores `functions`, `x`/`y` ranges, `grid`/`numbers`, and optional additive fields `params` (tunable slider parameter map), `showRoots`, `showExtrema`, and `integral` (`{ fn, a, b }` for shaded definite integrals).
+- A `prefab` spec is an exam/STEM figure (`"type"`: `histogram`, `bar`, `states`, `timeline`, `plot`, `truthtable`, `numberline`, `live-math`, `r_figure`, …) or a diagram (`"type":"uml"`). Either may have `"notes"`: Markdown written in the figure's editor (headings, lists, tables, `$…$` maths), kept with the figure and never drawn; omitted when empty. The notes travel wherever the spec does (the project, a copy of the figure, its JSON, a diagram exported as NoteComplete JSON) and are not part of the note's own `markdown` notes.
 
 ## Filled shapes
 
