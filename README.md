@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>.noteful</code> · <code>.goodnotes</code> · <code>.ntb</code> · <code>.rnote</code> · <code>Samsung Notes (.sdocx)</code> · <code>Apple Notes</code> · <code>PDF</code> · <code>Markdown</code> · <code>HTML</code> · <code>Office / ODF</code> · <code>EPUB / IPYNB</code> · <code>PlantUML</code> · <code>R / Rmd / qmd</code> · <code>Audio / Video</code>
+  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>.noteful</code> · <code>.goodnotes</code> · <code>.ntb</code> · <code>.rnote</code> · <code>.xopp</code> · <code>.mobix</code> · <code>.inkj</code> · <code>Samsung Notes (.sdocx)</code> · <code>Apple Notes</code> · <code>PDF</code> · <code>Markdown</code> · <code>HTML</code> · <code>Office / ODF</code> · <code>EPUB / IPYNB</code> · <code>PlantUML</code> · <code>R / Rmd / qmd</code> · <code>Audio / Video</code>
 </p>
 
 # NoteComplete
@@ -33,17 +33,17 @@ Everything runs on your device with no account required. Try it in the browser a
 
 - **Ink & annotation tools:** Pressure-sensitive Pen, smart Highlighter, Eraser, auto-snap Shapes, Tape, Grab, Lock, and z-order stacking.
 - **Flexible pages & canvases:** Mix fixed pages and multiple infinite canvases per note, 2-up spread, Dark pages (`D`), and configurable PDF preloading.
-- **Other apps' notebooks:** Open **Noteful**, **Goodnotes** (`.goodnotes`), **Notability** (`.ntb`), **Rnote** (`.rnote`), and **Samsung Notes** (`.sdocx`) notebooks as editable notes. Samsung Notes imports include strokes, highlighter marks, and tables. You can also import **Apple Notes** directly from `NoteStore.sqlite` (protobuf + CRDT tables, headings, checklists, highlights, hashtags, folders) and iCloud/Markdown/HTML `.zip` exports.
-- **Quick menu & export:** Pen side-button / `Shift+S` radial menu, dockable toolbar, automatic recovery, and export to PDF, SVG, images, `.odt`, or Anki.
+- **Other apps' notebooks:** Open **Noteful**, **Goodnotes** (`.goodnotes`), **Notability** (`.ntb`), **Rnote** (`.rnote`), **Xournal++** (`.xopp`, gzip or ZIP with `mobix:meta`), **MobiXournal** (`.mobix` / `.pmobix`), **InkStead** (`.inkj`), and **Samsung Notes** (`.sdocx`) notebooks as editable notes. Samsung Notes imports include strokes, highlighter marks, and tables. You can also import **Apple Notes** directly from `NoteStore.sqlite` (protobuf + CRDT tables, headings, checklists, highlights, hashtags, folders) and iCloud/Markdown/HTML `.zip` exports.
+- **Quick menu & export:** Pen side-button / `Shift+S` radial menu (with tap-to-pick and Hover-Flick release-to-commit), dockable toolbar, automatic recovery, and export to PDF, SVG, images, `.odt`, or Anki.
 
 </details>
 
 <details open>
 <summary><b>Text, Markdown &amp; Math Adaptation</b></summary>
 
-- **Split Markdown editor & Side Notes (`N`):** Live KaTeX math, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
+- **Split Markdown editor & Side Notes (`N`):** Live KaTeX math, clickable `[[wikilinks]]`, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
 - **Math Adaptation & bilingual cheat sheet:** Highlight math shorthand anywhere — or press **`Shift+Right-click`** for instant conversion — to turn it into LaTeX (`-^x` → `\bar{x}`, `(8 sobre 5)` → `\binom{8}{5}`, annotated `=(como y=7)=`), with a searchable EN/ES cheat sheet (`?`) showing notation, LaTeX, and live KaTeX previews.
-- **Math Mode (`∑ Math`), Live Math & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), reactive page-wide Live Math evaluation in Math Text Boxes with cached KaTeX rendering, function plotting, one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
+- **Math Mode (`∑ Math`), Live Math & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), reactive page-wide Live Math evaluation in Math Text Boxes and `live-math` prefabs with cached KaTeX rendering, parameterized function plotting (with roots, extrema, and shaded definite integrals), one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
 - **Documents, slides, spreadsheets & e-books:** Open Word, Excel, PowerPoint, ODF, RTF, CSV, EPUB, and Jupyter notebooks as editable Markdown — or edit Office files natively with **Euro-Office**.
 
 <p align="center"><img src="docs/images/math-adapt.png" alt="Split Markdown editor with Math Mode bar and searchable bilingual Math Notation and LaTeX cheat sheet" width="100%"></p>
@@ -107,7 +107,7 @@ All AI features run through **your own AI subscription** on desktop (Claude Code
 <summary><b>Ask AI, Flashcards, Quizzes, Handwriting Synthesis &amp; MCP</b></summary>
 
 - **Ask AI (`Ctrl+J`) & Scratchpad:** Chat about the current page, Grab regions, or pasted images (`Ctrl+V` — images stay visible in sent bubbles and Scratchpad, click to enlarge) with clickable page links.
-- **Flashcards, Quizzes & Fact Check:** Background-generated resumable quizzes (Hints, Clarify, Dispute, Double check), math-rendered flashcards with Anki export, and page Fact Check (`Shift+F`).
+- **Flashcards, Quizzes & Fact Check:** Background-generated resumable quizzes (Hints, Clarify, Dispute, Double check), math-rendered flashcards with **FSRS-6** spaced repetition scheduling and Anki export, and page Fact Check (`Shift+F`).
 - **Handwriting synthesis & Transcription:** Convert Markdown + math into editable, searchable handwriting ink, and transcribe recordings locally with Whisper/Voxtype + word-level timestamps.
 - **Bundled MCP Server:** One-click *Help → Connect AI tools…* lets agents read notes, edit Markdown, insert prefabs, write handwriting, and manage Google Drive backups ([docs/MCP.md](docs/MCP.md)).
 

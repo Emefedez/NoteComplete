@@ -9,9 +9,12 @@ use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, TextStr};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{Cursor, Read, Write};
 
+pub mod inkstead;
+pub mod mobix;
 pub mod pdf_edit;
 pub mod rnote;
 pub mod sdocx;
+pub mod xopp;
 
 const UNITS_PER_POINT: f64 = 11. / 6.;
 const GOODNOTES_SHAPE_FILL_ALPHA: f32 = 0.18;
@@ -25,26 +28,35 @@ pub fn format_of(bytes: &[u8]) -> Option<&'static str> {
     if rnote::is_rnote(bytes) {
         return Some("rnote");
     }
-    if !bytes.starts_with(b"PK\x03\x04") {
-        return None;
+    if xopp::is_xopp(bytes) {
+        return Some("xopp");
     }
-    if sdocx::is_sdocx(bytes) {
-        return Some("sdocx");
+    if bytes.starts_with(b"PK\x03\x04") {
+        if sdocx::is_sdocx(bytes) {
+            return Some("sdocx");
+        }
+        if mobix::is_mobix(bytes) {
+            return Some("mobix");
+        }
+        let zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+        let mut names = zip.file_names();
+        let (mut goodnotes, mut notability) = (false, false);
+        for name in &mut names {
+            notability |= name == "noteBundle";
+            goodnotes |= name == "index.notes.pb" || name == "schema.pb";
+        }
+        return if notability {
+            Some("notability")
+        } else if goodnotes {
+            Some("goodnotes")
+        } else {
+            None
+        };
     }
-    let zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
-    let mut names = zip.file_names();
-    let (mut goodnotes, mut notability) = (false, false);
-    for name in &mut names {
-        notability |= name == "noteBundle";
-        goodnotes |= name == "index.notes.pb" || name == "schema.pb";
+    if inkstead::is_inkstead(bytes) {
+        return Some("inkstead");
     }
-    if notability {
-        Some("notability")
-    } else if goodnotes {
-        Some("goodnotes")
-    } else {
-        None
-    }
+    None
 }
 
 pub struct Converted {
@@ -77,8 +89,9 @@ pub fn import(name: &str, bytes: &[u8]) -> Result<Imported, String> {
 }
 
 pub fn convert(name: &str, bytes: &[u8]) -> Result<Converted, String> {
-    let format =
-        format_of(bytes).ok_or("Not a Goodnotes, Notability, Rnote or Samsung Notes notebook")?;
+    let format = format_of(bytes).ok_or(
+        "Not a Goodnotes, Notability, Rnote, Samsung Notes, Xournal++, MobiXournal or InkStead notebook",
+    )?;
     let mut warnings = Warnings::default();
     let mut canvas = false;
     let (doc, pages, scale) = match format {
@@ -90,6 +103,21 @@ pub fn convert(name: &str, bytes: &[u8]) -> Result<Converted, String> {
         }
         "sdocx" => {
             let (doc, pages, is_canvas) = sdocx::pages(bytes, &mut |w| warnings.add(w))?;
+            canvas = is_canvas;
+            (doc, pages, UNITS_PER_POINT)
+        }
+        "xopp" => {
+            let (doc, pages, is_canvas) = xopp::pages(bytes, &mut |w| warnings.add(w))?;
+            canvas = is_canvas;
+            (doc, pages, UNITS_PER_POINT)
+        }
+        "mobix" => {
+            let (doc, pages, is_canvas) = mobix::pages(bytes, &mut |w| warnings.add(w))?;
+            canvas = is_canvas;
+            (doc, pages, UNITS_PER_POINT)
+        }
+        "inkstead" => {
+            let (doc, pages, is_canvas) = inkstead::pages(bytes, &mut |w| warnings.add(w))?;
             canvas = is_canvas;
             (doc, pages, UNITS_PER_POINT)
         }
@@ -1565,5 +1593,95 @@ mod tests {
             smoothed.len() > 3,
             "curved strokes should be subdivided smoothly"
         );
+    }
+
+    #[test]
+    fn xopp_mobix_and_inkstead_import_end_to_end() {
+        use flate2::write::GzEncoder;
+        use zip::write::SimpleFileOptions;
+
+        // 1. Gzipped Xournal++ .xopp
+        let xopp_xml = r#"<?xml version="1.0"?>
+<!-- mobix:meta {"source":"xopp"} -->
+<xournal fileversion="4">
+  <page width="595.28" height="841.89">
+    <layer>
+      <stroke tool="pen" color="black" width="2.0">10 10 50 50</stroke>
+      <text font="Sans" size="14" x="20" y="80" color="black">Hello XOPP</text>
+    </layer>
+  </page>
+</xournal>"#;
+        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+        gz.write_all(xopp_xml.as_bytes()).unwrap();
+        let xopp_gz = gz.finish().unwrap();
+        assert_eq!(format_of(&xopp_gz), Some("xopp"));
+        let imported_xopp = import("lecture.xopp", &xopp_gz).unwrap();
+        assert_eq!(imported_xopp.editor.origin().unwrap().format, "xopp");
+        assert_eq!(imported_xopp.editor.page_order().len(), 1);
+        let v = imported_xopp.editor.view(0).unwrap();
+        assert_eq!(v["texts"].as_array().unwrap().len(), 1);
+
+        // 2. ZIP-packaged .xopp
+        let mut xopp_zip_cur = Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut xopp_zip_cur);
+            zw.start_file("document.xml", SimpleFileOptions::default())
+                .unwrap();
+            zw.write_all(xopp_xml.as_bytes()).unwrap();
+            zw.finish().unwrap();
+        }
+        let xopp_zip = xopp_zip_cur.into_inner();
+        assert_eq!(format_of(&xopp_zip), Some("xopp"));
+        let imported_xopp_zip = import("bundle.xopp", &xopp_zip).unwrap();
+        assert_eq!(imported_xopp_zip.editor.page_order().len(), 1);
+
+        // 3. MobiXournal .mobix / .pmobix
+        let mut mobix_cur = Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut mobix_cur);
+            zw.start_file("manifest.json", SimpleFileOptions::default())
+                .unwrap();
+            zw.write_all(br#"{"format":"mobix","pages":["pages/page-1.json"]}"#)
+                .unwrap();
+            zw.start_file("pages/page-1.json", SimpleFileOptions::default())
+                .unwrap();
+            zw.write_all(
+                br##"{"width":600,"height":800,"strokes":[{"color":"#000000","width":2,"points":[{"x":10,"y":10,"pressure":0.7},{"x":90,"y":40,"pressure":0.9}]}],"texts":[{"text":"MobiX Note","x":20,"y":100,"fontSize":16}]}"##,
+            )
+            .unwrap();
+            zw.finish().unwrap();
+        }
+        let mobix_bytes = mobix_cur.into_inner();
+        assert_eq!(format_of(&mobix_bytes), Some("mobix"));
+        let imported_mobix = import("notes.pmobix", &mobix_bytes).unwrap();
+        assert_eq!(imported_mobix.editor.origin().unwrap().format, "mobix");
+        assert_eq!(imported_mobix.editor.page_order().len(), 1);
+        assert_eq!(
+            imported_mobix.editor.view(0).unwrap()["texts"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // 4. InkStead .inkj
+        let inkj = br##"{
+            "format": "inkstead",
+            "width": 600,
+            "height": 800,
+            "objects": [
+                {"id": "s1", "type": "stroke", "color": "#111111", "width": 2, "points": [[10, 20], [80, 40]]},
+                {"id": "r1", "type": "rect", "x": 30, "y": 60, "width": 100, "height": 50, "strokeColor": "#0044cc", "link": "https://example.com"},
+                {"id": "t1", "type": "text", "x": 40, "y": 140, "fontSize": 15, "text": "InkStead Text"},
+                {"id": "g1", "type": "graph", "x": 50, "y": 200, "width": 240, "height": 160, "title": "Linear", "expression": "y = 2x", "xMin": -5, "xMax": 5, "yMin": -10, "yMax": 10, "points": [[-5, -10], [0, 0], [5, 10]]}
+            ]
+        }"##;
+        assert_eq!(format_of(inkj), Some("inkstead"));
+        let imported_inkj = import("sheet.inkj", inkj).unwrap();
+        assert_eq!(imported_inkj.editor.origin().unwrap().format, "inkstead");
+        assert_eq!(imported_inkj.editor.page_order().len(), 1);
+        let view = imported_inkj.editor.view(0).unwrap();
+        assert!(view["texts"].as_array().unwrap().len() >= 2);
+        assert!(view["shapes"].as_array().unwrap().len() >= 2);
     }
 }
