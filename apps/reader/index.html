@@ -98,75 +98,78 @@
       <details class="menu bar-menu" id="viewMenu">
         <summary role="menuitem">View</summary>
         <div class="menu-content" role="menu">
-          <button data-proxy="pagesToggle" data-icon="pages">Page list<kbd>Shift P</kbd></button>
-          <button data-proxy="layersToggle" data-icon="layers">Layers</button>
-          <button data-proxy="notesToggle" data-icon="note">Notes<kbd>N</kbd></button>
-          <button id="modelExplorerToggle" data-icon="uml" role="menuitemcheckbox" aria-checked="false" data-palette="Model Explorer" title="Show or hide the Model Explorer panel (UML elements and Textual Analysis across the note)" hidden>Model Explorer</button>
-          <button id="viewExamHtml" data-icon="exam" hidden data-palette="Interactive exam HTML" title="View or edit the interactive HTML version saved inside this .nfedit exam">Interactive exam HTML</button>
-          <button id="focusMode" data-icon="fit" data-palette="View: Focus mode" role="menuitemcheckbox" aria-checked="false">Focus mode</button>
-          <button id="workspaces" data-icon="split" data-palette="View: Workspace presets" aria-haspopup="menu">Workspace presets…</button>
-          <button id="toolsToggle" data-icon="menu" role="menuitemcheckbox" aria-checked="true" data-palette="Show or hide the tool bar" title="The row of tools and their settings; with it hidden, use the quick menu (Shift + S, a pen's button or two fingers held still)">Show tool bar<kbd>Shift T</kbd></button>
-          <hr />
-          <div class="menu-export" role="group" aria-label="Page position">
-            <span data-icon="pages" title="Where the pages sit when they are narrower than the window">Pages</span>
-            <button type="button" class="menu-icon" data-align-menu="left" title="Pages on the left" aria-label="Pages on the left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16"/><rect x="7" y="7" width="9" height="10" rx="1"/></svg></button>
-            <button type="button" class="menu-icon" data-align-menu="center" title="Pages in the middle" aria-label="Pages in the middle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3"/><rect x="7.5" y="7" width="9" height="10" rx="1"/></svg></button>
-            <button type="button" class="menu-icon" data-align-menu="right" title="Pages on the right" aria-label="Pages on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v16"/><rect x="8" y="7" width="9" height="10" rx="1"/></svg></button>
-            <button type="button" class="menu-icon" data-align-menu="free" title="Free position: pages stay where you scroll them, with no centring" aria-label="Free position"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg></button>
+          <div class="view-column">
+            <button data-proxy="pagesToggle" data-icon="pages">Page list<kbd>Shift P</kbd></button>
+            <button data-proxy="layersToggle" data-icon="layers">Layers</button>
+            <button data-proxy="notesToggle" data-icon="note">Notes<kbd>N</kbd></button>
+            <button id="modelExplorerToggle" data-icon="uml" role="menuitemcheckbox" aria-checked="false" data-palette="Model Explorer" title="Show or hide the Model Explorer panel (UML elements and Textual Analysis across the note)" hidden>Model Explorer</button>
+            <button id="viewExamHtml" data-icon="exam" hidden data-palette="Interactive exam HTML" title="View or edit the interactive HTML version saved inside this .nfedit exam">Interactive exam HTML</button>
+            <button id="focusMode" data-icon="fit" data-palette="View: Focus mode" role="menuitemcheckbox" aria-checked="false">Focus mode</button>
+            <button id="workspaces" data-icon="split" data-palette="View: Workspace presets" aria-haspopup="menu">Workspace presets…</button>
+            <button id="toolsToggle" data-icon="menu" role="menuitemcheckbox" aria-checked="true" data-palette="Show or hide the tool bar" title="The row of tools and their settings; with it hidden, use the quick menu (Shift + S, a pen's button or two fingers held still)">Show tool bar<kbd>Shift T</kbd></button>
+            <hr />
+            <div class="menu-export" role="group" aria-label="Page position">
+              <span data-icon="pages" title="Where the pages sit when they are narrower than the window">Pages</span>
+              <button type="button" class="menu-icon" data-align-menu="left" title="Pages on the left" aria-label="Pages on the left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16"/><rect x="7" y="7" width="9" height="10" rx="1"/></svg></button>
+              <button type="button" class="menu-icon" data-align-menu="center" title="Pages in the middle" aria-label="Pages in the middle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3"/><rect x="7.5" y="7" width="9" height="10" rx="1"/></svg></button>
+              <button type="button" class="menu-icon" data-align-menu="right" title="Pages on the right" aria-label="Pages on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v16"/><rect x="8" y="7" width="9" height="10" rx="1"/></svg></button>
+              <button type="button" class="menu-icon" data-align-menu="free" title="Free position: pages stay where you scroll them, with no centring" aria-label="Free position"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg></button>
+            </div>
+            <button id="viewMarkdownRate" type="button" data-icon="clock" data-palette="Markdown preview update rate…" aria-haspopup="menu" hidden>Markdown preview rate…</button>
+            <button id="viewSpread" data-icon="spread" role="menuitemcheckbox" aria-checked="false" data-palette="Side-by-side pages" title="Show two pages side by side">Side-by-side pages</button>
+            <button id="viewFullscreen" data-icon="fit" role="menuitemcheckbox" aria-checked="false" data-palette="View: full screen (F11)" title="Toggle full screen">Full screen<kbd>F11</kbd></button>
+            <hr />
+            <button id="themeLight" data-icon="sun" role="menuitemradio" aria-checked="false" data-palette="Theme: light" title="Always use the light theme">Light theme</button>
+            <button id="themeToggle" data-icon="moon" role="menuitemradio" aria-checked="false" data-palette="Theme: dark" title="Always use the dark theme">Dark theme</button>
+            <button id="themeSystem" data-icon="monitor" role="menuitemradio" aria-checked="true" data-palette="Theme: follow the system" title="Use the system's light or dark setting">Theme follows the system</button>
+            <button id="themeMore" data-icon="fillColor" role="menuitemradio" aria-checked="false" data-palette="Theme: more themes… (Dracula, Nord, Solarized…)" title="Colour themes: Dracula, VS Code, One Dark, Nord, Tokyo Night, Solarized">More themes…</button>
           </div>
-          <button id="viewMarkdownRate" type="button" data-icon="clock" data-palette="Markdown preview update rate…" aria-haspopup="menu" hidden>Markdown preview rate…</button>
-          <button id="viewSpread" data-icon="spread" role="menuitemcheckbox" aria-checked="false" data-palette="Side-by-side pages" title="Show two pages side by side">Side-by-side pages</button>
-          <button id="viewFullscreen" data-icon="fit" role="menuitemcheckbox" aria-checked="false" data-palette="View: full screen (F11)" title="Toggle full screen">Full screen<kbd>F11</kbd></button>
-          <hr />
-          <button id="themeLight" data-icon="sun" role="menuitemradio" aria-checked="false" data-palette="Theme: light" title="Always use the light theme">Light theme</button>
-          <button id="themeToggle" data-icon="moon" role="menuitemradio" aria-checked="false" data-palette="Theme: dark" title="Always use the dark theme">Dark theme</button>
-          <button id="themeSystem" data-icon="monitor" role="menuitemradio" aria-checked="true" data-palette="Theme: follow the system" title="Use the system's light or dark setting">Theme follows the system</button>
-          <button id="themeMore" data-icon="fillColor" role="menuitemradio" aria-checked="false" data-palette="Theme: more themes… (Dracula, Nord, Solarized…)" title="Colour themes: Dracula, VS Code, One Dark, Nord, Tokyo Night, Solarized">More themes…</button>
-          <hr />
-          <button id="resetToolOrder" data-icon="restart" title="Drag the tool buttons to reorder them" hidden>Reset tool order</button>
-          <button id="resetToolOptionsPlace" data-icon="restart" title="The tool settings go back under their tool (drag their grip to move them)" hidden>Reset tool settings position</button>
-          <button id="toolSettingsAuto" data-icon="settings" role="menuitemcheckbox" aria-checked="true" data-palette="Auto-open tool settings" title="When off, press the selected tool again to see its settings" hidden>Auto-open tool settings</button>
-          <button id="menuBarAutoHide" data-icon="menu" role="menuitemcheckbox" aria-checked="false" data-palette="Hide the menu bar (it peeks out at the top): on or off" title="The bar with File, Edit, View… slides away and comes back when the pointer reaches the top edge of the window (or a tap there), so the pages get its room">Hide the menu bar</button>
-          <button id="toolNames" data-icon="text" role="menuitemcheckbox" aria-checked="true" data-palette="Tool names in the tool bar: on or off" title="Off: the tool bar shows only icons (their names are in the tooltips)">Tool names in the tool bar</button>
-          <div class="menu-export" role="group" aria-label="Tool bar position">
-            <span data-icon="menu" title="Where the page row and the tools go: at the top or the bottom, or as a column on the left or right (not on a phone held upright)">Tool bar at</span>
-            <button type="button" class="menu-icon" data-dock-menu="top" aria-pressed="true" title="Tool bar at the top" aria-label="Tool bar at the top"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9.5h18"/><rect x="4.5" y="6.5" width="15" height="1.6" rx=".8" fill="currentColor" stroke="none"/></svg></button>
-            <button type="button" class="menu-icon" data-dock-menu="bottom" aria-pressed="false" title="Tool bar at the bottom" aria-label="Tool bar at the bottom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14.5h18"/><rect x="4.5" y="15.9" width="15" height="1.6" rx=".8" fill="currentColor" stroke="none"/></svg></button>
-            <button type="button" class="menu-icon" data-dock-menu="left" aria-pressed="false" title="Tool bar on the left" aria-label="Tool bar on the left"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8.5 5v14"/><rect x="5" y="6.5" width="1.6" height="11" rx=".8" fill="currentColor" stroke="none"/></svg></button>
-            <button type="button" class="menu-icon" data-dock-menu="right" aria-pressed="false" title="Tool bar on the right" aria-label="Tool bar on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15.5 5v14"/><rect x="17.4" y="6.5" width="1.6" height="11" rx=".8" fill="currentColor" stroke="none"/></svg></button>
+          <div class="view-column">
+            <button id="resetToolOrder" data-icon="restart" title="Drag the tool buttons to reorder them" hidden>Reset tool order</button>
+            <button id="resetToolOptionsPlace" data-icon="restart" title="The tool settings go back under their tool (drag their grip to move them)" hidden>Reset tool settings position</button>
+            <button id="toolSettingsAuto" data-icon="settings" role="menuitemcheckbox" aria-checked="true" data-palette="Auto-open tool settings" title="When off, press the selected tool again to see its settings" hidden>Auto-open tool settings</button>
+            <button id="menuBarAutoHide" data-icon="menu" role="menuitemcheckbox" aria-checked="false" data-palette="Hide the menu bar (it peeks out at the top): on or off" title="The bar with File, Edit, View… slides away and comes back when the pointer reaches the top edge of the window (or a tap there), so the pages get its room">Hide the menu bar</button>
+            <button id="toolNames" data-icon="text" role="menuitemcheckbox" aria-checked="true" data-palette="Tool names in the tool bar: on or off" title="Off: the tool bar shows only icons (their names are in the tooltips)">Tool names in the tool bar</button>
+            <div class="menu-export" role="group" aria-label="Tool bar position">
+              <span data-icon="menu" title="Where the page row and the tools go: at the top or the bottom, or as a column on the left or right (not on a phone held upright)">Tool bar at</span>
+              <button type="button" class="menu-icon" data-dock-menu="top" aria-pressed="true" title="Tool bar at the top" aria-label="Tool bar at the top"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9.5h18"/><rect x="4.5" y="6.5" width="15" height="1.6" rx=".8" fill="currentColor" stroke="none"/></svg></button>
+              <button type="button" class="menu-icon" data-dock-menu="bottom" aria-pressed="false" title="Tool bar at the bottom" aria-label="Tool bar at the bottom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14.5h18"/><rect x="4.5" y="15.9" width="15" height="1.6" rx=".8" fill="currentColor" stroke="none"/></svg></button>
+              <button type="button" class="menu-icon" data-dock-menu="left" aria-pressed="false" title="Tool bar on the left" aria-label="Tool bar on the left"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8.5 5v14"/><rect x="5" y="6.5" width="1.6" height="11" rx=".8" fill="currentColor" stroke="none"/></svg></button>
+              <button type="button" class="menu-icon" data-dock-menu="right" aria-pressed="false" title="Tool bar on the right" aria-label="Tool bar on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15.5 5v14"/><rect x="17.4" y="6.5" width="1.6" height="11" rx=".8" fill="currentColor" stroke="none"/></svg></button>
+            </div>
+            <button id="textFormatDock" data-icon="text" role="menuitemcheckbox" aria-checked="false" data-palette="Text format bar in the tool bar" title="Font, size, bold, italic and colour of text boxes in the tool bar's settings row, instead of a bar floating over the box" hidden>Text format bar in the tool bar</button>
+            <button id="penHoverToggle" data-icon="draw" role="menuitemcheckbox" aria-checked="false" data-palette="Pen hover preview: on or off" title="Shows where the pen will draw, and its size, while it hovers over the page (Apple Pencil). Samsung and other Android devices already show their own hover pointer system-wide, so it is off there by default." hidden>Pen hover preview</button>
+            <button id="penSmoothToggle" data-icon="smooth" role="menuitemcheckbox" aria-checked="true" data-palette="Pen smoothing: on or off" title="Smooths the strokes of the Pen and the free highlighter while you draw (most for a finger or stylus, a little for a mouse). Off: the line follows the pen exactly as it moves." hidden>Pen smoothing</button>
+            <button id="shapeSnapMenu" data-icon="shape" role="menuitemcheckbox" aria-checked="true" data-palette="Shapes from the pen: on or off" title="With the Pen, a stroke held still for a moment becomes a clean line, arrow, rectangle, ellipse, triangle or star. The Pen's settings also offer making shapes on every lift" hidden>Shapes from the pen</button>
+            <button id="penSetupOpen" data-icon="draw" data-palette="Pen button…" title="Teach NoteComplete your pen's side button, or choose another way to open the quick menu" hidden>Pen button…</button>
+            <button id="pencilShortcutOpen" data-icon="draw" data-palette="Apple Pencil Shortcut…" hidden>Apple Pencil Shortcut…</button>
+            <button id="touchSetupOpen" data-icon="settings" data-palette="Touch gestures…" title="Calibrate the two-finger hold for the quick menu" hidden>Touch gestures…</button>
+            <button id="penTestOpen" data-icon="draw" data-palette="Test pen and stylus…" hidden>Test pen and stylus…</button>
+            <button id="hoverToolsOpen" data-icon="select" data-palette="Pen hover cursor: which tools show it…" title="Choose which tools show a pen hover cursor on the page (Pan, Select, Pen, Eraser, …)" hidden>Hover cursor tools…</button>
+            <button id="viewRubyToggle" data-icon="text" role="menuitemcheckbox" aria-checked="false" data-palette="Pinyin over Chinese characters (拼)" title="Show or hide Pinyin over Chinese characters across notes and Markdown" hidden>Pinyin over characters (拼)</button>
+            <button id="zhCompose" data-icon="hanBrush" data-palette="Compose Chinese characters from radicals">Compose from radicals…</button>
+            <button id="zhDraw" data-icon="hanBrush" data-palette="Draw a Chinese character">Draw a Chinese character…</button>
+            <button id="zhSettingsOpen" data-icon="text" data-palette="Chinese input settings" title="Typing Chinese with pinyin: modes, keys, punctuation, and the HSK dictionaries to download or delete" hidden>Chinese input…</button>
+            <button id="viewMathMode" data-icon="math" role="menuitemcheckbox" aria-checked="false" data-palette="Math Mode (Ctrl+Shift+M)" title="Show the Math Mode formula bar (CAS, plotting, math text boxes and R statistics figures)" hidden>Math Mode<kbd>Ctrl Shift M</kbd></button>
+            <button id="mathSettingsOpen" data-icon="math" data-palette="Math Mode & R Bridge settings" title="Configure Math Mode angle unit, precision, auto-evaluation, and R Commander Studio connection" hidden>Math Mode &amp; R Bridge…</button>
+            <hr />
+            <button data-proxy="zoomIn" data-icon="plus">Zoom in<kbd>Ctrl +</kbd></button>
+            <button data-proxy="zoomOut" data-icon="minus">Zoom out<kbd>Ctrl −</kbd></button>
+            <button data-proxy="zoomFit" data-icon="fit">Fit page width<kbd>Ctrl 0</kbd></button>
+            <div id="uiSizeItems" class="menu-group" hidden>
+              <button id="uiSmaller" data-icon="minus" data-palette="Interface smaller">Interface smaller<kbd>Ctrl Shift −</kbd></button>
+              <button id="uiLarger" data-icon="plus" data-palette="Interface larger">Interface larger<kbd>Ctrl Shift +</kbd></button>
+              <button id="uiReset" data-icon="fit" data-palette="Interface size 100%">Interface size 100%<kbd>Ctrl Shift 0</kbd></button>
+            </div>
+            <button id="tapeReveal" data-icon="tape" data-palette="Lift all tape (Shift U)" disabled title="Shift U lifts all tape, and again covers it" hidden>Lift all tape<kbd>Shift U</kbd></button>
+            <button id="tapeCover" data-icon="tape" data-palette="Cover with all tape" disabled title="Shift U lifts all tape, and again covers it" hidden>Cover with all tape</button>
+            <button id="tapeNote" data-icon="tape" data-palette="Tape as saved" disabled hidden>Tape as saved</button>
+            <hr />
+            <button data-proxy="pagesDark" data-icon="moon">Dark pages<kbd>D</kbd></button>
+            <button id="qualityOpen" data-icon="image">Display quality…</button>
+            <button id="motionToggle" data-icon="layers" role="menuitemcheckbox" aria-checked="true" data-palette="Animations: on or off" title="Menus, dialogs, panels, cards and pages fade and slide in as they appear" hidden>Animations</button>
+            <button id="motionOpen" data-icon="settings" data-palette="Animation speed…" title="How long the animations take: one scale for menus and dialogs, one for lists, pages and panels" hidden>Animation speed…</button>
           </div>
-          <button id="textFormatDock" data-icon="text" role="menuitemcheckbox" aria-checked="false" data-palette="Text format bar in the tool bar" title="Font, size, bold, italic and colour of text boxes in the tool bar's settings row, instead of a bar floating over the box" hidden>Text format bar in the tool bar</button>
-          <button id="penHoverToggle" data-icon="draw" role="menuitemcheckbox" aria-checked="false" data-palette="Pen hover preview: on or off" title="Shows where the pen will draw, and its size, while it hovers over the page (Apple Pencil). Samsung and other Android devices already show their own hover pointer system-wide, so it is off there by default." hidden>Pen hover preview</button>
-          <button id="penSmoothToggle" data-icon="smooth" role="menuitemcheckbox" aria-checked="true" data-palette="Pen smoothing: on or off" title="Smooths the strokes of the Pen and the free highlighter while you draw (most for a finger or stylus, a little for a mouse). Off: the line follows the pen exactly as it moves." hidden>Pen smoothing</button>
-          <button id="shapeSnapMenu" data-icon="shape" role="menuitemcheckbox" aria-checked="true" data-palette="Shapes from the pen: on or off" title="With the Pen, a stroke held still for a moment becomes a clean line, arrow, rectangle, ellipse, triangle or star. The Pen's settings also offer making shapes on every lift" hidden>Shapes from the pen</button>
-          <button id="penSetupOpen" data-icon="draw" data-palette="Pen button…" title="Teach NoteComplete your pen's side button, or choose another way to open the quick menu" hidden>Pen button…</button>
-          <button id="pencilShortcutOpen" data-icon="draw" data-palette="Apple Pencil Shortcut…" hidden>Apple Pencil Shortcut…</button>
-          <button id="touchSetupOpen" data-icon="settings" data-palette="Touch gestures…" title="Calibrate the two-finger hold for the quick menu" hidden>Touch gestures…</button>
-          <button id="penTestOpen" data-icon="draw" data-palette="Test pen and stylus…" hidden>Test pen and stylus…</button>
-          <button id="hoverToolsOpen" data-icon="select" data-palette="Pen hover cursor: which tools show it…" title="Choose which tools show a pen hover cursor on the page (Pan, Select, Pen, Eraser, …)" hidden>Hover cursor tools…</button>
-          <button id="viewRubyToggle" data-icon="text" role="menuitemcheckbox" aria-checked="false" data-palette="Pinyin over Chinese characters (拼)" title="Show or hide Pinyin over Chinese characters across notes and Markdown" hidden>Pinyin over characters (拼)</button>
-          <button id="zhCompose" data-icon="hanBrush" data-palette="Compose Chinese characters from radicals">Compose from radicals…</button>
-          <button id="zhDraw" data-icon="hanBrush" data-palette="Draw a Chinese character">Draw a Chinese character…</button>
-          <button id="zhSettingsOpen" data-icon="text" data-palette="Chinese input settings" title="Typing Chinese with pinyin: modes, keys, punctuation, and the HSK dictionaries to download or delete" hidden>Chinese input…</button>
-          <button id="viewMathMode" data-icon="math" role="menuitemcheckbox" aria-checked="false" data-palette="Math Mode (Ctrl+Shift+M)" title="Show the Math Mode formula bar (CAS, plotting, math text boxes and R statistics figures)" hidden>Math Mode<kbd>Ctrl Shift M</kbd></button>
-          <button id="mathSettingsOpen" data-icon="math" data-palette="Math Mode & R Bridge settings" title="Configure Math Mode angle unit, precision, auto-evaluation, and R Commander Studio connection" hidden>Math Mode &amp; R Bridge…</button>
-          <hr />
-          <button data-proxy="zoomIn" data-icon="plus">Zoom in<kbd>Ctrl +</kbd></button>
-          <button data-proxy="zoomOut" data-icon="minus">Zoom out<kbd>Ctrl −</kbd></button>
-          <button data-proxy="zoomFit" data-icon="fit">Fit page width<kbd>Ctrl 0</kbd></button>
-          <div id="uiSizeItems" class="menu-group" hidden>
-            <button id="uiSmaller" data-icon="minus" data-palette="Interface smaller">Interface smaller<kbd>Ctrl Shift −</kbd></button>
-            <button id="uiLarger" data-icon="plus" data-palette="Interface larger">Interface larger<kbd>Ctrl Shift +</kbd></button>
-            <button id="uiReset" data-icon="fit" data-palette="Interface size 100%">Interface size 100%<kbd>Ctrl Shift 0</kbd></button>
-          </div>
-          <button id="tapeReveal" data-icon="tape" data-palette="Lift all tape (Shift U)" disabled title="Shift U lifts all tape, and again covers it" hidden>Lift all tape<kbd>Shift U</kbd></button>
-          <button id="tapeCover" data-icon="tape" data-palette="Cover with all tape" disabled title="Shift U lifts all tape, and again covers it" hidden>Cover with all tape</button>
-          <button id="tapeNote" data-icon="tape" data-palette="Tape as saved" disabled hidden>Tape as saved</button>
-          <hr />
-          <button data-proxy="pagesDark" data-icon="moon">Dark pages<kbd>D</kbd></button>
-          <button id="qualityOpen" data-icon="image">Display quality…</button>
-          <button id="motionToggle" data-icon="layers" role="menuitemcheckbox" aria-checked="true" data-palette="Animations: on or off" title="Menus, dialogs, panels, cards and pages fade and slide in as they appear" hidden>Animations</button>
-          <button id="motionOpen" data-icon="settings" data-palette="Animation speed…" title="How long the animations take: one scale for menus and dialogs, one for lists, pages and panels" hidden>Animation speed…</button>
         </div>
       </details>
       <details class="menu bar-menu" id="pagesMenu">
@@ -1440,21 +1443,27 @@
       <button type="button" data-preset="sharp">Sharp</button>
       <button type="button" data-preset="ultra">Ultra</button>
     </div>
-    <label>PDF resolution <output data-value="scale"></output><input name="scale" aria-label="PDF resolution" type="range" min="1" max="4" step="0.25"></label>
-    <label>Page pixel budget <output data-value="megapixels"></output><input name="megapixels" aria-label="Page pixel budget" type="range" min="4" max="48" step="1"></label>
-    <label>Preloaded PDF pages <output data-value="preloadPages"></output><input name="preloadPages" aria-label="Preloaded PDF pages" type="range" min="0" max="20" step="1"></label>
-    <label>PDF page images kept <output data-value="rasterCachePages"></output><input name="rasterCachePages" aria-label="PDF page images kept" type="range" min="1" max="24" step="1" aria-describedby="pdfRasterCacheHelp"></label>
-    <p id="pdfRasterCacheHelp" class="muted">Maximum cached page images. Large images can fill the memory budget sooner.</p>
-    <label>Recent pages kept ready <output data-value="keptPages"></output><input name="keptPages" aria-label="Recent pages kept ready" type="range" min="0" max="12" step="1"></label>
-    <label>Page contrast <output data-value="contrast"></output><input name="contrast" aria-label="Page contrast" type="range" min="75" max="150" step="1"></label>
-    <label>Page brightness <output data-value="brightness"></output><input name="brightness" aria-label="Page brightness" type="range" min="75" max="125" step="5"></label>
-    <label class="quality-check"><input name="zoomDetail" type="checkbox"> <span><strong>Fast zoom sharpening</strong> <span class="muted">Zoomed PDF pages sharpen in a fraction of the time by drawing only what is on screen, and keep sharpening while you pan. Areas just scrolled into view stay soft for a moment.</span></span></label>
-    <label class="quality-check"><input name="rasterOnZoom" type="checkbox"> <span><strong>Re-render PDF pages on zoom</strong> <span class="muted">Redraws each PDF page at the new resolution when zooming (and when the interface size changes). Off by default: the existing raster is scaled and only the visible part is sharpened, which is much faster.</span></span></label>
-    <label class="quality-check"><input name="fastLiveInk" type="checkbox"> <span><strong>Fast 2D canvas live ink</strong> <span class="muted">Draws in-progress pen, highlighter and eraser strokes on a lightweight 2D canvas while writing (much smoother on tablets and large pages). Turn off for full vector SVG live preview.</span></span></label>
-    <label class="quality-check"><input name="multiCorePdf" type="checkbox" checked> <span><strong>Multi-core PDF rendering</strong> <span class="muted">Renders PDF pages in parallel off the main thread across multiple CPU cores using OffscreenCanvas workers (on by default; disable on very low-RAM devices).</span></span></label>
-    <label class="quality-check" hidden><input id="batterySaverOn" type="checkbox"> <span><strong>Battery saver when idle</strong> <span class="muted">Reduces display updates on still screens. Editing, movement and playback keep their usual refresh rate.</span></span></label>
-    <div class="quality-sample"><strong>Reading preview</strong><p>Clear text, <span>soft pencil</span> and <mark>highlighted notes</mark>.</p></div>
-    <p class="muted">Higher resolution, more preloaded pages and more recent pages kept ready use more memory (a page with much ink kept ready takes a few MB and is drawn a little sooner when you go back to it; off by default). Changes apply when saved. Contrast and brightness affect the reader only; original files and exports keep their colors.</p>
+    <div class="quality-layout">
+      <div class="quality-ranges">
+        <label>PDF resolution <output data-value="scale"></output><input name="scale" aria-label="PDF resolution" type="range" min="1" max="4" step="0.25"></label>
+        <label>Page pixel budget <output data-value="megapixels"></output><input name="megapixels" aria-label="Page pixel budget" type="range" min="4" max="48" step="1"></label>
+        <label>Preloaded PDF pages <output data-value="preloadPages"></output><input name="preloadPages" aria-label="Preloaded PDF pages" type="range" min="0" max="20" step="1"></label>
+        <label>PDF page images kept <output data-value="rasterCachePages"></output><input name="rasterCachePages" aria-label="PDF page images kept" type="range" min="1" max="24" step="1" aria-describedby="pdfRasterCacheHelp"></label>
+        <p id="pdfRasterCacheHelp" class="muted">Maximum cached page images. Large images can fill the memory budget sooner.</p>
+        <label>Recent pages kept ready <output data-value="keptPages"></output><input name="keptPages" aria-label="Recent pages kept ready" type="range" min="0" max="12" step="1"></label>
+        <label>Page contrast <output data-value="contrast"></output><input name="contrast" aria-label="Page contrast" type="range" min="75" max="150" step="1"></label>
+        <label>Page brightness <output data-value="brightness"></output><input name="brightness" aria-label="Page brightness" type="range" min="75" max="125" step="5"></label>
+        <div class="quality-sample"><strong>Reading preview</strong><p>Clear text, <span>soft pencil</span> and <mark>highlighted notes</mark>.</p></div>
+      </div>
+      <div class="quality-options">
+        <label class="quality-check"><input name="zoomDetail" type="checkbox"> <span><strong>Fast zoom sharpening</strong> <span class="muted">Sharpens the visible area when you pause after zooming or panning.</span></span></label>
+        <label class="quality-check"><input name="rasterOnZoom" type="checkbox"> <span><strong>Re-render PDF pages on zoom</strong> <span class="muted">Redraws the entire page at each zoom level. This can slow down zooming.</span></span></label>
+        <label class="quality-check"><input name="fastLiveInk" type="checkbox"> <span><strong>Fast 2D canvas live ink</strong> <span class="muted">Uses a lightweight canvas while you write. Turn off for a live vector preview.</span></span></label>
+        <label class="quality-check"><input name="multiCorePdf" type="checkbox" checked> <span><strong>Multi-core PDF rendering</strong> <span class="muted">Draws pages in parallel for smoother scrolling. Turn off to reduce memory use.</span></span></label>
+        <label class="quality-check" hidden><input id="batterySaverOn" type="checkbox"> <span><strong>Battery saver when idle</strong> <span class="muted">Reduces display updates on still screens. Editing, movement and playback keep their usual refresh rate.</span></span></label>
+      </div>
+    </div>
+    <p class="muted quality-note">Higher resolution and larger caches use more memory. Contrast and brightness only affect the reader.</p>
     <div class="quality-actions"><button type="button" data-reset>Reset to default</button><span class="spacer"></span><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Apply</button></div>
   </form>
 </dialog>

@@ -110,7 +110,7 @@ export function qualitySettings(onApply) {
   let current = loadQuality(), detail = loadZoomDetail(), rasterOnZoom = loadRasterOnZoom(), fastLiveInk = loadFastLiveInk(), multiCorePdf = loadMultiCorePdf();
   let webpPdf = loadWebpPdf();
   const webpRow = webpControl(webpPdf);
-  form.querySelector(".quality-sample").before(webpRow);
+  form.querySelector(".quality-options").append(webpRow);
   const webpInput = webpRow.querySelector("input");
   const read = () => normalizeQuality(Object.fromEntries(Object.keys(current).map(key => [key, Number(form.elements[key]?.value)])));
   function formatValue(key, n) {

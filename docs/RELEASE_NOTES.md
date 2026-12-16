@@ -1,3 +1,8 @@
+## What's new in 2.1.88
+
+- View and Display quality use two columns on wider screens.
+- The reading preview follows the current theme, and page arrows stay visible on narrow panels.
+
 ## What's new in 2.1.87
 
 - Optional WebP mode in the setup wizard and Display quality may improve stability under memory pressure. It is off by default because pages can open more slowly.

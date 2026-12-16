@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.87",
+          "version": "2.1.88",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.87 adds optional WebP mode for PDF pages and enables fast 2D ink when you select Sharp.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.87/NoteComplete-iPad-v2.1.87.ipa",
+          "localizedDescription": "NoteComplete v2.1.88 improves the View menu layout, page arrows and dark mode reading preview.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.88/NoteComplete-iPad-v2.1.88.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
