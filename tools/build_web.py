@@ -366,6 +366,9 @@ def write_manifest():
     names += sorted(p.relative_to(reader).as_posix() for folder in ('pkg', 'vendor') for p in (reader / folder).rglob('*') if p.is_file() and p.suffix not in ('.map', '.ts'))
     names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'chinese').glob('*.js'))
     names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'math').glob('*.js'))
+    for sub in ('links', 'study', 'sync'):
+        if (reader / sub).is_dir():
+            names += sorted(p.relative_to(reader).as_posix() for p in (reader / sub).glob('*.js'))
     names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'prefabs').rglob('*') if p.is_file() and '/test/' not in p.as_posix() and not p.name.endswith('.test.mjs'))
     files = {name: hashlib.sha256((reader / name).read_bytes()).hexdigest()[:16] for name in names}
     shell = [name for name in names if not name.startswith(LAZY) and 'LICENSE' not in name and name != 'sw.js']

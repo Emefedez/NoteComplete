@@ -1,3 +1,10 @@
+## What's new in 2.1.89
+
+- Live Math page-wide evaluation in Math Text Boxes, `live-math` prefab sheets, parameterized function graph sliders with roots/extrema/shaded definite integrals, and cached KaTeX rendering.
+- Hover-Flick Quick Menu support, karaoke active-stroke highlighting during audio playback, centralized `BitmapBudget` PDF raster caching, and FSRS-6 spaced repetition scheduling for flashcards.
+- Clickable `[[wikilinks]]` in Markdown, backlinks/local graph modules, and native importers for Xournal++ (`.xopp`), MobiXournal (`.mobix`/`.pmobix`), and InkStead (`.inkj`).
+- Fixed web/staged reader bundling for `links/`, `study/`, and `sync/` ES modules in `precache.json`.
+
 ## What's new in 2.1.88
 
 - View and Display quality use two columns on wider screens.

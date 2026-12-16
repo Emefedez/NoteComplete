@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.88",
+          "version": "2.1.89",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.88 improves the View menu layout, page arrows and dark mode reading preview.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.88/NoteComplete-iPad-v2.1.88.ipa",
+          "localizedDescription": "NoteComplete v2.1.89 adds Live Math sheets & graph sliders, Hover-Flick Quick Menu, clickable wikilinks, FSRS-6 flashcards, BitmapBudget PDF caching, and .xopp/.mobix/.inkj importers.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.89/NoteComplete-iPad-v2.1.89.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
