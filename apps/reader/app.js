@@ -54,7 +54,7 @@ import { themeController, savedTheme } from "./theme.js";
 import { themeDialog } from "./theme-dialog.js";
 import { KOFI_URL, setupWizard, autoOpen as autoOpenSetup, isPhoneOrTablet } from "./setup-wizard.js";
 import { chooseOpener, setOpenSetupModules, setReopenWith, reopenWith, notInstalledMenu, moduleState } from "./open-with-ui.js";
-import { readPosition, savePosition } from "./reading-position.js";
+import { readPosition, savePosition, restoredScrollTop } from "./reading-position.js";
 import { euroOfficeMode, openOnceWith } from "./open-with.js";
 import { officeModule, setOfficeOpener } from "./office-module.js";
 import { officeViewer } from "./office-view.js";
@@ -1044,7 +1044,7 @@ function saveLabel() {
 function dismissRestoreOffer() {
   window.notecompleteRestore?.dismissLast?.()?.catch(() => {});
 }
-async function load(file, preparedDocument = null) {
+async function load(file, preparedDocument = null, position = null) {
   if (!ready || busy()) {
     status("Wait for the current operation to finish.", true);
     return;
@@ -1115,7 +1115,7 @@ async function load(file, preparedDocument = null) {
       notecomplete: prepared.kind === "notecomplete",
       notebook: prepared.kind === "notebook",
       name: file?.name || "",
-      page: 0,
+      page: position?.page ?? 0,
     }, preparedDocument ? null : prepared.bytes);
     reset({ opening: true, keepSession: true });
     if (launchedHandles.has(file)) saveFileHandle = launchedHandles.get(file);
@@ -1130,7 +1130,7 @@ async function load(file, preparedDocument = null) {
     revision++;
   projectModelController?.invalidate?.();
     doc = result;
-    page = 0;
+    page = result.page;
     activeLayer =
       result.layers.find((l) => l.visible && !l.locked)?.id ??
       result.layers[0]?.id ??
@@ -1151,10 +1151,10 @@ async function load(file, preparedDocument = null) {
     pageOffset = 0;
     $("pageNumber").dataset.max = String(result.pages);
     documentControls();
-    buildPages(result.page_sizes, { deferThumbnails: true });
+    buildPages(result.page_sizes, { deferThumbnails: true, position });
     updateTools(result);
     layerPanel(result.layers);
-    try { await renderPage(panels[0], result); }
+    try { await renderPage(panels[page], result); }
     finally { if (token === epoch) observeThumbnails(); }
     const incoming = (result.added_audio || []).map((a) => ({ id: a.id, name: a.name, mime: a.mime, created: a.created, blob: new Blob([a.bytes], { type: a.mime }) }));
     audio.open(result.audio || [], result.recordings || [], await addedStore.load(find.fingerprint, incoming));
@@ -1286,7 +1286,7 @@ function pageEndActions() {
   }
   return row;
 }
-function buildPages(sizes, { deferThumbnails = false } = {}) {
+function buildPages(sizes, { deferThumbnails = false, position = null } = {}) {
   const fragment = document.createDocumentFragment();
   panels = sizes.map((size, index) => {
     const el = document.createElement("article");
@@ -1413,7 +1413,16 @@ function buildPages(sizes, { deferThumbnails = false } = {}) {
   $("pages").append(pageEndActions());
   buildPageList(deferThumbnails);
   resize();
-  $("viewport").scrollTop = 0;
+  // Place the viewport before observers can queue page one and its neighbours.
+  const viewport = $("viewport");
+  if (position && position.page === page && panels[page]) {
+    const sheet = panels[page].el;
+    const rect = sheet.getBoundingClientRect();
+    const top = viewport.scrollTop + rect.top - viewport.getBoundingClientRect().top;
+    viewport.scrollTop = restoredScrollTop(position, top, rect.height);
+    sheet.classList.add("active");
+    notes?.pageChanged(page);
+  } else viewport.scrollTop = 0;
   attachPageObserver();
 }
 async function movePage(from, to) {
@@ -1482,10 +1491,6 @@ function ensurePageItemActions(item) {
   }
   meta.append(actions);
 }
-$("pageList").addEventListener("pointerover", (e) => {
-  const item = e.target.closest?.(".page-item");
-  if (item) ensurePageItemActions(item);
-});
 $("pageList").addEventListener("focusin", (e) => {
   const item = e.target.closest?.(".page-item");
   if (item) ensurePageItemActions(item);
@@ -1561,7 +1566,11 @@ function observeThumbnails() {
         const panel = panels[entry.target.dataset.pageIndex];
         if (panel?.pageButton !== entry.target) continue;
         if (!entry.isIntersecting) thumbQueue.delete(panel);
-        else if (!panel.thumbnailReady) queueThumbnail(panel);
+        else {
+          // Prepare controls alongside visible and soon-to-be-visible thumbnails.
+          ensurePageItemActions(entry.target);
+          if (!panel.thumbnailReady) queueThumbnail(panel);
+        }
       }
     },
     { root: $("pagesPanel"), rootMargin: "240px 0px" },
@@ -6984,7 +6993,7 @@ async function openChosen(file, entry = null) {
   if (await openMediaFile(file, { path: localPath, origin: entry?.origin || "Recent" })) return false;
   if (await openArchiveFile(file)) return false;
   if (!canReplace()) return false;
-  await load(file);
+  await load(file, null, entry?.key ? readPosition(entry.key) : null);
   return true;
 }
 const library = new Library();
@@ -7275,7 +7284,10 @@ function saveReadingPosition() {
   const key = currentPositionKey();
   if (!key) return;
   if (doc) {
-    savePosition(key, { page, scrollTop: $("viewport")?.scrollTop || 0 });
+    const viewport = $("viewport"), rect = panels[page]?.el.getBoundingClientRect();
+    if (!rect?.height || !viewport.clientHeight) return;
+    const pageOffset = (viewport.getBoundingClientRect().top - rect.top) / rect.height;
+    savePosition(key, { page, scrollTop: viewport.scrollTop, pageOffset });
   } else if (textView?.hasDocument) {
     const pane = $("textBody")?.parentElement;
     if (pane) savePosition(key, { textScroll: pane.scrollTop || 0 });
@@ -7287,25 +7299,10 @@ function scheduleSavePosition() {
 }
 $("textBody")?.parentElement?.addEventListener("scroll", scheduleSavePosition, { passive: true });
 window.addEventListener("pagehide", saveReadingPosition);
-function restoreReadingPosition(entry = null) {
-  const key = currentPositionKey(entry);
-  const pos = readPosition(key);
-  if (!pos) return;
-  if (doc) {
-    requestAnimationFrame(() => {
-      if (!doc) return;
-      if (Number.isInteger(pos.page) && pos.page > 0 && pos.page < doc.pages) {
-        if (pos.scrollTop > 0) {
-          setPage(pos.page);
-          $("viewport").scrollTop = pos.scrollTop;
-        } else {
-          jump(pos.page);
-        }
-      } else if (pos.scrollTop > 0) {
-        $("viewport").scrollTop = pos.scrollTop;
-      }
-    });
-  } else if (textView?.hasDocument && pos.textScroll > 0) {
+function restoreTextPosition(entry) {
+  if (!textView?.hasDocument) return;
+  const pos = readPosition(currentPositionKey(entry));
+  if (pos?.textScroll > 0) {
     requestAnimationFrame(() => {
       const pane = $("textBody")?.parentElement;
       if (pane) pane.scrollTop = pos.textScroll;
@@ -7325,7 +7322,7 @@ async function openFromLibrary(file, entry) {
         ? library.coverKey(entry)
         : (entry?.key || "");
     setDocMember(entry?.source === "local" ? localMember(entry.path, entry.name) : entry?.key ? { key: entry.key, name: entry.name, source: entry.source || "drive" } : null);
-    restoreReadingPosition(entry);
+    restoreTextPosition(entry);
     void ensureDocumentCover({ skipExisting: true });
   }
   return opened;

@@ -1,14 +1,12 @@
 import * as pdfjsWorker from "./vendor/pdfjs/build/pdf.worker.mjs";
 import * as pdfjs from "./vendor/pdfjs/build/pdf.mjs";
-import { normalizeQuality } from "./quality.js";
+import { normalizeQuality, rasterKind } from "./quality.js";
 
 // Run PDF.js directly inside this dedicated OS worker thread via LoopbackPort (no nested workers).
 globalThis.pdfjsWorker = pdfjsWorker;
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/build/pdf.worker.mjs", import.meta.url).href;
 
 const PDFJS_BASE = new URL("./vendor/pdfjs/", import.meta.url).href;
-const CANVAS_MAX_SIDE = 4096;
-const CANVAS_MAX_PIXELS = 16_000_000;
 const DETAIL_MAX_SIDE = 4096;
 const SCRATCH_IDLE_MS = 2000;
 
@@ -209,11 +207,7 @@ async function handleRender(msg) {
       annotationMode: 0,
     }).promise;
 
-    const tooLargeForCanvas = !box && (
-      Math.max(target.width, target.height) > CANVAS_MAX_SIDE
-      || target.width * target.height > CANVAS_MAX_PIXELS
-    );
-    if (kind === "url" || tooLargeForCanvas) {
+    if ((box ? kind : rasterKind(kind, target)) === "url") {
       const blob = await encodeBlob(canvas);
       scheduleScratchShrink();
       self.postMessage({

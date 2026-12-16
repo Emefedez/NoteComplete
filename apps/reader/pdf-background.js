@@ -1,4 +1,4 @@
-import { MAX_PDF_RASTERS, normalizeQuality, normalizeRasterCachePages } from "./quality.js";
+import { CANVAS_MAX_PIXELS, rasterKind, MAX_PDF_RASTERS, normalizeQuality, normalizeRasterCachePages } from "./quality.js";
 import { lagLog } from "./lag-log.js";
 let pdfjs;
 export async function openPdf(data) {
@@ -260,12 +260,7 @@ export const RASTERS_KEPT = MAX_PDF_RASTERS;
 const RASTER_CACHE_BYTES = 96 * 1024 * 1024;
 const PDF_VISIBLE_WAIT_MS = 900;
 
-export const CANVAS_MAX_SIDE = 4096;
-export const CANVAS_MAX_PIXELS = 16_000_000;
-export function rasterKind(kind, target) {
-  const large = Math.max(target.width, target.height) > CANVAS_MAX_SIDE || target.width * target.height > CANVAS_MAX_PIXELS;
-  return kind === "canvas" && large ? "url" : kind;
-}
+export { CANVAS_MAX_SIDE, CANVAS_MAX_PIXELS, rasterKind } from "./quality.js";
 
 export function copyCanvas(source) {
   const canvas = document.createElement("canvas");

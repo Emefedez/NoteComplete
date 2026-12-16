@@ -191,3 +191,15 @@ export function qualitySettings(onApply) {
       save(normalizeQuality({ rasterCachePages: current.rasterCachePages, ...next }), nextDetail === true, nextRaster, nextFastInk, nextMultiCore),
   };
 }
+
+// Mobile browsers can lose large canvases. Electron can transfer the bitmap
+// directly within the same render budget, avoiding a full WebP encode/decode.
+export const CANVAS_MAX_SIDE = 4096;
+export const CANVAS_MAX_PIXELS = 16_000_000;
+const electron = /Electron\//i.test(globalThis.navigator?.userAgent || '');
+export function rasterKind(kind, { width, height }, desktop = electron) {
+  if (kind !== "canvas") return kind;
+  const maxSide = desktop ? 8192 : CANVAS_MAX_SIDE;
+  const maxPixels = desktop ? 48 * 1024 * 1024 : CANVAS_MAX_PIXELS;
+  return Math.max(width, height) > maxSide || width * height > maxPixels ? "url" : "canvas";
+}

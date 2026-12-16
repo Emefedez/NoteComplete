@@ -1,3 +1,9 @@
+## What's new in 2.1.86
+
+- Recents opens the saved page directly and preserves your place when the window changes size.
+- Large PDF pages appear faster on high-resolution desktop displays.
+- The Pages panel shows actions with each visible thumbnail without waiting for a hover.
+
 ## What's new in 2.1.85
 
 - Desktop opens local notes faster by reusing a ready tab and avoiding redundant file copies.

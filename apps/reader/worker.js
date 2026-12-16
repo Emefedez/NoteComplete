@@ -68,7 +68,7 @@ const composedFile = (composed) => ({ ...composed, project: project_archive_from
 
 // Operations that need no open document.
 const standalone = {
-  async open(args) {
+  async open(args, page) {
     const bytes = new Uint8Array(args.bytes);
     // A Goodnotes or Notability notebook: the importer module makes it a Noteful note first.
     if (args.notebook) args = { ...args, notebook: await convertNotebook(args.name || "Notebook", bytes) };
@@ -94,7 +94,15 @@ const standalone = {
       // A new canvas, or an Rnote infinite canvas: its pages grow as you write.
       if (args.canvas || args.notebook?.canvas) candidate.set_canvas(true);
       if (args.image) candidate.add_image(0, JSON.stringify(args.image));
-      const result = Object.assign(JSON.parse(candidate.view(0)), { engine_state: state });
+      // Recents can point beyond the end of a file edited since the last open.
+      const requested = Number.isSafeInteger(page) && page > 0 && page <= 0xffffffff ? page : 0;
+      let firstView;
+      try { firstView = candidate.view(requested); }
+      catch (error) {
+        if (!requested) throw error;
+        firstView = candidate.view(0);
+      }
+      const result = Object.assign(JSON.parse(firstView), { engine_state: state });
       // A Goodnotes or Notability notebook: what could not be brought over, and where it came from.
       if (args.notebook) result.import_warnings = args.notebook.warnings;
       const origin = JSON.parse(candidate.origin_json());

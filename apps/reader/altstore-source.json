@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.85",
+          "version": "2.1.86",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.85 adds optional fuzzy search and uses the Markdown filename for exported PDFs.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.85/NoteComplete-iPad-v2.1.85.ipa",
+          "localizedDescription": "NoteComplete v2.1.86 opens recent notebooks at the saved page and shows page controls without hovering.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.86/NoteComplete-iPad-v2.1.86.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

@@ -22,6 +22,7 @@ export function savePosition(key, pos, storage = globalThis.localStorage) {
   const all = readAll(storage);
   const next = { at: Date.now() };
   if (Number.isInteger(pos.page) && pos.page >= 0) next.page = pos.page;
+  if (Number.isFinite(pos.pageOffset)) next.pageOffset = pos.pageOffset;
   if (Number.isFinite(pos.scrollTop) && pos.scrollTop >= 0) next.scrollTop = Math.round(pos.scrollTop);
   if (Number.isFinite(pos.textScroll) && pos.textScroll >= 0) next.textScroll = Math.round(pos.textScroll);
   all[String(key)] = next;
@@ -36,4 +37,15 @@ export function savePosition(key, pos, storage = globalThis.localStorage) {
   } catch {
     return false;
   }
+}
+
+// The active page is sampled 80px below the viewport top. Legacy positions
+// store only absolute pixels, which can refer to another page after resizing.
+export function restoredScrollTop(pos, top, height) {
+  if (Number.isFinite(pos.pageOffset) && height > 0) {
+    return Math.max(0, top + Math.max(-79, Math.min(height - 81, pos.pageOffset * height)));
+  }
+  const old = pos.scrollTop;
+  if (Number.isFinite(old) && old + 80 >= top && old + 80 < top + height) return old;
+  return pos.page ? Math.max(0, top - 24) : 0;
 }

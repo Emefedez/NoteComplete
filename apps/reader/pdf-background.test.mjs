@@ -508,3 +508,11 @@ test("pdf-background: multi-core worker pool lazy spawn, LIFO stale drop, zero-c
     else globalThis.Worker = saved.Worker;
   }
 });
+
+test("desktop transfers large workbook pages directly while retaining tablet and recovery fallbacks", () => {
+  const workbook = { width: 3848, height: 5199 };
+  assert.equal(rasterKind("canvas", workbook, true), "canvas");
+  assert.equal(rasterKind("canvas", workbook, false), "url");
+  assert.equal(rasterKind("url", workbook, true), "url");
+  assert.equal(rasterKind("canvas", { width: 9000, height: 500 }, true), "url");
+});
