@@ -348,4 +348,120 @@ mod tests {
         assert!(svg.contains("ZM4.00000 4.00000"));
         assert!(decode_strokes(&blob[..strokes[0].size - 1]).is_err());
     }
+
+    #[test]
+    fn rdp_simplification_reduces_collinear_points_while_preserving_sharp_corners() {
+        // L-shape with 20 collinear points per leg and a sharp 90-degree corner at (100, 0)
+        let mut pts = Vec::new();
+        for i in 0..=20 {
+            pts.push([i as f64 * 5.0, 0.0]);
+        }
+        for i in 1..=20 {
+            pts.push([100.0, i as f64 * 5.0]);
+        }
+        let radii = vec![1.5; pts.len()];
+        let (s_pts, s_radii) = super::simplify_stroke_points(&pts, &radii, 0.35);
+        assert_eq!(s_pts.len(), s_radii.len());
+        assert_eq!(s_pts.len(), 3);
+        assert_eq!(s_pts[0], [0.0, 0.0]);
+        assert_eq!(s_pts[1], [100.0, 0.0]);
+        assert_eq!(s_pts[2], [100.0, 100.0]);
+    }
+}
+
+/// Corner-preserving, pressure-aware Ramer–Douglas–Peucker stroke simplification
+/// (inspired by MobiXournal's `StrokeSimplifier`). Anchors sharp turns >= 35°
+/// and preserves endpoints and pressure variations.
+pub fn simplify_stroke_points(
+    points: &[[f64; 2]],
+    radii: &[f64],
+    epsilon: f64,
+) -> (Vec<[f64; 2]>, Vec<f64>) {
+    let n = points.len();
+    if n <= 2 || epsilon <= 0.0 {
+        return (points.to_vec(), radii.to_vec());
+    }
+    let has_radii = radii.len() == n;
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+
+    // Anchor sharp corners (>= 35 deg turn) so handwriting corners stay crisp.
+    let corner_cos = (35.0_f64.to_radians()).cos();
+    let mut anchors = vec![0usize];
+    for i in 1..n - 1 {
+        let ax = points[i][0] - points[i - 1][0];
+        let ay = points[i][1] - points[i - 1][1];
+        let bx = points[i + 1][0] - points[i][0];
+        let by = points[i + 1][1] - points[i][1];
+        let la = ax.hypot(ay);
+        let lb = bx.hypot(by);
+        if la > 1e-6 && lb > 1e-6 {
+            let cos_turn = (ax * bx + ay * by) / (la * lb);
+            if cos_turn < corner_cos {
+                keep[i] = true;
+                anchors.push(i);
+            }
+        }
+    }
+    anchors.push(n - 1);
+
+    let mut stack: Vec<(usize, usize)> = anchors.windows(2).map(|w| (w[0], w[1])).collect();
+    while let Some((start, end)) = stack.pop() {
+        if end <= start + 1 {
+            continue;
+        }
+        let a = points[start];
+        let b = points[end];
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let len_sq = dx * dx + dy * dy;
+        let ra = if has_radii { radii[start] } else { 0.0 };
+        let rb = if has_radii { radii[end] } else { 0.0 };
+
+        let mut max_d = -1.0_f64;
+        let mut split = start;
+        for i in (start + 1)..end {
+            let p = points[i];
+            let t = if len_sq > 1e-12 {
+                (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len_sq).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let px = a[0] + t * dx;
+            let py = a[1] + t * dy;
+            let mut d = (p[0] - px).hypot(p[1] - py);
+            if has_radii {
+                let expected_r = ra + t * (rb - ra);
+                let dr = (radii[i] - expected_r).abs();
+                if dr > d {
+                    d = dr;
+                }
+            }
+            if d > max_d {
+                max_d = d;
+                split = i;
+            }
+        }
+        if max_d > epsilon {
+            keep[split] = true;
+            stack.push((start, split));
+            stack.push((split, end));
+        }
+    }
+
+    let mut out_pts = Vec::with_capacity(n);
+    let mut out_radii = Vec::with_capacity(if has_radii { n } else { 0 });
+    for i in 0..n {
+        if keep[i] {
+            out_pts.push(points[i]);
+            if has_radii {
+                out_radii.push(radii[i]);
+            }
+        }
+    }
+    if !has_radii {
+        out_radii.extend_from_slice(radii);
+    }
+    (out_pts, out_radii)
 }
