@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rasterTarget, rasterKind, CANVAS_MAX_SIDE, textWords, textGlyphs, letterSpaced, PdfBackgrounds, RASTERS_KEPT } from "./pdf-background.js";
+import { rasterTarget, rasterKind, CANVAS_MAX_SIDE, textWords, textGlyphs, letterSpaced, PdfBackgrounds, RASTERS_KEPT, pdfBitmapBudget } from "./pdf-background.js";
+import { createBitmapBudget } from "./bitmap-budget.js";
 
 test("PDF raster target follows displayed width and keeps a bounded pixel budget", () => {
   const target = rasterTarget({ width: 612, height: 792 }, 960, 1);
@@ -535,4 +536,34 @@ test("WebP compression is opt-in and falls back to PNG if unavailable", async ()
   const pages = new PdfBackgrounds(() => {});
   const key = webpPdf => pages.rasterKey({}, [100, 150], 100, { webpPdf }, "url");
   assert.notEqual(key(false), key(true));
+});
+
+test("PdfBackgrounds wires into BitmapBudget to protect pinned active pages and release bytes on clear", () => {
+  assert.equal(typeof pdfBitmapBudget.stats, "function");
+  const budget = createBitmapBudget({ maxBytes: 40 * 1024 * 1024 });
+  let active = 2;
+  const released = [];
+  const evictedInk = [];
+  const backgrounds = new PdfBackgrounds(async () => new Uint8Array(), { maxKept: 8, activePage: () => active, budget });
+  backgrounds.release = (raster) => released.push(raster);
+
+  // Register lower-priority ink cache (16 MB) and off-screen PDF page 10 (16 MB)
+  budget.register("ink:page-2", { bytes: 16 * 1024 * 1024, priority: 5, pinned: true, evict: (k) => evictedInk.push(k) });
+  // 2048x2048x4 = 16 MB
+  backgrounds.keepRaster("p10", "blob:p10", { width: 2048, height: 2048 }, 10);
+  // Active page 2 (16 MB) -> total would be 48 MB > 40 MB; Phase 1 must evict unpinned p10 first, NOT ink:page-2
+  backgrounds.keepRaster("p2", "blob:p2", { width: 2048, height: 2048 }, 2);
+  assert.deepEqual(released, ["blob:p10"]);
+  assert.deepEqual(evictedInk, []);
+  assert.equal(backgrounds.peekRaster("p2"), "blob:p2");
+
+  // Neighbor page 3 (16 MB) -> total would be 48 MB > 40 MB; Phase 2 must evict lower-priority ink:page-2, NOT pinned p2
+  backgrounds.keepRaster("p3", "blob:p3", { width: 2048, height: 2048 }, 3);
+  assert.deepEqual(evictedInk, ["ink:page-2"]);
+  assert.equal(backgrounds.peekRaster("p2"), "blob:p2");
+  assert.equal(backgrounds.peekRaster("p3"), "blob:p3");
+  assert.equal(budget.stats().usedBytes, 32 * 1024 * 1024);
+
+  backgrounds.clear();
+  assert.equal(budget.stats().usedBytes, 0);
 });

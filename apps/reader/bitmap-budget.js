@@ -86,6 +86,15 @@ export function createBitmapBudget({ maxBytes = 128 * 1024 * 1024 } = {}) {
       return true;
     },
 
+    update(key, { pinned, softSpared, priority } = {}) {
+      const entry = entries.get(key);
+      if (!entry) return false;
+      if (pinned !== undefined) entry.pinned = Boolean(pinned);
+      if (softSpared !== undefined) entry.softSpared = Boolean(softSpared);
+      if (priority !== undefined) entry.priority = priority;
+      return true;
+    },
+
     release(key) {
       return remove(key, false);
     },

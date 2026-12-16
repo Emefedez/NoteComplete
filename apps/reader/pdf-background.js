@@ -1,5 +1,6 @@
 import { CANVAS_MAX_PIXELS, rasterKind, MAX_PDF_RASTERS, normalizeQuality, normalizeRasterCachePages } from "./quality.js";
 import { lagLog } from "./lag-log.js";
+import { createBitmapBudget } from "./bitmap-budget.js";
 let pdfjs;
 export async function openPdf(data) {
   pdfjs ||= await import("./vendor/pdfjs/build/pdf.mjs");
@@ -258,6 +259,8 @@ export function backgroundPlacement(background, size) {
 
 export const RASTERS_KEPT = MAX_PDF_RASTERS;
 const RASTER_CACHE_BYTES = 96 * 1024 * 1024;
+export const pdfBitmapBudget = createBitmapBudget({ maxBytes: RASTER_CACHE_BYTES });
+let nextBudgetScope = 0;
 const PDF_VISIBLE_WAIT_MS = 900;
 
 export { CANVAS_MAX_SIDE, CANVAS_MAX_PIXELS, rasterKind } from "./quality.js";
@@ -475,7 +478,7 @@ async function renderPdfPage(page, canvas, viewport, isWanted) {
 }
 
 export class PdfBackgrounds {
-  constructor(read, { maxKept = RASTERS_KEPT, multiCore = true, activePage = () => null } = {}) {
+  constructor(read, { maxKept = RASTERS_KEPT, multiCore = true, activePage = () => null, budget = pdfBitmapBudget } = {}) {
     this.read = read;
     this.documents = new Map();
     this.images = new Map();
@@ -485,6 +488,8 @@ export class PdfBackgrounds {
     this.visibleWaits = new Map();
     this.maxKept = normalizeRasterCachePages(maxKept);
     this.activePage = activePage;
+    this.budget = budget || createBitmapBudget({ maxBytes: RASTER_CACHE_BYTES });
+    this._budgetScope = `pdf:${++nextBudgetScope}:`;
     this.rendersSinceCleanup = 0;
     this.cleanupTimer = 0;
     this.queue = [];
@@ -811,9 +816,39 @@ export class PdfBackgrounds {
       if (next?.node.isConnected) void this.backUpPage(next.key, next.node, next.pageIndex);
     }
   }
+  _budgetKey(key) {
+    return `${this._budgetScope}${key}`;
+  }
+  _budgetMeta(pageIndex) {
+    const active = this.activePage();
+    if (Number.isInteger(active) && Number.isInteger(pageIndex)) {
+      const distance = Math.abs(pageIndex - active);
+      return { pinned: distance <= 1, priority: Math.max(1, 100 - distance) };
+    }
+    return { pinned: false, priority: 10 };
+  }
+  _syncBudgetPriorities() {
+    for (const [key, entry] of this.rasters) {
+      this.budget.update?.(this._budgetKey(key), this._budgetMeta(entry.pageIndex));
+    }
+  }
   keepRaster(key, raster, { width, height }, pageIndex) {
     // Use decoded RGBA size for both canvases and PNGs shown as images.
-    this.rasters.set(key, { raster, width, height, bytes: width * height * 4, pageIndex });
+    const bytes = width * height * 4;
+    this.rasters.set(key, { raster, width, height, bytes, pageIndex });
+    this._syncBudgetPriorities();
+    const meta = this._budgetMeta(pageIndex);
+    this.budget.register(this._budgetKey(key), {
+      bytes,
+      priority: meta.priority,
+      pinned: meta.pinned,
+      evict: () => {
+        const old = this.rasters.get(key);
+        if (!old) return;
+        this.rasters.delete(key);
+        this.release(old.raster);
+      },
+    });
     this.trimRasters(key);
   }
   setMaxKept(limit) {
@@ -824,18 +859,17 @@ export class PdfBackgrounds {
   }
   trimRasters(incoming) {
     const active = this.activePage();
-    let bytes = 0;
-    for (const entry of this.rasters.values()) bytes += entry.bytes;
-    while (this.rasters.size > this.maxKept || (this.rasters.size > 1 && bytes > RASTER_CACHE_BYTES)) {
+    while (this.rasters.size > this.maxKept) {
       let victim, farthest = -1;
       for (const [key, entry] of this.rasters) {
         if (key === incoming) continue; // A caller is about to attach this raster.
         const distance = Number.isInteger(active) && Number.isInteger(entry.pageIndex) ? Math.abs(entry.pageIndex - active) : 0;
         if (distance > farthest) { victim = key; farthest = distance; }
       }
+      if (victim === undefined) break;
       const old = this.rasters.get(victim);
       this.rasters.delete(victim);
-      bytes -= old.bytes;
+      this.budget.release(this._budgetKey(victim));
       this.release(old.raster);
     }
   }
@@ -873,12 +907,14 @@ export class PdfBackgrounds {
       if (Number.isInteger(pageIndex)) kept.pageIndex = pageIndex;
       this.rasters.delete(key);
       this.rasters.set(key, kept);
+      this.budget.touch(this._budgetKey(key), this._budgetMeta(kept.pageIndex));
     }
     return kept?.raster ?? null;
   }
   forgetRaster(key, raster) {
     if (this.rasters.get(key)?.raster !== raster) return;
     this.rasters.delete(key);
+    this.budget.release(this._budgetKey(key));
     this.release(raster);
   }
   async raster(background, size, displayWidth = size[0], settings, kind = "canvas", wanted = null, pageIndex, visible = null) {
@@ -1026,9 +1062,12 @@ export class PdfBackgrounds {
     clearTimeout(this.cleanupTimer);
     this.cleanupTimer = 0;
     this.images.clear();
-    const old = [...this.rasters.values()];
+    const old = [...this.rasters.entries()];
     this.rasters.clear();
-    for (const { raster } of old) this.release(raster);
+    for (const [key, { raster }] of old) {
+      this.budget.release(this._budgetKey(key));
+      this.release(raster);
+    }
   }
   async document(id) {
     const existing = this.documents.get(id);

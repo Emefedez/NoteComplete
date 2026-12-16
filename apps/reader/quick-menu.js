@@ -16,6 +16,13 @@ export function slotAt(dx, dy, count, start = -Math.PI / 2) {
   return Math.round(turn / ((2 * Math.PI) / count)) % count;
 }
 
+export function flickPick(dx, dy, count, { deadZone = 28, outerLimit = 180, start = -Math.PI / 2 } = {}) {
+  if (!Number.isInteger(count) || count <= 0) return null;
+  const dist = Math.hypot(dx, dy);
+  if (!Number.isFinite(dist) || dist < deadZone || dist > outerLimit) return null;
+  return slotAt(dx, dy, count, start);
+}
+
 export function moved(list, from, to) {
   const out = [...list];
   const [item] = out.splice(from, 1);
@@ -71,9 +78,21 @@ function placeSections(sections, base, size, gap) {
 const SECTIONS = ['top', 'right', 'bottom', 'left'];
 const count = (sections) => SECTIONS.reduce((n, k) => n + (sections[k]?.length || 0), 0);
 
-export function quickMenu({ inner, outer, items = null, onReorder = () => {}, onOpen = () => {}, onClose = () => {}, onCentreHold = null }) {
+export function quickMenu({ inner, outer, items = null, onReorder = () => {}, onOpen = () => {}, onClose = () => {}, onCentreHold = null, flick = false, flickOptions = {} }) {
   let root = null, hovered = null, centre = null, lift = null, panel = null;
+  let flickSlot = null, flickSuppressed = false, flickCleanup = null;
   const list = (source) => (typeof source === 'function' ? source() : source);
+  const currentZoom = () => {
+    const zRaw = parseFloat(document.documentElement?.style?.zoom);
+    return Number.isFinite(zRaw) && zRaw > 0 ? zRaw : 1;
+  };
+  const updateFlickHighlight = (slot) => {
+    flickSlot = slot;
+    if (!root) return;
+    const buttons = root.querySelectorAll?.('.qm-inner');
+    if (!buttons) return;
+    buttons.forEach((b, i) => b.classList?.toggle?.('qm-flick-active', i === slot));
+  };
   function draw() {
     const { x, y } = centre;
     root.replaceChildren();
@@ -255,10 +274,11 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
   function closePanel() { panel?.remove(); panel = null; }
   function open(x, y) {
     close();
-    const zRaw = parseFloat(document.documentElement.style.zoom);
-    const z = Number.isFinite(zRaw) && zRaw > 0 ? zRaw : 1;
+    const z = currentZoom();
     centre = fitCentre(x / z, y / z, 140 + SIZE / 2, { width: innerWidth / z, height: innerHeight / z });
     hovered = null;
+    flickSlot = null;
+    flickSuppressed = false;
     root = document.createElement('div');
     root.className = 'quick-menu qm-opening';
     setTimeout(() => root?.classList.remove('qm-opening'), 90);
@@ -266,10 +286,40 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
     root.setAttribute('aria-label', 'Quick menu');
     root.addEventListener('pointerdown', (e) => {
       if (panel && !panel.contains(e.target)) { closePanel(); if (e.target === root || e.target.classList.contains('qm-disc')) { e.preventDefault(); e.stopPropagation(); } return; }
-      if (e.target === root || e.target.classList.contains('qm-disc')) { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.target === root || e.target.classList.contains('qm-disc')) { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (flick) flickSuppressed = true;
     });
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('touchmove', (e) => { if (lift) e.preventDefault(); }, { passive: false });
+    if (flick && typeof addEventListener === 'function') {
+      const onFlickMove = (e) => {
+        if (!root || lift || panel || flickSuppressed) return;
+        const zoom = currentZoom();
+        const tools = list(inner);
+        updateFlickHighlight(flickPick(e.clientX / zoom - centre.x, e.clientY / zoom - centre.y, tools.length, flickOptions));
+      };
+      const onFlickUp = (e) => {
+        if (flickSuppressed) { flickSuppressed = false; return; }
+        if (!root || lift || panel) return;
+        const zoom = currentZoom();
+        const tools = list(inner);
+        const slot = flickPick(e.clientX / zoom - centre.x, e.clientY / zoom - centre.y, tools.length, flickOptions);
+        updateFlickHighlight(null);
+        if (slot !== null && tools[slot]) {
+          e.preventDefault?.();
+          pick(tools[slot], true);
+        }
+      };
+      const onFlickCancel = () => { flickSuppressed = false; updateFlickHighlight(null); };
+      addEventListener('pointermove', onFlickMove, true);
+      addEventListener('pointerup', onFlickUp, true);
+      addEventListener('pointercancel', onFlickCancel, true);
+      flickCleanup = () => {
+        removeEventListener('pointermove', onFlickMove, true);
+        removeEventListener('pointerup', onFlickUp, true);
+        removeEventListener('pointercancel', onFlickCancel, true);
+      };
+    }
     draw();
     document.body.append(root);
     onOpen();
@@ -277,6 +327,10 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
   }
   function close() {
     if (!root) return;
+    flickCleanup?.();
+    flickCleanup = null;
+    flickSlot = null;
+    flickSuppressed = false;
     root.remove();
     root = null;
     panel = null;
@@ -295,7 +349,18 @@ export function quickMenu({ inner, outer, items = null, onReorder = () => {}, on
     close,
     redraw() { if (root) draw(); },
     get isOpen() { return !!root; },
-    release() { if (!root || !hovered) return false; pick(hovered, true); return true; },
+    release(x, y) {
+      if (!root) return false;
+      if (hovered) { pick(hovered, true); return true; }
+      if (flick) {
+        const tools = list(inner);
+        const slot = (x != null && y != null)
+          ? flickPick(x / currentZoom() - centre.x, y / currentZoom() - centre.y, tools.length, flickOptions)
+          : flickSlot;
+        if (slot !== null && tools[slot]) { pick(tools[slot], true); return true; }
+      }
+      return false;
+    },
     key(e) {
       if (!root) return false;
       if (e.key === 'Escape') { if (panel) closePanel(); else close(); return true; }
