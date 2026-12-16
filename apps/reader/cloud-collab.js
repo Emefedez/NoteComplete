@@ -31,6 +31,7 @@ function renderCloudItems({ listEl, search, items, source, library, openFolder, 
       btn.onclick = () => openFolder(it.path);
     } else {
       btn.className = 'note-card';
+      btn.title = it.name;
       const github = source === 'github', chunked = github && it.chunked;
       btn.note = { title: it.name.replace(/\.[^.]+$/, ''), name: it.name, source, size: it.size || 0, ...(!github && { modifiedTime: it.modifiedTime }) };
       const img = document.createElement('img');

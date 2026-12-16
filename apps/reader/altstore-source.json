@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.83",
+          "version": "2.1.84",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.83 fixes Ctrl/Cmd+R so the active document reloads in place. Includes Markdown table colours, focus mode and OCR review.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.83/NoteComplete-iPad-v2.1.83.ipa",
+          "localizedDescription": "NoteComplete v2.1.84 shows full file names and scrolls clipped titles when hovering over recent files and cloud files.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.84/NoteComplete-iPad-v2.1.84.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

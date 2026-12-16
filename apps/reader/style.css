@@ -7583,6 +7583,21 @@ body.bar-compact .bar-end-actions .bar-ai span { max-width: 0; opacity: 0; }
 }
 .folder-meta { min-width: 0; overflow: hidden; }
 .folder-meta strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body .note-card .note-meta strong.file-sliding {
+  display: block;
+  height: var(--file-title-height);
+  white-space: nowrap;
+  text-overflow: clip;
+}
+.note-card .note-meta .file-sliding > .marquee-text {
+  display: inline-block;
+  color: inherit;
+  font: inherit;
+  animation: file-title-scroll var(--marquee-dur) linear .25s infinite alternate;
+}
+@keyframes file-title-scroll {
+  to { transform: translateX(var(--marquee-shift)); }
+}
 .folder-meta strong.is-marquee,
 .moodle-card-text strong.is-marquee {
   overflow: visible;

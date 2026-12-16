@@ -251,7 +251,7 @@ export function driveBrowser({ open, client = new DriveClient(), identityLoader 
       button.className = isFolder ? 'folder-chip' : 'note-card';
       const name = document.createElement('strong'), detail = document.createElement('span');
       name.textContent = file.name.replace(/\.noteful$/i, '');
-      name.title = file.name;
+      button.title = name.title = file.name;
       const supported = isFolder || supportedDriveFile(file);
       const allowed = supported && (isFolder || file.capabilities?.canDownload !== false);
       button.dataset.unavailable = String(!allowed);

@@ -184,7 +184,7 @@ export function dropboxBrowser({ open, client = new DropboxClient(), identity = 
       button.className = isFolder ? 'folder-chip' : 'note-card';
       const name = document.createElement('strong'), detail = document.createElement('span');
       name.textContent = file.name.replace(/\.noteful$/i, '');
-      name.title = file.pathDisplay || file.name;
+      button.title = name.title = file.pathDisplay || file.name;
       const supported = isFolder || supportedDropboxFile(file);
       const allowed = supported && (isFolder || file.capabilities?.canDownload !== false);
       button.dataset.unavailable = String(!allowed);

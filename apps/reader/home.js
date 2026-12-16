@@ -369,7 +369,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       const meta = document.createElement('div'), name = document.createElement('strong'), detail = document.createElement('span');
       meta.className = 'note-meta';
       name.textContent = shownFolder && !entry.title ? entryTitle(entry).split('/').pop() : entryTitle(entry);
-      name.title = entry.title ? `${entry.title}\nFile: ${entry.name}` : entry.name;
+      button.title = name.title = entry.title ? `${entry.title}\nFile: ${entry.name}` : entry.name;
       detail.textContent = entry.other ? 'Can’t open here · choose an app' : `${entrySourceLabel(entry)} · ${entry.openedAt ? `opened ${ago(entry.openedAt)}` : 'not opened yet'}`;
       meta.append(name, detail);
       const hit = entry.source === 'web' ? 'Web' : entry.other ? formatChip(entry) : Object.entries(TYPES).find(([, [, re]]) => re.test(entry.name || ''))?.[1][0];

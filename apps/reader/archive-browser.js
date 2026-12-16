@@ -159,7 +159,7 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
       meta.className = 'note-meta';
       const name = document.createElement('strong');
       name.textContent = doc.name;
-      name.title = doc.name;
+      b.title = name.title = doc.name;
 
       const dateStr = doc.modifiedTime ? new Date(doc.modifiedTime).toLocaleDateString() : '';
       const sizeStr = doc.size ? mb(doc.size) : '';

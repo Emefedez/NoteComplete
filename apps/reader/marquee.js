@@ -1,12 +1,18 @@
 export const slideDistance = (scrollWidth, clientWidth) => Math.max(0, Math.ceil(scrollWidth - clientWidth));
 export const slideSeconds = (distance) => Math.max(0.6, distance / 70);
 
+export function clippedFileTitle(el) {
+  return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1;
+}
+
 export function installMarquee(doc = globalThis.document) {
   const win = doc?.defaultView;
   if (!win || doc.documentElement.dataset.marquee) return;
   doc.documentElement.dataset.marquee = '1';
   const reduced = () => win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const nameOf = (target) => {
+    const card = target?.closest?.('button.note-card');
+    if (card) return card.querySelector('.note-meta > strong');
     const host = target?.closest?.('.marquee-host, .marquee');
     if (host) return host.classList.contains('marquee') ? host : host.querySelector('.marquee');
     return target?.closest?.('.marquee-auto') || truncated(target, win);
@@ -31,6 +37,12 @@ export function installMarquee(doc = globalThis.document) {
   let active = null;
   const stop = (el) => {
     const span = el.querySelector(':scope > .marquee-text');
+    if (el.classList.contains('file-sliding')) {
+      el.classList.remove('file-sliding');
+      el.style.removeProperty('--file-title-height');
+      unwrap(el);
+      return;
+    }
     if (span) span.style.transform = '';
     const done = () => { el.classList.remove('sliding', 'marquee-auto'); unwrap(el); };
     if (!span || reduced()) done(); else setTimeout(() => { if (active !== el) done(); }, slideSeconds(slideDistance(el.scrollWidth, el.clientWidth)) * 1000);
@@ -43,6 +55,19 @@ export function installMarquee(doc = globalThis.document) {
     if (!el || reduced() || e.pointerType === 'touch') return;
     win.requestAnimationFrame(() => {
       if (active !== el) return;
+      if (el.matches('button.note-card .note-meta > strong')) {
+        // Cards clamp to two lines, list rows to one. Keep the original height
+        // while measuring the unwrapped name so the metadata stays in place.
+        if (!clippedFileTitle(el)) return;
+        el.style.setProperty('--file-title-height', el.offsetHeight + 'px');
+        const span = inner(el);
+        el.classList.add('file-sliding');
+        const shift = slideDistance(span.scrollWidth, el.clientWidth);
+        if (!shift) return stop(el);
+        span.style.setProperty('--marquee-shift', `-${shift}px`);
+        span.style.setProperty('--marquee-dur', `${Math.max(1.4, shift / 46)}s`);
+        return;
+      }
       const distance = slideDistance(el.scrollWidth, el.clientWidth);
       if (!distance) return;
       if (!el.classList.contains('marquee')) el.classList.add('marquee-auto');

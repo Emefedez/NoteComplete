@@ -1,3 +1,7 @@
+## What's new in 2.1.84
+
+- Hover over a file in Recents or cloud storage to see its full name. Clipped titles scroll in both grid and list views.
+
 ## What's new in 2.1.83
 
 - Ctrl+R (Cmd+R on Mac) reloads the active document in its tab, keeps your reading position and asks before discarding unsaved edits. Ctrl+Shift+R still force reloads the desktop app.
