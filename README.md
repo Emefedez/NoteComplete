@@ -43,7 +43,7 @@ Everything runs on your device with no account required. Try it in the browser a
 
 - **Split Markdown editor & Side Notes (`N`):** Live KaTeX math, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
 - **Math Adaptation & bilingual cheat sheet:** Highlight math shorthand anywhere — or press **`Shift+Right-click`** for instant conversion — to turn it into LaTeX (`-^x` → `\bar{x}`, `(8 sobre 5)` → `\binom{8}{5}`, annotated `=(como y=7)=`), with a searchable EN/ES cheat sheet (`?`) showing notation, LaTeX, and live KaTeX previews.
-- **Math Mode (`∑ Math`) & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), function plotting, one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
+- **Math Mode (`∑ Math`), Live Math & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), reactive page-wide Live Math evaluation in Math Text Boxes with cached KaTeX rendering, function plotting, one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
 - **Documents, slides, spreadsheets & e-books:** Open Word, Excel, PowerPoint, ODF, RTF, CSV, EPUB, and Jupyter notebooks as editable Markdown — or edit Office files natively with **Euro-Office**.
 
 <p align="center"><img src="docs/images/math-adapt.png" alt="Split Markdown editor with Math Mode bar and searchable bilingual Math Notation and LaTeX cheat sheet" width="100%"></p>
@@ -79,7 +79,7 @@ Everything runs on your device with no account required. Try it in the browser a
 <details open>
 <summary><b>Audio, Media &amp; Native Office Suite</b></summary>
 
-- **Synced note audio & global player:** Record or import audio with tap-ink-to-seek playback, or play standalone audio files from a compact top-bar player; videos hand off to your system player.
+- **Synced note audio & global player:** Record or import audio with tap-ink-to-seek and karaoke active-stroke playback, or play standalone audio files from a compact top-bar player; videos hand off to your system player.
 - **Optional Euro-Office module:** Edit Word, Excel, PowerPoint, and ODF files directly in a NoteComplete tab with one-click prerequisite setup (`pasta` on Linux, WSL2 on Windows, Podman on macOS).
 
 <p align="center"><img src="docs/images/euro-office.png" alt="Euro-Office document editor running inside a NoteComplete tab" width="100%"></p>
@@ -148,3 +148,5 @@ node tools/serve_web.mjs 8767          # http://127.0.0.1:8767/
 Desktop: `cd apps/desktop && npm ci && npm run stage && npm start` (or `python3 tools/update_appimage.py` on Linux). Mobile: `cd apps/mobile && npm ci && npm start`.
 
 More docs: [User Guide](docs/USER_GUIDE.md) · [MCP & AI Agents](docs/MCP.md) · [Google Drive & Dropbox](docs/GOOGLE_DRIVE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](docs/CHANGELOG.md) · [Development](DEVELOPMENT.md).
+
+Active sprint plans: [Touch, Stylus & Performance](docs/TOUCH-STYLUS-UX-PLAN.md) · [Live Math & STEM Prefabs](docs/LIVE-MATH-PREFABS-PLAN.md) · [Backlinks, Graph & FSRS-6](docs/BACKLINKS-KNOWLEDGE-GRAPH-PLAN.md) · [Sync, Merge & Format Interop](docs/SYNC-FORMATS-MERGE-PLAN.md).
