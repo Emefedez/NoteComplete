@@ -112,14 +112,9 @@ fn has_inkstead_objects(page: &Value) -> bool {
             return true;
         }
     }
-    if page
-        .get("graphs")
+    page.get("graphs")
         .and_then(Value::as_array)
         .is_some_and(|a| !a.is_empty())
-    {
-        return true;
-    }
-    false
 }
 
 pub fn is_inkstead(bytes: &[u8]) -> bool {
