@@ -1,3 +1,4 @@
+import { nameMatcher, fuzzyEnabled } from './fuzzy-search.js';
 import { noteCover, archiveCover, blobReader, notebookCover, markNotebookCover } from './note-cover.js';
 import { shrink } from './drive-thumbs.js';
 import { openPdf } from './pdf-background.js';
@@ -1039,14 +1040,14 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       list.replaceChildren();
       return;
     }
-    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = nameMatcher(q);
     const hits = [];
     const seen = new Set();
 
     for (const card of document.querySelectorAll('#recentList .note-card')) {
       const name = card.note?.title || card.note?.name || card.querySelector('strong')?.textContent || '';
-      const hay = `${name} ${card.textContent || ''}`.toLowerCase();
-      if (!terms.every((t) => hay.includes(t))) continue;
+      const hay = `${name} ${card.note?.name || ''} ${card.textContent || ''}`;
+      if (!hit(hay)) continue;
       const key = `recent:${card.noteEntry?.key || name}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1080,8 +1081,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       const [sel, label] = pair;
       for (const card of document.querySelectorAll(`${sel} .note-card`)) {
         const name = card.note?.title || card.note?.name || card.querySelector('strong')?.textContent || '';
-        const hay = `${name} ${card.textContent || ''}`.toLowerCase();
-        if (!terms.every((t) => hay.includes(t))) continue;
+        const hay = `${name} ${card.note?.name || ''} ${card.textContent || ''}`;
+        if (!hit(hay)) continue;
         const key = `${id}:${name}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -1191,9 +1192,10 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     }
     const query = ($('recentSearch')?.value || '').trim().toLowerCase();
     if (query !== lastRecentQuery) { lastRecentQuery = query; recentPage = 0; }
-    const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+    const recentMatch = query && nameMatcher(query);
+    if ($('recentPages')) $('recentPages').hidden = !!query || recentPages < 2;
     const cloudQuery = ($('cloudMultiSearch')?.value || '').trim().toLowerCase();
-    const cloudTerms = cloudQuery ? cloudQuery.split(/\s+/).filter(Boolean) : [];
+    const cloudMatch = cloudQuery && nameMatcher(cloudQuery);
     if ($('recentSearchClear')) $('recentSearchClear').hidden = !query;
     if (query && $('homeGlobalSearch')?.value?.trim()) {
       updateGlobalSearchScope();
@@ -1207,17 +1209,17 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
       let show = !active || !card.note || matches(card.note, filters);
       if (inRecent) {
         const li = card.closest('li');
-        if (li?.dataset.recentPage != null && Number(li.dataset.recentPage) !== recentPage) show = false;
+        if (!query && li?.dataset.recentPage != null && Number(li.dataset.recentPage) !== recentPage) show = false;
       }
       if (show && inRecent && contentMode) {
         if (contentMatches) show = contentMatches.has(card.noteEntry?.key);
-      } else if (show && inRecent && terms.length) {
-        const hay = `${card.note?.title || ''} ${card.note?.name || ''} ${card.textContent || ''}`.toLowerCase();
-        show = terms.every((t) => hay.includes(t));
+      } else if (show && inRecent && recentMatch) {
+        const hay = `${card.note?.title || ''} ${card.note?.name || ''} ${card.textContent || ''}`;
+        show = recentMatch(hay);
       }
-      if (show && !inRecent && cloudTerms.length) {
-        const hay = `${card.note?.title || ''} ${card.note?.name || ''} ${card.textContent || ''}`.toLowerCase();
-        show = cloudTerms.every((t) => hay.includes(t));
+      if (show && !inRecent && cloudMatch) {
+        const hay = `${card.note?.title || ''} ${card.note?.name || ''} ${card.textContent || ''}`;
+        show = cloudMatch(hay);
       }
       card.closest('li').hidden = !show;
       if (inRecent && show) recentVisible++;
@@ -1252,7 +1254,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     $('contentResults').hidden = false;
     $('contentSummary').textContent = 'Searching inside notes…';
     const { results, unindexed } = await contents.search(recentEntries(), query, {
-      cancelled: () => run !== contentRun,
+      fuzzy: fuzzyEnabled(), cancelled: () => run !== contentRun,
       progress: (done, total) => { if (run === contentRun && total > 8) $('contentSummary').textContent = `Searching inside notes… ${done} of ${total}`; },
     });
     if (run !== contentRun) return;
@@ -1319,6 +1321,14 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     }
     $('contentList').replaceChildren(fragment);
   }
+  document.addEventListener?.('notecomplete:fuzzy', () => {
+    for (const id of ['moodleSearch', 'archiveSearch', 'githubSearch', 'webdavSearch']) {
+      if ($(id)?.value) $(id).dispatchEvent(new Event('input'));
+    }
+    if (contentMode && contentQuery()) runContentSearch();
+    applyFilters();
+    if ($('homeGlobalSearch')?.value) renderGlobalSearchResults($('homeGlobalSearch').value);
+  });
   if ($('recentContentSearch')) $('recentContentSearch').onclick = () => { setContentMode(!contentMode); $('recentSearch')?.focus(); };
   if ($('recentPagePrev')) $('recentPagePrev').onclick = () => { if (recentPage > 0) { recentPage--; renderRecent(); } };
   if ($('recentPageNext')) $('recentPageNext').onclick = () => { if (recentPage < recentPages - 1) { recentPage++; renderRecent(); } };

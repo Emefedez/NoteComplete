@@ -138,6 +138,14 @@ ${css}
 </style></head><body>${pages}</body></html>`;
 }
 
+export function markdownPdfTarget({ sourceName, title } = {}) {
+  const leaf = sourceName?.split(/[\\/]/).pop() || '';
+  const markdown = /\.(md|markdown)$/i.test(leaf);
+  const base = markdown ? leaf.slice(0, leaf.lastIndexOf('.')) : title;
+  const name = String(base || 'Document').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'Document';
+  return { title: name, downloadName: markdown ? `${name}.pdf` : `${name}-text.pdf` };
+}
+
 export function pageExporter({
   pageCanvas,
   call,
@@ -243,15 +251,15 @@ export function pageExporter({
     const box = $?.('printReducedColor');
     return box ? Boolean(box.checked) : true;
   }
-  async function markdownPdf({ keepSource = true, upToLine = undefined, reducedColor = readReducedColor(), html = null } = {}) {
+  async function markdownPdf({ keepSource = true, upToLine = undefined, reducedColor = readReducedColor(), html = null, previewInfo = null } = {}) {
     const job = jobs.start('PDF', { pages: 1, batches: 1, kind: 'export' });
     try {
-      let title = filename(), docHtml = html;
+      const raw = previewInfo || applySectionFilter(await markdownPdfInfo());
+      const { title, downloadName } = markdownPdfTarget({ ...raw, title: raw.title || filename() });
+      let docHtml = html;
       if (!docHtml) {
-        const raw = applySectionFilter(await markdownPdfInfo());
         const info = { ...raw, ...lineLimitTexts(raw, upToLine) };
         if (!info.documentText?.trim() && !info.notesText?.trim()) return job.fail('There is no document text or Markdown to export.');
-        title = info.title || title;
         docHtml = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
           ...info,
           toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
@@ -260,10 +268,9 @@ export function pageExporter({
           reducedColor,
         }));
       }
-      const name = String(title || filename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'Document';
       job.set(0.6, 'rendering the PDF');
       const bytes = await import('./markdown-pdf.js').then((m) => m.renderMarkdownPdf(docHtml, title, { call, keepSource }));
-      await download(bytes, `${name}-text.pdf`, 'application/pdf');
+      await download(bytes, downloadName, 'application/pdf');
       job.finish('Markdown and notes exported as a styled PDF.');
     } catch (error) {
       job.fail(error.message);
@@ -779,9 +786,9 @@ export function pageExporter({
           excludedSections = new Set(preview.excluded);
           excludedForKey = `${preview.raw?.title || ''}::${(preview.raw?.documentText || '').length}`;
         }
-        const html = previewHtml();
+        const html = previewHtml(), previewInfo = preview?.raw;
         $('printDialog').close();
-        markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false, reducedColor: Boolean(preview?.reduced), html });
+        markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false, reducedColor: Boolean(preview?.reduced), html, previewInfo });
       };
       if ($('printDialogGo')) $('printDialogGo').onclick = () => {
         const isIos = /iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent || '')

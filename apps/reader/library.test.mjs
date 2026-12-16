@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Library, memoryStore, safeName } from './library.js';
+import { Library, memoryStore, safeName, desktopFile, takeDesktopBuffer } from './library.js';
 
 function fakeDirectory(name = 'Notes') {
   const files = new Map();
@@ -244,4 +244,17 @@ test('browsers that cannot write files (Safari, older Android WebViews) keep not
   assert.deepEqual([...new Uint8Array(await (await library.open(entry)).arrayBuffer())], [4, 5, 6]);
   await library.forget(entry.key, { deleteFile: true });
   assert.equal(await (await library.location()).read(entry.filename), null);
+});
+
+test('desktop opens transfer once and preserve the File snapshot for retries', async () => {
+  const bytes = Uint8Array.of(1, 2, 3);
+  const file = desktopFile(bytes, 'book.nfedit');
+  const buffer = takeDesktopBuffer(file);
+  assert.equal(buffer, bytes.buffer);
+  structuredClone(buffer, { transfer: [buffer] });
+  assert.equal(takeDesktopBuffer(file), undefined);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), Uint8Array.of(1, 2, 3));
+  const slice = desktopFile(Uint8Array.of(4, 5, 6).subarray(1), 'slice.nfedit');
+  assert.equal(takeDesktopBuffer(slice), undefined);
+  assert.deepEqual(new Uint8Array(await slice.arrayBuffer()), Uint8Array.of(5, 6));
 });

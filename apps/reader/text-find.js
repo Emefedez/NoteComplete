@@ -1,3 +1,5 @@
+import { fuzzyEnabled } from './fuzzy-search.js';
+import { withinOneEdit } from './search-index.js';
 
 const fold = (ch) => {
   const f = ch.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
@@ -8,22 +10,32 @@ const fold = (ch) => {
 const folded = text => /^[\x00-\x7f]*$/.test(text)
   ? text.toLowerCase() : text.replace(/[A-Z]|[^\x00-\x7f]/gu, fold);
 
-function* matchOffsets(hay, needle) {
+// Keep offsets in the original UTF-16 text, including when a typo adds
+// or removes a letter. Exact substring matches take precedence.
+function* matchOffsets(hay, needle, fuzzy) {
   if (!needle) return;
-  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) yield at;
+  if (fuzzy && /^\p{L}{5,}$/u.test(needle)) {
+    for (const { 0: word, index } of hay.matchAll(/\p{L}+/gu)) {
+      if (!word.includes(needle) && withinOneEdit(needle, word)) yield [index, index + word.length];
+      else for (const [a, b] of matchOffsets(word, needle, false)) yield [index + a, index + b];
+    }
+    return;
+  }
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) yield [at, at + needle.length];
 }
-export function findAll(chunks, query) {
-  const needle = folded(String(query || '').trim());
+export function findAll(chunks, query, fuzzy = fuzzyEnabled()) {
+  const form = fuzzy ? folded : text => text.replace(/[A-Z]|[^\x00-\x7f]/gu, ch => ch.toLowerCase().length === ch.length ? ch.toLowerCase() : ch);
+  const needle = form(String(query || '').trim());
   if (!needle) return [];
   const ends = new Uint32Array(chunks.length);
   let length = 0;
-  const hay = chunks.map((chunk, i) => { ends[i] = length += chunk.length; return folded(chunk); }).join('');
+  const hay = chunks.map((chunk, i) => { ends[i] = length += chunk.length; return form(chunk); }).join('');
   const out = [];
   let chunk = 0;
-  for (const at of matchOffsets(hay, needle)) {
+  for (const [at, end] of matchOffsets(hay, needle, fuzzy)) {
     while (ends[chunk] <= at) chunk++;
     const from = [chunk, at - (ends[chunk - 1] || 0)];
-    const last = at + needle.length - 1;
+    const last = end - 1;
     while (ends[chunk] <= last) chunk++;
     out.push({ from, to: [chunk, last - (ends[chunk - 1] || 0) + 1] });
   }
@@ -47,8 +59,7 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
     const area = plainEditor();
     clearMarks();
     if (area) {
-      const needle = folded(input.value.trim());
-      hits = needle ? Array.from(matchOffsets(folded(area.value), needle), start => ({ start, end: start + needle.length })) : [];
+      hits = findAll([area.value], input.value).map(({ from, to }) => ({ start: from[1], end: to[1] }));
     } else {
       const host = root(), nodes = host ? textNodes(host) : [];
       hits = findAll(nodes.map((n) => n.data), input.value).map((hit) => {
@@ -86,6 +97,7 @@ export function textFind({ bar, input, count, prev, next, close: closeButton, ro
     }
     show();
   }
+  input.ownerDocument?.addEventListener('notecomplete:fuzzy', () => { if (!bar.hidden) run(); });
   function go(i) {
     if (!hits.length) return;
     current = (i + hits.length) % hits.length;

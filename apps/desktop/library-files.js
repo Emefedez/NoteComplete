@@ -185,7 +185,7 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
     },
     async read(name) {
       const file = path.join((await load()).folder, plainName(name));
-      try { return new Uint8Array(await readFile(file)); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+      try { return await readFileBytes(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
     },
     async write(name, bytes) {
       if (!(bytes instanceof Uint8Array)) throw Error('Expected file bytes.');
@@ -264,7 +264,7 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       if (!inside(await realpath(root), real)) throw Error('That picture is outside the document\'s folder.');
       const info = await stat(real);
       if (!info.isFile() || info.size > MAX_PICTURE) return null;
-      return new Uint8Array(await readFile(real));
+      return await readFileBytes(real);
     },
     async saveCopy(file, { name, text, images = [], folder = '', replace = null } = {}) {
       const dir = file ? (await opened(file), path.dirname(file)) : (await load()).folder;
@@ -306,7 +306,7 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
     async readRecent(file) {
       await opened(file);
       if (await isGoodnotesFolder(file)) return zipFolder(file);
-      try { return new Uint8Array(await readFile(file)); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+      try { return await readFileBytes(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
     },
     async statLocalNote(file) {
       if (typeof file !== 'string' || !file || file.includes('\0') || !path.isAbsolute(file)) return null;
@@ -328,7 +328,15 @@ export function libraryFiles({ settingsFile, defaultFolder, trash = async () => 
       const s = await load();
       s.recent = [real, ...s.recent.filter(p => p !== real)].slice(0, RECENT);
       await save(s);
-      return { path: real, name: path.basename(real), bytes: new Uint8Array(await readFile(real)) };
+      return { path: real, name: path.basename(real), bytes: await readFileBytes(real) };
     },
   };
+}
+
+// Avoid copying large reads for IPC. Never expose neighbouring pooled bytes.
+export async function readFileBytes(file) {
+  const data = await readFile(file);
+  return data.byteLength === data.buffer.byteLength
+    ? new Uint8Array(data.buffer)
+    : new Uint8Array(data);
 }

@@ -1,3 +1,4 @@
+import { nameMatcher } from './fuzzy-search.js';
 import {
   GitHubCloudClient,
   WebDavCloudClient,
@@ -13,7 +14,8 @@ import { fileCoverSvg } from './file-covers.js';
 function renderCloudItems({ listEl, search, items, source, library, openFolder, openItem, exportRequest, onCards }) {
   if (!listEl) return;
   const q = (search || '').trim().toLowerCase();
-  const visible = q ? items.filter((it) => it.name.toLowerCase().includes(q)) : items;
+  const hit = nameMatcher(q);
+  const visible = q ? items.filter(it => hit(it.name)) : items;
   const nodes = visible.map((it) => {
     const li = document.createElement('li');
     const btn = document.createElement('button');

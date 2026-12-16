@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packPages, IMAGE_TYPES, pageExporter, pageSvg, trimTextLines, lineLimitTexts, pagesPrintHtml, pagesPreviewHtml } from './page-export.js';
+import { markdownPdfTarget, packPages, IMAGE_TYPES, pageExporter, pageSvg, trimTextLines, lineLimitTexts, pagesPrintHtml, pagesPreviewHtml } from './page-export.js';
 
 test('trimTextLines cuts the text at the requested line and leaves it alone otherwise', () => {
   assert.equal(trimTextLines('a\nb\nc', 2), 'a\nb');
@@ -370,4 +370,13 @@ test('pageExporter wires export buttons, image menu and exportRequested', async 
   dlg.on_click?.({ target: { closest: () => tabBtn } });
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(dlg.open, true);
+});
+
+test('PDF export keeps the Markdown filename even when the preview title is generic', () => {
+  for (const sourceName of ['Tema 3.4.md', 'folder/Tema 3.4.MARKDOWN']) {
+    assert.deepEqual(markdownPdfTarget({ sourceName, title: 'Note' }),
+      { title: 'Tema 3.4', downloadName: 'Tema 3.4.pdf' });
+  }
+  assert.equal(markdownPdfTarget({ sourceName: '¿Qué?.md' }).downloadName, '¿Qué_.pdf');
+  assert.equal(markdownPdfTarget({ title: 'Workbook' }).downloadName, 'Workbook-text.pdf');
 });

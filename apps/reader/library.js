@@ -1,5 +1,22 @@
 import { isVideoName, isRDataName } from './text-types.js';
 
+// Desktop IPC gives us exclusive ownership of these bytes. Keep the File
+// snapshot for covers, fingerprints and retries, but transfer the original
+// buffer to the document worker on the first open.
+const desktopBuffers = new WeakMap();
+export function desktopFile(bytes, name, options) {
+  const file = new File([bytes], name, options);
+  const buffer = bytes instanceof ArrayBuffer ? bytes : bytes.buffer;
+  if (buffer instanceof ArrayBuffer && buffer.byteLength === file.size && file.size)
+    desktopBuffers.set(file, buffer);
+  return file;
+}
+export function takeDesktopBuffer(file) {
+  const bytes = desktopBuffers.get(file);
+  desktopBuffers.delete(file);
+  return bytes;
+}
+
 export function idbStore(name = 'notecomplete-library') {
   let db;
   const open = () => db ||= new Promise((resolve, reject) => {
@@ -415,7 +432,7 @@ export class Library {
     if (entry.source === 'local') {
       if (isVideoName(entry.name) || isRDataName(entry.name)) return new File([], entry.name);
       const bytes = await this.bridge?.readRecent(entry.path);
-      return bytes ? new File([bytes], entry.name) : null;
+      return bytes ? desktopFile(bytes, entry.name) : null;
     }
     const blob = await (await this.entryLocation(entry)).read(entry.filename);
     return blob ? new File([blob], entry.name, { type: entry.mimeType || '' }) : null;

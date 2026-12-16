@@ -161,8 +161,8 @@ export function imageBounds(size, pageSize) {
   return [(pageSize[0] - width) / 2, (pageSize[1] - height) / 2, width, height];
 }
 
-export async function prepareDocument(file) {
-  const bytes = await file.arrayBuffer();
+export async function prepareDocument(file, suppliedBytes) {
+  const bytes = suppliedBytes ?? await file.arrayBuffer();
   const kind = fileKind(file.name, new Uint8Array(bytes));
   const title = (hasExtension(file.name) ? file.name.replace(/\.[^.]+$/, "") : file.name) || "Untitled";
   if (kind === "vpp") {

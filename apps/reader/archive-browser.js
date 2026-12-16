@@ -1,3 +1,4 @@
+import { nameMatcher } from './fuzzy-search.js';
 import { ArchiveClient, PRELOADED_ARCHIVE, archiveId, archiveListing } from './archive-client.js';
 import { TYPES } from './note-facts.js';
 import { addExportMenu, exportable } from './download-queue.js';
@@ -112,9 +113,9 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
     $('archivePath').title = pathText;
 
     const { folders, documents } = archiveListing(itemData.files, trail);
-    const filter = filterText.trim().toLowerCase();
-    const visibleFolders = filter ? folders.filter(f => f.toLowerCase().includes(filter)) : folders;
-    const visibleDocs = filter ? documents.filter(d => d.name.toLowerCase().includes(filter)) : documents;
+    const filter = filterText.trim() && nameMatcher(filterText);
+    const visibleFolders = filter ? folders.filter(filter) : folders;
+    const visibleDocs = filter ? documents.filter(d => filter(d.name)) : documents;
 
     const fragment = document.createDocumentFragment();
 
@@ -219,7 +220,7 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
     message(
       visibleFolders.length + visibleDocs.length
         ? `${visibleFolders.length} folder${visibleFolders.length === 1 ? '' : 's'} · ${visibleDocs.length} document${visibleDocs.length === 1 ? '' : 's'}`
-        : filter ? `Nothing matches “${filter}”.` : 'This folder is empty.'
+        : filter ? `Nothing matches “${filterText.trim()}”.` : 'This folder is empty.'
     );
   }
 
@@ -325,8 +326,8 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
   if (qDl) {
     qDl.onclick = () => {
       const { documents } = archiveListing(itemData?.files || [], trail);
-      const filter = filterText.trim().toLowerCase();
-      const visibleDocs = filter ? documents.filter(d => d.name.toLowerCase().includes(filter)) : documents;
+      const filter = filterText.trim() && nameMatcher(filterText);
+      const visibleDocs = filter ? documents.filter(d => filter(d.name)) : documents;
       const toEnqueue = visibleDocs.filter(d => selectedDocs.has(d.path || d.name));
       if (toEnqueue.length) {
         queue?.enqueue(toEnqueue.map(d => ({
@@ -355,8 +356,8 @@ export function archiveBrowser({ open, client = new ArchiveClient(), library = n
   if (qAll) {
     qAll.onclick = () => {
       const { documents } = archiveListing(itemData?.files || [], trail);
-      const filter = filterText.trim().toLowerCase();
-      const visibleDocs = filter ? documents.filter(d => d.name.toLowerCase().includes(filter)) : documents;
+      const filter = filterText.trim() && nameMatcher(filterText);
+      const visibleDocs = filter ? documents.filter(d => filter(d.name)) : documents;
       queue?.enqueue(visibleDocs.map(d => ({
         source: 'archive',
         sourceId: currentRepo,

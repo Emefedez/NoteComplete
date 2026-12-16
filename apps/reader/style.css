@@ -8206,3 +8206,21 @@ dialog.ios-signer-dialog .ocr-actions {
 .zh-tr-controls .primary { margin-inline-start: auto; }
 .zh-tr-controls .zh-action svg { width: 18px; height: 18px; }
 .zh-translate .zh-tr-source { font-size: 17px; }
+
+button.fuzzy-toggle {
+  flex: none;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+}
+button.fuzzy-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}

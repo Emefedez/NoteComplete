@@ -206,6 +206,10 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   remove: name => ipcRenderer.invoke('files:remove', name),
   openFile: () => ipcRenderer.invoke('files:open'),
   pickAiFiles: () => ipcRenderer.invoke('files:pick-ai'),
+  onLaunchPending: callback => {
+    ipcRenderer.once('files:launch-pending', () => callback());
+    return ipcRenderer.invoke('files:launch-ready');
+  },
   launched: () => ipcRenderer.invoke('files:launched'),
   readRecent: file => ipcRenderer.invoke('files:read-recent', file),
   openExternalPath: file => ipcRenderer.invoke('files:open-external-path', file),

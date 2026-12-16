@@ -33,16 +33,29 @@ export function matchWord(query, word, fuzzy, whole = false) {
   return 0;
 }
 
+function strictForm(text, matchCase) {
+  const value = String(text).normalize('NFC');
+  return matchCase ? value : value.toLowerCase();
+}
+function wordForm(word, options) {
+  if (options.fuzzy === false) return strip(strictForm(word.text, options.matchCase));
+  return options.matchCase ? word.normCase : word.norm;
+}
 const wordScore = (term, word, fuzzy, o = {}) => {
-  const key = o.matchCase ? 'normCase' : 'norm', alts = o.matchCase ? 'altCase' : 'altNorms';
-  return Math.max(matchWord(term, word[key], fuzzy && !o.wholeWord, o.wholeWord), ...(word[alts] || []).map(a => matchWord(term, a, fuzzy && !o.wholeWord, o.wholeWord)));
+  let score = matchWord(term, wordForm(word, o), fuzzy, o.wholeWord);
+  const alternatives = o.fuzzy === false ? word.alts : o.matchCase ? word.altCase : word.altNorms;
+  for (const alt of alternatives || []) {
+    const value = o.fuzzy === false ? strip(strictForm(alt, o.matchCase)) : alt;
+    score = Math.max(score, matchWord(term, value, fuzzy, o.wholeWord));
+  }
+  return score;
 };
 const strip = text => text.replace(/[^\p{L}\p{N}]+/gu, '');
 const clean = text => strip(normalize(text));
 const cleanCase = text => strip(unaccent(text));
 
-export function queryTerms(query, { matchCase = false } = {}) {
-  const form = matchCase ? unaccent : normalize;
+export function queryTerms(query, { matchCase = false, fuzzy } = {}) {
+  const form = fuzzy === false ? text => strictForm(text, matchCase) : matchCase ? unaccent : normalize;
   return String(query).trim().split(/\s+/).filter(Boolean).flatMap((token) => {
     const parts = form(token).match(/[\p{L}\p{N}]+/gu) || [];
     if (parts.length > 1 && !CJK.test(token)) return [parts.join('')];
@@ -70,11 +83,11 @@ function split(word) {
 function scoreAt(term, list, j, fuzzy, o = {}) {
   const m = wordScore(term, list[j], fuzzy, o);
   if (m) return [m, j];
-  const key = o.matchCase ? 'normCase' : 'norm';
-  if (term.length > 1 && term.startsWith(list[j][key]) && list[j][key]) {
+  const first = wordForm(list[j], o);
+  if (term.length > 1 && first && term.startsWith(first)) {
     let joined = '';
     for (let k = j; k < list.length && k < j + 12; k++) {
-      joined += list[k][key];
+      joined += wordForm(list[k], o);
       if (joined === term) return [3, k];
       if (!term.startsWith(joined)) break;
     }
@@ -121,7 +134,7 @@ export class SearchIndex {
     if (!terms.length) return [];
     const hits = [];
     for (const unit of this.units) {
-      const fuzzy = FUZZY.has(unit.source), list = unit.words;
+      const fuzzy = options.fuzzy ?? FUZZY.has(unit.source), list = unit.words;
       const window = Math.max(terms.length * 4, 6);
       const used = new Set();
       for (let i = 0; i < list.length; i++) {
@@ -165,7 +178,7 @@ export class SearchIndex {
     for (const unit of this.units) {
       const list = unit.words, starts = [];
       let text = '';
-      for (const w of list) { starts.push(text.length); text += unaccent(w.text) + ' '; }
+      for (const w of list) { starts.push(text.length); text += (options.fuzzy === false ? w.text : unaccent(w.text)) + ' '; }
       pattern.lastIndex = 0;
       for (let m; (m = pattern.exec(text)) && hits.length < limit * 4;) {
         if (!m[0].length) { pattern.lastIndex++; continue; }

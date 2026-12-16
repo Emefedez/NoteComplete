@@ -1,3 +1,9 @@
+## What's new in 2.1.85
+
+- Desktop opens local notes faster by reusing a ready tab and avoiding redundant file copies.
+- Search ignores accents and tolerates a typo in longer words by default. Use the ≈ button to turn fuzzy search off or back on.
+- Exporting a Markdown document to PDF uses the original filename, including from print preview.
+
 ## What's new in 2.1.84
 
 - Hover over a file in Recents or cloud storage to see its full name. Clipped titles scroll in both grid and list views.

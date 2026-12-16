@@ -10,7 +10,7 @@ import { importAppleNoteFromUrl } from './apple-notes-link.js';
 import { downloadGoogleDocFromLink } from './google-doc-link.js';
 import { assetPath } from './asset-path.js';
 import { archiveDownload, downloadRegistry } from './archive-download.js';
-import { libraryFiles, withExtension } from './library-files.js';
+import { libraryFiles, withExtension, readFileBytes } from './library-files.js';
 import { launchFiles, openablePath } from './open-with.js';
 import { integrateLinux, setEuroOfficeMenuEntry } from './linux-integration.js';
 import { aiRunner } from './ai-runner.js';
@@ -388,7 +388,9 @@ function scheduleSpareTab() {
 }
 function openTab(win, file = null, restore = null, { background = false } = {}) {
   if (file) setLastDocuments(null);
-  const useSpare = !file && !restore && spareTab && !spareTab.contents.isDestroyed();
+  // A file needs the engine and launch listener, not just a loaded DOM.
+  const useSpare = !restore && spareTab && (!file || spareTab.acceptsLaunch)
+    && !spareTab.contents.isDestroyed() && !spareTab.contents.isCrashed();
   const { view, contents, id, ready } = useSpare ? (() => { const s = spareTab; spareTab = null; return s; })() : makeTabView();
   if (file) launchPending.set(id, file);
   if (restore) restorePending.set(id, restore);
@@ -406,6 +408,7 @@ function openTab(win, file = null, restore = null, { background = false } = {}) 
       contents.once('dom-ready', show);
       setTimeout(show, 300);
     }
+    if (file) contents.send('files:launch-pending');
     scheduleSpareTab();
     return id;
   }
@@ -723,7 +726,7 @@ app.whenReady().then(async () => {
     const file = chosen.filePaths[0];
     await files.remember(file);
     if (/\.(mp4|m4v|webm|mkv|mov|avi|ogv)$/i.test(file)) return { path: file, name: path.basename(file), bytes: new Uint8Array(0), external: true };
-    return { path: file, name: path.basename(file), bytes: new Uint8Array(await readFile(file)) };
+    return { path: file, name: path.basename(file), bytes: await readFileBytes(file) };
   }));
   ipcMain.handle('files:pick-ai', guarded(async event => {
     const chosen = await dialog.showOpenDialog(windowOf(event.sender), {
@@ -749,12 +752,15 @@ app.whenReady().then(async () => {
     }
     return out;
   }));
+  ipcMain.handle('files:launch-ready', guarded(event => {
+    if (spareTab?.id === event.sender.id) spareTab.acceptsLaunch = true;
+  }));
   ipcMain.handle('files:launched', guarded(async event => {
     const file = launchPending.get(event.sender.id);
     launchPending.delete(event.sender.id);
     if (typeof file !== 'string' || !file) return null;
     if (!openablePath(file) && file !== log.file && !(path.isAbsolute(file) && existsSync(file))) return null;
-    const bytes = new Uint8Array(await readFile(file));
+    const bytes = await readFileBytes(file);
     await files.remember(file);
     return { path: file, name: path.basename(file), bytes };
   }));

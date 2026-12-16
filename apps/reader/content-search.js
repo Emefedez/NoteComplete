@@ -82,7 +82,7 @@ export function contentSearcher(library) {
   }
   return {
     forget(fingerprint) { if (fingerprint) indexes.delete(fingerprint); else indexes.clear(); },
-    async search(entries, query, { cancelled = () => false, progress = () => {} } = {}) {
+    async search(entries, query, { fuzzy, cancelled = () => false, progress = () => {} } = {}) {
       const results = [], unindexed = [];
       let done = 0;
       const queue = entries.filter(contentSearchable);
@@ -92,7 +92,7 @@ export function contentSearcher(library) {
           const index = await indexFor(entry).catch(() => null);
           progress(++done, done + queue.length);
           if (!index) { unindexed.push(entry); continue; }
-          const hits = index.search(query, 200);
+          const hits = index.search(query, 200, { fuzzy });
           if (!hits.length) continue;
           const counts = {};
           for (const h of hits) counts[h.source] = (counts[h.source] || 0) + 1;

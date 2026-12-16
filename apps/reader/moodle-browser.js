@@ -1,3 +1,4 @@
+import { nameMatcher } from './fuzzy-search.js';
 import { icon } from './icons.js';
 import { floatingWindow } from './floating.js';
 import { queueButton, markQueueDone, setQueueButton, selectionCheck, updateQueueControls as queueControls } from './queue-controls.js';
@@ -429,12 +430,13 @@ export function moodleBrowser({
     queueButtons.clear();
     list.replaceChildren();
     const q = search.trim().toLowerCase();
+    const matchesSearch = nameMatcher(q);
 
     if (view === 'courses') {
       renderTypeFilters([]);
       const hiddenCount = courses.filter(isCourseHidden).length;
       const pool = showHiddenCourses ? courses : courses.filter((c) => !isCourseHidden(c));
-      const shown = pool.filter((c) => !q || `${c.fullname} ${c.shortname}`.toLowerCase().includes(q));
+      const shown = pool.filter((c) => !q || matchesSearch(`${c.fullname} ${c.shortname}`));
       if (!shown.length) {
         if (!q && courses.length && hiddenCount === courses.length && !showHiddenCourses) {
           msg(`All ${hiddenCount} courses are hidden. Click "Hidden (${hiddenCount})" to view or restore them.`);
@@ -596,7 +598,7 @@ export function moodleBrowser({
     for (const group of flatItems) {
       const filtered = group.items.filter((it) => {
         if (activeTypeFilter !== 'all' && classifyMoodleItem(it) !== activeTypeFilter) return false;
-        return !q || `${it.name} ${it.modname} ${group.sectionName}`.toLowerCase().includes(q);
+        return !q || matchesSearch(`${it.name} ${it.modname} ${group.sectionName}`);
       });
       if (!filtered.length) continue;
 
@@ -1284,11 +1286,7 @@ export function moodleBrowser({
     searchDocs(rawQuery) {
       const q = String(rawQuery || '').trim().toLowerCase();
       if (!q || !session?.connected) return [];
-      const terms = q.split(/\s+/).filter(Boolean);
-      const hit = (text) => {
-        const hay = String(text || '').toLowerCase();
-        return terms.every((t) => hay.includes(t));
-      };
+      const hit = nameMatcher(q);
       const results = [];
       if (view === 'folder' && currentFolderFiles.length) {
         for (const item of currentFolderFiles) {

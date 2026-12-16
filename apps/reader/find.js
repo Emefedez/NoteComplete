@@ -1,3 +1,4 @@
+import { fuzzyEnabled } from './fuzzy-search.js';
 import { SearchIndex } from './search-index.js';
 import { parse } from './parse-spinner.js';
 import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePasses, pageHasInk, hasPdfText, OCR_LANGUAGES } from './ocr.js';
@@ -279,7 +280,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       const of = index;
       readings = import('./chinese/ruby.js').then(m => of.addPinyin(m.annotate)).then(() => { readings = null; if (of === index) run(); }, () => { readings = null; });
     }
-    const all = index.search($('findInput').value, 500, options);
+    const all = index.search($('findInput').value, 500, { ...options, fuzzy: fuzzyEnabled() });
     const invalid = options.regex && !!index.patternError;
     $('findInput').closest('.find-field')?.classList.toggle('invalid', invalid);
     $('findInput').title = invalid ? `Not a valid regular expression: ${index.patternError}` : '';
@@ -408,6 +409,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     evictPdf();
     for (const p of panels()) paint(p);
   }
+  document.addEventListener?.('notecomplete:fuzzy', () => { if (!$('findBar').hidden) { current = 0; run(); } });
   $('findInput').oninput = () => { clearTimeout(debounce); debounce = setTimeout(() => { current = 0; run(); $('findResults').hidden = !hits.length; }, 120); };
   $('findInput').onkeydown = event => {
     const altKey = event.altKey && !event.ctrlKey && !event.metaKey && { c: 'matchCase', w: 'wholeWord', r: 'regex' }[event.key.toLowerCase()];

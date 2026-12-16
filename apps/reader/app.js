@@ -1,3 +1,4 @@
+import { bindFuzzySearch } from "./fuzzy-search.js";
 import { touchGestures, palmPointer, setupTouchCalibration } from "./touch.js";
 import { quickColours } from "./palette-order.js";
 import { followPoint, smoothStroke, pressureRadii, runOutline, nextPressureBase, LARGE_STROKE } from "./stroke-smoothing.js";
@@ -29,7 +30,7 @@ import { parseGoogleDocLink, isGoogleDocLink, downloadGoogleDocViaDrive } from "
 import { dropboxBrowser } from "./dropbox-browser.js";
 import { moodleBrowser } from "./moodle-browser.js";
 import { githubBrowser, webdavBrowser, setupCloudGuideDialog } from "./cloud-collab.js";
-import { Library, entryTitle } from "./library.js";
+import { Library, entryTitle, desktopFile, takeDesktopBuffer } from "./library.js";
 import { homeScreen, shouldSkipCoverFile, isTinyCoverSize } from "./home.js";
 import { isNotebookCover } from "./note-cover.js";
 import { archiveBrowser } from "./archive-browser.js";
@@ -724,7 +725,7 @@ document.addEventListener("click", async (event) => {
       if (busy() || !canReplace()) return;
       const opened = await window.notecompleteFiles.readLocalNote(filePath);
       if (!opened) return status(`File not found: ${filePath}`, true);
-      const file = new File([opened.bytes], opened.name);
+      const file = desktopFile(opened.bytes, opened.name);
       await load(file);
       await openedLocal(opened.path, opened.name, file);
       if (doc && targetPage > 0) jump(Math.min(doc.pages, targetPage) - 1);
@@ -814,7 +815,7 @@ async function openLaunched() {
     const desktop = await window.notecompleteFiles?.launched?.();
     if (desktop) {
       if (isMp4Name(desktop.name)) return await openExternalVideo(desktop.path, desktop.name);
-      const file = new File([desktop.bytes], desktop.name);
+      const file = desktopFile(desktop.bytes, desktop.name);
       if (await openMediaFile(file, { path: desktop.path })) return;
       if (await openArchiveFile(file, { path: desktop.path })) return;
       await load(file);
@@ -879,7 +880,13 @@ const engine = connectEngine({
     $("open").disabled = $("emptyOpen").disabled = false;
     status("Ready. Everything is processed on your device.");
     openFromAddress();
-    restoreAfterUpdate().then((restored) => { if (!restored) openLaunched(); });
+    restoreAfterUpdate().then(async (restored) => {
+      if (restored) return;
+      await openLaunched();
+      if (!doc && !sideView() && !busy()) {
+        await window.notecompleteFiles?.onLaunchPending?.(openLaunched);
+      }
+    });
     if (window.ReactNativeWebView && window.notecompleteTabs?.nativeReaderReady) {
       window.notecompleteTabs.nativeReaderReady(receiveNativeFile);
     } else {
@@ -1069,7 +1076,7 @@ async function load(file, preparedDocument = null) {
   try {
     const recovering = autosave.takeRecoveringKey();
     const fingerprint = recovering ? Promise.resolve(recovering) : noteFingerprint(file).catch(() => "");
-    const prepared = preparedDocument || await prepareDocument(file);
+    const prepared = preparedDocument || await prepareDocument(file, takeDesktopBuffer(file));
     const nextFileName = file?.name || prepared.title || "";
     const nextDocKind = prepared.kind || "";
     if (prepared.kind === "html" || prepared.kind === "text") {
@@ -6380,7 +6387,8 @@ const { exportRequest, exportRequested, pdf: exportPagesPdf, markdownPdf: export
     await api.flush();
     const notesText = api.text || "";
     if (html) documentText = (await import("./office.js")).htmlToMarkdown(html);
-    return { title, documentText, notesText };
+    const sourceName = textView.hasDocument ? (docMember?.name || activeFileName) : "";
+    return { title, documentText, notesText, sourceName };
   },
   toHtml: (text) => call("markdownHtml", { text }),
   imageUrl: textImageUrl,
@@ -7419,7 +7427,7 @@ async function openHtmlRelativeLink(rawHref) {
     const targetMember = localMember(res.path, res.name);
     const targetPage = pageNum ? pageNum - 1 : 0;
     navHistory.record(currentStop(), { view: "doc", key: targetMember.key, member: targetMember, page: targetPage });
-    const file = new File([res.bytes], res.name);
+    const file = desktopFile(res.bytes, res.name);
     if (await openMediaFile(file, { path: res.path })) { syncHistoryNavButtons(); return; }
     if (busy()) return;
     if (await openArchiveFile(file, { path: res.path })) { syncHistoryNavButtons(); return; }
@@ -7599,6 +7607,7 @@ $("textAudioMark").onclick = async () => {
     status("Timestamp inserted. Click it in the formatted Markdown to seek.");
   } else status("Turn on MD to insert an audio timestamp.");
 };
+bindFuzzySearch(document);
 const textFinder = textFind({
   bar: $("textFindBar"), input: $("textFindInput"), count: $("textFindCount"), prev: $("textFindPrev"), next: $("textFindNext"), close: $("textFindClose"),
   root: () => (textView.editing ? $("textEditor") : $("textBody")),
@@ -8074,7 +8083,7 @@ async function openLocal() {
       await openExternalVideo(chosen.path, chosen.name);
       return;
     }
-    const file = new File([chosen.bytes], chosen.name);
+    const file = desktopFile(chosen.bytes, chosen.name);
     if (await openMediaFile(file, { path: chosen.path })) return;
     if (busy()) return;
     if (await openArchiveFile(file, { path: chosen.path })) return;
@@ -10312,7 +10321,7 @@ document.addEventListener("click", async (e) => {
       const opened = await window.notecompleteFiles.readLocalNote(filePath);
       if (!opened) return status(`File not found: ${filePath}`, true);
       for (const d of document.querySelectorAll("dialog[open]:not(.floating)")) d.close();
-      const file = new File([opened.bytes], opened.name);
+      const file = desktopFile(opened.bytes, opened.name);
       await load(file);
       await openedLocal(opened.path, opened.name, file);
       if (doc && targetPage > 0) jump(Math.min(doc.pages, targetPage) - 1);
