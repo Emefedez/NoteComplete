@@ -8,11 +8,32 @@ export const HIGHLIGHT_COLOURS = {
   blue: { label: 'Blue', fill: '#9ed6ff', strong: '#2c7fd6' },
   red: { label: 'Red', fill: '#ffb0a8', strong: '#d92d20' },
 };
-const ALIASES = { amber: 'yellow', coral: 'pink', green: 'mint', teal: 'mint', purple: 'lavender', orange: 'peach', sky: 'blue' };
+const ALIASES = {
+  azul: 'blue', rojo: 'red', roja: 'red', verde: 'mint', amarillo: 'yellow', amarilla: 'yellow',
+  rosa: 'pink', rosado: 'pink', rosada: 'pink', naranja: 'peach', morado: 'lavender',
+  morada: 'lavender', violeta: 'lavender', violet: 'lavender', púrpura: 'lavender',
+  purpura: 'lavender', lavanda: 'lavender', menta: 'mint', melocoton: 'peach',
+  gris: 'grey', gray: 'grey', negro: 'black', negra: 'black', blanco: 'white', blanca: 'white',
+  marrón: 'brown', marron: 'brown', café: 'brown', cafe: 'brown', turquesa: 'turquoise',
+  cian: 'cyan', celeste: 'blue',
+  dorado: 'gold', dorada: 'gold', oro: 'gold', plata: 'silver', plateado: 'silver',
+  granate: 'maroon', burdeos: 'burgundy', fucsia: 'fuchsia', lima: 'lime', oliva: 'olive',
+  índigo: 'indigo', añil: 'indigo', lila: 'lilac', ámbar: 'yellow', ambar: 'yellow',
+  melocotón: 'peach', crema: 'cream', marfil: 'ivory', salmón: 'salmon',
+  amber: 'yellow', coral: 'pink', green: 'mint', teal: 'mint', purple: 'lavender', orange: 'peach', sky: 'blue',
+};
 
+const EXTRA = {
+  gold: '#edb900', silver: '#c0c0c0', maroon: '#800000', burgundy: '#800020',
+  fuchsia: '#ff00ff', lime: '#87de20', olive: '#808000', indigo: '#4b0082',
+  lilac: '#c8a2c8', cream: '#fffdd0', ivory: '#fffff0', salmon: '#fa8072',
+  navy: '#000080', beige: '#f5f5dc',
+  grey: '#9299a3', black: '#000000', white: '#ffffff', brown: '#a66b42',
+  turquoise: '#24c7ba', cyan: '#00dbea', magenta: '#ed42c4',
+};
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-export const TAG = /^[*._]?[A-Za-z0-9#-]{0,24}$/;
-const TAG_OPEN = /^\{([*._]?[A-Za-z0-9#-]{0,24})\}/;
+export const TAG = /^[*._]?[A-Za-zÁÉÍÓÚÑáéíóúñ0-9#-]{0,24}$/;
+const TAG_OPEN = /^\{([*._]?[A-Za-zÁÉÍÓÚÑáéíóúñ0-9#-]{0,24})\}/;
 const fullHex = (h) => (h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h).toLowerCase();
 
 export function highlightStyle(tag = '') {
@@ -21,7 +42,9 @@ export function highlightStyle(tag = '') {
   if (underline || text) t = t.slice(1);
   const key = t.toLowerCase();
   if (HEX.test(t)) return { colour: fullHex(t), strong: fullHex(t), underline, text, known: true };
-  const named = HIGHLIGHT_COLOURS[ALIASES[key] || key];
+  const name = Object.hasOwn(ALIASES, key) ? ALIASES[key] : key;
+  if (Object.hasOwn(EXTRA, name)) return { colour: EXTRA[name], strong: EXTRA[name], underline, text, known: true };
+  const named = Object.hasOwn(HIGHLIGHT_COLOURS, name) && HIGHLIGHT_COLOURS[name];
   if (named) return { colour: named.fill, strong: named.strong, underline, text, known: true };
   const fallback = text ? HIGHLIGHT_COLOURS.red : HIGHLIGHT_COLOURS.yellow;
   return { colour: fallback.fill, strong: fallback.strong, underline, text, known: !t };
@@ -123,6 +146,41 @@ function wrapLevel(el) {
   }
 }
 
+function tintElement(target, look) {
+  const style = target.getAttribute('style') || '';
+  target.setAttribute('style', style + (style ? '; ' : '') +
+    `background-color: color-mix(in srgb, ${look.colour} 38%, transparent); box-shadow: inset 0 -3px ${look.strong}`);
+}
+
+function cellMarker(text) {
+  const match = /^==\{([a-záéíóúñ]+|#[a-f0-9]{3}(?:[a-f0-9]{3})?)\}==/i.exec(text);
+  return match && highlightStyle(match[1]).known ? match : null;
+}
+
+// Run after wrapping highlights so an explicit colour always wins over bold.
+function colourTableCell(cell) {
+  const only = Array.from(cell.childNodes).filter(n => n.nodeType !== 3 || n.data.trim());
+  function visit(node) {
+    if (node.nodeType !== 1 || skipped(node)) return;
+    const tag = node.localName;
+    const whole = only.length === 1 && only[0] === node;
+    if (tag === 'mark' || tag === 'strong' || tag === 'b') {
+      const manual = tag === 'mark';
+      if (manual && (!whole || node.getAttribute('class') !== 'md-hl')) return;
+      if (!manual && (node.childNodes.length !== 1 || node.firstChild.nodeType !== 3)) return;
+      const name = manual ? node.getAttribute('data-hl') || '' : node.textContent.trim();
+      if (!manual && !/^[a-záéíóúñ]+$/i.test(name)) return;
+      const look = highlightStyle(name);
+      if (!look.known) return;
+      const target = whole ? cell : node;
+      tintElement(target, look);
+      return;
+    }
+    for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+  }
+  only.forEach(visit);
+}
+
 export function highlightElement(root) {
   if (!root || !root.ownerDocument) return root;
   const visit = (el) => {
@@ -130,7 +188,12 @@ export function highlightElement(root) {
     const children = [];
     for (let n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) children.push(n);
     children.forEach(visit);
+    const cell = el.localName === 'td' || el.localName === 'th';
+    const prefix = cell && el.firstChild?.nodeType === 3 && cellMarker(el.firstChild.data);
+    if (prefix) el.firstChild.data = el.firstChild.data.slice(prefix[0].length);
     wrapLevel(el);
+    if (prefix) tintElement(el, highlightStyle(prefix[1]));
+    else if (cell) colourTableCell(el);
   };
   visit(root);
   return root;
@@ -141,7 +204,7 @@ export function tinyMdeHighlightGrammar() {
   const mark = (n) => `<span class="TMMark TMMark_TMHighlight">${n}</span>`;
   return {
     highlightTagged: {
-      regexp: /^(==\{)([*._]?[A-Za-z0-9#-]{0,24})(\})(.*?[^\s=])(==)(?!=)/,
+      regexp: /^(==\{)([*._]?[A-Za-zÁÉÍÓÚÑáéíóúñ0-9#-]{0,24})(\})(.*?[^\s=])(==)(?!=)/,
       replacement: `${mark('$1$2$3')}<span class="TMHighlight" data-hl="$2">$4</span>${mark('$5')}`,
     },
     highlightPlain: {
@@ -225,6 +288,94 @@ export function applyHighlight(editor, tag = '') {
   return true;
 }
 
+// Use source offsets, since splitting then joining would change spacing and escaped pipes.
+function tableCells(line) {
+  if (!line?.includes('|')) return [];
+  const cells = [];
+  let start = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '\\') { i++; continue; }
+    if (line[i] !== '|') continue;
+    if (start || line.slice(0, i).trim()) cells.push({ start, end: i });
+    start = i + 1;
+  }
+  if (start && line.slice(start).trim()) cells.push({ start, end: line.length });
+  return cells;
+}
+
+function tableAt(editor) {
+  const pos = editor.getSelection?.(false);
+  if (!pos || !editor.lines || /^TM(Fenced|Code)/.test(editor.lineTypes?.[pos.row])) return null;
+  const lines = editor.lines;
+  const cells = tableCells(lines[pos.row]);
+  if (!cells.length) return null;
+  const column = cells.findIndex(c => pos.col <= c.end);
+  let head = pos.row;
+  while (head && tableCells(lines[head - 1]).length) head--;
+  const divider = lines[head + 1];
+  const align = tableCells(divider);
+  if (pos.row === head + 1 || !align.length || align.length !== tableCells(lines[head]).length ||
+      !align.every(c => /^:?-+:?$/.test(divider.slice(c.start, c.end).trim()))) return null;
+  return { head, row: pos.row, column: column < 0 ? cells.length - 1 : column };
+}
+
+function tintCell(source, colour) {
+  const text = source.trim();
+  const marker = cellMarker(text);
+  const mark = findMarkdownHighlights(text)[0];
+  const whole = mark && mark.start === 0 && mark.end === text.length && !/^[*_.]/.test(mark.tag);
+  const body = marker ? text.slice(marker[0].length) : whole ? mark.text : text;
+  if (!colour && !marker && !whole) return source;
+  // Empty cells and inline highlights cannot be nested inside a second ==…==.
+  const value = !colour ? body : !body || body.includes('==') || body.startsWith('=') || body.endsWith('=')
+    ? `=={${colour}}==${body}` : wrapHighlight(body, colour);
+  const offset = source.length - source.trimStart().length;
+  return source.slice(0, offset) + value + source.slice(offset + text.length);
+}
+
+function tintTable(editor, scope, colour) {
+  const table = tableAt(editor);
+  if (!table) return;
+  const { head, row, column } = table;
+  let changed = false;
+  for (let i = scope === 'Column' ? head : row; i < editor.lines.length; i++) {
+    if (i === head + 1) continue;
+    const cells = tableCells(editor.lines[i]);
+    if (!cells.length) break;
+    let line = editor.lines[i];
+    for (let j = cells.length - 1; j >= 0; j--) {
+      if (scope !== 'Row' && j !== column) continue;
+      const { start, end } = cells[j];
+      line = line.slice(0, start) + tintCell(line.slice(start, end), colour) + line.slice(end);
+    }
+    if (line !== editor.lines[i]) {
+      if (!changed) editor.pushHistory?.();
+      changed = true;
+      editor.lines[i] = line;
+      editor.lineDirty[i] = true;
+    }
+    if (scope !== 'Column') break;
+  }
+  if (!changed) return;
+  editor.updateFormatting();
+  editor.setSelection({ row, col: tableCells(editor.lines[row])[column]?.end ?? editor.lines[row].length });
+  editor.fireChange();
+}
+
+function tableMenuEntries(editor, run) {
+  if (!tableAt(editor)) return [];
+  return ['-', ...['Cell', 'Row', 'Column'].map(scope => ({
+    label: `${scope} colour`, icon: 'table',
+    submenu: [
+      ...Object.entries(HIGHLIGHT_COLOURS).map(([name, c]) => ({
+        label: c.label, swatch: c.fill, run: run(() => tintTable(editor, scope, name)),
+      })),
+      '-',
+      { label: 'Reset to automatic', icon: 'erase', run: run(() => tintTable(editor, scope, null)) },
+    ],
+  }))];
+}
+
 let pointer = null;
 function trackPointer() {
   if (pointer || typeof document === 'undefined') return;
@@ -251,6 +402,7 @@ export function highlightMenuEntries(editor, run = (fn) => fn) {
         { label: 'Text colour', short: 'Text colour', icon: 'text', submenu: colours('.') },
       ],
     },
+    ...tableMenuEntries(editor, run),
     '-',
     { label: 'Remove highlight', icon: 'erase', run: run(() => removeHighlight(editor)) },
   ];
@@ -260,7 +412,7 @@ export function highlightCommand(svgPath = 'm9 4 8 8-5 5-8-8 5-5ZM5 10l-3 6 6-2M
   trackPointer();
   return {
     name: 'highlight',
-    title: 'Highlight: ==text==, =={pink}text==, =={_blue}underline==, =={.red}coloured text==',
+    title: 'Highlight: ==text==, =={pink}text==, =={_blue}underline==, =={.red}coloured text==. Tables: highlight the entire cell or use **Blue** / **Azul**',
     innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${svgPath}" style="fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round"/></svg>`,
     action: async (editor) => {
       const button = pointer?.target?.closest?.('.TMCommandButton');

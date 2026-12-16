@@ -26,6 +26,14 @@ export const pdfSource = (view) => {
 export const emptyStore = () => ({ pdf: {}, ocr: {}, pdfFrom: {}, pdfWords: PDF_WORDS, text: {}, audio: {}, pages: {} });
 export const plainText = words => (words || []).map(w => w.text).join(' ');
 
+export function reviewedWords(original, draft) {
+  return original.flatMap((word, i) => {
+    const text = draft[i].trim();
+    if (!text) return [];
+    return text === word.text ? [word] : [{ text, box: word.box, confidence: 100 }];
+  });
+}
+
 export function findController({ call, library, backgrounds, panels, jump, audio, status, pageCanvas, documentInfo, jobs }) {
   let index = new SearchIndex(), fingerprint = '', stored = emptyStore();
   let building = null, generation = 0, hits = [], current = -1, debounce = 0, ocrRun = null, loading = null;
@@ -426,12 +434,117 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   const progressiveShown = () => { $('ocrProgressiveRow').hidden = qualityPicked() !== 'high'; };
   for (const radio of document.querySelectorAll('input[name="ocrQuality"]')) radio.addEventListener('change', progressiveShown);
   progressiveShown();
+  async function reviewPage(page) {
+    const token = generation;
+    const review = $('ocrReview'), message = $('ocrStatus');
+    review.disabled = true;
+    message.textContent = 'Preparing page…';
+    try {
+      await load();
+      if (token !== generation) return;
+      const view = await call('view', { page }), slot = view.slot ?? page;
+      const original = stored.ocr[slot];
+      if (!original?.length) {
+        message.textContent = 'No OCR words on this page. Run recognition first.';
+        return;
+      }
+      const { canvas, scale } = await pageCanvas(page, 1800);
+      const stale = () => token !== generation || original !== stored.ocr[slot] || !!ocrRun;
+      if (stale() || !$('ocrDialog').open) { canvas.width = canvas.height = 0; return; }
+      message.textContent = '';
+      const dialog = document.createElement('dialog');
+      dialog.className = 'ocr-dialog';
+      dialog.setAttribute('aria-label', 'Review recognized text');
+      dialog.innerHTML = `
+        <h2>Review page ${page + 1}</h2>
+        <p>Uncertain words come first. Edit the word in the orange box or leave it blank to remove it. Only searchable text changes.</p>
+        <canvas aria-label="Original page detail" style="width:100%;border-radius:var(--radius)"></canvas>
+        <p role="status"></p>
+        <input type="text" aria-label="Recognized word" autocomplete="off" />
+        <div class="ocr-actions" style="margin-top:12px">
+          <button type="button">Previous</button><button type="button">Next</button>
+          <button type="button">Cancel</button><button type="button" class="primary">Save changes</button>
+        </div>`;
+      const crop = dialog.querySelector('canvas'), ctx = crop.getContext('2d');
+      crop.width = 1000;
+      crop.height = 264;
+      const input = dialog.querySelector('input'), counter = dialog.querySelector('[role=status]');
+      const [prev, next, cancel, save] = dialog.querySelectorAll('button');
+      const draft = original.map(w => w.text);
+      const order = original.map((_, i) => i).sort((a, b) => (original[a].confidence ?? 100) - (original[b].confidence ?? 100));
+      let at = 0;
+      function show(i) {
+        at = i;
+        prev.disabled = !i;
+        next.disabled = i === order.length - 1;
+        const word = original[order[i]];
+        counter.textContent = `Word ${i + 1} of ${order.length} · ${word.confidence == null ? 'Confidence unknown' : word.confidence + '% confidence'}`;
+        const [x, y, w, h] = word.box.map(n => n * scale);
+        const zoom = Math.min(5, 800 / w, 94 / h);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, crop.width, crop.height);
+        ctx.drawImage(canvas, 500 - (x + w/2)*zoom, 132 - (y + h/2)*zoom, canvas.width*zoom, canvas.height*zoom);
+        ctx.strokeStyle = '#ed7900';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(495 - w*zoom/2, 127 - h*zoom/2, w*zoom + 10, h*zoom + 10);
+        input.value = draft[order[i]];
+        input.focus();
+        input.select();
+      }
+      input.oninput = () => { draft[order[at]] = input.value; };
+      input.onkeydown = event => {
+        if (event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          if (!next.disabled) next.click(); else save.focus();
+        }
+      };
+      prev.onclick = () => show(at - 1);
+      next.onclick = () => show(at + 1);
+      cancel.onclick = () => dialog.close();
+      dialog.onclose = () => { canvas.width = canvas.height = 0; dialog.remove(); };
+      save.onclick = async () => {
+        if (stale()) { counter.textContent = 'The page changed. Close and reopen review.'; return; }
+        const words = reviewedWords(original, draft);
+        if (!fingerprint) { counter.textContent = 'Save the note first to keep corrections.'; return; }
+        for (const control of dialog.querySelectorAll('button,input')) control.disabled = true;
+        stored.ocr[slot] = words;
+        try {
+          await persist();
+        } catch {
+          if (token === generation && stored.ocr[slot] === words) stored.ocr[slot] = original;
+          for (const control of dialog.querySelectorAll('button,input')) control.disabled = false;
+          show(at);
+          counter.textContent = 'Could not save changes. Please try again.';
+          return;
+        }
+        dialog.close();
+        if (building) await building;
+        if (token !== generation || stored.ocr[slot] !== words) return;
+        // Before the initial build, the index will read the updated store itself.
+        if (building) {
+          index.remove(u => u.source === 'ocr' && u.page === page);
+          if (words.length) index.add({ page, source: 'ocr', words });
+          refresh();
+        }
+        const panel = panels().find(p => p.index === page);
+        if (panel) selectable(panel);
+        message.textContent = 'OCR changes saved. Recognizing this page again will replace corrections.';
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+      show(0);
+    } catch (error) {
+      message.textContent = 'Could not prepare review. ' + error.message;
+    } finally { review.disabled = !!ocrRun; }
+  }
   function openOcr(currentPage) {
     const { pages } = documentInfo();
     $('ocrFrom').max = $('ocrTo').max = pages;
     $('ocrFrom').value = $('ocrTo').value = currentPage + 1;
     $('ocrStatus').textContent = ocrRun ? 'Recognition is running in the background; its progress is in the bar. Stop it there to start another.'
       : Object.keys(stored.ocr).length ? `${Object.keys(stored.ocr).length} ${Object.keys(stored.ocr).length === 1 ? 'page' : 'pages'} already recognized in this note.` : 'Recognition runs on this device. Language data downloads once on first use, with word lists that correct misread words (every language but Chinese).';
+    $('ocrReview').disabled = !!ocrRun;
+    $('ocrReview').onclick = () => reviewPage(currentPage);
     $('ocrStart').disabled = !!ocrRun;
     $('ocrDialog').showModal();
   }
@@ -545,6 +658,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       shut();
       releaseDictionaries();
       ocrRun = null;
+      $('ocrReview').disabled = false;
     }
   };
   $('ocrClose').onclick = () => $('ocrDialog').close();

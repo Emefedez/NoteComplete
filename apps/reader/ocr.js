@@ -13,7 +13,7 @@ export async function ocrWorker(languages, progress = () => {}) {
 }
 
 const NORMAL = { whole: [{ width: 2200 }], ink: [{ width: 1200 }, { width: 3000 }] };
-const EXTRA = { whole: [{ width: 3000 }, { width: 2200, sparse: true }], ink: [{ width: 2000 }, { width: 4200 }, { width: 2400, bold: true }, { width: 2400, sparse: true }], lines: { width: 3000 } };
+const EXTRA = { whole: [{ width: 3000, adaptive: true }, { width: 2200, sparse: true }], ink: [{ width: 2000, adaptive: true }, { width: 4200 }, { width: 2400, bold: true }, { width: 2400, sparse: true }], lines: { width: 3000 } };
 export function ocrPasses(quality = 'normal', { extra = false } = {}) {
   if (quality !== 'high') return NORMAL;
   if (extra) return EXTRA;
@@ -38,10 +38,91 @@ async function segmentation(worker, mode) {
   if (worker.segmentation !== mode) { await worker.setParameters({ tessedit_pageseg_mode: mode }); worker.segmentation = mode; }
 }
 
-export async function recognizePage(worker, canvas, scale, { sparse = false } = {}) {
+// Estimate a small baseline tilt by maximizing the concentration of dark pixels
+// in horizontal rows. Keep the unrotated crop if the improvement is marginal.
+export function wordTilt(gray, width, height) {
+  if (width < height * 1.5) return 0;
+  let best = 0, bestScore = 0, initial = 0;
+  for (let degree = -7; degree <= 7; degree++) {
+    const slope = Math.tan(degree * Math.PI / 180);
+    const rows = new Uint32Array(height + 2 * width);
+    for (let i = 0; i < gray.length; i++) {
+      if (gray[i] < 128) rows[Math.floor(i / width) + width - Math.round((i % width) * slope)]++;
+    }
+    const score = rows.reduce((sum, n) => sum + n * n, 0);
+    if (!degree) initial = score;
+    if (score > bestScore) { bestScore = score; best = degree; }
+  }
+  return bestScore > initial * 1.08 ? best * Math.PI / 180 : 0;
+}
+
+function enhancedCrop(source, [x, y, w, h]) {
+  const ratio = Math.min(64 / h, 512 / w, 3);
+  const crop = document.createElement('canvas');
+  const width = crop.width = Math.round(w * ratio), height = crop.height = Math.round(h * ratio);
+  if (width < 8 || height < 8) return null;
+  const ctx = crop.getContext('2d');
+  ctx.drawImage(source, x, y, w, h, 0, 0, width, height);
+  const image = ctx.getImageData(0, 0, width, height), pixels = image.data;
+  const gray = new Uint8ClampedArray(width * height);
+  const histogram = new Uint32Array(256);
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = 0.299 * pixels[4*i] + 0.587 * pixels[4*i+1] + 0.114 * pixels[4*i+2];
+    histogram[gray[i]]++;
+  }
+  const percentile = fraction => {
+    let count = 0;
+    return histogram.findIndex(n => (count += n) >= gray.length * fraction);
+  };
+  const low = percentile(0.03), high = percentile(0.97);
+  if (high - low < 12) return null;
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = (gray[i] - low) * 255 / (high - low);
+    pixels[4*i] = pixels[4*i+1] = pixels[4*i+2] = gray[i];
+  }
+  ctx.putImageData(image, 0, 0);
+  const tilt = wordTilt(gray, width, height);
+  const out = document.createElement('canvas');
+  out.width = width + 32;
+  out.height = height + 32 + Math.ceil(width * Math.abs(Math.sin(tilt)));
+  const dest = out.getContext('2d');
+  dest.fillStyle = 'white';
+  dest.fillRect(0, 0, out.width, out.height);
+  dest.translate(out.width / 2, out.height / 2);
+  dest.rotate(-tilt);
+  dest.drawImage(crop, -width / 2, -height / 2);
+  return out;
+}
+
+// A retry replaces a weak reading within this pass, never adds a second vote.
+// Retain the original page box even when OCR read a rotated and scaled crop.
+export async function retryWords(words, retry, alive = () => true) {
+  const uncertain = words.filter(w => w.confidence < 65 && w.box[2] > 0 && w.box[3] > 0)
+    .sort((a, b) => a.confidence - b.confidence).slice(0, 8);
+  for (const word of uncertain) {
+    if (!alive()) break;
+    const candidate = await retry(word.box);
+    if (candidate?.confidence >= Math.max(70, word.confidence + 12) && candidate.text && !/\s/.test(candidate.text)) {
+      word.text = candidate.text;
+      word.confidence = candidate.confidence;
+    }
+  }
+}
+
+export async function recognizePage(worker, canvas, scale, { sparse = false, adaptive = false, alive } = {}) {
   await segmentation(worker, sparse ? '11' : '3');
   const { data } = await worker.recognize(canvas, {}, { text: false, blocks: true });
   const words = ocrWords(data, scale);
+  if (adaptive) await retryWords(words, async box => {
+    const crop = enhancedCrop(canvas, box.map(n => n * scale));
+    if (!crop) return null;
+    try {
+      await segmentation(worker, '8');
+      const result = await worker.recognize(crop, {}, { text: false, blocks: true });
+      const candidates = ocrWords(result.data, 1);
+      return candidates.length === 1 ? candidates[0] : null;
+    } finally { crop.width = crop.height = 0; }
+  }, alive);
   words.lines = ocrLines(data, scale);
   return words;
 }
@@ -124,17 +205,17 @@ export const pageHasInk = view => /data-item="stroke:/.test(view?.svg || '');
 export const hasPdfText = words => (words?.length || 0) > 20;
 
 export async function readPagePasses(page, set, { pageCanvas, read, readLines, whole = true, inked = true, alive = () => true, wait = p => p }, readings = []) {
-  if (whole) for (const { width, sparse } of set.whole) {
+  if (whole) for (const { width, sparse, adaptive } of set.whole) {
     if (!alive()) return readings;
     const { canvas, scale } = await wait(pageCanvas(page, width));
-    try { readings.push(await wait(read(canvas, scale, { sparse }))); }
+    try { readings.push(await wait(read(canvas, scale, { sparse, adaptive, alive }))); }
     finally { canvas.width = canvas.height = 0; }
   }
-  if (inked) for (const { width, sparse, bold } of set.ink) {
+  if (inked) for (const { width, sparse, bold, adaptive } of set.ink) {
     if (!alive()) return readings;
     const ink = await wait(pageCanvas(page, width, { inkOnly: true, bold }));
     if (!ink) break;
-    try { readings.push(await wait(read(ink.canvas, ink.scale, { sparse }))); }
+    try { readings.push(await wait(read(ink.canvas, ink.scale, { sparse, adaptive, alive }))); }
     finally { ink.canvas.width = ink.canvas.height = 0; }
   }
   if (set.lines && inked && readLines && alive()) {

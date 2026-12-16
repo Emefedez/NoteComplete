@@ -11,6 +11,20 @@ import {
 
 let host = {};
 const MAX = 2000;
+const PASSAGE = '#textBody, #textEditor, #notesRender, #notesEditor, .text-layer';
+const STUDY_ACTIONS = [
+  ['Summary', 'Summarize this passage concisely in its original language.'],
+  ['Cards', 'Create flashcards from this passage in its original language. Use a Markdown table with Question and Answer columns.'],
+  ['Diagram', 'Turn this passage into a Mermaid flowchart. Use a fenced mermaid code block and label nodes in the original language.'],
+];
+
+export function passageActions(near, draft) {
+  if (!draft || !near?.closest?.(PASSAGE)) return [];
+  return STUDY_ACTIONS.map(([label, instruction]) => ({
+    label, title: `Draft an AI request – ${instruction}`,
+    run: text => draft(`${instruction}\n\n${text}`),
+  }));
+}
 const SKIP = 'select, input[type="checkbox"], input[type="radio"], input[type="search"], input[type="number"], .context-menu, .zh-select-bar, .zh-ime, .math-adapt-sheet, .pk-window-head, [data-no-zh-bar]';
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const isTextField = (node) =>
@@ -193,6 +207,17 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     ]));
   }
 
+  if (selection && near?.closest?.(PASSAGE)) {
+    const actions = passageActions(near, host.draftSelection);
+    rows.push(buildRow('Study', [
+      !isZh && iconButton('translate', 'Translate selection', t => openTranslation(t, { near, replace })),
+      ...actions.map(({ label, title, run }) => textButton(label, title, async t => {
+        try { await run(t); }
+        catch (error) { host.status?.(error.message, true); }
+      })),
+    ]));
+  }
+
   const validRows = rows.filter(Boolean);
   if (!validRows.length) {
     hideBar();
@@ -217,6 +242,8 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   const zRaw = parseFloat(document.documentElement.style.zoom);
   const z = Number.isFinite(zRaw) && zRaw > 0 ? zRaw : 1;
   const vw = innerWidth / z, vh = innerHeight / z;
+  bar.style.maxWidth = `${vw - 16}px`;
+  for (const row of validRows) row.style.flexWrap = 'wrap';
   const w = bar.offsetWidth || 200, h = bar.offsetHeight || 38;
   const rTop = rect.top / z, rBot = rect.bottom / z, rRight = rect.right / z;
   const below = rBot + 8 + h < vh;
@@ -319,7 +346,7 @@ export function installZhSelection(h = {}) {
       const text = String(s?.text || '').trim();
       const isZh = hasHan(text) || isPinyin(text);
       const isEditable = Boolean(s?.replace);
-      if (!s || !text || text.length > MAX || (!isZh && !isEditable)) return fromSelection && hideBar();
+      if (!s || !text || text.length > MAX || (!isZh && !isEditable && !s.near?.closest?.(PASSAGE))) return fromSelection && hideBar();
       if (text === barFor && s.near === barNear && !bar?.hidden) return;
       showBar(text, s.rect, s.near, true, s.replace, s.insideMath, s.mathText, s.replaceFormula);
     }, 30);
@@ -330,7 +357,7 @@ export function installZhSelection(h = {}) {
   document.addEventListener('selectionchange', () => {
     const node = document.getSelection()?.anchorNode;
     const anchor = node?.parentElement;
-    if (anchor?.closest('.notes-render, .TinyMDE')) check();
+    if (anchor?.closest('.notes-render, .TinyMDE, .text-layer')) check();
     if (bar && !bar.hidden && fromSelection && !bar.contains(document.activeElement) && !String(currentSelection(pointer)?.text || '').trim()) hideBar();
   });
   document.addEventListener('keydown', (e) => {
@@ -433,7 +460,9 @@ export function installZhSelection(h = {}) {
       host: s.near?.closest?.('dialog[open]') || null,
     });
   }, true);
-  addEventListener('scroll', () => hideBar(), { capture: true, passive: true });
+  const dismiss = () => { clearTimeout(timer); hideBar(); };
+  addEventListener('scroll', dismiss, { capture: true, passive: true });
+  addEventListener('resize', dismiss);
 }
 
 function pickMarkdownChinese(hit, near) {

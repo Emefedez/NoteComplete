@@ -154,3 +154,79 @@ test('the * prefix is an underline tag, including around rendered maths', () => 
   assert.match(html, /<mark class="md-hl md-ul" data-hl="\*mint"/);
   assert.ok(!html.includes('{*mint}'));
 });
+
+test('table colours recognize bold Spanish and English names without changing text', () => {
+  for (const word of ['Azul', 'AZUL', 'azul', 'Blue', 'BLUE', 'blue']) {
+    const html = marked(`<th><strong>${word}</strong></th>`);
+    assert.match(html, /<th style="[^"]*#9ed6ff/);
+    assert.ok(html.includes(`<strong>${word}</strong>`));
+  }
+  assert.match(marked('<td>Mix <strong>Rojo</strong> and <strong>GREEN</strong></td>'), /<td>Mix <strong style="[^"]*#ffb0a8.*#99edc7/);
+  assert.match(marked('<td><strong>MARRÓN</strong></td>'), /#a66b42/);
+  assert.doesNotMatch(marked('<p><strong>Blue</strong></p><td>Blue <strong>blue sky</strong><strong><code>red</code></strong></td>'), /background-color/);
+});
+
+test('manual cell tint respects explicit highlights and leaves partial marks alone', () => {
+  assert.match(marked('<td>=={marrón}Café==</td>'), /#a66b42/);
+  const html = marked('<td>=={verde}<strong>Blue</strong>==</td>');
+  assert.match(html, /<td style="[^"]*#99edc7/);
+  assert.doesNotMatch(html, /#9ed6ff/);
+  assert.match(marked('<td>=={#abc}Pending==</td>'), /<td style="[^"]*#aabbcc/);
+  assert.doesNotMatch(marked('<td>Some =={red}text==</td><td>=={.blue}Title==</td>'), /background-color/);
+});
+
+function tableEditor(lines, row, col) {
+  return {
+    lines, lineDirty: [], history: [], changes: 0, pos: { row, col },
+    getSelection() { return this.pos; },
+    setSelection(pos) { this.pos = pos; },
+    updateFormatting() {},
+    pushHistory() { this.history.push(this.lines.slice()); },
+    fireChange() { this.changes++; },
+  };
+}
+
+function tableCommand(editor, scope, colour) {
+  const menu = highlightMenuEntries(editor).find(e => e.label === scope + ' colour');
+  menu.submenu.find(e => e.label === colour).run();
+}
+
+test('table palette colours one column as one undoable edit, preserving pipes, alignment and whitespace', () => {
+  const lines = ['Before', '| A | B |', '| :--- | ---: |', '| a\\|b |  **Azul** |', '| c | d |', '', '| Other | Table |'];
+  const editor = tableEditor(lines.slice(), 3, 10);
+  tableCommand(editor, 'Column', 'Mint');
+  assert.deepEqual(editor.history, [lines]);
+  assert.equal(editor.changes, 1);
+  assert.deepEqual(editor.lines, ['Before', '| A | =={mint}B== |', lines[2], '| a\\|b |  =={mint}**Azul**== |', '| c | =={mint}d== |', '', lines[6]]);
+  tableCommand(editor, 'Cell', 'Red');
+  assert.equal(editor.lines[3], '| a\\|b |  =={red}**Azul**== |');
+  tableCommand(editor, 'Column', 'Reset to automatic');
+  assert.deepEqual(editor.lines, lines);
+});
+
+test('row palette supports borderless tables, empty cells and inline highlights', async () => {
+  const lines = ['A | B | C', '--|--|--', 'a |  | =={_blue}keep== me'];
+  const editor = tableEditor(lines.slice(), 2, 0);
+  tableCommand(editor, 'Row', 'Red');
+  assert.equal(editor.lines[2], '=={red}a== |  =={red}==| =={red}===={_blue}keep== me');
+  const { default: init, markdown_html } = await import('./pkg/noteful_wasm.js');
+  await init({ module_or_path: readFileSync(new URL('./pkg/noteful_wasm_bg.wasm', import.meta.url)) });
+  const html = marked(markdown_html(editor.lines.join('\n')));
+  assert.equal(html.match(/<td style="[^"]*#ffb0a8/g)?.length, 3);
+  assert.match(html, /md-hl md-ul/);
+  assert.doesNotMatch(html, /==/);
+  tableCommand(editor, 'Row', 'Reset to automatic');
+  assert.deepEqual(editor.lines, lines);
+});
+
+test('table palette skips prose, divider rows and fenced code', () => {
+  const editor = tableEditor(['a | b', '---|---', 'c | d'], 1, 0);
+  const hasTable = () => highlightMenuEntries(editor).some(e => e.label === 'Cell colour');
+  assert.equal(hasTable(), false);
+  editor.pos.row = 2;
+  editor.lineTypes = ['', '', 'TMFencedCodeBacktick'];
+  assert.equal(hasTable(), false);
+  editor.lineTypes = [];
+  editor.lines[1] = 'this | that';
+  assert.equal(hasTable(), false);
+});

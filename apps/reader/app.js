@@ -51,7 +51,7 @@ import { installNativeHoverBridge } from "./native-hover.js";
 import { chatController } from "./chat.js";
 import { themeController, savedTheme } from "./theme.js";
 import { themeDialog } from "./theme-dialog.js";
-import { setupWizard, autoOpen as autoOpenSetup, isPhoneOrTablet } from "./setup-wizard.js";
+import { KOFI_URL, setupWizard, autoOpen as autoOpenSetup, isPhoneOrTablet } from "./setup-wizard.js";
 import { chooseOpener, setOpenSetupModules, setReopenWith, reopenWith, notInstalledMenu, moduleState } from "./open-with-ui.js";
 import { readPosition, savePosition } from "./reading-position.js";
 import { euroOfficeMode, openOnceWith } from "./open-with.js";
@@ -186,6 +186,7 @@ const { isMp3Name, isMp4Name, openExternalVideo, openMediaFile, openRStudioTarge
     get library() { return library; },
   },
 });
+$("helpDonate").onclick = () => window.open(KOFI_URL, "_blank", "noopener,noreferrer");
 if ($("helpGithub")) {
   $("helpGithub").onclick = () => window.open("https://github.com/Emefedez", "_blank", "noopener,noreferrer");
 }
@@ -5151,7 +5152,13 @@ const autosave = autosaveController({
     restructure(view, page, message);
   },
 });
+function compactNavigation(show) {
+  $("compactNavigation").setAttribute("aria-expanded", String(show));
+  document.body.classList.toggle("show-compact-navigation", show);
+}
+$("compactNavigation").onclick = () => compactNavigation($("compactNavigation").getAttribute("aria-expanded") !== "true");
 function setToolsHidden(hidden, announce = true) {
+  compactNavigation(false);
   document.body.classList.toggle("tools-hidden", hidden);
   $("toolsToggle").setAttribute("aria-checked", String(!hidden));
   try { localStorage.setItem("notecomplete-tools-hidden", hidden ? "1" : "0"); } catch {   }
@@ -5331,6 +5338,11 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    if (!$("restoreFocus").hidden) {
+      e.preventDefault();
+      setReaderFocus(false);
+      return;
+    }
     if (selection.item && !typingIn(e.target)) {
       e.preventDefault();
       selection.clear();
@@ -6840,7 +6852,72 @@ function isFullscreen() {
   const topDoc = fullscreenDoc();
   return Boolean(topDoc.fullscreenElement || document.fullscreenElement);
 }
+// Leave the user's ordinary toolbar and panel preferences intact during focus.
+let focusFullscreen = false;
+function setReaderFocus(on, fullscreen = false) {
+  closeMenus();
+  document.body.classList.toggle("reader-focus", on);
+  $("focusMode").setAttribute("aria-checked", String(on));
+  $("restoreFocus").hidden = !on;
+  if (on && fullscreen && !isFullscreen() && fullscreenDoc().documentElement.requestFullscreen) {
+    focusFullscreen = true;
+    void toggleFullscreen().then(() => {
+      if (!isFullscreen()) focusFullscreen = false;
+    });
+  } else if (!on && focusFullscreen) {
+    focusFullscreen = false;
+    if (isFullscreen()) void toggleFullscreen();
+  }
+  fitTools();
+  requestAnimationFrame(resize);
+}
+$("restoreFocus").onclick = () => setReaderFocus(false);
+$("focusMode").onclick = () => setReaderFocus($("restoreFocus").hidden, true);
+const syncFocus = () => {
+  const available = !$("editor").hidden || !$("textView").hidden || !$("htmlView").hidden;
+  $("focusMode").disabled = $("workspaces").disabled = !available;
+  if (!available && !$("restoreFocus").hidden) setReaderFocus(false);
+};
+const focusObserver = new MutationObserver(syncFocus);
+for (const id of ["editor", "textView", "htmlView"]) focusObserver.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+syncFocus();
+$("workspaces").onclick = () => {
+  const rect = $("workspaces").getBoundingClientRect();
+  closeMenus();
+  const pages = !$("editor").hidden;
+  const markdown = textView.visible && textView.markdown && !textView.diagram && !$("textEdit").disabled && !$("textEdit").hidden;
+  function preview() {
+    if (markdown && textView.editing) $("textEdit").click();
+  }
+  openContextMenu(rect.left, rect.top, [
+    { label: "Reading", icon: "fit", run() {
+      preview();
+      if (pages) selectTool("pan", { fromMenu: true });
+      setReaderFocus(true);
+    } },
+    { label: "Handwriting", icon: "draw", disabled: !pages, run() {
+      setToolsHidden(false, false);
+      if (!$("notesPanel").hidden) notesButton().click();
+      selectTool("draw", { fromMenu: true });
+      setCompact(false);
+    } },
+    { label: "Study with notes", icon: "note", run() {
+      preview();
+      if (pages) {
+        setToolsHidden(true, false);
+        selectTool("pan", { fromMenu: true });
+      }
+      if ($("notesPanel").hidden) notesButton().click();
+    } },
+    { label: "Markdown · edit and preview", icon: "split", disabled: !markdown, run() {
+      if (!$("notesPanel").hidden) notesButton().click();
+      if (!textView.editing) $("textEdit").click();
+      if ($("textSplitToggle").getAttribute("aria-pressed") !== "true") $("textSplitToggle").click();
+    } },
+  ], { title: "Workspace presets" });
+};
 function syncFullscreen() {
+  if (focusFullscreen && !isFullscreen()) setReaderFocus(false);
   if ($("viewFullscreen")) $("viewFullscreen").setAttribute("aria-checked", String(isFullscreen()));
   fitTools();
   if (doc) requestAnimationFrame(resize);
@@ -9699,7 +9776,17 @@ configureZh({
   openTracePrefab,
 });
 installZhContext();
-installZhSelection({ howToAnswer, pageText: (sel) => selectedText(sel), openTracePrefab, status });
+installZhSelection({
+  howToAnswer, pageText: (sel) => selectedText(sel), openTracePrefab, status,
+  async draftSelection(prompt) {
+    await chat.open();
+    const input = $("chatInput");
+    input.value += (input.value ? "\n\n" : "") + prompt;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  },
+});
 const openGeneratedFile = async (file, entry) => {
   if (entry) return openFromLibrary(file, entry);
   if (!canReplace()) return false;

@@ -11,6 +11,7 @@ import { loadDeviceSyncPrefs, saveDeviceSyncPrefs } from './device-sync-client.j
 
 export const SETUP_KEY = 'notecomplete-setup';
 export const SETUP_VERSION = 2;
+export const KOFI_URL = 'https://ko-fi.com/emefedez';
 export const GITHUB_URL = 'https://github.com/Emefedez';
 const CLAIM_KEY = 'notecomplete-setup-claim';
 const AI_KEY = 'notecomplete-ai-provider';
@@ -807,12 +808,17 @@ export function setupWizard(env = {}) {
     const ok = make('button', { type: 'button', className: 'wizard-ok', textContent: DONE.ok });
     const github = make('button', { type: 'button', className: 'wizard-github' }, icon('github'), make('span', { textContent: DONE.github }));
     ok.onclick = () => close();
-    github.onclick = () => (env.openExternal ? env.openExternal(DONE.url) : window.open(DONE.url, '_blank', 'noopener,noreferrer'));
+    const donate = make('button', { type: 'button', className: 'wizard-github' }, icon('kofi'), make('span', { textContent: 'Buy me a coffee on Ko-fi' }));
+    const open = url => env.openExternal ? env.openExternal(url) : window.open(url, '_blank', 'noopener,noreferrer');
+    github.onclick = () => open(DONE.url);
+    donate.onclick = () => open(KOFI_URL);
     const badge = make('div', { className: 'wizard-done-badge' }, icon('check'));
     els.body.append(make('section', { className: 'wizard-done' }, badge,
       make('h3', { className: 'wizard-done-title', textContent: DONE.title }),
       make('p', { className: 'wizard-hint wizard-done-text', textContent: DONE.text }),
-      make('div', { className: 'wizard-done-actions' }, ok, github)));
+      make('div', { className: 'wizard-done-actions' }, ok, github),
+      make('p', { className: 'wizard-hint', textContent: 'If you’d like to support my work on NoteComplete, I’d appreciate it!' }),
+      make('div', { className: 'wizard-done-actions' }, donate)));
     ok.focus();
   }
 

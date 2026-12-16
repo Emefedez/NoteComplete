@@ -40,6 +40,7 @@
   <script src="./boot-splash.js"></script>
   <header class="chrome command-bar" id="commandBar">
     <button id="homeButton" class="bar-icon" data-icon="home" aria-label="Home" title="Home: recent notes and cloud storage"></button>
+    <button id="compactNavigation" class="bar-icon" data-icon="pages" aria-expanded="false" aria-label="Toggle page controls" title="Toggle page controls"></button>
     <button id="tabCount" class="tab-count" type="button" aria-haspopup="menu" aria-expanded="false" title="Open tabs" hidden>1</button>
     <div id="tabMenu" class="tab-menu" role="menu" aria-label="Open tabs" hidden></div>
     <nav class="bar-actions" role="menubar" aria-label="Application menu">
@@ -102,6 +103,8 @@
           <button data-proxy="notesToggle" data-icon="note">Notes<kbd>N</kbd></button>
           <button id="modelExplorerToggle" data-icon="uml" role="menuitemcheckbox" aria-checked="false" data-palette="Model Explorer" title="Show or hide the Model Explorer panel (UML elements and Textual Analysis across the note)" hidden>Model Explorer</button>
           <button id="viewExamHtml" data-icon="exam" hidden data-palette="Interactive exam HTML" title="View or edit the interactive HTML version saved inside this .nfedit exam">Interactive exam HTML</button>
+          <button id="focusMode" data-icon="fit" data-palette="View: Focus mode" role="menuitemcheckbox" aria-checked="false">Focus mode</button>
+          <button id="workspaces" data-icon="split" data-palette="View: Workspace presets" aria-haspopup="menu">Workspace presets…</button>
           <button id="toolsToggle" data-icon="menu" role="menuitemcheckbox" aria-checked="true" data-palette="Show or hide the tool bar" title="The row of tools and their settings; with it hidden, use the quick menu (Shift + S, a pen's button or two fingers held still)">Show tool bar<kbd>Shift T</kbd></button>
           <hr />
           <div class="menu-export" role="group" aria-label="Page position">
@@ -235,6 +238,7 @@
             <p id="updateVersion" class="menu-note muted"></p>
           </div>
           <hr />
+          <button id="helpDonate" data-icon="kofi" data-palette="Help: Donate on Ko-fi" title="Buy me a coffee on Ko-fi">Donate on Ko-fi</button>
           <button id="helpGithub" data-icon="link" data-palette="Help: My Github (Emefedez)" title="Open https://github.com/Emefedez"><span class="menu-inline-sub"><span>My Github</span><small class="menu-sub-tiny">Emefedez</small></span></button>
         </div>
       </details>
@@ -410,6 +414,7 @@
     </div>
   </header>
   <div id="mathModeBar" class="math-mode-bar" hidden></div>
+  <button id="restoreFocus" data-icon="menu" aria-label="Exit focus mode" title="Exit focus mode (Esc)" hidden></button>
   <main id="drop">
     <div id="status" role="status" aria-live="polite">Loading engine…</div>
     <section id="empty" class="home" aria-labelledby="homeTitle">
@@ -1985,13 +1990,13 @@
   <fieldset class="ocr-scope ocr-quality">
     <legend>Quality</legend>
     <div><label title="Three passes over a page"><input type="radio" name="ocrQuality" value="normal" checked /> Normal</label>
-    <label title="Eight passes over a page: larger, with thicker strokes and as scattered text; the readings vote. About three times slower, fewer misread words"><input type="radio" name="ocrQuality" value="high" /> High <span class="muted">(slower; fewer misread words)</span></label></div>
+    <label title="Multiple passes with retries for uncertain words, contrast enhancement and skew correction"><input type="radio" name="ocrQuality" value="high" /> High <span class="muted">(slower; fewer misread words)</span></label></div>
   </fieldset>
   <label id="ocrProgressiveRow" class="ocr-skip"><input id="ocrProgressive" type="checkbox" checked /> Quick result first: every page with Normal (searchable at once), then improved with the rest of the passes</label>
   <label class="ocr-skip"><input id="ocrSkipPdf" type="checkbox" checked /> Skip the printed text of PDF pages (handwriting on them is still read)</label>
   <label class="ocr-skip"><input id="ocrRedo" type="checkbox" /> Recognize again pages already done (otherwise a stopped run continues where it left off)</label>
   <p id="ocrStatus" class="muted" role="status" aria-live="polite"></p>
-  <div class="ocr-actions"><button id="ocrClose" type="button">Close</button><button id="ocrStart" type="button" class="primary">Recognize</button></div>
+  <div class="ocr-actions"><button id="ocrClose" type="button">Close</button><button id="ocrReview" type="button">Review page</button><button id="ocrStart" type="button" class="primary">Recognize</button></div>
 </dialog>
 
 <div id="folderMenu" class="note-menu" role="menu" aria-labelledby="folderMenuTitle" hidden>

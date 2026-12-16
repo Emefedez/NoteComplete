@@ -1,3 +1,12 @@
+## What's new in 2.1.82
+
+- In a Markdown table, open Highlight to colour a cell, row or column. Bold colour names like **Azul**, **red** and **VERDE** tint cells automatically. Choose Reset to automatic to remove a manual tint.
+- Shift+T frees the whole tool row. In short landscape windows, use the page button in the menu bar to bring back navigation. Choose View → Focus mode for a full-page view and tap the floating menu button to return.
+- View → Workspace presets switches between reading, handwriting, study notes and split Markdown editing where available.
+- Select a passage to translate it or draft an AI request for a summary, flashcards or a diagram. Review the draft before sending.
+- High-quality OCR retries uncertain words with contrast and skew correction. Open Recognize text → Review page to check words against the page and correct searchable text.
+- The last setup screen and Help menu now include an optional Ko-fi link.
+
 ## What's new in 2.1.81
 
 - Grab opens Chinese characters below the toolbar by default. Shift-click the brush to open them above.

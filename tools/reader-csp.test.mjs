@@ -88,6 +88,7 @@ test('every source has a reason, and no nonce or hash switches unsafe-inline off
 });
 
 const NOT_REQUESTED = [
+  ['https://ko-fi.com/emefedez', 'Optional donation link opened externally from Help or setup', ['setup-wizard.js']],
   ['http://www.w3.org/2000/svg', 'XML namespace of createElementNS'],
   ['http://www.w3.org/1999/xhtml', 'XML namespace (math-boxes.js)'],
   ['https://www.googleapis.com/auth/drive', 'OAuth scope names (drive-client.js), not addresses that are fetched'],

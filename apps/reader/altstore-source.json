@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.81",
-          "date": "2026-12-14",
-          "localizedDescription": "NoteComplete v2.1.81 adds saved Chinese answer templates, editable translation input and Shift-click to open Grab results above.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.81/NoteComplete-iPad-v2.1.81.ipa",
+          "version": "2.1.82",
+          "date": "2026-12-16",
+          "localizedDescription": "NoteComplete v2.1.82 adds Markdown table colours, focus mode, workspace presets, selection actions and OCR review.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.82/NoteComplete-iPad-v2.1.82.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

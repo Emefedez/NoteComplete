@@ -79,6 +79,7 @@ test('the end screen', () => {
   assert.equal(W.DONE.ok, 'OK');
   assert.equal(W.DONE.github, 'More of my projects on GitHub');
   assert.equal(W.DONE.url, 'https://github.com/Emefedez');
+  assert.equal(W.KOFI_URL, 'https://ko-fi.com/emefedez');
 });
 
 test('modules: the registry and its cards', () => {
