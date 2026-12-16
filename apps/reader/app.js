@@ -6624,14 +6624,21 @@ function textToolFlyout(button) {
   if (!button) return;
   let timer = 0, menu = null;
   const close = () => { clearTimeout(timer); if (menu?.isConnected) closeContextMenu(); menu = null; };
+  const scheduleClose = () => { clearTimeout(timer); timer = setTimeout(close, 350); };
+  const watch = (el) => {
+    el?.addEventListener("pointerenter", () => clearTimeout(timer));
+    el?.addEventListener("pointerleave", scheduleClose);
+  };
   const openMenu = () => {
     if (!doc || editing || figureIsOpen() || document.querySelector("dialog[open], .pk-window")) return;
     const r = button.getBoundingClientRect();
     if (!r.width && !r.height) return;
+    const dock = document.body.dataset.landscapeDock;
+    const x = dock === "left" ? r.right + 4 : dock === "right" ? r.left - 4 : r.left;
+    const y = dock === "left" || dock === "right" ? r.top : r.bottom + 4;
     const isZh = $("zhModeToggle")?.getAttribute("aria-pressed") === "true";
-    const zhMode = $("zhModeToggle")?.dataset.zhMode || "off";
     const fonts = [...($("textFont")?.options || [])].filter((o) => o.value !== "__import__");
-    menu = openContextMenu(r.left, r.bottom + 4, [
+    menu = openContextMenu(x, y, [
       {
         label: `Font: ${$("textFont")?.selectedOptions?.[0]?.textContent || "Sans"}`,
         icon: "text",
@@ -6667,16 +6674,16 @@ function textToolFlyout(button) {
         { label: "Compose from radicals…", icon: "hanBrush", run: () => { close(); $("zhCompose").click(); } },
         { label: "Stroke order (笔)…", icon: "draw", run: () => { close(); $("zhTraceToggle")?.click(); } },
       ] : []),
-    ], { title: "Text options" });
-    menu?.addEventListener("pointerleave", () => { timer = setTimeout(close, 350); });
-    menu?.addEventListener("pointerenter", () => clearTimeout(timer));
+    ], { title: "Text options", onSub: watch, onClose: () => { clearTimeout(timer); menu = null; } });
+    watch(menu);
   };
   button.addEventListener("pointerenter", (e) => {
     if (e.pointerType === "touch" || !doc) return;
     clearTimeout(timer);
     timer = setTimeout(openMenu, 300);
   });
-  button.addEventListener("pointerleave", () => { clearTimeout(timer); if (menu) timer = setTimeout(close, 350); });
+  button.addEventListener("pointerdown", () => clearTimeout(timer));
+  button.addEventListener("pointerleave", () => { clearTimeout(timer); if (menu) scheduleClose(); });
 }
 $("insertShape").onclick = () => {
   if (!doc || editing) return;

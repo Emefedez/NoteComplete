@@ -2,6 +2,7 @@
 @font-face { font-family: "Comic Neue"; src: url("vendor/fonts/comic-neue-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
 @font-face { font-family: "Comic Neue"; src: url("vendor/fonts/comic-neue-700-normal.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
 @font-face { font-family: "Comic Neue"; src: url("vendor/fonts/comic-neue-700-italic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Noto Sans SC"; src: url("chinese/radicals-noto-sc.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+2E84, U+2E88, U+2E8C, U+2E97, U+2EAE, U+2EB6, U+2EB7, U+2EBC, U+5C23, U+5F51, U+8002, U+98E0, U+9EFD, U+9FB5, U+9FB7, U+20087, U+20089, U+201A2, U+24D13, U+27FB7; }
 :root {
   color-scheme: light dark;
   font:
@@ -9,8 +10,8 @@
     BlinkMacSystemFont,
     "Segoe UI",
     system-ui,
-    sans-serif,
-    "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC";
+    "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC",
+    sans-serif;
   --ink: #242830;
   --muted: #626b76;
   --accent: #245dc4;
@@ -8177,15 +8178,18 @@ dialog.ios-signer-dialog .ocr-actions {
 }
 .zh-handwrite .zh-pick-actions button { font-size: 24px; flex: 1 0 14%; }
 .zh-components .zh-pick-actions { max-height: 23vh; overflow: auto; }
-.zh-components .zh-pick-actions button { min-width: 40px; font-size: 22px; }
+.zh-components .zh-pick-actions button { min-width: 40px; font-size: 22px; font-family: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK TC", "Noto Sans CJK JP", sans-serif; }
+.zh-match-info { min-height: 22px; margin: 4px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.zh-match-info strong { font-size: 16px; color: var(--ink); font-weight: 600; }
+.zh-match-info .zh-match-pinyin { color: var(--ink); }
 .zh-compose-button svg, .zh-part-row svg { width: 18px; height: 18px; vertical-align: middle; }
 .zh-components .zh-part-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.zh-components .zh-part-row input { flex: 1 1 110px; min-width: 0; font-size: 19px; }
+.zh-components .zh-part-row input { flex: 1 1 110px; min-width: 0; font-size: 19px; font-family: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif; }
 .zh-term-reading { min-height: 22px; margin: 4px 0; }
 .zh-components input[type=search] { width: 100%; min-height: var(--control); margin: 10px 0 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-size: 13px; }
 .zh-part-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 4px; max-height: 27vh; overflow: auto; }
-.zh-part-grid button { display: grid; justify-items: center; font-size: 22px; min-width: 0; padding: 5px; }
-.zh-part-grid small { font-size: 11px; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zh-part-grid button { display: grid; justify-items: center; font-size: 22px; min-width: 0; padding: 5px; font-family: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK TC", "Noto Sans CJK JP", sans-serif; }
+.zh-part-grid small { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-size: 11px; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zh-components .ocr-actions { margin-top: 12px; }
 .zh-answer section { margin: 14px 0; }
 .zh-answer-pattern, .zh-answer-output { font-size: 24px; margin: 8px 0; overflow-wrap: anywhere; }

@@ -1,3 +1,9 @@
+## What's new in 2.1.90
+
+- Fixed the toolbar Text hover flyout so Font/Size submenus stay open while hovering and formatting toggles update default text style even when no text box is open.
+- Collapsed Chinese character right-click actions on pages and images into a compact `Chinese` submenu instead of expanding the entire context menu.
+- Bundled the 20 missing Noto Sans SC radical glyphs and fixed CJK font fallback so radicals in "Compose from radicals" no longer render as squares, and added instant pinyin + meaning hover previews on composed characters.
+
 ## What's new in 2.1.89
 
 - Live Math page-wide evaluation in Math Text Boxes, `live-math` prefab sheets, parameterized function graph sliders with roots/extrema/shaded definite integrals, and cached KaTeX rendering.

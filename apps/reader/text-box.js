@@ -203,7 +203,7 @@ export function textBoxController({
   const styleOf = (run) => run ? { font: run.font_family || "Helvetica", size: run.font_size, bold: run.bold, italic: run.italic, rgba: run.rgba, ...(run.line_height > 0 ? { lineHeight: run.line_height } : {}) } : { ...textDefaults };
   // A typed box's style, with its math flag (kept by the box, not by its runs).
   // A typed box's style (the one most of its characters have) and the parts in another.
-  const boxStyleOf = (existing) => ({ ...(existing ? fromRuns(existing.runs, styleOf).base : styleOf(null)), wrap: existing?.layout?.wrap ?? (textDefaults.wrap !== false), boxWidth: existing?.layout?.width, ...(existing?.math ? { math: true } : {}) });
+  const boxStyleOf = (existing) => ({ ...(existing ? fromRuns(existing.runs, styleOf).base : styleOf(null)), wrap: existing?.layout?.wrap ?? (textDefaults.wrap !== false), boxWidth: existing?.layout?.width, ...(existing?.math || (!existing && textDefaults.math) ? { math: true } : {}) });
   const editableText = (box) => box.layout?.source ?? boxText(box);
   const boxSpansOf = (box) => box ? reflowSpans(editableText(box), boxText(box), fromRuns(box.runs, styleOf).spans, true) : [];
   function layoutBox(raw, style, maxWidth, spans = []) {
@@ -376,7 +376,18 @@ export function textBoxController({
 
   function changeTextStyle(change) {
     const t = textFormatTarget;
-    if (!t) return;
+    if (!t) {
+      const next = { ...textDefaults, ...change };
+      const { boxWidth: _width, lineHeight: _lineHeight, ...defaults } = next;
+      if (pdfFontHash(defaults.font)) defaults.font = textDefaults.font;
+      textDefaults = defaults;
+      try {
+        const { math: _math, ...persisted } = textDefaults;
+        localStorage.setItem("notecomplete-text-style", JSON.stringify(persisted));
+      } catch { /* Optional. */ }
+      syncTextFormatControls(textDefaults);
+      return;
+    }
     Object.assign(t.style, change);
     // Math and a PDF's line spacing are the box's own: new boxes start as plain text, with
     // the usual spacing, and in the last font that is not one PDF's subset.
@@ -393,10 +404,10 @@ export function textBoxController({
   let textFormatPressed = 0;
   textFormatBar.addEventListener("pointerdown", () => { textFormatPressed = Date.now(); }, true);
   for (const el of textFormatBar.querySelectorAll("button")) el.addEventListener("pointerdown", (e) => e.preventDefault());
-  if ($("textWrap")) $("textWrap").onclick = () => changeTextStyle({ wrap: textFormatTarget?.style.wrap === false });
-  $("textBold").onclick = () => changeTextStyle({ bold: !textFormatTarget?.style.bold });
-  $("textItalic").onclick = () => changeTextStyle({ italic: !textFormatTarget?.style.italic });
-  $("textMath").onclick = () => changeTextStyle({ math: !textFormatTarget?.style.math });
+  if ($("textWrap")) $("textWrap").onclick = () => changeTextStyle({ wrap: (textFormatTarget?.style ?? textDefaults).wrap === false });
+  $("textBold").onclick = () => changeTextStyle({ bold: !(textFormatTarget?.style ?? textDefaults).bold });
+  $("textItalic").onclick = () => changeTextStyle({ italic: !(textFormatTarget?.style ?? textDefaults).italic });
+  $("textMath").onclick = () => changeTextStyle({ math: !(textFormatTarget?.style ?? textDefaults).math });
   // The font menu: the five built in, the fonts imported on this device, a box's own font
   // (from a PDF, or imported elsewhere), and Import font… at the end.
   const IMPORT = "__import__";
@@ -410,8 +421,9 @@ export function textBoxController({
   if ($("textFont")) {
     const choose = new Option("Import font…", IMPORT);
     $("textFont").add(choose);
-    loadImportedFonts().then((families) => families.forEach((f) => fontOption(f))).catch(() => { /* No storage. */ });
+    loadImportedFonts().then((families) => { families.forEach((f) => fontOption(f)); syncTextFormatControls(textFormatTarget?.style ?? textDefaults); }).catch(() => { /* No storage. */ });
   }
+  syncTextFormatControls(textDefaults);
   let lastFont = "Helvetica";
   $("textFont").onfocus = () => { lastFont = $("textFont").value; };
   $("textFont").onchange = () => {

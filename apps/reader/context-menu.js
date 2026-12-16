@@ -52,7 +52,7 @@ function panel(list, title, root, depth) {
     }
     const showSub = () => {
       const items = (typeof sub === 'function' ? sub() : sub || []).filter(Boolean);
-      openSub(root, el, b, items, entry.subtitle || '', depth + 1);
+      openSub(root, b.closest('.context-menu') || el, b, items, entry.subtitle || '', depth + 1);
     };
     b.onclick = (event) => {
       event.stopPropagation();
@@ -63,7 +63,7 @@ function panel(list, title, root, depth) {
     b.addEventListener('pointerenter', () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (root.__closed || !el.isConnected) return;
+        if (root.__closed || !b.isConnected) return;
         if (sub) showSub();
         else closeSubs(root, depth + 1);
       }, sub ? 180 : 250);
@@ -142,6 +142,7 @@ function openSub(root, parent, button, items, title, depth) {
   } else place(el, r.right - 2, r.top - 5, r.left + 2);
   button.classList.toggle('opens-left', el.getBoundingClientRect().right <= r.left + 4);
   (root.__subs ||= []).push(el);
+  root.__onSub?.(el);
 }
 
 export const openMenu = () => open?.el || null;
@@ -156,11 +157,11 @@ export function extendContextMenu(el, entries) {
   return true;
 }
 
-export function openContextMenu(x, y, entries, { title = '', host = null, onClose = null } = {}) {
+export function openContextMenu(x, y, entries, { title = '', host = null, onClose = null, onSub = null } = {}) {
   closeContextMenu();
   const list = entries.filter(Boolean);
   if (!list.some((e) => e !== '-')) return null;
-  const state = { __host: host || document.body, __subs: [], __timers: new Set(), __closed: false };
+  const state = { __host: host || document.body, __subs: [], __timers: new Set(), __closed: false, __onSub: onSub };
   const el = panel(list, title, state, 0);
   el.__subs = state.__subs;
   state.__host.append(el);

@@ -204,7 +204,8 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
     // "Edit histogram…", "Edit UML class diagram…": words in capitals stay so; a "Topic: Name"
     // (an algorithm, "Greedy: Dijkstra") is kept as it is.
     const lower = name.includes(": ") ? name : name.split(" ").map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(" ");
-    const zhShown = figure?.type === "hanzi" ? zh.filter((e) => !/^Stroke order of /.test(e?.label || "")) : zh;
+    const filterZh = (list) => list.map((e) => (e && Array.isArray(e.submenu) ? { ...e, submenu: filterZh(e.submenu) } : e)).filter((e) => !/^Stroke order of /.test(e?.label || ""));
+    const zhShown = figure?.type === "hanzi" ? filterZh(zh) : zh;
     const modMenu = ((figure && moduleOf(figure)?.manifest.menu) || []).filter((m) => m?.label && m.mode);
     const arrange = arrangeEntries(item);
     openContextMenu(x, y, [

@@ -19,7 +19,7 @@ test('match rescaled, reordered strokes and show similar shapes', () => {
   assert.equal(matches([[[10,4],[100,4]]], index)[0], '一');
 });
 
-import { compose } from './radicals.js';
+import { compose, formatCharHover } from './radicals.js';
 test('composition respects repeated components and alternate radical forms', () => {
   const entries = [
     {char:'林', parts:['木','木']}, {char:'休', parts:['亻','木']},
@@ -28,6 +28,9 @@ test('composition respects repeated components and alternate radical forms', () 
   assert.deepEqual(compose(entries,'木木'), ['林','森']);
   assert.deepEqual(compose(entries,'人木'), ['休']);
   assert.deepEqual(compose(entries,'女+子'), ['好']);
+  assert.equal(formatCharHover('好', { readings: ['hǎo', 'hào'], definition: 'good, well' }), '好 · hǎo / hào — good, well');
+  assert.equal(formatCharHover('好', { readings: ['hǎo'], definition: '' }), '好 · hǎo');
+  assert.equal(formatCharHover('好', null), '');
 });
 
 import { radicalSearch } from './radical-names.js';

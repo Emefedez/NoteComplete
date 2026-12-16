@@ -243,9 +243,19 @@ export async function convertFrom(text, near = null) {
   const { convertDialog } = await import('./convert-dialog.js');
   return convertDialog(text, { near });
 }
-async function hitEntries(hit, ctx = () => ({}), near = null) {
+function zhSubmenuEntry(target, entries, info = null) {
+  const short = [...String(target ?? '')].length > 8 ? `${[...String(target)].slice(0, 8).join('')}…` : String(target ?? '');
+  const pinyin = info?.pinyin ? ` (${info.pinyin})` : '';
+  return {
+    label: short ? `Chinese · ${short}${pinyin}` : 'Chinese',
+    icon: 'hanBrush',
+    subtitle: short ? `${short}${pinyin}` : 'Chinese',
+    submenu: entries,
+  };
+}
+async function hitEntriesWithMeta(hit, ctx = () => ({}), near = null) {
   const c = charAround(hit.text, hit.index);
-  if (!c || !HAN.test(c.char)) return [];
+  if (!c || !HAN.test(c.char)) return { entries: [], target: '', info: null };
   const charLookup = lookupQuick(c.char);
   const runs = await annotateQuick(hit.text);
   const w = wordAround(runs, c.start);
@@ -269,7 +279,10 @@ async function hitEntries(hit, ctx = () => ({}), near = null) {
   } else if (host.insertFigure) {
     out.push({ label: `Insert the stroke order of ${target}`, icon: 'draw', run: () => host.insertFigure({ type: 'hanzi', text: target, show: 'steps', grid: 'mi', outline: true }) });
   }
-  return out;
+  return { entries: out, target, info: target === c.char ? charInfo : wordInfo || charInfo };
+}
+async function hitEntries(hit, ctx = () => ({}), near = null) {
+  return (await hitEntriesWithMeta(hit, ctx, near)).entries;
 }
 const selectionEntries = (text, near, replace = null, info = null) => {
   const clean = String(text ?? '').trim();
@@ -290,7 +303,7 @@ export async function pageZhEntries(p, x, y) {
   if (!root || !hasHan(root.textContent)) return [];
   const hit = svgHit(root, x, y);
   if (!hit) return [];
-  const entries = await hitEntries(hit, (start, end, reading) => pageContext(p, hit, start, end, reading), root);
+  const { entries, target, info } = await hitEntriesWithMeta(hit, (start, end, reading) => pageContext(p, hit, start, end, reading), root);
   if (hit.item && host.boxText) {
     const box = host.boxText(p, hit.item);
     if (hasHan(box)) {
@@ -301,7 +314,7 @@ export async function pageZhEntries(p, x, y) {
       if (host.addCards) entries.push({ label: 'Make vocabulary cards…', icon: 'cards', run: () => vocabFrom(box, root) });
     }
   }
-  return entries.length ? [...entries, '-'] : [];
+  return entries.length ? [zhSubmenuEntry(target, entries, info), '-'] : [];
 }
 function pageContext(p, hit, start, end, reading) {
   const ctx = { reading };
@@ -331,7 +344,9 @@ export async function pageZhPicture(p, x, y) {
   if (!host.recognizedChinese?.(p) && !zhEverUsed() && zhSettings().mode === 'off' && !hasHan(root.textContent)) return [];
   const { readPictureAt } = await import('./zh-picture.js');
   const hit = await readPictureAt(root, x, y, { script: await scriptNow() }).catch(() => null);
-  return hit ? hitEntries(hit, (start, end, reading) => ({ reading }), root) : [];
+  if (!hit) return [];
+  const { entries, target, info } = await hitEntriesWithMeta(hit, (start, end, reading) => ({ reading }), root);
+  return entries.length ? [zhSubmenuEntry(target, entries, info)] : [];
 }
 export async function pageZhSelection(text, x, y) {
   const clean = String(text ?? '').trim();

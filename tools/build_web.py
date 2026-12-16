@@ -391,7 +391,7 @@ def write_manifest():
         names += sorted(
             p.relative_to(reader).as_posix()
             for p in sub.rglob('*')
-            if p.is_file() and p.suffix in ('.js', '.css') and '/test/' not in p.as_posix() and not p.name.endswith(('.test.js', '.test.mjs'))
+            if p.is_file() and p.suffix in ('.js', '.css', '.woff2') and '/test/' not in p.as_posix() and not p.name.endswith(('.test.js', '.test.mjs'))
         )
     names += sorted(p.relative_to(reader).as_posix() for p in (reader / 'prefabs').rglob('*') if p.is_file() and '/test/' not in p.as_posix() and not p.name.endswith('.test.mjs'))
     files = {name: hashlib.sha256((reader / name).read_bytes()).hexdigest()[:16] for name in names}

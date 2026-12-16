@@ -1,5 +1,6 @@
 import { names, radicalSearch } from "./radical-names.js";
 import { annotate, rubyChars, rubySettings, toneOf } from "./ruby.js";
+import { ensureChineseFont } from "./fonts.js";
 import { actionIcon } from './controls.js';
 import { decodeChars } from './engine.js';
 import { HAN } from './vocab.js';
@@ -9,13 +10,35 @@ const forms = new Map([...('亻氵扌忄讠纟钅饣礻衤犭灬艹辶刂阝氺�
 const canonical = c => forms.get(c) || c;
 const radicals = Array.from({length:214}, (_, i) => String.fromCodePoint(0x2f00+i).normalize('NFKC'));
 
+function parseReadings(raw) {
+  const seen = new Set(), out = [];
+  for (const part of String(raw || '').split(/\s+/)) {
+    const pinyin = part.split(':')[0]?.trim();
+    if (!pinyin || seen.has(pinyin)) continue;
+    seen.add(pinyin);
+    out.push(pinyin);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+export function formatCharHover(char, info) {
+  if (!info) return '';
+  const pinyin = Array.isArray(info.readings) ? info.readings.join(' / ') : String(info.pinyin || '');
+  const def = String(info.definition || '').trim();
+  const parts = [pinyin, def].filter(Boolean);
+  return parts.length ? `${char} · ${parts.join(' — ')}` : '';
+}
+
 export function componentIndex(pack) {
   const entries = [];
   for (let i = 0; i < pack.cps.length; i++) {
     const char = String.fromCodePoint(pack.cps[i]);
     const radical = radicals[parseInt(pack.fields.radical.get(i))-1];
     const parts = [...pack.fields.decomposition.get(i)].filter(c => HAN.test(c));
-    if (parts.length || radical) entries.push({char, radical, parts, strokes: pack.strokes[i]});
+    const readings = parseReadings(pack.fields.readings?.get(i));
+    const definition = String(pack.fields.definition?.get(i) || '').trim();
+    if (parts.length || radical) entries.push({char, radical, parts, strokes: pack.strokes[i], readings, definition});
   }
   return entries;
 }
@@ -48,6 +71,7 @@ export function compose(entries, query) {
 }
 
 export async function composeCharacter({ lookup, insert, find, onClose }) {
+  ensureChineseFont();
   const dialog = document.createElement('dialog');
   dialog.className = 'ocr-dialog zh-components';
   dialog.setAttribute('aria-label', 'Compose Chinese words');
@@ -64,6 +88,7 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
     </div>
     <p role="status">Loading components…</p>
     <div class="zh-pick-actions" aria-label="Matching characters"></div>
+    <div class="muted zh-match-info" aria-live="polite"></div>
     <input type="search" aria-label="Search radicals in Spanish or English" placeholder="Buscar radical · water, agua, 氵" autocomplete="off">
     <div class="zh-part-grid" aria-label="Radicals"></div>
     <div class="ocr-actions"><button>Close</button><span class="spacer"></span><button>Copy</button><button>Find in note</button><button>Look up</button><button class="primary">Insert</button></div>`;
@@ -72,7 +97,7 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
   dialog.onclose = () => { dialog.remove(); onClose?.(); };
   const [term, field, search] = dialog.querySelectorAll('input');
   const message = dialog.querySelector('[role=status]'), reading = dialog.querySelector('.zh-term-reading');
-  const results = dialog.querySelector('.zh-pick-actions'), choices = dialog.querySelector('.zh-part-grid');
+  const results = dialog.querySelector('.zh-pick-actions'), matchInfo = dialog.querySelector('.zh-match-info'), choices = dialog.querySelector('.zh-part-grid');
   const [drawChar, undo, clear, draw, close, copy, locate, dictionary, commit] = dialog.querySelectorAll('button');
   actionIcon(drawChar, 'hanBrush', 'Draw a character');
   actionIcon(undo, 'undo', 'Undo last component');
@@ -84,7 +109,39 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
   commit.hidden = !insert;
   locate.hidden = !find;
   if (!insert) dictionary.classList.add('primary');
-  let entries, timer;
+  let entries, infoByChar = new Map(), timer;
+  const showMatchInfo = (c) => {
+    const info = infoByChar.get(c);
+    if (!info || (!info.readings?.length && !info.definition)) { matchInfo.replaceChildren(); return; }
+    const colours = rubySettings().toneColours;
+    const nodes = [Object.assign(document.createElement('strong'), { className: 'zh-cjk', textContent: c })];
+    if (info.readings?.length) {
+      const py = document.createElement('span');
+      py.className = 'zh-match-pinyin';
+      info.readings.forEach((r, idx) => {
+        if (idx) py.append(' / ');
+        const s = document.createElement('span');
+        if (colours) s.className = 'zh-t' + toneOf(r);
+        s.textContent = r;
+        py.append(s);
+      });
+      nodes.push(py);
+    }
+    if (info.definition) {
+      nodes.push(Object.assign(document.createElement('span'), { className: 'zh-match-gloss', textContent: info.definition }));
+    }
+    matchInfo.replaceChildren(...nodes);
+  };
+  const matchButton = (c) => {
+    const b = button(c, add);
+    const tip = formatCharHover(c, infoByChar.get(c));
+    if (tip) b.title = tip;
+    b.addEventListener('pointerenter', () => showMatchInfo(c));
+    b.addEventListener('focus', () => showMatchInfo(c));
+    b.addEventListener('pointerleave', () => matchInfo.replaceChildren());
+    b.addEventListener('blur', () => matchInfo.replaceChildren());
+    return b;
+  };
   const button = (c, run) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -122,11 +179,12 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
     const hits = compose(entries, query);
     message.textContent = !query ? 'Pick parts in order, then choose a character to add.' : hits.length ? [...query].join(' + ') + ' → ' + hits.length + ' matches' : 'No recorded match. Try another form.';
     results.replaceChildren();
+    matchInfo.replaceChildren();
     results.scrollTop = 0;
-    if ([...query].length === 1) results.append(button(query, add));
+    if ([...query].length === 1) results.append(matchButton(query));
     let offset = 0;
     function more() {
-      for (const c of hits.slice(offset, offset+60)) results.append(button(c, add));
+      for (const c of hits.slice(offset, offset+60)) results.append(matchButton(c));
       offset += 60;
       if (offset < hits.length) {
         const next = button('More', () => { next.remove(); more(); });
@@ -180,6 +238,7 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
     const bytes = await response.arrayBuffer();
     if (!dialog.open) return;
     entries = componentIndex(decodeChars(bytes));
+    infoByChar = new Map(entries.map(e => [e.char, e]));
     update();
   } catch { message.textContent = 'Could not load the Chinese character dictionary.'; }
 }
