@@ -1,9 +1,9 @@
-export function menuTemplate(platform = process.platform, { openPage = () => {}, openSetup = () => {} } = {}) {
+export function menuTemplate(platform = process.platform, { openPage = () => {}, openSetup = () => {}, reloadDocument = () => {} } = {}) {
   return [
     ...(platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { role: 'fileMenu' },
     { role: 'editMenu' },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { label: 'View', submenu: [{ label: 'Reload document', accelerator: 'CmdOrCtrl+R', click: reloadDocument }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: 'Tools', submenu: [{ label: 'UML diagram editor', click: () => openPage(PAGES.uml) }, { label: 'Chart and timeline editor', click: () => openPage(PAGES.charts) }] },
     { role: 'windowMenu' },
     { label: 'Help', submenu: [{ label: 'Setup wizard…', click: () => openSetup() }] },

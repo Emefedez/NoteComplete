@@ -8,7 +8,7 @@ test('the native menu leaves Ctrl +/−/0 to the reader on every platform', () =
   for (const platform of ['linux', 'darwin', 'win32']) {
     const all = roles(menuTemplate(platform)).map((r) => r.toLowerCase());
     for (const zoom of ['zoomin', 'zoomout', 'resetzoom', 'viewmenu']) assert.ok(!all.includes(zoom), `${platform}: ${zoom}`);
-    assert.ok(all.includes('editmenu') && all.includes('reload') && all.includes('toggledevtools'));
+    assert.ok(all.includes('editmenu') && !all.includes('reload') && all.includes('toggledevtools'));
   }
   assert.equal(menuTemplate('darwin')[0].role, 'appMenu');
 });
@@ -50,4 +50,15 @@ test('Help ▸ Setup wizard… asks the reader to open the wizard', () => {
     help.submenu.find((i) => i.label === 'Setup wizard…').click();
   }
   assert.equal(asked, 3);
+});
+
+test('Ctrl/Cmd+R targets the document and leaves force reload available', () => {
+  for (const platform of ['linux', 'darwin', 'win32']) {
+    let requests = 0;
+    const menu = menuTemplate(platform, { reloadDocument: () => requests++ });
+    const view = menu.find(item => item.label === 'View');
+    view.submenu.find(item => item.accelerator === 'CmdOrCtrl+R').click();
+    assert.equal(requests, 1);
+    assert.ok(roles(menu).includes('forceReload'));
+  }
 });

@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.82",
+          "version": "2.1.83",
           "date": "2026-12-16",
-          "localizedDescription": "NoteComplete v2.1.82 adds Markdown table colours, focus mode, workspace presets, selection actions and OCR review.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.82/NoteComplete-iPad-v2.1.82.ipa",
+          "localizedDescription": "NoteComplete v2.1.83 fixes Ctrl/Cmd+R so the active document reloads in place. Includes Markdown table colours, focus mode and OCR review.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.83/NoteComplete-iPad-v2.1.83.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }

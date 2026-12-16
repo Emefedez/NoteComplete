@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>.noteful</code> · <code>.goodnotes</code> · <code>.ntb</code> · <code>.rnote</code> · <code>Apple Notes</code> · <code>PDF</code> · <code>Markdown</code> · <code>HTML</code> · <code>Office / ODF</code> · <code>EPUB / IPYNB</code> · <code>PlantUML</code> · <code>R / Rmd / qmd</code> · <code>Audio / Video</code>
+  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>.noteful</code> · <code>.goodnotes</code> · <code>.ntb</code> · <code>.rnote</code> · <code>Samsung Notes (.sdocx)</code> · <code>Apple Notes</code> · <code>PDF</code> · <code>Markdown</code> · <code>HTML</code> · <code>Office / ODF</code> · <code>EPUB / IPYNB</code> · <code>PlantUML</code> · <code>R / Rmd / qmd</code> · <code>Audio / Video</code>
 </p>
 
 # NoteComplete
@@ -33,7 +33,7 @@ Everything runs on your device with no account required. Try it in the browser a
 
 - **Ink & annotation tools:** Pressure-sensitive Pen, smart Highlighter, Eraser, auto-snap Shapes, Tape, Grab, Lock, and z-order stacking.
 - **Flexible pages & canvases:** Mix fixed pages and multiple infinite canvases per note, 2-up spread, Dark pages (`D`), and configurable PDF preloading.
-- **Other apps' notebooks:** Open **Noteful**, **Goodnotes** (`.goodnotes`), **Notability** (`.ntb`), and **Rnote** (`.rnote`) notebooks as editable notes, or import **Apple Notes** directly from `NoteStore.sqlite` (protobuf + CRDT tables, headings, checklists, highlights, hashtags, folders) and iCloud/Markdown/HTML `.zip` exports.
+- **Other apps' notebooks:** Open **Noteful**, **Goodnotes** (`.goodnotes`), **Notability** (`.ntb`), **Rnote** (`.rnote`), and **Samsung Notes** (`.sdocx`) notebooks as editable notes. Samsung Notes imports include strokes, highlighter marks, and tables. You can also import **Apple Notes** directly from `NoteStore.sqlite` (protobuf + CRDT tables, headings, checklists, highlights, hashtags, folders) and iCloud/Markdown/HTML `.zip` exports.
 - **Quick menu & export:** Pen side-button / `Shift+S` radial menu, dockable toolbar, automatic recovery, and export to PDF, SVG, images, `.odt`, or Anki.
 
 </details>
@@ -127,7 +127,7 @@ All AI features run through **your own AI subscription** on desktop (Claude Code
 
 ## The `.nfedit` format
 
-NoteComplete saves natively as **`.nfedit`** — a non-destructive archive ([spec](spec/nfedit-v1.md)) bundling your original source file (`.noteful`, `.pdf`, `.goodnotes`, `.ntb`, `.rnote`, or images) alongside strokes, undo history, side Markdown notes, OCR text, audio/transcripts, study decks, Chinese overrides, and editable prefabs. Lighter siblings: **`.notecomp`** and **`.notepart`**.
+NoteComplete saves natively as **`.nfedit`** — a non-destructive archive ([spec](spec/nfedit-v1.md)) bundling your original source file (`.noteful`, `.pdf`, `.goodnotes`, `.ntb`, `.rnote`, `.sdocx`, or images) alongside strokes, undo history, side Markdown notes, OCR text, audio/transcripts, study decks, Chinese overrides, and editable prefabs. Lighter siblings: **`.notecomp`** and **`.notepart`**.
 
 ---
 

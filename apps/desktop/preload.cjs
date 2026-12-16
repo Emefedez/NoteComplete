@@ -281,6 +281,7 @@ contextBridge.exposeInMainWorld('notecompleteWindows', {
   open: () => ipcRenderer.invoke('windows:new'),
   list: () => ipcRenderer.invoke('windows:list'),
   focus: id => ipcRenderer.invoke('windows:focus', id),
+  onReloadDocument: callback => ipcRenderer.on('app:reload-document', () => callback()),
   onSetupWizard: callback => ipcRenderer.on('app:setup-wizard', () => callback()),
   onEuroOfficeLaunch: callback => ipcRenderer.on('app:euro-office-launch', () => callback()),
 });

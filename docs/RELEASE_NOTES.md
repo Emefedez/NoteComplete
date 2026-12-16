@@ -1,3 +1,7 @@
+## What's new in 2.1.83
+
+- Ctrl+R (Cmd+R on Mac) reloads the active document in its tab, keeps your reading position and asks before discarding unsaved edits. Ctrl+Shift+R still force reloads the desktop app.
+
 ## What's new in 2.1.82
 
 - In a Markdown table, open Highlight to colour a cell, row or column. Bold colour names like **Azul**, **red** and **VERDE** tint cells automatically. Choose Reset to automatic to remove a manual tint.

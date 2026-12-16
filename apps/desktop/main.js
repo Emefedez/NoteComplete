@@ -530,11 +530,11 @@ function openPage(page) {
   win.webContents.on('will-navigate', (event, url) => { if (!ownPage(url, home)) event.preventDefault(); });
   win.loadURL(home + page);
 }
-function openSetup() {
+function sendToActiveReader(channel) {
   const focused = BaseWindow.getFocusedWindow();
   const win = (focused && windows.get(focused.id)) || [...windows.values()].at(-1);
   const view = win && views.get(tabs.active(win.id));
-  if (view && !view.webContents.isDestroyed()) view.webContents.send('app:setup-wizard');
+  if (view && !view.webContents.isDestroyed()) view.webContents.send(channel);
 }
 function createWindow({ tab = true, files = [] } = {}) {
   const win = new BaseWindow({ width: 1280, height: 900, minWidth: 360, minHeight: 480, backgroundColor: backdrop(),
@@ -649,7 +649,11 @@ app.whenReady().then(async () => {
     responseHeaders['access-control-allow-origin'] = ['*'];
     callback({ responseHeaders });
   });
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(process.platform, { openPage, openSetup })));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(process.platform, {
+    openPage,
+    openSetup: () => sendToActiveReader('app:setup-wizard'),
+    reloadDocument: () => sendToActiveReader('app:reload-document'),
+  })));
   const web = session.fromPartition(WEB_SESSION);
   web.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
   web.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write' || permission === 'fullscreen');

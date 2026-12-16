@@ -228,7 +228,7 @@ let epoch = 0,
   activeLayer = 0,
   gesture = null,
   backgrounds = null;
-let mutationPending = 0;
+let mutationPending = 0, reloadingDocument = false;
 let sendInbox = null;
 const busy = () => editing || mutationPending > 0;
 let lastSavedTitle = null, lastSavedDirty = null;
@@ -914,8 +914,12 @@ function reset({ opening = false, keepSession = false } = {}) {
   freeFitWidth = 0;
   $("viewport").scrollLeft = 0;
   chromeState.reset();
-  barState.reset();
-  document.body.classList.remove("bar-compact");
+  // A reload temporarily scrolls to zero while rebuilding the pages. Keep the
+  // header height stable so its resize observer doesn't shift the restored page.
+  if (!reloadingDocument) {
+    barState.reset();
+    document.body.classList.remove("bar-compact");
+  }
   setCompact(false);
   clearTimeout(hibernateTimer);
   hibernateTimer = 0;
@@ -2507,7 +2511,7 @@ function getPageBottoms() {
 }
 $("viewport").onscroll = () => {
   lastScrollAt = performance.now();
-  const nextCompact = barState.observe($("viewport").scrollTop);
+  const nextCompact = reloadingDocument ? barState.compact : barState.observe($("viewport").scrollTop);
   clearTimeout(barCompactTimer);
   barCompactTimer = setTimeout(() => {
     barCompactTimer = 0;
@@ -5170,7 +5174,7 @@ try { if (localStorage.getItem("notecomplete-tools-hidden") === "1") setToolsHid
 const SHORTCUTS = [
   ["V", "Pan tool"], ["S", "Select tool"], ["P", "Pen"], ["H", "Highlighter"], ["E", "Eraser"], ["T", "Tape"], ["R", "Shapes"], ["F", "Shapes: fill none / tint / solid"], ["G", "Grab: copy text or ask AI about a region"], ["W", "Text: click to type a text box, or click a text box to edit it (Esc keeps it, Shift Esc or × discards)"], ["O", "Lock: click an item to lock or unlock it in place"], ["1–9", "Pen, highlighter, shapes, tape or a selected text box: the colour with that number on its swatch (Ctrl 1–9 change tabs)"],
   ["/", "Find in note"], ["D", "Dark pages"], ["Shift L", "Layers"], ["Shift P", "Page list"], ["Shift G", "Go to page"], ["Shift I", "Insert image"], ["Shift B", "Insert blank page"], ["Shift X", "Insert prefab: a function graph, histogram, bar chart, process states, CPU timeline, table, tree or node graph, or UML diagram (use case, class, state machine, activity, sequence)"], ["Right-click", "Menu for what is under the pointer: edit it (prefab, graph, table, text), crop, move, lock or delete; on the page, insert here. A finger held still, or a selection's ⋯, opens it too"], ["Shift + right-click", "Delete what is under the pointer at once"], ["Shift Y", "Insert table"], ["Shift O", "Recognize text (OCR)"], ["Shift E", "Export flashcards and quizzes to Anki"], ["Shift U", "Lift all tape / cover it again"], ["Shift T", "Show or hide the tool bar (the quick menu has the tools; holding its × does the same)"], ["N", "Notes (Markdown beside the pages)"], ["A", "Audio and transcript"], ["Shift A", "Go to the page where the recording starts"], ["Shift R", "Record audio into this note / stop and keep it"], ["I", "Dim ink not yet written at this point of the recording"], ["K", "Play / pause recording"], ["Shift K", "Text from part of the recording: choose a segment (scissors in the audio panel)"], ["J / L", "Back / forward 10 s"], ["[ / ]", "Audio slower / faster (0.5× to 3×)"], ["Q", "Resume quiz"], ["Shift Q", "New quiz"], ["Shift C", "New flashcards"], ["Shift F", "Fact check pages with AI (findings go into the notes)"], ["Shift D", "Saved decks and quizzes"], ["Shift S", "Quick menu: tools, and the chosen tool's colours, widths and modes (hold, point and let go, or tap and click; 1–9 choose a tool; Alt + number chooses a numbered colour; hold an item for its settings). Also a pen's side button, or two fingers held still"], ["Shift + pen", "Quick menu at the pen: Shift held as the pen touches the page, or pressed while the pen hovers over it (a pen's button pressed again while hovering closes it)"], ["?", "Show keys on buttons (again to hide)"],
-  ["Ctrl Shift P", "Commands"], ["Ctrl F", "Find"], ["Ctrl J", "Ask AI"], ["Ctrl N", "New document"], ["Ctrl O", "Open"], ["Ctrl S", "Save"], ["Ctrl Shift N", "New window"], ["Ctrl Z / Ctrl Shift Z (or Ctrl Y)", "Undo / redo"], ["Ctrl Shift ] / Ctrl Shift [", "Selected item or group: bring to front / send to back"], ["Ctrl ] / Ctrl [", "Selected item: bring forward / send backward, past the next item it overlaps"], ["Ctrl + / − / 0", "Zoom in / out / fit"], ["Ctrl Shift + / − / 0", "Interface larger / smaller / 100% (desktop app)"], ["Ctrl + trackpad", "Zoom towards the pointer"], ["Shift + wheel", "Scroll fast"], ["Ctrl + drag on a window", "Move it (Ask AI, quiz, audio, flashcards; ⌘ on a Mac)"], ["Ctrl + right-drag on a window", "Resize it from the nearest corner"], ["Two fingers held still", "Quick menu (any touch screen; also a pen's side button)"], ["Two / three-finger tap", "Undo / redo"], ["Shift + arrows / Page Up, Down", "Scroll three times as far"],
+  ["Ctrl Shift P", "Commands"], ["Ctrl F", "Find"], ["Ctrl R", "Reload active document"], ["Ctrl J", "Ask AI"], ["Ctrl N", "New document"], ["Ctrl O", "Open"], ["Ctrl S", "Save"], ["Ctrl Shift N", "New window"], ["Ctrl Z / Ctrl Shift Z (or Ctrl Y)", "Undo / redo"], ["Ctrl Shift ] / Ctrl Shift [", "Selected item or group: bring to front / send to back"], ["Ctrl ] / Ctrl [", "Selected item: bring forward / send backward, past the next item it overlaps"], ["Ctrl + / − / 0", "Zoom in / out / fit"], ["Ctrl Shift + / − / 0", "Interface larger / smaller / 100% (desktop app)"], ["Ctrl + trackpad", "Zoom towards the pointer"], ["Shift + wheel", "Scroll fast"], ["Ctrl + drag on a window", "Move it (Ask AI, quiz, audio, flashcards; ⌘ on a Mac)"], ["Ctrl + right-drag on a window", "Resize it from the nearest corner"], ["Two fingers held still", "Quick menu (any touch screen; also a pen's side button)"], ["Two / three-finger tap", "Undo / redo"], ["Shift + arrows / Page Up, Down", "Scroll three times as far"],
   ["Space", "Flashcards: show answer"], ["1 / 2", "Flashcards: not yet / I knew it"], ["E / V", "Flashcards: edit / double check the card"], ["X (twice)", "Flashcards: discard the card"], ["C", "Flashcards: ask AI to explain the card (the last answer is kept)"], ["M", "Flashcards: minimize the practice window"],
   ["Shift W", "Retake wrong answers"], ["1–4", "Quiz: answer"], ["H", "Quiz: hint (1 point instead of 2)"], ["C", "Quiz: clarify with AI"], ["X (twice)", "Quiz: dispute a wrong question"], ["V", "Quiz: double check and correct"], ["Enter", "Quiz: next question"], ["M / Esc", "Quiz: minimize"],
 ];
@@ -8344,47 +8348,77 @@ if (window.notecompleteFiles?.showInFolder && $("showInFolder")) {
   syncShowInFolder();
 }
 async function reloadActiveDocumentFromDisk() {
-  const target = currentFilePath();
-  if (!target || busy()) return;
-  const wasText = textView.hasDocument && !doc;
-  const wasHtml = htmlView.hasDocument && !doc;
-  const hasUnsaved = Boolean(dirty && changed);
-  if (hasUnsaved && !confirm("Discard unsaved changes and reload this document from disk?")) return;
-  const keepPage = page;
-  const textBody = wasText ? $("textView")?.querySelector(".side-body") : null;
-  const keepTextScroll = textBody ? textBody.scrollTop : 0;
-  let bytes = null;
-  let name = docMember?.name || target.split(/[\\/]/).pop() || "Document";
+  if (reloadingDocument || busy() || home.visible || document.querySelector("dialog:modal")) return;
+  if (webView.visible) return $("webReload").click();
+  if ($("editor").hidden && !textView.visible && !htmlView.visible) return;
+  if (addedStore.recording) return status("Stop recording before reloading.", true);
+
+  const member = docMember, target = currentFilePath(), key = noteEntryKey;
+  const handle = saveFileHandle, token = epoch;
+  const bridge = window.notecompleteFiles;
+  const local = target && (bridge?.readRecent || bridge?.readLocalNote);
+  const name = member?.name || activeFileName || target.split(/[\\/]/).pop() || "Document";
+  reloadingDocument = true;
   try {
-    if (window.notecompleteFiles?.readRecent) {
-      bytes = await window.notecompleteFiles.readRecent(target);
+    let file;
+    if (local) {
+      const bytes = await bridge.readRecent?.(target) ?? (await bridge.readLocalNote?.(target))?.bytes;
+      if (bytes) file = new File([bytes], name);
+    } else if (handle?.getFile) {
+      file = await handle.getFile();
+      launchedHandles.set(file, handle);
+    } else if (key && member?.key === key && member.source !== "archive") {
+      const entry = await library.store.get("entries", key);
+      if (entry) file = await library.open(entry);
+    } else {
+      if (htmlView.visible && !htmlView.editing) return $("htmlReload").click();
+      if (textView.visible && !textView.editing) await textView.rerender();
+      return status("This document has no saved source to reload. Your current copy is still open.");
     }
-    if (!bytes && window.notecompleteFiles?.readLocalNote) {
-      const opened = await window.notecompleteFiles.readLocalNote(target);
-      if (opened) {
-        bytes = opened.bytes;
-        name = opened.name || name;
+    if (!file) return status(`${name} is no longer available.`, true);
+    // Finish reading before prompting. A failed read must leave the dirty flag intact.
+    const prepared = await prepareDocument(file);
+    if (token !== epoch || member !== docMember || key !== noteEntryKey || target !== currentFilePath()
+        || busy() || home.visible || addedStore.recording || document.querySelector("dialog:modal")) return;
+    if (dirty && changed && !confirm(`Discard unsaved changes and reload ${name}?`)) return;
+
+    const viewport = $("viewport"), pane = $("textBody").parentElement;
+    const keep = { page, zoom, top: viewport.scrollTop, left: viewport.scrollLeft,
+      textTop: pane.scrollTop, bodyTop: $("textBody").scrollTop,
+      edit: textView.editing, split: $("textView").classList.contains("split-preview"), htmlEdit: htmlView.editing };
+    await load(file, prepared);
+    if (local && member?.source === "local") await openedLocal(target, file.name, file);
+    else {
+      activeCoverKeyOverride = key;
+      if (member) await setDocMember(member);
+      rememberDocument(key);
+    }
+    if (doc && doc.pages) {
+      setZoom(keep.zoom);
+      setPage(Math.min(keep.page, doc.pages - 1));
+      viewport.scrollTo({ top: keep.top, left: keep.left, behavior: "instant" });
+    } else if (textView.visible) {
+      if (keep.edit && !$("textEdit").hidden) {
+        await $("textEdit").onclick();
+        if (keep.split && !$("textSplitToggle").hidden) $("textSplitToggle").click();
       }
-    }
-    if (!bytes) {
-      status(`${name} is no longer on disk.`, true);
-      return;
-    }
-    const diskFile = new File([bytes], name);
-    dirty = changed = false;
-    await load(diskFile);
-    await openedLocal(target, name, diskFile);
-    if (!wasText && !wasHtml && doc && keepPage > 0 && keepPage < doc.pages) {
-      const targetEl = pageEl(keepPage);
-      if (targetEl) targetEl.scrollIntoView({ behavior: "instant", block: "start" });
-    } else if (wasText && textBody) {
-      textBody.scrollTop = keepTextScroll;
-    }
-    status(`Reloaded ${name} from disk.`);
+      pane.scrollTop = keep.textTop;
+      $("textBody").scrollTop = keep.bodyTop;
+    } else if (htmlView.visible && keep.htmlEdit) $("htmlEdit").click();
+    status(`Reloaded ${file.name}.`);
   } catch (error) {
-    status(error.message || "Could not reload document from disk.", true);
+    status(error.message || "Could not reload this document.", true);
+  } finally {
+    reloadingDocument = false;
   }
 }
+window.notecompleteWindows?.onReloadDocument?.(reloadActiveDocumentFromDisk);
+window.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "r") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) void reloadActiveDocumentFromDisk();
+}, true);
 if ((window.notecompleteFiles?.readRecent || window.notecompleteFiles?.readLocalNote) && $("reloadFromDisk")) {
   $("reloadFromDisk").hidden = false;
   $("reloadFromDisk").onclick = () => void reloadActiveDocumentFromDisk();
