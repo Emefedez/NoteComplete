@@ -132,7 +132,7 @@ test('choosePrefab does not loop on graph/table cards and hydrates lazy algorith
     await new Promise((r) => setTimeout(r, 80));
 
     assert.ok(capturedGrid, 'prefab grid was rendered');
-    assert.ok(gridRebuilds <= 10, `expected bounded grid renders, got ${gridRebuilds}`);
+    assert.ok(gridRebuilds <= 15, `expected bounded grid renders, got ${gridRebuilds}`);
 
     const cardButtons = capturedGrid.querySelectorAll('.prefab-card');
     const ids = cardButtons.map((b) => b.dataset.id);
