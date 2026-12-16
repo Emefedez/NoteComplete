@@ -23,10 +23,34 @@ function encodeLocalAiHref(filePath, page = 0) {
   return `#ai-local:${encoded}${page > 0 ? `#page=${page}` : ''}`;
 }
 
+export function encodeWikilinkHref(target, anchor = '') {
+  const cleanTarget = String(target ?? '').trim();
+  const cleanAnchor = String(anchor ?? '').trim();
+  const full = cleanAnchor ? `${cleanTarget}#${cleanAnchor}` : cleanTarget;
+  const encoded = encodeURIComponent(full).replace(/[()]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `#wikilink:${encoded}`;
+}
+
+export function parseWikilinkHref(href = '') {
+  const raw = String(href || '').trim();
+  if (!/^#wikilink:/i.test(raw)) return null;
+  const encoded = raw.slice('#wikilink:'.length);
+  let full = encoded;
+  try { full = decodeURIComponent(encoded); } catch { /* keep raw */ }
+  if (!full) return null;
+  const hashAt = full.indexOf('#');
+  const target = hashAt >= 0 ? full.slice(0, hashAt).trim() : full.trim();
+  const anchor = hashAt >= 0 ? full.slice(hashAt + 1).trim() : '';
+  if (!target) return null;
+  return { href: raw, wikilink: full, target, ...(anchor ? { anchor } : {}) };
+}
+
 export function resolveAiLink(label = '', url = '') {
   const raw = String(url || '').trim(), text = String(label || '').trim();
   if (/^(https?:|mailto:)/i.test(raw)) return { href: raw, external: true };
   if (/^notecomplete:/i.test(raw)) return { href: raw, notecomplete: true };
+  const wiki = parseWikilinkHref(raw);
+  if (wiki) return wiki;
   if (/^data:image\//i.test(raw)) return { href: '#ai-image', image: raw };
   if (/^#ai-local:/i.test(raw)) {
     const rest = raw.slice('#ai-local:'.length);
@@ -67,10 +91,11 @@ export function resolveAiLink(label = '', url = '') {
   return null;
 }
 
-export function normalizeMarkdown(markdown, { links = true } = {}) {
+export function normalizeMarkdown(markdown, { links = true, wikilinks = true } = {}) {
   const rewriteLink = (whole, bang, label, url) => {
     const resolved = links && resolveAiLink(label, url);
     if (!resolved) return whole;
+    if (resolved.wikilink) return whole;
     if (bang === '!') {
       const key = resolved.aiFile || (resolved.page ? `page-${resolved.page}` : '');
       const found = key && getAiFile(key);
@@ -80,8 +105,17 @@ export function normalizeMarkdown(markdown, { links = true } = {}) {
     return !resolved.external && !resolved.image ? `[${label}](${resolved.href})` : whole;
   };
   const BARE_PATH = /(^|[\s:,;])(\/(?:(?:(?!\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)\b)[\w.~@+% -])+\/)*(?:(?!\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)\b)[\w.~@+%-])[\w.~@+% -]*?\.(?:noteful|nfedit|notepart|notecomp|notecomplete|pdf|docx?|odt|pptx?|odp|xlsx?|ods|html?|md|txt|png|jpe?g|webp|svg)(?![\w/]))/gi;
+  const WIKILINK_RE = /(?<![!\\])\[\[([^\]|#\n]+?)(?:#([^\]|\n]+))?(?:\|([^\]\n]+))?\]\]/g;
+  const escapeMdLabel = s => String(s).replace(/([\\[\]])/g, '\\$1');
   const linkBarePaths = segment => links ? segment.replace(BARE_PATH, (whole, lead, p) => `${lead}[${p.split('/').pop()}](<${p}>)`) : segment;
-  const rewriteSegment = segment0 => linkBarePaths(segment0)
+  const linkWikilinks = segment => wikilinks ? segment.replace(WIKILINK_RE, (whole, target, anchor, alias) => {
+    const cleanTarget = target.trim();
+    if (!cleanTarget) return whole;
+    const cleanAnchor = anchor?.trim() || '';
+    const label = alias?.trim() || (cleanAnchor ? `${cleanTarget}#${cleanAnchor}` : cleanTarget);
+    return `[${escapeMdLabel(label)}](${encodeWikilinkHref(cleanTarget, cleanAnchor)})`;
+  }) : segment;
+  const rewriteSegment = segment0 => linkWikilinks(linkBarePaths(segment0)
     .replace(/(!?)\[([^\]]*)\]\(<([^>\n]+)>\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(((?:file:\/\/|\/|[A-Za-z]:[/\\])(?:[^()\n]|\([^()\n]*\))+?)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
@@ -91,9 +125,9 @@ export function normalizeMarkdown(markdown, { links = true } = {}) {
       if (displayDollar != null) return `$$${displayDollar.replace(/\n\s*\n/g, '\n')}$$`;
       if (inlineDollar != null && !/^\d+\s+[A-Za-z]{2,}/.test(inlineDollar.trim())) return `$${inlineDollar.trim()}$`;
       return whole;
-    });
+    }));
   return String(markdown ?? '')
-    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .split(/(`{3,}[\s\S]*?`{3,}|~{3,}[\s\S]*?~{3,}|``[^`\n]+``|`[^`\n]+`)/g)
     .map((part, i) => (i % 2 === 1 ? part : rewriteSegment(part)))
     .join('');
 }
@@ -145,6 +179,15 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   element.replaceChildren(...inert.childNodes);
   for (const a of element.querySelectorAll('a')) {
     const rawHref = a.getAttribute('href') || '';
+    const wiki = parseWikilinkHref(rawHref);
+    if (wiki) {
+      a.classList.add('nc-wikilink');
+      a.setAttribute('href', wiki.href);
+      a.dataset.wikilink = wiki.wikilink;
+      if (wiki.anchor) a.dataset.wikilinkAnchor = wiki.anchor;
+      a.title ||= wiki.anchor ? `${wiki.target} # ${wiki.anchor}` : wiki.target;
+      continue;
+    }
     const resolved = own
       ? (/^(https?:|mailto:)/i.test(rawHref) ? { external: true } : /^notecomplete:/i.test(rawHref) ? { href: rawHref, notecomplete: true } : null)
       : resolveAiLink(a.textContent, rawHref);

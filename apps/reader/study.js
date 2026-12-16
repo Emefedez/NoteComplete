@@ -11,6 +11,95 @@ import { icon } from './icons.js';
 import { chineseField } from './chinese/ime.js';
 import { ankiChinese, cardZh, ANKI_FORMATS } from './chinese/vocab.js';
 import { openContextMenu } from './context-menu.js';
+import { createCard, scheduleCard, retrievability, Rating } from './study/fsrs.js';
+
+export { Rating };
+
+const DAY_MS = 86_400_000;
+const RATING_NAMES = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy };
+const VALID_FSRS_STATES = new Set(['new', 'learning', 'review', 'relearning']);
+
+export function ensureCardFsrs(card, nowMs = Date.now()) {
+  const f = card?.fsrs;
+  if (f && typeof f === 'object' && Number.isFinite(f.due) && Number.isFinite(f.stability) && Number.isFinite(f.difficulty)) {
+    return {
+      due: f.due,
+      stability: Math.max(0, f.stability),
+      difficulty: Math.max(0, f.difficulty),
+      reps: Number.isFinite(f.reps) && f.reps >= 0 ? Math.floor(f.reps) : 0,
+      lapses: Number.isFinite(f.lapses) && f.lapses >= 0 ? Math.floor(f.lapses) : 0,
+      lastReview: Number.isFinite(f.lastReview) ? f.lastReview : null,
+      state: VALID_FSRS_STATES.has(f.state) ? f.state : (f.stability > 0 ? 'review' : 'new'),
+    };
+  }
+  return createCard(nowMs);
+}
+
+export function reviewStudyCard(card, rating, options = {}) {
+  const nowMs = options.nowMs ?? Date.now();
+  const numericRating = typeof rating === 'string' ? RATING_NAMES[rating.toLowerCase()] : Number(rating);
+  const safeRating = [1, 2, 3, 4].includes(numericRating) ? numericRating : Rating.Good;
+  const current = ensureCardFsrs(card, nowMs);
+  const { card: nextFsrs, intervalDays } = scheduleCard(current, safeRating, { ...options, nowMs });
+  return {
+    card: { ...card, fsrs: nextFsrs },
+    fsrs: nextFsrs,
+    intervalDays,
+  };
+}
+
+export function buildStudyQueue(cards = [], { nowMs = Date.now(), shuffle = false, dueOnly = false } = {}) {
+  const clean = (cards || []).filter(c => String(c?.front || '').trim() && String(c?.back || '').trim());
+  const due = [];
+  const upcoming = [];
+  clean.forEach((card, index) => {
+    const fsrs = card.fsrs ? ensureCardFsrs(card, nowMs) : null;
+    const isDue = !fsrs || fsrs.state === 'new' || fsrs.due <= nowMs;
+    const entry = { card, index, due: fsrs ? fsrs.due : nowMs };
+    (isDue ? due : upcoming).push(entry);
+  });
+  const order = list => {
+    if (shuffle) return [...list].sort(() => Math.random() - 0.5).map(e => e.card);
+    return [...list].sort((a, b) => (a.due - b.due) || (a.index - b.index)).map(e => e.card);
+  };
+  const dueCards = order(due);
+  return dueOnly ? dueCards : [...dueCards, ...order(upcoming)];
+}
+
+export function deckFsrsStats(cards = [], nowMs = Date.now()) {
+  const clean = (cards || []).filter(c => String(c?.front || '').trim() && String(c?.back || '').trim());
+  let due = 0, newCount = 0, learning = 0, review = 0, relearning = 0, rSum = 0, rCount = 0;
+  for (const card of clean) {
+    const f = ensureCardFsrs(card, nowMs);
+    if (!card.fsrs || f.state === 'new' || f.due <= nowMs) due++;
+    if (f.state === 'new') newCount++;
+    else if (f.state === 'learning') learning++;
+    else if (f.state === 'relearning') relearning++;
+    else review++;
+    if (f.stability > 0 && f.lastReview != null) {
+      const elapsedDays = Math.max(0, (nowMs - f.lastReview) / DAY_MS);
+      rSum += retrievability(elapsedDays, f.stability);
+      rCount++;
+    }
+  }
+  return {
+    total: clean.length,
+    due,
+    newCount,
+    learning,
+    review,
+    relearning,
+    averageRetrievability: rCount ? Number((rSum / rCount).toFixed(4)) : 1,
+  };
+}
+
+export function formatInterval(intervalDays) {
+  const d = Number(intervalDays);
+  if (!Number.isFinite(d) || d <= 0) return '10m';
+  if (d < 30) return `${Math.round(d)}d`;
+  if (d < 365) return `${Math.round(d / 30)}mo`;
+  return `${(d / 365).toFixed(1)}y`;
+}
 
 const $ = id => document.getElementById(id);
 const BATCH = 6, PARALLEL = 3;
@@ -318,7 +407,9 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
   }
   const grow = area => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; };
   function renderCards(editing = -1) {
-    $('deckCount').textContent = `${deck.cards.length} cards`;
+    const stats = deckFsrsStats(deck.cards);
+    const hasFsrs = deck.cards.some(c => c.fsrs && c.fsrs.reps > 0);
+    $('deckCount').textContent = hasFsrs ? `${deck.cards.length} cards · ${stats.due} due` : `${deck.cards.length} cards`;
     zhWriting.hidden = !deck.cards.some(c => cardZh(c));
     const fragment = document.createDocumentFragment();
     deck.cards.forEach((card, i) => {
@@ -486,8 +577,7 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     };
   }
   $('deckPracticeStart').onclick = () => {
-    const clean = deck.cards.filter(c => c.front.trim() && c.back.trim());
-    const queue = cardShuffle ? [...clean].sort(() => Math.random() - 0.5) : [...clean];
+    const queue = buildStudyQueue(deck.cards, { shuffle: cardShuffle });
     if (!queue.length) return;
     practice = { queue, known: 0, seen: 0, total: queue.length, again: new Set() };
     $('deckList').hidden = true; $('deckPractice').hidden = false;
@@ -522,8 +612,22 @@ export function studyController({ ai, pageCanvas, pageText, pageWords = async ()
     $('practiceEdit').hidden = $('practiceCheck').hidden = $('practiceDiscard').hidden = $('practiceAsk').hidden = false;
     showExplained();
   };
-  $('practiceKnow').onclick = () => { const card = practice.queue.shift(); if (!practice.again.has(card)) practice.known++; practice.seen++; showCard(); };
-  $('practiceAgain').onclick = () => { const card = practice.queue.shift(); if (!practice.again.has(card)) { practice.again.add(card); practice.queue.push(card); } practice.seen++; showCard(); };
+  function rateCurrentCard(rating) {
+    const card = practice?.queue.shift();
+    if (!card) return;
+    const { fsrs } = reviewStudyCard(card, rating);
+    card.fsrs = fsrs;
+    if (rating === Rating.Again) {
+      if (!practice.again.has(card)) { practice.again.add(card); practice.queue.push(card); }
+    } else if (!practice.again.has(card)) {
+      practice.known++;
+    }
+    practice.seen++;
+    saveDeck().catch(() => {});
+    showCard();
+  }
+  $('practiceKnow').onclick = () => rateCurrentCard(Rating.Good);
+  $('practiceAgain').onclick = () => rateCurrentCard(Rating.Again);
   async function saveDeck() {
     deck.title = $('deckTitle').value.trim() || deck.title;
     const targetKey = deckKey();

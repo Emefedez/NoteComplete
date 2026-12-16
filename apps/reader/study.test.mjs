@@ -116,3 +116,68 @@ test('card text keeps single line breaks when rendered as Markdown', async () =>
   assert.equal(cardMarkdown('1) a\n2) b\n\nFin'), '1) a  \n2) b\n\nFin');
   assert.equal(cardMarkdown('$x^2$'), '$x^2$');
 });
+
+test('FSRS-6 study integration upgrades legacy cards and preserves metadata', async () => {
+  const { ensureCardFsrs, reviewStudyCard, Rating } = await import('./study.js');
+  const t0 = 1_700_000_000_000;
+  const legacyCard = { front: 'What is SRAM?', back: 'Static RAM (flip-flop)', page: 4, explanation: { text: 'Fast cache.' } };
+
+  const init = ensureCardFsrs(legacyCard, t0);
+  assert.equal(init.state, 'new');
+  assert.equal(init.reps, 0);
+  assert.equal(init.due, t0);
+
+  // Corrupted fsrs falls back safely
+  assert.equal(ensureCardFsrs({ front: 'Q', back: 'A', fsrs: { due: NaN } }, t0).state, 'new');
+
+  // Review with Good preserves original fields and adds fsrs schedule
+  const r1 = reviewStudyCard(legacyCard, Rating.Good, { nowMs: t0 });
+  assert.equal(r1.card.front, legacyCard.front);
+  assert.equal(r1.card.back, legacyCard.back);
+  assert.equal(r1.card.page, 4);
+  assert.deepEqual(r1.card.explanation, legacyCard.explanation);
+  assert.equal(r1.fsrs.state, 'review');
+  assert.equal(r1.fsrs.reps, 1);
+  assert.ok(r1.intervalDays >= 1);
+  assert.ok(r1.fsrs.due > t0);
+
+  // String rating + second review grows interval, Again triggers relearning
+  const r2 = reviewStudyCard(r1.card, 'easy', { nowMs: r1.fsrs.due });
+  assert.ok(r2.intervalDays > r1.intervalDays);
+  const rLapse = reviewStudyCard(r2.card, 'again', { nowMs: r2.fsrs.due });
+  assert.equal(rLapse.fsrs.state, 'relearning');
+  assert.equal(rLapse.fsrs.lapses, 1);
+  assert.equal(rLapse.intervalDays, 0);
+});
+
+test('buildStudyQueue prioritizes due cards, supports dueOnly, and deckFsrsStats summarizes deck state', async () => {
+  const { reviewStudyCard, buildStudyQueue, deckFsrsStats, formatInterval, Rating } = await import('./study.js');
+  const DAY_MS = 86_400_000;
+  const t0 = 1_700_000_000_000;
+
+  const upcoming = reviewStudyCard({ front: 'Future', back: 'Later' }, Rating.Easy, { nowMs: t0 }).card;
+  const overdue = reviewStudyCard({ front: 'Overdue', back: 'Now' }, Rating.Good, { nowMs: t0 - 10 * DAY_MS }).card;
+  const brandNew = { front: 'New', back: 'Legacy' };
+  const blank = { front: '   ', back: '' };
+
+  const cards = [upcoming, brandNew, overdue, blank];
+
+  const fullQueue = buildStudyQueue(cards, { nowMs: t0 });
+  assert.deepEqual(fullQueue.map(c => c.front), ['Overdue', 'New', 'Future']);
+
+  const dueOnly = buildStudyQueue(cards, { nowMs: t0, dueOnly: true });
+  assert.deepEqual(dueOnly.map(c => c.front), ['Overdue', 'New']);
+
+  const stats = deckFsrsStats(cards, t0);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.due, 2);
+  assert.equal(stats.newCount, 1);
+  assert.equal(stats.review, 2);
+  assert.ok(stats.averageRetrievability > 0 && stats.averageRetrievability <= 1);
+
+  assert.equal(formatInterval(0), '10m');
+  assert.equal(formatInterval(1), '1d');
+  assert.equal(formatInterval(14), '14d');
+  assert.equal(formatInterval(60), '2mo');
+  assert.equal(formatInterval(400), '1.1y');
+});
