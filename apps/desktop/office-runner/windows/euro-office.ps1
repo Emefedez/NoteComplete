@@ -7,11 +7,17 @@ param(
   [string]$ApplyScript = ''
 )
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 function Say($obj) { $obj | ConvertTo-Json -Compress -Depth 4 | Write-Output }
 function Wsl([string[]]$argv) {
-  $out = & wsl.exe @argv 2>&1 | Out-String
+  $prevEnc = [Console]::OutputEncoding
+  [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+  try {
+    $out = & wsl.exe @argv 2>&1 | Out-String
+  } finally {
+    [Console]::OutputEncoding = $prevEnc
+  }
   return @{ code = $LASTEXITCODE; text = ($out -replace "`0", '').Trim() }
 }
 function WslPath([string]$p) {
@@ -28,13 +34,15 @@ try {
       $status = Wsl @('--status')
       $version2 = ($status.code -eq 0)
       $list = Wsl @('--list', '--quiet')
-      $distro = ($list.code -eq 0) -and (($list.text -split "`r?`n") -contains $Distro)
+      $hasDistro = [bool](($list.code -eq 0) -and (($list.text -split "`r?`n") -contains $Distro))
       $reboot = $false
-      try {
-        $vmp = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop
-        $reboot = $vmp.RestartNeeded
-      } catch { }
-      Say @{ ok = $true; wsl = $true; version2 = $version2; distro = $distro; rebootNeeded = $reboot; status = $status.text }
+      if (-not $version2) {
+        try {
+          $vmp = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop
+          $reboot = $vmp.RestartNeeded
+        } catch { }
+      }
+      Say @{ ok = $true; wsl = $true; version2 = $version2; distro = $hasDistro; rebootNeeded = $reboot; status = $status.text }
     }
     'Enable' {
       $p = Start-Process -FilePath 'wsl.exe' -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru

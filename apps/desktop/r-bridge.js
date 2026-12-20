@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -227,8 +227,16 @@ export function findStudioApp({ managedDir = managedStudioDir(), devDir = path.j
     }
   }
   const managedExe = path.join(managedDir, 'R-Commander-Studio.exe');
-  if (process.platform === 'win32' && existsSync(managedExe)) {
-    return { kind: 'binary', path: managedExe, source: 'managed' };
+  if (process.platform === 'win32') {
+    if (existsSync(managedExe)) {
+      return { kind: 'binary', path: managedExe, source: 'managed' };
+    }
+    try {
+      const files = readdirSync(managedDir).filter((f) => /^r[.\-_ ]?commander[.\-_ ]?studio.*\.exe$/i.test(f)).sort().reverse();
+      if (files.length > 0) {
+        return { kind: 'binary', path: path.join(managedDir, files[0]), source: 'managed' };
+      }
+    } catch {}
   }
   if (process.platform === 'darwin') {
     const macApp = '/Applications/R Commander Studio.app/Contents/MacOS/R Commander Studio';
