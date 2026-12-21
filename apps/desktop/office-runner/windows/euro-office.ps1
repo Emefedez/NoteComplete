@@ -10,9 +10,9 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 function Say($obj) { $obj | ConvertTo-Json -Compress -Depth 4 | Write-Output }
-function Wsl([string[]]$argv) {
+function Wsl([string[]]$argv, [switch]$Utf8) {
   $prevEnc = [Console]::OutputEncoding
-  [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+  [Console]::OutputEncoding = if ($Utf8) { [System.Text.UTF8Encoding]::new($false) } else { [System.Text.Encoding]::Unicode }
   try {
     $out = & wsl.exe @argv 2>&1 | Out-String
   } finally {
@@ -21,7 +21,7 @@ function Wsl([string[]]$argv) {
   return @{ code = $LASTEXITCODE; text = ($out -replace "`0", '').Trim() }
 }
 function WslPath([string]$p) {
-  $r = Wsl @('-d', $Distro, '-u', 'root', '--', 'wslpath', '-a', ($p -replace '\\', '/'))
+  $r = Wsl -Utf8 @('-d', $Distro, '-u', 'root', '--', 'wslpath', '-a', ($p -replace '\\', '/'))
   if ($r.code -ne 0) { throw "wslpath failed: $($r.text)" }
   return $r.text
 }
@@ -58,7 +58,7 @@ try {
       if ($r.code -ne 0) { throw "wsl --import failed: $($r.text)" }
       $apply = WslPath $ApplyScript
       foreach ($layer in ($Layers -split ';' | Where-Object { $_ })) {
-        $r = Wsl @('-d', $Distro, '-u', 'root', '--', 'sh', $apply, (WslPath $layer))
+        $r = Wsl -Utf8 @('-d', $Distro, '-u', 'root', '--', 'sh', $apply, (WslPath $layer))
         if ($r.code -ne 0) { throw "Applying a layer failed: $($r.text)" }
       }
       Say @{ ok = $true; distro = $Distro }
