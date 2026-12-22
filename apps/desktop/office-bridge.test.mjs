@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,23 +20,23 @@ import {
 } from './office-bridge.js';
 
 test('defaultModuleDir resolves per platform and honours dev overrides', () => {
-  assert.equal(defaultModuleDir({}, 'linux', '/home/u'), '/home/u/.local/share/NoteComplete/modules/euro-office');
-  assert.equal(defaultModuleDir({ XDG_DATA_HOME: '/data' }, 'linux', '/home/u'), '/data/NoteComplete/modules/euro-office');
+  assert.equal(defaultModuleDir({}, 'linux', '/home/u'), path.normalize('/home/u/.local/share/NoteComplete/modules/euro-office'));
+  assert.equal(defaultModuleDir({ XDG_DATA_HOME: '/data' }, 'linux', '/home/u'), path.normalize('/data/NoteComplete/modules/euro-office'));
   assert.equal(defaultModuleDir({ LOCALAPPDATA: 'C:/Users/u/AppData/Local' }, 'win32', 'C:/Users/u'), path.join('C:/Users/u/AppData/Local', 'NoteComplete', 'modules', 'euro-office'));
-  assert.equal(defaultModuleDir({}, 'darwin', '/Users/u'), '/Users/u/Library/Application Support/NoteComplete/modules/euro-office');
-  assert.equal(defaultModuleDir({ NOTECOMPLETE_OFFICE_MODULE_DIR: '/tmp/custom-eo' }, 'linux', '/home/u'), '/tmp/custom-eo');
-  assert.equal(defaultImageDir({ NOTECOMPLETE_OFFICE_IMAGE_DIR: '/tmp/img' }), '/tmp/img');
+  assert.equal(defaultModuleDir({}, 'darwin', '/Users/u'), path.normalize('/Users/u/Library/Application Support/NoteComplete/modules/euro-office'));
+  assert.equal(defaultModuleDir({ NOTECOMPLETE_OFFICE_MODULE_DIR: '/tmp/custom-eo' }, 'linux', '/home/u'), path.resolve('/tmp/custom-eo'));
+  assert.equal(defaultImageDir({ NOTECOMPLETE_OFFICE_IMAGE_DIR: '/tmp/img' }), path.resolve('/tmp/img'));
   assert.equal(defaultImageDir({}), '');
 });
 
 test('defaultRunnerDir rewrites app.asar to app.asar.unpacked for child processes', () => {
   assert.equal(
-    defaultRunnerDir('file:///tmp/.mount_NoteCo/resources/app.asar/office-bridge.js'),
-    '/tmp/.mount_NoteCo/resources/app.asar.unpacked/office-runner/',
+    defaultRunnerDir(pathToFileURL('/tmp/.mount_NoteCo/resources/app.asar/office-bridge.js')),
+    path.resolve('/tmp/.mount_NoteCo/resources/app.asar.unpacked/office-runner/') + path.sep,
   );
   assert.equal(
-    defaultRunnerDir('file:///home/user/NoteComplete/apps/desktop/office-bridge.js'),
-    '/home/user/NoteComplete/apps/desktop/office-runner/',
+    defaultRunnerDir(pathToFileURL('/home/user/NoteComplete/apps/desktop/office-bridge.js')),
+    path.resolve('/home/user/NoteComplete/apps/desktop/office-runner/') + path.sep,
   );
 });
 
@@ -111,6 +112,17 @@ test('detectWindowsRunner parses WSL2 check states (needsEnable, rebootNeeded, r
   });
   assert.equal(reboot.ready, false);
   assert.equal(reboot.rebootNeeded, true);
+
+  const ready = await detectWindowsRunner({
+    run: async () => ({ code: 0, stdout: '{"ok":true,"wsl":true,"version2":true,"distro":true}' }),
+  });
+  assert.equal(ready.needsEnable, false);
+  assert.equal(ready.distro, true);
+  const denied = await detectWindowsRunner({
+    run: async () => ({ code: 1, stdout: '{"ok":false,"error":"Access denied"}' }),
+  });
+  assert.equal(denied.ready, false);
+  assert.match(denied.detail, /Access denied/);
 });
 
 test('detectMacRunner parses container runtime availability', async () => {
@@ -219,7 +231,7 @@ test('officeBridge lifecycle: start, openDocument, JWT callback save, forcesave,
     assert.equal(updatedMeta.fontsGenerated, true);
 
     const secStat = await stat(path.join(tmp, 'jwt_secret'));
-    assert.equal(secStat.mode & 0o777, 0o600);
+    if (process.platform !== 'win32') assert.equal(secStat.mode & 0o777, 0o600);
     const secret = (await readFile(path.join(tmp, 'jwt_secret'), 'utf8')).trim();
 
     const docUrl = opened.config.document.url.replace('169.254.1.2', '127.0.0.1');

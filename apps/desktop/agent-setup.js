@@ -180,7 +180,12 @@ async function openCodeServer(home) {
 async function codexServer(home) {
   const text = await readFile(path.join(home, '.codex', 'config.toml'), 'utf8').catch(() => '');
   const section = text.split(/^\[/m).find((s) => s.startsWith(`mcp_servers.${SERVER}]`));
-  return section?.match(/^command\s*=\s*"([^"]*)"/m)?.[1] ?? (section ? '' : null);
+  if (!section) return null;
+  // Codex writes Windows paths as TOML literal strings or escaped basic strings.
+  const command = section.match(/^command\s*=\s*('[^']*'|"(?:\\.|[^"\\])*")/m)?.[1];
+  if (!command) return '';
+  if (command.startsWith("'")) return command.slice(1, -1);
+  try { return JSON.parse(command); } catch { return ''; }
 }
 
 const run = (binary, args, timeout = 30000) => new Promise((resolve) => {

@@ -11,9 +11,9 @@ export function parseWslListVerbose(rawText) {
   const lines = clean.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
   const distros = [];
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\s*NAME\s+STATE\s+VERSION\s*$/i.test(line)) continue;
-    const m = /^(\*)?\s*(.+?)\s{2,}(Running|Stopped|Installing|Converting)\s+(\d+)\s*$/i.exec(line);
+    const line = lines[i].trimStart();
+    // State and header text are localized. Only data rows end in a version number.
+    const m = /^(\*)?\s*(.+?)\s{2,}(\S.*?)\s+(\d+)$/.exec(line);
     if (!m) continue;
     distros.push({
       name: m[2].trim(),
@@ -59,13 +59,14 @@ export class WSLRuntime {
     return args;
   }
 
-  async listDistros() {
+  async listDistros({ throwOnError = false } = {}) {
     try {
       const { stdout } = await this.execFn('wsl.exe', ['--list', '--verbose'], { timeout: 5000, encoding: 'buffer' });
       const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(String(stdout || ''), 'utf8');
       const text = buf.includes(0) ? buf.toString('utf16le') : buf.toString('utf8');
       return parseWslListVerbose(text);
-    } catch {
+    } catch (error) {
+      if (throwOnError) throw error;
       return [];
     }
   }
@@ -76,7 +77,13 @@ export class WSLRuntime {
   }
 
   async getEnvironment() {
-    const distros = await this.listDistros();
+    let probeError;
+    const distros = await this.listDistros({ throwOnError: true }).catch((error) => {
+      if (error.code !== 'ENOENT') {
+        probeError = 'Could not list WSL distributions. Run wsl.exe --list --verbose in PowerShell to check access, then retry.';
+      }
+      return [];
+    });
     const wsl2Distros = distros.filter((d) => d.wsl2);
     const chosen = (this.distro && distros.find((d) => d.name === this.distro))
       || wsl2Distros.find((d) => d.isDefault)
@@ -94,7 +101,7 @@ export class WSLRuntime {
         wsl2: false,
         distro: null,
         distros: [],
-        installGuide: 'Run `wsl --install -d Ubuntu` in PowerShell as Administrator, then restart NoteComplete.',
+        installGuide: probeError || 'Run `wsl --install -d Ubuntu` in PowerShell as Administrator, then restart NoteComplete.',
         workspace: this.workspace,
         git: { installed: false, version: null },
         python: { installed: false, version: null },

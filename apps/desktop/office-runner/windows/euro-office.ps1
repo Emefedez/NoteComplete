@@ -34,6 +34,11 @@ try {
       $status = Wsl @('--status')
       $version2 = ($status.code -eq 0)
       $list = Wsl @('--list', '--quiet')
+      if (-not $version2) {
+        # A registered WSL2 distribution also proves support when --status fails.
+        $verbose = Wsl @('--list', '--verbose')
+        $version2 = ($verbose.code -eq 0 -and $verbose.text -match '(?m)^.+\s+2\s*$')
+      }
       $hasDistro = [bool](($list.code -eq 0) -and (($list.text -split "`r?`n") -contains $Distro))
       $reboot = $false
       if (-not $version2) {

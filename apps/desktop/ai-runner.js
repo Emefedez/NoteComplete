@@ -28,7 +28,39 @@ export const DOC_GEN_TAGS = new Set([
   'handwriting',
 ]);
 
+// Node cannot execFile npm's .cmd shims. Use the native binaries they wrap.
+export async function findWindowsTools(env = process.env, home = homedir(), arch = process.arch) {
+  const dirs = (env.PATH || '').split(';').map(d => d.replace(/^"|"$/g, '')).filter(d => path.isAbsolute(d));
+  const local = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  dirs.push(path.join(home, '.local', 'bin'), path.join(local, 'agy', 'bin'));
+  if (env.APPDATA) dirs.push(path.join(env.APPDATA, 'npm'));
+  const target = arch === 'arm64' ? 'aarch64' : 'x86_64';
+  const npm = {
+    claude: '@anthropic-ai/claude-code/bin/claude.exe',
+    codex: `@openai/codex/node_modules/@openai/codex-win32-${arch}/vendor/${target}-pc-windows-msvc/bin/codex.exe`,
+    opencode: 'opencode-ai/bin/opencode.exe',
+  };
+  const muse = path.join(local, 'Programs', 'muse');
+  const version = (await readFile(path.join(muse, '.muse-version'), 'utf8').catch(() => '')).trim();
+  const tools = { ...PROVIDERS, voxtype: { names: ['voxtype'] }, ffmpeg: { names: ['ffmpeg'] } };
+  return Object.fromEntries(await Promise.all(Object.entries(tools).map(async ([id, { names }]) => {
+    const candidates = new Set();
+    for (const dir of dirs) {
+      for (const name of names) {
+        if (name !== 'antigravity') candidates.add(path.join(dir, name + '.exe'));
+      }
+      if (npm[id]) candidates.add(path.join(dir, 'node_modules', npm[id]));
+    }
+    if (id === 'muse' && /^[\w.+-]+$/.test(version)) candidates.add(path.join(muse, `muse-bin-${version}.exe`));
+    for (const file of candidates) {
+      if (await access(file, constants.X_OK).then(() => true, () => false)) return [id, file];
+    }
+    return [id, null];
+  })));
+}
+
 export function findTools(shell = process.env.SHELL || '/bin/bash') {
+  if (process.platform === 'win32') return findWindowsTools();
   const names = [...Object.values(PROVIDERS).flatMap(p => p.names), 'voxtype', 'ffmpeg'];
   const script = names.map(n => `printf '%s=%s\\n' ${n} "$(command -v ${n} 2>/dev/null)"`).join('; ');
   return new Promise(resolve => {

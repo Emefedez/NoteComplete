@@ -13,7 +13,8 @@ const DEFAULT_IDLE_CLOSE_MS = 15_000;
 
 function execFileAsync(cmd, args, opts = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: opts.timeoutMs || 15000, ...opts }, (err, stdout, stderr) => {
+    const { input, timeoutMs = 15000, ...options } = opts;
+    const child = execFile(cmd, args, { timeout: timeoutMs, windowsHide: true, ...options }, (err, stdout, stderr) => {
       resolve({
         ok: !err,
         code: err ? err.code || 1 : 0,
@@ -22,6 +23,10 @@ function execFileAsync(cmd, args, opts = {}) {
         error: err ? err.message : null,
       });
     });
+    if (input !== undefined && child.stdin) {
+      child.stdin.on('error', () => {}); // execFile reports early exits.
+      child.stdin.end(input);
+    }
   });
 }
 
@@ -324,6 +329,7 @@ export class T3CodeService {
     if (process.platform === 'win32') {
       const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
       const candidates = [
+        path.join(this.managedInstallDir(), 't3.exe'),
         path.join(localAppData, 'Programs', 't3code', 'T3 Code.exe'),
         path.join(localAppData, 'Programs', 'T3 Code', 'T3 Code.exe'),
         ...managedDirs.map(({ dir }) => path.join(dir, 'T3 Code.exe')),
@@ -489,6 +495,8 @@ export class T3CodeService {
           '--base-dir', baseDir,
           '--no-browser',
         ];
+      } else if (path.basename(install.bin) === 't3.exe') {
+        args = ['--host', this.host, '--port', String(this.port), '--base-dir', baseDir, '--no-browser'];
       } else {
         args = ['--headless', '--host', this.host, '--port', String(this.port), '--no-browser'];
       }
@@ -686,6 +694,41 @@ export class T3CodeService {
     };
   }
 
+  managedCli() {
+    if (process.platform !== 'win32' || this.port !== DEFAULT_T3_PORT || this.host !== DEFAULT_T3_HOST) return null;
+    const bin = this.findT3Installation()?.bin;
+    return bin && path.basename(bin) === 't3.exe' ? bin : null;
+  }
+
+  async cliModels() {
+    const file = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json');
+    try {
+      const { models } = JSON.parse(await fsp.readFile(file, 'utf8'));
+      return models.filter(m => m.visibility === 'list' && m.slug)
+        .map(m => ({ id: 'codex/' + m.slug, label: m.slug + ' (T3 Code · Codex)' }));
+    } catch { return []; }
+  }
+
+  async runCliThread(bin, prompt, model, signal) {
+    const base = ['--base-dir', path.join(os.homedir(), '.t3')];
+    const dir = path.join(this.managedInstallDir(), '..', 't3-workspace');
+    await fsp.mkdir(dir, { recursive: true });
+    if (!this.projectReady) {
+      const add = await execFileAsync(bin, ['project', 'add', ...base, '--title', 'NoteComplete', dir], { signal });
+      if (!add.ok && !/ProjectAlreadyExistsError/.test(add.stdout + add.stderr)) throw Error(add.stderr || add.error);
+      this.projectReady = true;
+    }
+    const args = ['thread', 'start', ...base, '--wait', '--json', '--title', 'NoteComplete'];
+    if (model) args.push('--provider', 'codex', '--model', model.slice('codex/'.length));
+    const result = await execFileAsync(bin, [...args, dir, '-'], {
+      input: prompt, signal, timeoutMs: 600000, maxBuffer: 8 * 1024 * 1024,
+    });
+    if (signal?.aborted) throw signal.reason;
+    const response = JSON.parse(result.stdout.trim() || '{}');
+    if (!result.ok || !response.reply) throw Error(response.error || result.stderr || 'T3 Code returned no reply.');
+    return { text: response.reply };
+  }
+
   async listModels() {
     const models = [];
     const seen = new Set();
@@ -711,6 +754,9 @@ export class T3CodeService {
         }
       } catch {   }
     }
+    if (this.managedCli()) {
+      models.push(...await this.cliModels());
+    }
     return models;
   }
 
@@ -721,6 +767,13 @@ export class T3CodeService {
       const token = this.readConnectionToken();
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const chosenModel = model || 'default';
+      const cli = this.managedCli();
+      if (cli && !images.length && (chosenModel === 'default' || chosenModel.startsWith('codex/'))) {
+        const selected = chosenModel === 'default' ? (await this.cliModels())[0]?.id : chosenModel;
+        const reply = await this.runCliThread(cli, prompt, selected, signal);
+        onDelta?.(reply.text);
+        return reply;
+      }
 
       let userContent = prompt;
       const imageParts = [];

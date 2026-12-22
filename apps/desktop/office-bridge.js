@@ -186,6 +186,7 @@ export async function detectWindowsRunner({ run = runProcess, runnerDir = defaul
   try {
     const res = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Action', 'Check'], { timeoutMs: 15000 });
     const parsed = JSON.parse(res.stdout.trim().split(/\r?\n/).pop() || '{}');
+    if (res.code !== 0 || !parsed.ok) throw Error(parsed.error || res.stderr?.trim() || 'The WSL check returned no result.');
     if (parsed.rebootNeeded) {
       return { runner: 'wsl', ready: false, rebootNeeded: true, hostAlias: '127.0.0.1', missing: ['reboot'], detail: 'Restart Windows to finish enabling WSL2, then install Euro-Office.' };
     }
@@ -340,6 +341,7 @@ export function createOfficeBridge({
     const meta = await readModuleMeta();
     const runnerInfo = await detectRunner();
     const installed = Boolean(meta?.version && (
+      meta.runner === 'wsl' ? runnerInfo.distro :
       meta.runner !== 'rootless' || existsSync(path.join(moduleDir, 'versions', meta.tag || image.tag, 'rootfs', 'entrypoint.sh'))
     ));
     const state = installed ? 'installed' : runnerInfo.ready ? 'missing' : 'unavailable';
@@ -538,8 +540,8 @@ export function createOfficeBridge({
           '-Action', 'Import', '-Distro', WSL_DISTRO, '-InstallDir', wslDir, '-BaseTar', baseTar, '-Layers', restLayers, '-ApplyScript', applySh,
         ], { timeoutMs: 600000 });
         await rm(baseTar, { force: true }).catch(() => {});
-        await rm(imageCacheDir, { recursive: true, force: true }).catch(() => {});
         if (imp.code !== 0) throw Error(`WSL import failed: ${imp.stderr.trim() || imp.stdout.trim()}`);
+        await rm(imageCacheDir, { recursive: true, force: true }).catch(() => {});
         const fmts = await run('wsl.exe', ['-d', WSL_DISTRO, '-u', 'root', '--', 'cat', '/var/www/euro-office/documentserver/document-formats/onlyoffice-docs-formats.json'], { timeoutMs: 30000 }).catch(() => ({ code: 1, stdout: '' }));
         try { const parsed = JSON.parse(fmts.stdout); if (Array.isArray(parsed)) formats = parsed; } catch {}
         const ntc = await run('wsl.exe', ['-d', WSL_DISTRO, '-u', 'root', '--', 'cat', '/var/www/euro-office/documentserver/NOTICE'], { timeoutMs: 30000 }).catch(() => ({ code: 1, stdout: '' }));
@@ -775,7 +777,10 @@ export function createOfficeBridge({
         if (res.code !== 0) throw Error(`Could not start Euro-Office (${meta.runner}): ${res.stderr.trim() || res.stdout.trim()}`);
       }
 
-      const healthy = await waitForHealth(port, meta.fontsGenerated ? 60000 : 120000);
+      // WSL starts the database and queue before rendering three sets of theme previews.
+      const healthy = await waitForHealth(port, platform === 'win32'
+        ? (meta.fontsGenerated ? 120000 : 300000)
+        : (meta.fontsGenerated ? 60000 : 120000));
       if (!healthy) {
         running = { port, runner: meta.runner, hostAlias, child };
         await stop();
@@ -924,7 +929,8 @@ export function createOfficeBridge({
 
   async function blankTemplate(ext = 'docx', lang = 'es-ES') {
     const cleanExt = ['docx', 'xlsx', 'pptx'].includes(String(ext || '').toLowerCase()) ? String(ext).toLowerCase() : 'docx';
-    const base = path.join(rootfsDir, 'var/www/euro-office/documentserver/document-templates/new');
+    const root = platform === 'win32' ? `\\\\wsl.localhost\\${WSL_DISTRO}` : rootfsDir;
+    const base = path.join(root, 'var/www/euro-office/documentserver/document-templates/new');
     const candidates = [String(lang || 'es-ES'), 'es-ES', 'en-US'];
     for (const loc of candidates) {
       try {

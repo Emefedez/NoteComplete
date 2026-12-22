@@ -1,3 +1,8 @@
+## What's new in 2.1.93
+
+- Windows detects localized WSL distributions and reports failed checks. Euro-Office imports now preserve WSL's shared memory mount and reuse verified downloads after failed imports.
+- Windows setup detects native harness executables, including those installed through npm, and recognizes Codex's Windows MCP paths.
+
 ## What's new in 2.1.91
 
 - Saving an untitled Markdown, text, HTML, diagram, or note file now binds the open document to the saved file immediately—updating the title bar, tab name, Recent entry, and allowing subsequent Ctrl+S saves to overwrite in place.
