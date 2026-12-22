@@ -329,7 +329,39 @@ export function createOfficeBridge({
     return { runner: 'none', ready: false, hostAlias: '', missing: [platform], detail: `Euro-Office is not supported on ${platform}.` };
   }
 
-  async function status() {
+  let windowsSnapshot = null;
+  let activeMeta = null;
+  const wslReady = distro => ({ runner: 'wsl', ready: true, needsEnable: false, distro, hostAlias: '127.0.0.1', missing: [], detail: 'Using WSL2' });
+  async function checkWindowsRunner() {
+    // Any WSL2 registration proves support. PowerShell diagnoses an empty
+    // list, disabled features, failed probes and pending reboots.
+    try {
+      const { code, stdout } = await run('wsl.exe', ['--list', '--verbose'], { timeoutMs: 3000 });
+      const rows = stdout.replaceAll('\0', '').split('\n');
+      const v2 = rows.filter(row => /\s+2\s*$/.test(row));
+      if (code === 0 && v2.length) return wslReady(v2.some(row =>
+        row.trim().replace(/^\*\s*/, '').split(/\s+/)[0].toLowerCase() === WSL_DISTRO.toLowerCase()));
+    } catch { /* Use the full diagnostic below. */ }
+    return detectRunner();
+  }
+
+  function windowsStatus(fresh) {
+    if (!fresh && activeMeta && running?.child?.exitCode === null && !running.child.killed) {
+      return { meta: activeMeta, runnerInfo: wslReady(true) };
+    }
+    // Share a single read and probe across the toolbar, opener and viewer.
+    // Never let an expired in-flight request repopulate an invalidated cache.
+    if (!fresh && windowsSnapshot && Date.now() < windowsSnapshot.expires) return windowsSnapshot.promise;
+    const snapshot = { expires: Infinity };
+    windowsSnapshot = snapshot;
+    snapshot.promise = Promise.all([readModuleMeta(), checkWindowsRunner()]).then(([meta, runnerInfo]) => {
+      snapshot.expires = runnerInfo.ready ? Date.now() + 3000 : 0;
+      return { meta, runnerInfo };
+    }, err => { snapshot.expires = 0; throw err; });
+    return snapshot.promise;
+  }
+
+  async function status({ fresh = false } = {}) {
     if (!targetArch || !pin) {
       return {
         installed: false, state: 'unavailable', platform, arch,
@@ -338,8 +370,8 @@ export function createOfficeBridge({
         licence: image.licence, sourceUrl: image.sourceUrl,
       };
     }
-    const meta = await readModuleMeta();
-    const runnerInfo = await detectRunner();
+    const { meta, runnerInfo } = platform === 'win32' ? await windowsStatus(fresh)
+      : { meta: await readModuleMeta(), runnerInfo: await detectRunner() };
     const installed = Boolean(meta?.version && (
       meta.runner === 'wsl' ? runnerInfo.distro :
       meta.runner !== 'rootless' || existsSync(path.join(moduleDir, 'versions', meta.tag || image.tag, 'rootfs', 'entrypoint.sh'))
@@ -392,6 +424,7 @@ export function createOfficeBridge({
       const ps1 = path.join(runnerDir, 'windows', 'euro-office.ps1');
       onProgress({ phase: 'enabling', text: 'Enabling WSL2 (approve administrator prompt)…', fraction: 0.25 });
       const en = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Action', 'Enable'], { timeoutMs: 300000 });
+      windowsSnapshot = null;
       let parsed = {};
       try { parsed = JSON.parse(en.stdout.trim().split(/\r?\n/).pop() || '{}'); } catch {   }
       if (!parsed.ok) return { ok: false, error: parsed.error || en.stderr.trim() || 'Could not enable WSL2.' };
@@ -468,6 +501,7 @@ export function createOfficeBridge({
 
   async function install(onProgress = () => {}) {
     if (installing) return installing;
+    windowsSnapshot = null;
     installing = (async () => {
       if (!targetArch || !pin) throw Error(`No Euro-Office image is published for ${platform} (${arch}).`);
       const runnerInfo = await detectRunner();
@@ -575,7 +609,7 @@ export function createOfficeBridge({
       await writeModuleMeta(meta);
       onProgress({ phase: 'done', text: `Installed Euro-Office ${image.version}`, fraction: 1 });
       return { ok: true, version: image.version, tag: image.tag, runner: runnerInfo.runner };
-    })().finally(() => { installing = null; });
+    })().finally(() => { installing = null; windowsSnapshot = null; });
     return installing;
   }
 
@@ -601,6 +635,7 @@ export function createOfficeBridge({
       await rm(versionsPath, { recursive: true, force: true }).catch(() => {});
     }
     await rm(manifestFile, { force: true }).catch(() => {});
+    windowsSnapshot = null;
     await rm(secretFile, { force: true }).catch(() => {});
     await rm(stateDir, { recursive: true, force: true }).catch(() => {});
     await rm(configDir, { recursive: true, force: true }).catch(() => {});
@@ -611,9 +646,10 @@ export function createOfficeBridge({
     return { ok: true };
   }
 
-  async function waitForHealth(port, timeoutMs) {
+  async function waitForHealth(port, timeoutMs, child) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      if (child?.exitCode != null || child?.signalCode || child?.killed) return false;
       try {
         const res = await fetch(`http://127.0.0.1:${port}/healthcheck`, { signal: AbortSignal.timeout(2000) });
         if (res.ok) {
@@ -757,12 +793,12 @@ export function createOfficeBridge({
         if (res.code !== 0) throw Error(`Could not start Euro-Office (${meta.runner}): ${res.stderr.trim() || res.stdout.trim()}`);
       } else if (platform === 'win32') {
         hostAlias = '127.0.0.1';
-        const startSh = path.join(runnerDir, 'windows', 'start.sh').replace(/\\/g, '/');
-        const confUnix = configFile.replace(/\\/g, '/');
-        const wslStart = (await run('wsl.exe', ['-d', WSL_DISTRO, '-u', 'root', '--', 'wslpath', '-a', startSh], { timeoutMs: 10000 })).stdout.trim();
-        const wslConf = (await run('wsl.exe', ['-d', WSL_DISTRO, '-u', 'root', '--', 'wslpath', '-a', confUnix], { timeoutMs: 10000 })).stdout.trim();
-        child = spawnProcess('wsl.exe', ['-d', WSL_DISTRO, '-u', 'root', '--', 'sh', wslStart, String(port), wslConf], {
-          env: { ...process.env, JWT_SECRET: secret, GENERATE_FONTS: generateFonts, WSLENV: 'JWT_SECRET:GENERATE_FONTS' },
+        // Let WSL translate both paths on launch, avoiding two extra wslpath processes.
+        child = spawnProcess('wsl.exe', ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/sh', '-c',
+          'exec /bin/sh "$NC_START" "$1" "$NC_CONFIG"', 'office', String(port)], {
+          env: { ...process.env, JWT_SECRET: secret, GENERATE_FONTS: generateFonts,
+            NC_START: path.join(runnerDir, 'windows', 'start.sh'), NC_CONFIG: configFile,
+            WSLENV: 'JWT_SECRET:GENERATE_FONTS:NC_START/p:NC_CONFIG/p' },
           stdio: 'ignore',
           windowsHide: true,
         });
@@ -780,10 +816,12 @@ export function createOfficeBridge({
       // WSL starts the database and queue before rendering three sets of theme previews.
       const healthy = await waitForHealth(port, platform === 'win32'
         ? (meta.fontsGenerated ? 120000 : 300000)
-        : (meta.fontsGenerated ? 60000 : 120000));
+        : (meta.fontsGenerated ? 60000 : 120000), child);
       if (!healthy) {
+        const exited = child?.exitCode != null || child?.signalCode;
         running = { port, runner: meta.runner, hostAlias, child };
         await stop();
+        if (exited) throw Error('Euro-Office stopped during startup. Check WSL in the setup wizard and try again.');
         throw Error('Euro-Office did not become ready in time.');
       }
       if (!meta.fontsGenerated) {
@@ -792,6 +830,7 @@ export function createOfficeBridge({
       }
       await ensureCallbackServer(secret);
       running = { port, url: `http://127.0.0.1:${port}`, runner: meta.runner, hostAlias, child, secret };
+      if (platform === 'win32') activeMeta = meta;
       armIdleTimer();
       return running;
     })().finally(() => { starting = null; });
@@ -803,6 +842,7 @@ export function createOfficeBridge({
     idleTimer = null;
     const current = running;
     running = null;
+    activeMeta = windowsSnapshot = null;
     sessions.clear();
     docTokens.clear();
     cbTokens.clear();
@@ -833,7 +873,7 @@ export function createOfficeBridge({
     const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
     const srv = await start();
     clearTimeout(idleTimer);
-    const meta = await readModuleMeta();
+    const meta = activeMeta || await readModuleMeta();
     const ext = (String(name).match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
     const sessionId = `eo_${randomBytes(10).toString('hex')}`;
     const docToken = randomBytes(24).toString('hex');

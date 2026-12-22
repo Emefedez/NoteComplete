@@ -32,6 +32,33 @@ export function savePlanFor({ mode = 'view', name = '', documentType = '', lossy
 }
 
 let loadedApiUrl = '';
+function loadingPanel(host, file, fromMarkdown) {
+  if (!host?.ownerDocument) return null;
+  const doc = host.ownerDocument;
+  const panel = doc.createElement('div');
+  panel.className = 'office-loading';
+  const step = doc.createElement('strong');
+  step.setAttribute('role', 'status');
+  step.textContent = 'Starting Euro-Office…';
+  const timer = doc.createElement('span');
+  const hint = doc.createElement('p');
+  const origin = fromMarkdown ? 'Euro-Office opens your Markdown as ' + file.name + '. Saving creates a Word copy and leaves the Markdown unchanged. ' : '';
+  hint.textContent = origin + 'Checking the local server…';
+  const meter = doc.createElement('progress');
+  meter.setAttribute('aria-label', 'Opening document');
+  panel.append(step, timer, meter, hint);
+  host.replaceChildren(panel);
+  const start = Date.now();
+  const interval = setInterval(() => { timer.textContent = Math.floor((Date.now() - start) / 1000) + ' s'; }, 1000);
+  return {
+    update(text, detail = '') {
+      step.textContent = text;
+      hint.textContent = origin + detail;
+    },
+    remove() { clearInterval(interval); panel.remove(); },
+  };
+}
+
 export async function loadDocsApi(apiUrl, doc = globalThis.document) {
   if (globalThis.DocsAPI?.DocEditor && loadedApiUrl === apiUrl) return globalThis.DocsAPI;
   const old = doc.querySelector('script[data-euro-office-api]');
@@ -115,18 +142,23 @@ export function officeViewer({
       saveBtn.onclick = () => void forcesave();
     }
     if (root) root.hidden = false;
+    const loading = state.loading = loadingPanel(host, file, canOpenAsText(file));
 
     let firstLaunch = false;
     if (typeof bridge.status === 'function') {
       try {
         const st = await bridge.status();
         firstLaunch = Boolean(st?.installed && st.fontsGenerated === false);
+        if (st?.running) loading?.update('Opening ' + file.name + '…');
+        else if (firstLaunch) loading?.update('Starting Euro-Office…', 'The first launch also prepares fonts and themes. This can take several minutes.');
+        else if (st?.runner === 'wsl') loading?.update('Starting Euro-Office in WSL…', 'This can take a minute. The document will open automatically.');
+        else loading?.update('Starting Euro-Office…', 'The document will open automatically.');
       } catch {   }
     }
     if (active !== state) return false;
     const slowHint = firstLaunch ? setTimeout(() => {
       if (active === state && stateEl?.textContent === 'Starting Euro-Office…') {
-        setState('Starting Euro-Office… (first launch builds fonts, ~45 s)');
+        setState('Starting Euro-Office… (preparing fonts and themes)');
       }
     }, 4000) : null;
     let session;
@@ -139,19 +171,22 @@ export function officeViewer({
         lang: getLang(),
       });
     } catch (err) {
+      loading?.remove();
       if (active === state) { active = null; if (root) root.hidden = true; }
       throw err;
     } finally {
       if (slowHint) clearTimeout(slowHint);
     }
-    if (active !== state) return false;
-
+    if (active !== state) {
+      await bridge.close?.(session.sessionId, { save: false });
+      return false;
+    }
+    loading?.update('Loading the editor…', 'The local server is ready.');
     state.sessionId = session.sessionId;
     state.documentType = session.config?.documentType || '';
 
     const mountId = `eoMount_${Date.now()}`;
     if (host) {
-      host.replaceChildren();
       const div = host.ownerDocument.createElement('div');
       div.id = mountId;
       div.className = 'office-editor-mount';
@@ -185,7 +220,12 @@ export function officeViewer({
       });
     }
 
-    const DocsAPI = await loadDocsApi(session.apiUrl, host?.ownerDocument || globalThis.document);
+    let DocsAPI;
+    try { DocsAPI = await loadDocsApi(session.apiUrl, host?.ownerDocument || globalThis.document); }
+    catch (err) {
+      if (active === state) await close({ save: false });
+      throw err;
+    }
     if (active !== state) return false;
 
     const cfg = {
@@ -193,10 +233,14 @@ export function officeViewer({
       width: '100%',
       height: '100%',
       events: {
-        onAppReady: () => setState('Loading document…'),
+        onAppReady: () => {
+          loading?.update('Loading ' + file.name + '…');
+          setState('Loading document…');
+        },
         onDocumentReady: () => {
+          loading?.remove();
           const badge = mode === 'view' ? 'Read-only' : savePlanFor({ mode, name: file.name, documentType: state.documentType, lossyChoice }).kind === 'copy' ? `Saves as ${convertedCopyName(file.name, ooxmlTargetExt(extensionOf(file.name), state.documentType))}` : 'Ready';
-          setState(badge);
+          setState(badge.startsWith('Saves as ') ? 'Ready · ' + badge : badge);
         },
         onDocumentStateChange: (e) => {
           state.dirty = Boolean(e?.data);
@@ -204,13 +248,15 @@ export function officeViewer({
           setState(state.dirty ? 'Unsaved changes' : 'Saved');
         },
         onError: (e) => {
+          loading?.remove();
           const msg = e?.data?.errorDescription || JSON.stringify(e?.data || 'Editor error');
           setState(`Error: ${msg}`);
           onStatus(`Euro-Office: ${msg}`, true);
         },
       },
     };
-    state.editor = new DocsAPI.DocEditor(mountId, cfg);
+    try { state.editor = new DocsAPI.DocEditor(mountId, cfg); }
+    catch (err) { await close({ save: false }); throw err; }
     return true;
   }
 
@@ -249,9 +295,10 @@ export function officeViewer({
     if (!active) return;
     const state = active;
     active = null;
+    state.loading?.remove();
     try { state.editor?.destroyEditor?.(); } catch {}
     const bridge = getBridge();
-    if (bridge?.close) {
+    if (bridge?.close && state.sessionId) {
       await bridge.close(state.sessionId, { save: save && state.dirty && state.mode !== 'view' }).catch(() => {});
     }
     state.unsub?.();

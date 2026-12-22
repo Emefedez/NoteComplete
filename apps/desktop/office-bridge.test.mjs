@@ -125,6 +125,34 @@ test('detectWindowsRunner parses WSL2 check states (needsEnable, rebootNeeded, r
   assert.match(denied.detail, /Access denied/);
 });
 
+test('Windows status shares a localized WSL2 check and diagnoses missing registrations', async t => {
+  const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'nc-office-check-'));
+  t.after(() => rm(moduleDir, { recursive: true, force: true }));
+  await writeFile(path.join(moduleDir, 'module.json'), JSON.stringify({ runner: 'wsl', version: '9' }));
+  const calls = [];
+  let name = 'NoteComplete-EuroOffice';
+  const bridge = createOfficeBridge({ platform: 'win32', arch: 'x64', moduleDir, run: async cmd => {
+    calls.push(cmd);
+    if (cmd === 'wsl.exe') {
+      await new Promise(resolve => setTimeout(resolve, 30));
+      if (!name) return { code: 1, stdout: '' };
+      return { code: 0, stdout: Buffer.from(`* ${name}   En ejecución   2\r\n`, 'utf16le').toString() };
+    }
+    return { code: 0, stdout: '{"ok":true,"wsl":true,"version2":true,"distro":false}' };
+  } });
+  const statuses = await Promise.all([bridge.status(), bridge.status()]);
+  assert.ok(statuses.every(s => s.installed && !s.needsEnable));
+  assert.deepEqual(calls, ['wsl.exe']);
+  assert.equal((await bridge.status()).installed, true);
+  assert.deepEqual(calls, ['wsl.exe']);
+  name = 'NoteComplete-EuroOffice-old';
+  assert.equal((await bridge.status({ fresh: true })).installed, false);
+  assert.deepEqual(calls, ['wsl.exe', 'wsl.exe']);
+  name = '';
+  assert.equal((await bridge.status({ fresh: true })).installed, false);
+  assert.deepEqual(calls, ['wsl.exe', 'wsl.exe', 'wsl.exe', 'powershell.exe']);
+});
+
 test('detectMacRunner parses container runtime availability', async () => {
   const none = await detectMacRunner({
     run: async (cmd, args) => {

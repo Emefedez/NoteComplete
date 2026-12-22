@@ -2,6 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { convertedCopyName, officeViewer, ooxmlTargetExt, savePlanFor } from './office-view.js';
 
+test('displays WSL progress for a Markdown copy and releases a late session on close', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  let panel, finish;
+  const host = {
+    ownerDocument: { createElement: () => ({
+      setAttribute() {}, append(...items) { this.items = items; }, remove() { this.removed = true; },
+    }) },
+    replaceChildren(el) { if (el) panel = el; },
+  };
+  const closed = [];
+  const bridge = {
+    status: async () => ({ installed: true, runner: 'wsl', fontsGenerated: true }),
+    open: () => new Promise(resolve => { finish = resolve; }),
+    close: async (...args) => { closed.push(args); },
+  };
+  const viewer = officeViewer({ host, canOpenAsText: () => true, getBridge: () => bridge });
+  const opening = viewer.open(new File(['x'], 'Untitled.odt'), { mode: 'convert' });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(2000);
+  assert.match(panel.items[0].textContent, /WSL/);
+  assert.equal(panel.items[1].textContent, '2 s');
+  assert.match(panel.items[3].textContent, /Markdown as Untitled\.odt/);
+  await viewer.close();
+  assert.ok(panel.removed);
+  finish({ sessionId: 'late' });
+  assert.equal(await opening, false);
+  assert.deepEqual(closed, [['late', { save: false }]]);
+});
+
 test('ooxmlTargetExt and convertedCopyName map legacy/ODF formats to OOXML beside original', () => {
   assert.equal(ooxmlTargetExt('doc', 'word'), 'docx');
   assert.equal(ooxmlTargetExt('odt', 'word'), 'docx');
@@ -46,5 +75,5 @@ test('officeViewer only shows the first-launch font hint when fontsGenerated is 
     return seen;
   };
   assert.equal(await runCase(true), 'Starting Euro-Office…');
-  assert.equal(await runCase(false), 'Starting Euro-Office… (first launch builds fonts, ~45 s)');
+  assert.equal(await runCase(false), 'Starting Euro-Office… (preparing fonts and themes)');
 });

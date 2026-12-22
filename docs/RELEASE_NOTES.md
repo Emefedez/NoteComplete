@@ -1,3 +1,8 @@
+## What's new in 2.1.94
+
+- Windows starts Euro-Office faster by sharing WSL checks and starting local services in parallel. Office still starts only when requested.
+- The loading panel shows elapsed time and what is happening. When you open Markdown in Euro-Office, it explains why you see an ODT file and how the Word copy is saved.
+
 ## What's new in 2.1.93
 
 - Windows detects localized WSL distributions and reports failed checks. Euro-Office imports now preserve WSL's shared memory mount and reuse verified downloads after failed imports.

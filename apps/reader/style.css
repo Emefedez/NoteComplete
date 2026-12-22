@@ -362,6 +362,15 @@ main {
 #officeView .office-host { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; background: var(--surface); overflow: hidden; }
 #officeView .office-host iframe, #officeView .office-editor-mount { width: 100%; height: 100%; flex: 1; border: 0; }
 #officeView .office-host iframe { margin-top: -4px; height: calc(100% + 4px); }
+.office-loading {
+  position: absolute; z-index: 1; pointer-events: none; top: 45%; left: 50%; transform: translate(-50%, -50%);
+  width: min(390px, 85%); padding: 20px; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto;
+  gap: 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 6px 24px #0001; overflow-wrap: anywhere;
+}
+.office-loading span { font-variant-numeric: tabular-nums; color: var(--muted); }
+.office-loading progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: var(--accent); }
+.office-loading p { grid-column: 1 / -1; margin: 0; color: var(--muted); }
 #webView .html-bar { display: flex; align-items: center; padding: 4px 10px; }
 #webView .html-bar .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .web-host { flex: 1; min-width: 0; display: flex; background: #fff; }

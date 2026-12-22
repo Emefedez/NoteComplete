@@ -18,10 +18,10 @@
       "category": "productivity",
       "versions": [
         {
-          "version": "2.1.93",
+          "version": "2.1.94",
           "date": "2026-12-22",
-          "localizedDescription": "NoteComplete v2.1.93 includes the latest bundled reader and Windows companion fixes.",
-          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.93/NoteComplete-iPad-v2.1.93.ipa",
+          "localizedDescription": "NoteComplete v2.1.94 shows startup progress when opening documents in Euro-Office.",
+          "downloadURL": "https://github.com/Emefedez/NoteComplete/releases/download/v2.1.94/NoteComplete-iPad-v2.1.94.ipa",
           "size": 45000000,
           "minOSVersion": "15.1"
         }
