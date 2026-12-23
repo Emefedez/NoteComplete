@@ -4,7 +4,10 @@ import init,{inspect_document,verify_document} from './pkg/noteful_wasm.js';
 await init({module_or_path:readFileSync(new URL('./pkg/noteful_wasm_bg.wasm',import.meta.url))});
 const folder=new URL('../../samples/',import.meta.url);
 const files=readdirSync(folder).filter(n=>n.endsWith('.noteful'));
-assert.equal(files.length,10);
+const manifest=JSON.parse(readFileSync(new URL('manifest.json',folder),'utf8'));
+const expected=manifest.files.map(entry=>entry.file).filter(name=>name.endsWith('.noteful'));
+assert.ok(expected.length>0);
+assert.deepEqual(files.sort(),expected.sort());
 for(const name of files){
  const bytes=readFileSync(new URL(encodeURIComponent(name),folder));
  const result=JSON.parse(inspect_document(bytes));
@@ -13,7 +16,7 @@ for(const name of files){
  console.log(name,result.pages,result.strokes,result.objects);
 }
 assert.throws(()=>inspect_document(new Uint8Array([1,2,3])));
-console.log('WASM runtime: ten samples verified; invalid file rejected.');
+console.log(`WASM runtime: ${files.length} samples verified; invalid file rejected.`);
 const {EditorSession}=await import('./pkg/noteful_wasm.js');
 let session=new EditorSession(readFileSync(new URL('../../samples/Examen%20wuolah.noteful',import.meta.url)));
 const view=page=>JSON.parse(session.view(page));
