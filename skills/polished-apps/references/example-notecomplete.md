@@ -1,5 +1,7 @@
 # Worked example: NoteComplete
 
+For menus, modal choices and movable tools, follow the [current reader patterns and verification steps](reader-surfaces.md).
+
 A real app built on these rules: a reader/editor for handwritten notes with PDFs, audio, OCR, search, and AI study tools (quizzes, flashcards, chat). Repository: `~/Documents/noteful-re` (GitHub `Emefedez/NoteComplete`). Use it to see how a rule looks when applied to a full app; copy patterns, not note-specific features.
 
 ## Where things are
@@ -30,7 +32,7 @@ A real app built on these rules: a reader/editor for handwritten notes with PDFs
 | Region icon menu | Grab menu (`#grabMenu.grab-icons`): Select, Copy text, Ask AI, Add to chat, Erase, Cancel; erase = `regionSweep` in `selection-geometry.js` |
 | Compacting the history | `crates/noteful-core/src/compact.rs` (floor, renumbering, reopen-and-compare); ✂ per automatic save in File (`drawAutosaveList`) |
 | Ctrl + drag / Ctrl + right-drag windows | `apps/reader/floating.js`; the prefab editors' windows in `apps/reader/prefabs/kit/window.js` (same gestures, same tray through `trayPut`/`trayDrop`, full screen on a phone via `isPhone`) |
-| Dialogs that fit | `.export-dialog` (fixed height of its tallest tab), `.new-note-menu-dialog` (`height: fit-content`); editors stack by `@container pk-editor` in `prefabs/kit/kit.css` |
+| Dialogs that fit | `.export-dialog` (three task tabs, bounded central panel), `.new-note-menu-dialog` (`height: fit-content`); editors stack by `@container pk-editor` in `prefabs/kit/kit.css` |
 | Dictionary meanings as toggles | stroke-order editor (`prefabs/hanzi/editor.js`): every meaning by reading in the side panel, a click puts it on the page or takes it off; the page caption wraps (`wrapCaption` in `render.js`) |
 | Recognition | `apps/reader/ocr.js` (passes, voting, lines), `ocr-dictionary.js` (word lists, noisy channel), `find.js` (quick result first), `search-index.js` (CJK), `tools/ocr_handwriting_bench.mjs` |
 | Fact check | `apps/reader/fact-check.js` (prompt, findings, Markdown with `<!-- page N -->` badges), Study → Fact check (Shift F) |
@@ -62,7 +64,7 @@ A real app built on these rules: a reader/editor for handwritten notes with PDFs
 | Closing a window threw "Object has been destroyed" | read `win.id` once at creation; never touch a destroyed window |
 | Practice keys stopped after "Show answer" | hiding the focused button moves focus to `<body>`; route keys from the app's document handler |
 | Ask AI "stuck" for minutes | don't attach the whole document by default; show elapsed seconds and Stop |
-| A narrow Ask AI window hid its × | window heads squeeze selects and titles, never buttons; windows are clamped inside the area |
+| A narrow Ask AI window hid its × | window heads squeeze selects and titles, never buttons; a 56px grab area lets a tucked window be pulled back |
 | Flashcard prompt biased questions towards taped and highlighted parts | ask for all material evenly; lift tape only for readability |
 | Ctrl − could not shrink the interface | `BaseWindow` has no built-in zoom: implement interface size separately from document zoom |
 | A rewrite dropped the "next card" handlers unnoticed | diff the handler wiring before/after a rewrite; tests must walk a whole flow, not one step |

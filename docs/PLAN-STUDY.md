@@ -1,6 +1,6 @@
 # Study, recordings and recoverable AI edits
 
-Each numbered item is a proposed independently testable delivery. Work down each track in order, respecting cross-track dependencies and the project-wide limit of two active features. Reuse reader dialogs, movable windows, keyboard navigation and appearance tokens. Use fixed-footprint tabs for secondary controls, keep actions visible and let only long content scroll. Check touch, keyboard, light/dark, narrow and desktop screenshots including tab switches. Run targeted Node or Rust tests and a real reader round trip, then complete the agreed improvement passes before each version bump, commit and push. Reserve the named release for the integrated suite.
+Each numbered item is a proposed independently testable delivery. Work down each track in order, respecting cross-track dependencies and the project-wide limit of two active features. Reuse reader dialogs, movable windows, keyboard navigation and appearance tokens. Use fixed-footprint tabs for secondary controls, keep actions visible and let only long content scroll. Check touch, keyboard, light/dark, narrow and desktop screenshots including tab switches. Run targeted Node or Rust tests and a real reader round trip, then complete the agreed improvement passes before each version bump and commit. Batch pushes with CI skipped during development. Reserve the named release for the integrated suite.
 
 ## A. Mastery and practice
 

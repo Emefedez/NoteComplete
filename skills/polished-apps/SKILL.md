@@ -5,13 +5,14 @@ description: Stack, structure and visual system for lightweight, feature-rich de
 
 # Polished apps
 
-Target: lightweight, feature-rich, wide and calm, fast to render. One set of decisions (stack, tokens, layout, interaction) applied to every feature. Copy the templates and decide only what's specific to the app.
+Target: lightweight, feature-rich, wide and calm, fast to render. One set of decisions (stack, tokens, layout, interaction) applied to every feature. For an existing app, inspect the closest working example in the current build first. Its helpers, tokens, shortcuts and window behavior take precedence over these starter templates. In NoteComplete, start with [Menus, dialogs and movable windows](references/reader-surfaces.md).
 
 ## Files
 
 | Need | File |
 |---|---|
 | Stack per app type, crates, shells, data plumbing, repo layout, Open with on every OS | `references/stack.md` |
+| Current NoteComplete menus, tabs, popups, floating editors and geometry checks | `references/reader-surfaces.md` |
 | Workspace layout, top bar, docks, command palette, layering | `references/layout.md` |
 | Real-time rendering, plots, media, memory in long documents, fast joins, budgets, measuring, tests | `references/performance.md` |
 | AI features: providers, prompts, jobs, review actions, checks that write back | `references/ai.md` |
@@ -23,7 +24,7 @@ Target: lightweight, feature-rich, wide and calm, fast to render. One set of dec
 | Workspace skeleton with ARIA | `templates/layout.html` |
 | Command palette | `templates/command-palette.js` |
 | Drag to reorder / drag out | `templates/reorder.js` |
-| Floating windows (drag, resize, Ctrl/Shift + drag anywhere, _ □ ×, tray) | `templates/floating.js` |
+| Floating windows (drag, resize, Ctrl/⌘ + drag, _ □ ×, tray) | `templates/floating.js` |
 | Export rows, one download path, recording/importing media, focus dimming | `references/export-and-focus.md`, `templates/export-row.js`, `templates/focus-dim.js` |
 | Electron shell (windows, tabs, guarded IPC, no flash) | `templates/electron/` |
 | Screenshots of every state, light + dark | `scripts/cdp-gallery.mjs` |
@@ -65,13 +66,20 @@ Top bar (menubar · title/tabs · jobs · assistant · command search) → toolb
 - **Icons**: one stroke set (24×24, `stroke: currentColor`, 1.65 width, round caps), 16px in bars; icon + short label where space allows. The sparkle (✦) marks every AI action, starting with the "Ask AI" button in the top bar.
 - **Close / minimize**: × closes, – minimizes, both top-right of panels; floating panels drag by their head and remember their place.
 
+## Choosing a surface
+
+- A short list of commands belongs in the existing menu. Give a single choice panel a natural height. Use a modal for a bounded decision and a movable window when the user needs to refer to the document.
+- Split unrelated groups into task tabs before adding scroll. Keep common actions visible and hold the outer rectangle steady across tab changes, validation, loading and results. Default to the smallest comfortable size that fits the busiest normal state. Preserve the user's explicit resize.
+- Keep fixed controls reachable without scrolling on a laptop. On small screens or with unbounded results, let one content region scroll. Keep navigation, close and the action row visible. Check actual controls for clipping and hit testing.
+- Attach transient commands to existing free space, such as a small tab in the gutter of a code block. Compare first-line positions and wrapping before and after. Keep interface controls out of saved content, clipboard text and print.
+
 ## Floating windows
 
-Tool windows that sit over the work (assistant, audio, quiz, practice, inspectors that float) use `templates/floating.js`:
+Tool windows that sit over the work (assistant, audio, quiz, practice, inspectors that float) use the app’s window manager. For a new project see `templates/floating.js`. For NoteComplete use `floatingWindow` or the prefab kit’s `movableWindow` as described in [the reader guide](references/reader-surfaces.md).
 - drag by the head; resize from every edge and corner (a small mark on the bottom-right corner);
-- free on the whole screen below the top bar (over toolbars, docks and side panels), starting where their CSS puts them; always clamped there, so the head and × stay reachable after any drag, resize or window resize, and the top bar's menus stay above them; a narrow head squeezes its selects and titles, never its buttons;
+- start at the CSS position and use the host's available area. NoteComplete supports crossing the top bar and tucking against edges while retaining a draggable strip. Ensure the window can be retrieved after a viewport or zoom change. A narrow head squeezes its title and selects before its buttons.
 - head buttons `_ □ ×`: `_` puts the window in the **tray** (a pill with a caret at the bottom left listing put-away windows; choosing one brings it back in place), `□` toggles small (head only) / large, `×` closes; closing also removes it from the tray;
-- place and size remembered per window; modal dialogs stay modal and fixed;
+- remember the position and size per window. On desktop in NoteComplete, double-clicking free space in the head toggles temporary enlargement and restores the previous bounds. Keep this separate from collapsing to the head or putting a tool away.
 - `□` collapses under the head: same width, head stays put (place windows by left/top, not bottom); expanding restores the exact size;
 - Ctrl (⌘) + drag anywhere moves a window and Ctrl + right-button drag resizes it from the corner nearest the pointer, as in a tiling window manager; text fields keep their own clicks, and the click that ends the gesture doesn't press the button it started on;
 - **one tray** for every kind of floating window (the app's and the editors'): never a second pill of its own;
@@ -83,7 +91,7 @@ Optional focus mode (`templates/focus-dim.js`, details in `references/export-and
 ## Zoom, export, previews
 
 - **Two zooms**: Ctrl + / − / 0 zoom the document; Ctrl Shift + / − / 0 scale the whole interface (all tabs and windows, remembered). Shells without built-in zoom (Electron `BaseWindow`) need it implemented with `setZoomFactor`. Match keys by `key` *and* `code`: Shift changes the key on every layout (US Shift+0 = `)`, Spanish Shift+0 = `=`, Spanish Shift++ = `*`).
-- **Export rows** in File (`templates/export-row.js`, details in `references/export-and-focus.md`): one row per *what* (`Export`, `Pages as`, `Selection as`), a label left and 2–4 small filled buttons right with short format names (`SVG · PDF · IMG▾`); full names in `title` and the command palette. A family of formats gets a caret button that opens an indented list under the row with a one-word hint each (JPEG small · WebP smallest · PNG lossless). Disabled together until there's a document. Single items download at once with name and size reported; multi-page exports ask which pages (current, range, list, all) and run as background jobs with Stop; assembly (PDF binding, archives) happens in the core.
+- **Exports** belong in NoteComplete’s tabbed Import, export and share hub. For a smaller app use compact rows in File (see `templates/export-row.js` and `references/export-and-focus.md`). Place the object label on the left and short format names on the right. Group related formats under a caret and show full names in tooltips and command search. For multi-page exports offer a page range and a cancellable background job.
 - **One download path**: every exporter calls `download(data, name, type)`: browser download, desktop write into a remembered **Downloads folder…** (File) through a guarded IPC, or the share sheet on mobile.
 - **Media comes in where it plays** (details in `references/export-and-focus.md`): the audio/video panel's button is always there with a document open; an empty panel shows only **Record** and **Import…**. While recording, a row with dot, time, Pause and Stop replaces them, and the panel's toolbar button turns accent with a pulsing dot, even with the panel closed. Takes are kept with the document and packed into its file by the core.
 - **Previews open large**: any thumbnail, crop or hint image opens fitted to the window on click/Enter; Esc or a click closes.
@@ -128,6 +136,6 @@ Rearrangeable docks and toolbars (drag), saved workspace layouts, remembered siz
 1. New app: pick the stack row in `references/stack.md`, copy tokens/components/layout, wire the shell.
 2. New feature: reuse an existing pattern (dock panel, inspector section, dialog, job); add tokens only if a value truly differs.
 3. Existing inconsistent app: measure the best-looking part, turn its values into tokens, replace values where they're defined (not override blocks at the end).
-4. Before/after screenshots of every state, light and dark (`scripts/cdp-gallery.mjs`), and look at them.
-5. Test pure logic, then flows headless with fake bridges, then the shell against a stub, then the real app; report what wasn't exercised. Verify in the app's default theme only, unless a change is theme-specific.
-6. Keep a requests log (`docs/REQUESTS.md`) with bracket states that are easy to edit by hand: `[D]` done, `[!]` done but not verified in the real app or service, `[ ]` to do, each with how it was checked. Keep the README's known issues in step with it.
+4. Inspect before and after screenshots of affected states in the default theme and a contrasting theme. Use `scripts/cdp-gallery.mjs` or existing app fixtures. Check tab stability, keyboard access, clipping and small windows using the [reader checklist](references/reader-surfaces.md#verification).
+5. Test pure logic, then flows headless with fake bridges, then the shell against a stub, then the real app; report what wasn't exercised. Run the full flow in the default theme and repeat affected interactions for theme-specific changes.
+6. Record verification in the project’s existing tracker or report. Distinguish tested behavior from checks that still require a real app, service or device.

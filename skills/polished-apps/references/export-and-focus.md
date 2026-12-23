@@ -4,7 +4,7 @@ Small patterns that make an app feel finished: getting things out (export rows i
 
 ## Export rows
 
-Put every way of getting a file out in File, as **rows of small buttons**, one row per *what* you export, instead of a long list of "Export as X…" items or a dialog for every format.
+In NoteComplete extend the [Import, export and share hub](reader-surfaces.md) opened from File. Preserve its three tabs, keyboard navigation and format expansion. For smaller apps with only a few outputs, use compact rows in File grouped by what is exported.
 
 ```
 File

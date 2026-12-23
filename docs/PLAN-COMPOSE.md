@@ -1,6 +1,6 @@
 # Composition, Styles and editable components
 
-This is a delivery plan. Tool names below are proposed contracts unless identified as existing. Ship one independently testable change at a time within each phase. Coordinate with the release queue so at most two features are active across the project. Each feature gets a separate implementation agent, review and refinement passes, verification, patch version, commit and push. Reserve the named release for the completed program.
+This is a delivery plan. Tool names below are proposed contracts unless identified as existing. Ship one independently testable change at a time within each phase. Coordinate with the release queue so at most two features are active across the project. Each feature gets a separate implementation agent, review and refinement passes, verification, patch version and commit. Batch pushes with CI skipped during development. Reserve the named release for the completed program.
 
 ## Starting points
 
