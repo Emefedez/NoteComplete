@@ -50,6 +50,7 @@ pub fn serve() -> Res<()> {
 
 #[derive(Default)]
 struct Server {
+    protocol: Option<&'static str>,
     notes: Vec<(PathBuf, u64, Option<SystemTime>, Editor)>,
     pdf_text: HashMap<(PathBuf, String), Vec<String>>,
     drive: drive_tools::Drive,
@@ -155,10 +156,10 @@ pub(super) fn ai_format_setting() -> AiFormat {
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required}})
 }
-fn tools() -> Value {
+fn tools(detail: Option<&str>) -> Vec<Value> {
     let path = json!({"type":"string","description":"Path to a .noteful, .nfedit or .notecomp file, or a Goodnotes (.goodnotes), Notability (.ntb), Rnote (.rnote) or Samsung Notes (.sdocx) notebook (read as the Noteful note it imports to)"});
     let page = json!({"type":"integer","minimum":1,"description":"Page number, starting at 1"});
-    let mut tools = json!([
+    let mut list = vec![
         tool("list_notes", "List notes in a folder (default: the NoteComplete downloads folder) with title, page count and size.", json!({"folder":{"type":"string"}}), &[]),
         tool("note_outline", "Title, pages (size, PDF background, ink and typed-text counts, a text snippet) and recordings of a note.", json!({"path":path}), &["path"]),
         tool("page_text", "Typed text, PDF text, handwriting text (when written from Markdown or recognized with OCR), and audio_windows (recording timestamps for audio-synced ink on this page). If needs_page_image is true, call page_image to read the handwriting.", json!({"path":path,"page":page}), &["path","page"]),
@@ -170,16 +171,176 @@ fn tools() -> Value {
         tool("write_notes", "Add to or replace the Markdown notes kept with a note (.notecomp, .notepart or .nfedit). Pages, ink and recordings are untouched; the previous file is kept as <name>.bak. With `page`, appended text goes under a <!-- page N --> marker so it follows that page in NoteComplete.", json!({"path":{"type":"string","description":"Path to a .notecomp, .notepart or .nfedit file"},"text":{"type":"string","description":"Markdown to write"},"mode":{"type":"string","enum":["append","replace"],"description":"append (default) adds after the existing notes; replace overwrites them"},"page":page}), &["path","text"]),
         tool("create_markdown", "Create a new Markdown (.md) document in the NoteComplete folder (or `out`), optionally embedding editable NoteComplete prefabs. Pass a `prefabs` map of `{ \"key\": <spec> }` and reference them in `markdown` with `<!-- PREFAB:key -->` or `{{prefab:key}}` (unreferenced prefabs are appended at the end). Embedded prefabs stay double-click editable in NoteComplete.", json!({"title":{"type":"string","description":"Document title (used for the default filename)"},"markdown":{"type":"string","description":"Markdown content (may contain <!-- PREFAB:key --> or {{prefab:key}} placeholders)"},"prefabs":{"type":"object","description":"Optional map of placeholder key -> NoteComplete prefab spec object (same spec shapes as add_prefab)"},"out":{"type":"string","description":"Optional output .md or .markdown path (default: a new file in the NoteComplete folder)"},"overwrite":{"type":"boolean","description":"Replace an existing out file"}}), &["title","markdown"]),
         tool("write_anki_deck", "Write flashcards as an Anki-importable text file (File → Import in Anki). Refuses to overwrite unless overwrite is true.", json!({"path":{"type":"string","description":"Output .txt or .tsv path"},"deck":{"type":"string"},"cards":{"type":"array","items":{"type":"object","properties":{"front":{"type":"string"},"back":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}},"required":["front","back"]}},"overwrite":{"type":"boolean"}}), &["path","deck","cards"]),
-    ]);
-    if let Value::Array(list) = &mut tools {
-        list.extend(ink_tools::tools());
-        list.extend(design_tools::tools());
-        list.extend(drive_tools::tools());
+    ];
+    list.extend(ink_tools::tools(detail == Some("add_prefab")));
+    list.extend(design_tools::tools());
+    list.extend(drive_tools::tools());
+    list.push(tool("get_capabilities", "Discover formats, renderers, packs, styles and limits. Pass one section, tool name (full schema and guide), or module ID (prefab examples).",
+            json!({"section":{"type":"string","enum":SECTIONS},"tool":{"type":"string"},"module":{"type":"string"}}), &[]));
+    list
+}
+
+const SECTIONS: &[&str] = &[
+    "protocol",
+    "tools",
+    "formats",
+    "packs",
+    "styles",
+    "renderers",
+    "limits",
+];
+
+// Keep input schemas intact for clients which call tools directly. Move large examples
+// and dialect references to opt-in help, never the consent or overwrite rules.
+fn compact_tools() -> Vec<Value> {
+    let mut list = tools(None);
+    for entry in &mut list {
+        let summary = match entry["name"].as_str().unwrap_or("") {
+            "create_notebook" => "Create an editable handwritten notebook from Markdown. Read example_pages first. Returns the path and page 1 preview.",
+            "add_pages" => "Insert handwritten Markdown pages after a page or append. Read example_pages first. Writes a copy unless in_place.",
+            "clean_copy" => "Read page_image and page_text, then insert your Markdown rewrite after that page as neat handwriting. Copy unless in_place.",
+            "write_on_page" => r#"Mark a page using page_layout coordinates from top left. Example item {"type":"check","x":100,"y":150}. Use textbox with math:true for LaTeX. Copy unless in_place. Get full item fields via get_capabilities with tool=write_on_page."#,
+            "design_page" => "Turn mockups into ink using mockup_grid pixel coordinates. Supply title for a new notebook or path to append (copy unless in_place). Request get_capabilities with tool=design_page for the page spec.",
+            _ => continue,
+        };
+        entry["description"] = json!(summary);
     }
-    tools
+    list
+}
+
+fn on_path(name: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let cmd = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&path).any(|dir| {
+        let Ok(meta) = dir.join(&cmd).metadata() else {
+            return false;
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if meta.permissions().mode() & 0o111 == 0 {
+                return false;
+            }
+        }
+        meta.is_file()
+    })
+}
+
+// A pack can contain several versions. Report each installed module, not browser
+// localStorage choices which aren't shared with the standalone Node renderer.
+fn prefab_catalog(module: Option<&str>) -> Res<Value> {
+    let mut packs = json!({});
+    if let Some(dir) = ink_tools::find_prefabs_js()
+        .and_then(|js| js.parent().map(|p| p.join("prefabs")))
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+    {
+        for entry in dir.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir())
+                || entry.file_name().to_string_lossy().starts_with('_')
+            {
+                continue;
+            }
+            let path = entry.path();
+            let Some(m) = std::fs::read(path.join("module.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            else {
+                continue;
+            };
+            let Some(id) = m["id"].as_str() else { continue };
+            if m["api"] != 1
+                || !matches!(m["kind"].as_str(), Some("custom" | "window" | "type"))
+                || !(m["prefabs"].is_array() || m["prefabs"] == "code")
+                || module.is_some_and(|wanted| wanted != id)
+            {
+                continue;
+            }
+            let pack = m["pack"].as_str().unwrap_or(id);
+            if module.is_some() {
+                let examples: Vec<_> = m["prefabs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|card| card.get("spec"))
+                    .collect();
+                return Ok(json!({"module":id,"pack":pack,"version":m["version"],
+                    "kind":m["kind"],"output":m["output"],"types":m["types"],"examples":examples,
+                    "guide":std::fs::read_to_string(path.join("ai.md")).ok()}));
+            }
+            packs[pack][id] = m["version"].clone();
+        }
+    }
+    if module.is_some() {
+        return Err(
+            "Unknown or unavailable prefab module. Request section=packs for module IDs or tool=add_prefab for the full guide.".into(),
+        );
+    }
+    Ok(packs)
 }
 
 impl Server {
+    fn capabilities(&self, args: &Value) -> Res<Value> {
+        if !args.is_null() && !args.is_object() {
+            return Err("Use an object with at most one of section, tool or module".into());
+        }
+        let filter = args.as_object().and_then(|map| map.iter().next());
+        if args.as_object().is_some_and(|map| map.len() > 1) {
+            return Err("Choose one of section, tool or module".into());
+        }
+        let section = if let Some((kind, value)) = filter {
+            let item = value.as_str().ok_or("Expected a string filter")?;
+            match kind.as_str() {
+                "tool" => {
+                    return tools(Some(item))
+                        .into_iter()
+                        .find(|t| t["name"] == item)
+                        .ok_or_else(|| format!("Unknown tool {item}").into());
+                }
+                "module" => return prefab_catalog(Some(item)),
+                "section" if SECTIONS.contains(&item) => Some(item),
+                _ => return Err("Unknown filter. Use section, tool or module.".into()),
+            }
+        } else {
+            None
+        };
+        let mut result = json!({});
+        for &key in SECTIONS {
+            if section.is_some_and(|s| s != key) {
+                continue;
+            }
+            result[key] = match key {
+                "protocol" => json!({"revision":1,"negotiated":self.protocol,"supported":VERSIONS}),
+                "tools" => Value::Array(
+                    tools(None)
+                        .into_iter()
+                        .map(|mut t| t["name"].take())
+                        .collect(),
+                ),
+                "formats" => json!({"notebooks":["noteful","notecomp","nfedit"],
+                    "import":["goodnotes","ntb","rnote","sdocx"],"notes":["notecomp","notepart","nfedit"],
+                    "prefabDocuments":["md","markdown","txt","html","htm","docx","pptx","odt","odp"],
+                    "anki":["txt","tsv"],"nfedit":{"version":13}}),
+                "packs" => prefab_catalog(None)?,
+                "styles" => {
+                    json!({"inkLook":["study","classic"],"readerOnly":["default","cheatsheet"]})
+                }
+                "renderers" => {
+                    json!({"node":on_path("node"),"prefabsJs":ink_tools::find_prefabs_js().is_some(),
+                    "rsvg-convert":on_path("rsvg-convert"),"pdftoppm":on_path("pdftoppm"),"pdftotext":on_path("pdftotext")})
+                }
+                "limits" => json!({"inkMarkdownBytes":noteful_core::ink::MAX_MARKDOWN,
+                    "pageImageWidthPx":[200,2400],"audioGapSeconds":[0,300]}),
+                _ => unreachable!(),
+            };
+        }
+        if section == Some("formats") {
+            result["formats"]["nfedit"]["migration"] = json!("Older JSON projects open. Save a copy as a v13 tar archive. Imported notebooks are written as nfedit.");
+        }
+        Ok(result)
+    }
+
     fn handle(&mut self, message: &Value) -> Option<Value> {
         let id = message.get("id")?.clone();
         let params = &message["params"];
@@ -190,19 +351,20 @@ impl Server {
                     .iter()
                     .find(|v| **v == asked)
                     .unwrap_or(&VERSIONS[0]);
+                self.protocol = Some(*version);
                 let pref_notice = match ai_format_setting() {
-                    AiFormat::Both => "AI DOCUMENT FORMAT (Both ink & Markdown + prefabs): Choose whichever best fits the workflow, and do not hesitate to combine BOTH in the same note (e.g., handwritten ink pages alongside companion Markdown notes via write_notes / add_prefab with target='notes'). Always use add_prefab (or inline prefabs in create_markdown) for charts, R plots (r_figure), diagrams, timelines, UML, and truth tables. ",
-                    AiFormat::Markdown => "USER PREFERENCE (Markdown only + prefabs): Use Markdown (.md) documents via create_markdown (with optional inline prefabs) or add_prefab on .md files instead of handwritten ink notebooks, unless the user explicitly asks for handwriting. Always use prefabs for charts, R plots, and diagrams. ",
-                    AiFormat::Ink => "USER PREFERENCE (Handwritten ink only + prefabs): Use handwritten ink notebooks (.noteful/.nfedit) via create_notebook, add_pages, clean_copy, or write_on_page instead of standalone .md documents, unless the user explicitly asks for Markdown. Always use add_prefab for charts, R plots (r_figure), and diagrams on the pages instead of hand-drawing graphs. ",
+                    AiFormat::Both => "Combine handwriting and Markdown with prefabs as appropriate, including within one notebook.",
+                    AiFormat::Markdown => "USER PREFERENCE (Markdown only + prefabs). Use create_markdown unless handwriting is requested.",
+                    AiFormat::Ink => "USER PREFERENCE (Handwritten ink only + prefabs). Use ink unless Markdown is requested.",
                 };
                 Ok(
                     json!({"protocolVersion":version,"capabilities":{"tools":{},"prompts":{},"resources":{}},
                     "serverInfo":{"name":"notecomplete","version":env!("CARGO_PKG_VERSION")},
-                    "instructions":format!("{pref_notice}Reads and writes Noteful notes (.noteful, .notecomp, .nfedit), reads Goodnotes (.goodnotes), Notability (.ntb), Rnote (.rnote) and Samsung Notes (.sdocx) notebooks as Noteful notes (writing makes a .nfedit that keeps the notebook), creates Markdown (.md) documents with editable prefabs (create_markdown), and inserts prefabs into notebooks, notebook notes, Markdown (.md), HTML (.html), and Euro-Office (.docx, .pptx, .odt, .odp) documents (add_prefab). .nfedit files are written as version 13 (a tar archive); older JSON projects still open. Notes kept by NoteComplete are in {}. Use note_outline first, page_image to read handwriting, write_anki_deck to save flashcards, write_notes to add Markdown notes, and create_markdown to create standalone Markdown documents with embedded editable prefabs. To write real handwriting ink: read example_pages first, then create_notebook, add_pages or clean_copy with Markdown; to mark a page (ticks, circles, highlights, notes, typed text boxes) aim with page_layout, then write_on_page; to insert editable charts, process-state diagrams, timelines, plots, UML, math, or other prefabs into any supported document, use add_prefab. To copy a page design from a picture: design_mockup (or any picture), mockup_grid, then design_page. Written notes go to copies unless you pass out or in_place; every write returns a picture to check.", library().display())}),
+                    "instructions":format!("{pref_notice} Library: {}. Start with note_outline, read handwriting with page_image. Read example_pages before composing ink, page_layout before marking. Use boxes, never stacked highlights. Always use add_prefab or inline prefabs for charts, R plots (r_figure), diagrams, timelines, UML and truth tables. For full guides and examples use get_capabilities with tool or module. Prefer copies and check previews.", library().display())}),
                 )
             }
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools":tools()})),
+            "tools/list" => Ok(json!({"tools":compact_tools()})),
             "prompts/list" => {
                 let mut prompts = vec![
                     json!({"name":"flashcards","description":"Make Anki flashcards (and optionally a short quiz) from a note's pages","arguments":[{"name":"path","required":true},{"name":"pages","description":"e.g. 3-8; default all"},{"name":"deck","description":"Anki deck name"}]}),
@@ -249,6 +411,9 @@ impl Server {
             Ok(json!([{"type":"text","text":serde_json::to_string_pretty(&v)?}]))
         };
         match name {
+            "get_capabilities" => {
+                Ok(json!([{"type":"text","text":self.capabilities(args)?.to_string()}]))
+            }
             "list_notes" => text(list_notes(
                 args["folder"]
                     .as_str()
@@ -1199,6 +1364,84 @@ mod tests {
     }
 
     #[test]
+    fn discovery_preserves_schemas_and_scopes_large_guides() {
+        let mut server = Server::default();
+        server.handle(
+            &json!({"id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}),
+        );
+        let reply = server
+            .handle(&json!({"id":2,"method":"tools/call","params":{"name":"get_capabilities"}}))
+            .unwrap();
+        let summary: Value =
+            serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(summary["protocol"]["negotiated"], "2024-11-05");
+        assert_eq!(
+            summary["limits"]["inkMarkdownBytes"],
+            noteful_core::ink::MAX_MARKDOWN
+        );
+        assert!(summary["formats"]["nfedit"]["migration"].is_null());
+        let formats = server.capabilities(&json!({"section":"formats"})).unwrap();
+        assert_eq!(formats.as_object().unwrap().len(), 1);
+        assert!(formats["formats"]["nfedit"]["migration"].is_string());
+        let compact = compact_tools();
+        let detailed = tools(Some("add_prefab"));
+        assert_eq!(compact.len(), detailed.len());
+        for (index, (listed, full)) in compact.iter().zip(&detailed).enumerate() {
+            assert_eq!(listed["name"], summary["tools"][index]);
+            assert_eq!(listed["name"], full["name"]);
+            assert_eq!(listed["inputSchema"], full["inputSchema"]);
+            assert!(!listed["description"].as_str().unwrap().is_empty());
+        }
+        let wire = serde_json::to_string(&compact).unwrap();
+        assert!(!wire.contains("Markdown dialect:"));
+        assert!(!wire.contains("Spec shapes:"));
+        let guide = server
+            .capabilities(&json!({"tool":"create_notebook"}))
+            .unwrap();
+        assert!(guide["description"]
+            .as_str()
+            .unwrap()
+            .contains("Markdown dialect:"));
+        let guide = server.capabilities(&json!({"tool":"add_prefab"})).unwrap();
+        assert!(guide["description"]
+            .as_str()
+            .unwrap()
+            .contains("Spec shapes:"));
+        for bad in [
+            json!({"tool":"missing"}),
+            json!({"module":"../charts"}),
+            json!({"section":"unknown"}),
+            json!({"tool":"page_image","section":"tools"}),
+            json!({"tool":3}),
+            json!([]),
+        ] {
+            let reply=server.handle(&json!({"id":3,"method":"tools/call","params":{"name":"get_capabilities","arguments":bad}})).unwrap();
+            assert_eq!(reply["result"]["isError"], true);
+        }
+    }
+
+    #[test]
+    fn discovery_lists_installed_modules_and_only_the_requested_examples() {
+        let server = Server::default();
+        let summary = server.capabilities(&json!({"section":"packs"})).unwrap();
+        assert_eq!(summary.as_object().unwrap().len(), 1);
+        assert!(summary["packs"]["charts"]["charts"].is_string());
+        assert!(!summary.to_string().contains("examples"));
+        let details = server.capabilities(&json!({"module":"charts"})).unwrap();
+        assert_eq!(details["version"], summary["packs"]["charts"]["charts"]);
+        assert_eq!(details["module"], "charts");
+        assert_eq!(details["output"], "picture");
+        let table = server.capabilities(&json!({"module":"table"})).unwrap();
+        assert_eq!(table["output"], "items");
+        assert!(details["examples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "histogram"));
+        assert!(details["guide"].as_str().unwrap().contains("Histogram"));
+    }
+
+    #[test]
     fn protocol_lists_tools_and_reports_tool_errors_as_results() {
         let mut server = Server::default();
         let init = server.handle(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}})).unwrap();
@@ -1209,7 +1452,7 @@ mod tests {
         let tools = server
             .handle(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 34);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 35);
         let bad = server.handle(&json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"page_text","arguments":{"path":EXAM,"page":9}}})).unwrap();
         assert_eq!(bad["result"]["isError"], true);
         let outline = server.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"note_outline","arguments":{"path":EXAM}}})).unwrap();

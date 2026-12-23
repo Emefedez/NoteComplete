@@ -23,6 +23,23 @@ For OpenCode, add to `~/.config/opencode/opencode.json`: `"mcp": { "notecomplete
 
 Page images use librsvg (`rsvg-convert`), and imported PDFs need poppler (`pdftoppm`, `pdftotext`); on Arch: `pacman -S poppler librsvg`. Without them the text tools still work and image tools explain what is missing. Generated paper is drawn without poppler. By default the agent looks for notes in NoteComplete's downloads folder (`~/Documents/NoteComplete`); set `NOTECOMPLETE_LIBRARY` to use another folder, or give any path.
 
+## Discovering capabilities
+
+Use `get_capabilities` when you need the exact syntax of a complex tool or want to check what the local server supports. It returns compact JSON in a text result. Existing tools keep their names and input schemas. The long ink, layout and prefab guides are available on request.
+
+| Arguments | Result |
+|---|---|
+| `{}` | Summary of the protocol, tools, formats, packs, styles, renderers and limits |
+| `{"section":"formats"}` | Formats by operation and migration notes for legacy projects |
+| `{"section":"packs"}` | Local reader pack IDs mapped to module IDs and their individual versions |
+| `{"module":"charts"}` | Chart types, example specs from the manifest and the module guide when available |
+| `{"tool":"write_on_page"}` | The full tool description, item examples and exact JSON input schema |
+| `{"tool":"create_notebook"}` | The handwriting Markdown dialect and input schema |
+
+Use at most one filter. Valid sections are `protocol`, `tools`, `formats`, `packs`, `styles`, `renderers` and `limits`. Unknown names return a tool error. Pass a module ID from inside a pack, such as `uml` from `diagrams`. For the complete set of prefab guides, request `{"tool":"add_prefab"}`.
+
+The CLI inventories installed manifests. Modules with `output` set to `items` are reader tools. Modules that construct examples in code may return an empty `examples` array and include instructions in `guide`. The CLI reads manifests alongside the reader's `prefabs.js`. Set `NOTEFUL_READER_DIR` to the reader directory when it is installed separately. A browser's enabled packs are private to that browser. Renderer flags indicate a file or executable found locally. A renderer may still need additional dependencies to run a specific job. The `styles` section distinguishes the notebook `look` values from reader-only layouts. The `protocol` section gives the discovery revision, supported MCP versions and the version selected during initialization.
+
 ## Reading and study tools
 
 | Tool | What it returns |

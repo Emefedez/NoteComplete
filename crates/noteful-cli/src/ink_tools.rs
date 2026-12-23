@@ -243,7 +243,12 @@ fn markdown_arg(args: &Value) -> Res<&str> {
     Ok(md)
 }
 
-pub(super) fn tools() -> Vec<Value> {
+pub(super) fn tools(prefab_guide: bool) -> Vec<Value> {
+    let prefab_help = if prefab_guide {
+        add_prefab_description()
+    } else {
+        r#"Insert an editable figure into a notebook page, notes, Markdown, HTML or Office file. Copy unless in_place. Example spec {"type":"stickynote","text":"Review"}. Use get_capabilities with module for spec examples."#.to_owned()
+    };
     let path =
         json!({"type":"string","description":"Path to a .noteful, .notecomp or .nfedit note"});
     let page = json!({"type":"integer","minimum":1,"description":"Page number, starting at 1"});
@@ -296,7 +301,7 @@ pub(super) fn tools() -> Vec<Value> {
             json!({"path":path,"page":page,"image":{"type":"boolean"},"width":{"type":"integer","minimum":200,"maximum":2400}}), &["path","page"]),
         tool("example_pages", "Example pages and drawings to imitate before create_notebook, add_pages, clean_copy or a drawing. Without name: the list and the style guide. With name: its source (study Markdown or SVG) and how it looks.",
             json!({"name":{"type":"string","enum":EXAMPLES.iter().map(|e| e.name).collect::<Vec<_>>()}}), &[]),
-        tool("add_prefab", &add_prefab_description(),
+        tool("add_prefab", &prefab_help,
             merge(json!({
                 "path":{"type":"string","description":"Path to a notebook (.noteful, .notecomp, .nfedit, .goodnotes, .ntb, .rnote, .sdocx), Markdown (.md, .markdown, .txt), HTML (.html, .htm), or Euro-Office (.docx, .pptx, .odt, .odp) document"},
                 "page":{"type":"integer","minimum":1,"description":"Page or slide number starting at 1 (required for notebook canvas pages; optional slide number for .pptx/.odp or page marker for target='notes')"},
