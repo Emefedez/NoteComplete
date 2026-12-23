@@ -2097,12 +2097,27 @@
 <dialog id="allQuizzesDialog" class="ocr-dialog saved-dialog all-study float-dialog floating" data-window aria-labelledby="allQuizzesTitle">
   <div class="float-head"><h2 id="allQuizzesTitle" data-icon="storage">Saved resources</h2><button id="allQuizzesX" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div>
   <div class="all-study-head">
+    <div class="all-sec-head"><div class="segmented" role="group" aria-label="Saved resources view">
+      <button id="resourcesView" type="button" aria-pressed="true" aria-controls="resourcesGrid">Resources</button>
+      <button id="masteryView" type="button" aria-pressed="false" aria-controls="masteryPanel">Mastery heatmap</button>
+    </div></div>
     <div>
       <p id="allQuizzesSubtitle" class="muted"></p>
     </div>
     <input id="allQuizzesFilter" type="search" placeholder="Filter quizzes, decks, exams or scratchpad conversations…" aria-label="Filter saved resources" spellcheck="false" />
   </div>
-  <div class="all-study-columns">
+  <section id="masteryPanel" class="all-study-card" hidden>
+    <div class="all-sec-head" data-sec="mastery">
+      <h3>Mastery</h3>
+      <div class="segmented" role="group" aria-label="Mastery scope">
+        <button type="button" data-section-scope="note">This note</button>
+        <button type="button" data-section-scope="all">All</button>
+      </div>
+    </div>
+    <p class="muted">Select a cell to rate it. Scores use answered quiz points and paper tests. Hints halve credit. Disputed items and manual ratings are excluded.</p>
+    <div id="masteryRows"></div>
+  </section>
+  <div id="resourcesGrid" class="all-study-columns">
     <section class="all-study-card" data-sec="quizzes" aria-labelledby="allQuizzesHead">
       <div class="all-sec-head">
         <h3 id="allQuizzesHead" data-icon="help">Quizzes</h3>

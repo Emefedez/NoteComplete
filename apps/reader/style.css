@@ -3827,6 +3827,31 @@ dialog.new-doc-dialog {
 #allQuizzesSubtitle { margin: 2px 0 0; font-size: 12px; }
 .all-study-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(220px, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; overflow: auto; padding-right: 2px; }
 .all-study-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--chrome); gap: 6px; }
+#masteryPanel { flex: 1; }
+#masteryPanel .all-sec-head { flex-wrap: wrap; }
+#masteryPanel h3 { white-space: nowrap; }
+#masteryPanel .segmented { max-width: 100%; }
+#masteryPanel .segmented button { min-width: 0; }
+#masteryPanel > p { margin: 0; }
+#masteryRows { min-height: 0; overflow: auto; }
+.mastery-row { content-visibility: auto; contain-intrinsic-block-size: auto 146px; }
+.mastery-row h4 { margin: 12px 0 6px; overflow-wrap: anywhere; }
+.mastery-row h4 span, .mastery-tile span { font-size: 12px; font-weight: 400; }
+.mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 6px; }
+.mastery-grid .mastery-tile {
+  display: grid; gap: 4px; padding: 10px; text-align: left; min-width: 0; justify-items: start;
+  background: color-mix(in srgb, var(--accent) var(--mastery-heat, 0%), var(--surface)); color: var(--ink);
+  font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: var(--radius);
+}
+.mastery-grid .mastery-tile:hover, .mastery-grid .mastery-tile[aria-expanded=true] { border-color: var(--accent); }
+.mastery-tile strong { max-width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.mastery-tile b { font-size: 18px; }
+.mastery-edit { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; background: var(--surface); border-radius: var(--radius); }
+.mastery-edit strong { overflow-wrap: anywhere; }
+.mastery-edit label, .mastery-paper { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mastery-paper { display: grid; grid-template-columns: auto minmax(0, 60px) auto minmax(0, 60px); }
+.mastery-edit .mastery-paper input { width: 100%; min-width: 0; }
+.mastery-edit input { box-sizing: border-box; width: 60px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-height: var(--control); }
 .all-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
 .all-sec-head h3 { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
 .all-sec-head h3 svg { width: 16px; height: 16px; color: var(--accent); flex: none; }

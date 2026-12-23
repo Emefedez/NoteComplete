@@ -1,3 +1,7 @@
+## What's new in 2.1.97
+
+- Open Mastery in saved study resources to set notebook and quiz ratings, or use scores from answered quizzes and entered paper-test totals.
+
 ## What's new in 2.1.96
 
 - Code copy tabs sit outside Markdown, cheat sheet and print preview blocks. PDF output keeps the code and omits the controls.

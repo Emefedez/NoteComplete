@@ -1,3 +1,4 @@
+import { renderMastery } from './mastery.js';
 import { score } from './quiz.js';
 import { noteFingerprint } from './find.js';
 import { icon } from './icons.js';
@@ -7,7 +8,7 @@ import { renderMarkdown } from './rich-text.js';
 
 const $ = id => document.getElementById(id);
 const KINDS = ['quizzes', 'decks'];
-const SECTIONS = ['quizzes', 'decks', 'exams', 'scratch'];
+const SECTIONS = ['quizzes', 'decks', 'exams', 'scratch', 'mastery'];
 
 export function groupQuizzes(stored, docs, prefix = 'quizzes:') {
   const groups = [];
@@ -87,21 +88,26 @@ export function allQuizzes({
   openScratch = null,
 }) {
   const openScratchChat = onOpenScratchChat || openScratch;
-  let data = null;
-  const scopes = { quizzes: 'note', decks: 'note', exams: 'note', scratch: 'note' };
+  let data = null, filterMastery = null, generation = 0;
+  const pendingRatings = new Set();
+  const scopes = { quizzes: 'note', decks: 'note', exams: 'note', scratch: 'note', mastery: 'note' };
 
   async function read() {
     const keys = (await library.store.keys?.('settings').catch(error => { console.warn('Study keys could not be read', error); return []; })) || [];
-    const stored = [], docs = new Map();
-    for (const key of keys.filter(k => typeof k === 'string')) {
-      if ([...KINDS, 'scratch'].some(kind => key.startsWith(`${kind}:`))) {
-        stored.push([key, await library.store.get('settings', key).catch(() => null)]);
-      } else if (key.startsWith('doc:')) {
-        docs.set(key.slice(4), await library.store.get('settings', key).catch(() => null));
+    const stored = [], docs = new Map(), ratings = new Map();
+    const relevant = keys.filter(k => typeof k === 'string' && /^(quizzes|decks|scratch|mastery|doc):/.test(k));
+    // Keep requests in small batches and preserve the original key ordering.
+    for (let i = 0; i < relevant.length; i += 32) {
+      const pairs = await Promise.all(relevant.slice(i, i + 32).map(async key =>
+        [key, await library.store.get('settings', key).catch(() => null)]));
+      for (const [key, value] of pairs) {
+        if (key.startsWith('mastery:')) ratings.set(key, value);
+        else if (key.startsWith('doc:')) docs.set(key.slice(4), value);
+        else stored.push([key, value]);
       }
     }
     const exams = await listExams(library.store).catch(() => []);
-    return { stored, docs, exams };
+    return { stored, docs, exams, ratings };
   }
 
   async function backfill(missing, docs) {
@@ -413,6 +419,7 @@ export function allQuizzes({
   }
 
   function draw() {
+    filterMastery = null;
     if (!data) return;
     const filter = ($('allQuizzesFilter')?.value || '').trim().toLowerCase();
     const current = currentFingerprint();
@@ -422,6 +429,31 @@ export function allQuizzes({
       titleEl.textContent = current && res.title ? `Current note: ${res.title}` : 'Viewing all saved resources on this device';
     }
 
+    if ($('masteryPanel') && !$('masteryPanel').hidden) {
+      const groups = new Map(groupQuizzes(data.stored, data.docs).map(group => [group.fp, group]));
+      for (const key of data.ratings.keys()) {
+        const fp = key.slice('mastery:'.length);
+        if (!groups.has(fp)) groups.set(fp, { fp, doc: data.docs.get(fp), items: [] });
+      }
+      if (current && !groups.has(current)) groups.set(current, { fp: current, doc: res, items: [] });
+      if (current && !groups.get(current).doc) groups.get(current).doc = res;
+      const shown = [...groups.values()].filter(g => !current || scopes.mastery === 'all' || g.fp === current);
+      for (const g of shown) g.heading = groupHeading(g, current);
+      const snapshot = data;
+      filterMastery = renderMastery($('masteryRows'), shown, snapshot.ratings, async (key, value) => {
+        if (pendingRatings.has(key)) throw new Error('Already saving this rating');
+        pendingRatings.add(key);
+        try {
+          await library.store.set('settings', key, value);
+          snapshot.ratings.set(key, value);
+          if (data === snapshot && filterMastery && filterMastery !== activeFilter) draw();
+        } finally { pendingRatings.delete(key); }
+      });
+      const activeFilter = filterMastery;
+      filterMastery(filter);
+      syncScopeUI(!!current);
+      return;
+    }
     const counts = {};
     for (const kind of KINDS) {
       const groups = groupQuizzes(data.stored, data.docs, `${kind}:`);
@@ -465,7 +497,10 @@ export function allQuizzes({
   }
 
   async function render(keepScopes = false) {
-    data = await read();
+    const epoch = ++generation;
+    const snapshot = await read();
+    if (epoch !== generation) return;
+    data = snapshot;
     const current = currentFingerprint();
     const allGroups = [...KINDS, 'scratch'].flatMap((kind) => groupQuizzes(data.stored, data.docs, `${kind}:`));
     const missing = new Set(allGroups.filter(g => !g.doc && !String(g.fp).startsWith('general:') && !String(g.fp).startsWith('received:')).map(g => g.fp));
@@ -476,12 +511,26 @@ export function allQuizzes({
     if (missing.size) {
       $('allQuizzesStatus').textContent = 'Finding the documents of older material…';
       await backfill(missing, data.docs);
-      draw();
+      if (epoch !== generation) return;
+      if (!$('masteryRows')?.querySelector('form:not([hidden])')) draw();
     }
     $('allQuizzesStatus').textContent = '';
   }
 
-  if ($('allQuizzesFilter')) $('allQuizzesFilter').oninput = draw;
+  const filterBox = $('allQuizzesFilter');
+  const placeholder = filterBox?.placeholder;
+  function switchView(mastery) {
+    if (!$('masteryPanel')) return;
+    $('resourcesView').setAttribute('aria-pressed', String(!mastery));
+    $('masteryView').setAttribute('aria-pressed', String(mastery));
+    $('masteryPanel').hidden = !mastery;
+    $('resourcesGrid').hidden = mastery;
+    filterBox.placeholder = mastery ? 'Filter notes or quizzes…' : placeholder;
+    draw();
+  }
+  if ($('resourcesView')) $('resourcesView').onclick = () => switchView(false);
+  if ($('masteryView')) $('masteryView').onclick = () => switchView(true);
+  if (filterBox) filterBox.oninput = () => filterMastery ? filterMastery(filterBox.value.trim().toLowerCase()) : draw();
   if ($('allQuizzesClose')) $('allQuizzesClose').onclick = () => $('allQuizzesDialog').close();
   if ($('allQuizzesImport')) $('allQuizzesImport').onclick = () => {
     $('allQuizzesDialog').close();
@@ -492,6 +541,10 @@ export function allQuizzes({
   return {
     async open({ scope: wantedScope = null, section = null } = {}) {
       wireSectionToggles();
+      data = null;
+      $('masteryRows')?.replaceChildren();
+      $('allQuizzesStatus').textContent = 'Loading saved resources…';
+      switchView(false);
       if ($('allQuizzesFilter')) $('allQuizzesFilter').value = '';
       const inNote = !!currentFingerprint();
       for (const sec of SECTIONS) {
