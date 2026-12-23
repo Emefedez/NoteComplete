@@ -1,3 +1,5 @@
+#[path = "assets.rs"]
+mod assets;
 #[path = "design_tools.rs"]
 mod design_tools;
 #[path = "doc_prefabs.rs"]
@@ -169,9 +171,10 @@ fn tools(detail: Option<&str>) -> Vec<Value> {
         tool("extract_resource", "Write a note's embedded PDFs, recordings or cover image to a folder. Without `index` it lists them.", json!({"path":path,"kind":{"type":"string","enum":["pdf","audio","cover"]},"index":{"type":"integer","minimum":0},"out_dir":{"type":"string"}}), &["path","kind"]),
         tool("read_notes", "The Markdown notes kept with a note (.notecomp, .notepart or .nfedit), with the pages their <!-- page N --> markers tie sections to.", json!({"path":{"type":"string","description":"Path to a .notecomp, .notepart or .nfedit file"}}), &["path"]),
         tool("write_notes", "Add to or replace the Markdown notes kept with a note (.notecomp, .notepart or .nfedit). Pages, ink and recordings are untouched; the previous file is kept as <name>.bak. With `page`, appended text goes under a <!-- page N --> marker so it follows that page in NoteComplete.", json!({"path":{"type":"string","description":"Path to a .notecomp, .notepart or .nfedit file"},"text":{"type":"string","description":"Markdown to write"},"mode":{"type":"string","enum":["append","replace"],"description":"append (default) adds after the existing notes; replace overwrites them"},"page":page}), &["path","text"]),
-        tool("create_markdown", "Create a new Markdown (.md) document in the NoteComplete folder (or `out`), optionally embedding editable NoteComplete prefabs. Pass a `prefabs` map of `{ \"key\": <spec> }` and reference them in `markdown` with `<!-- PREFAB:key -->` or `{{prefab:key}}` (unreferenced prefabs are appended at the end). Embedded prefabs stay double-click editable in NoteComplete.", json!({"title":{"type":"string","description":"Document title (used for the default filename)"},"markdown":{"type":"string","description":"Markdown content (may contain <!-- PREFAB:key --> or {{prefab:key}} placeholders)"},"prefabs":{"type":"object","description":"Optional map of placeholder key -> NoteComplete prefab spec object (same spec shapes as add_prefab)"},"out":{"type":"string","description":"Optional output .md or .markdown path (default: a new file in the NoteComplete folder)"},"overwrite":{"type":"boolean","description":"Replace an existing out file"}}), &["title","markdown"]),
+        tool("create_markdown", "Create a new Markdown (.md) document in the NoteComplete folder (or `out`), optionally embedding editable NoteComplete prefabs. Pass a `prefabs` map of `{ \"key\": <spec> }` and reference them in `markdown` with `<!-- PREFAB:key -->` or `{{prefab:key}}` (unreferenced prefabs are appended at the end). Embedded prefabs stay double-click editable in NoteComplete.", json!({"title":{"type":"string","description":"Document title (used for the default filename)"},"markdown":{"type":"string","description":"Markdown content (may contain <!-- PREFAB:key --> or {{prefab:key}} placeholders)"},"assets":{"type":"object","description":"Bundle {{asset:key}} images from import_assets once per ID","properties":{"scope":{"type":"string"},"refs":{"type":"object","description":"key to asset ID","additionalProperties":{"type":"string"}}},"required":["scope","refs"]},"prefabs":{"type":"object","description":"Optional map of placeholder key -> NoteComplete prefab spec object (same spec shapes as add_prefab)"},"out":{"type":"string","description":"Optional output .md or .markdown path (default: a new file in the NoteComplete folder)"},"overwrite":{"type":"boolean","description":"Replace an existing out file"}}), &["title","markdown"]),
         tool("write_anki_deck", "Write flashcards as an Anki-importable text file (File → Import in Anki). Refuses to overwrite unless overwrite is true.", json!({"path":{"type":"string","description":"Output .txt or .tsv path"},"deck":{"type":"string"},"cards":{"type":"array","items":{"type":"object","properties":{"front":{"type":"string"},"back":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}},"required":["front","back"]}},"overwrite":{"type":"boolean"}}), &["path","deck","cards"]),
     ];
+    list.extend(assets::tools());
     list.extend(ink_tools::tools(detail == Some("add_prefab")));
     list.extend(design_tools::tools());
     list.extend(drive_tools::tools());
@@ -318,7 +321,7 @@ impl Server {
                         .map(|mut t| t["name"].take())
                         .collect(),
                 ),
-                "formats" => json!({"notebooks":["noteful","notecomp","nfedit"],
+                "formats" => json!({"imageAssets":["png","jpeg"],"notebooks":["noteful","notecomp","nfedit"],
                     "import":["goodnotes","ntb","rnote","sdocx"],"notes":["notecomp","notepart","nfedit"],
                     "prefabDocuments":["md","markdown","txt","html","htm","docx","pptx","odt","odp"],
                     "anki":["txt","tsv"],"nfedit":{"version":13}}),
@@ -330,7 +333,7 @@ impl Server {
                     json!({"node":on_path("node"),"prefabsJs":ink_tools::find_prefabs_js().is_some(),
                     "rsvg-convert":on_path("rsvg-convert"),"pdftoppm":on_path("pdftoppm"),"pdftotext":on_path("pdftotext")})
                 }
-                "limits" => json!({"inkMarkdownBytes":noteful_core::ink::MAX_MARKDOWN,
+                "limits" => json!({"assets":assets::limits(),"inkMarkdownBytes":noteful_core::ink::MAX_MARKDOWN,
                     "pageImageWidthPx":[200,2400],"audioGapSeconds":[0,300]}),
                 _ => unreachable!(),
             };
@@ -414,6 +417,7 @@ impl Server {
             "get_capabilities" => {
                 Ok(json!([{"type":"text","text":self.capabilities(args)?.to_string()}]))
             }
+            "import_assets" | "list_assets" => assets::call(name, args),
             "list_notes" => text(list_notes(
                 args["folder"]
                     .as_str()
@@ -1452,7 +1456,7 @@ mod tests {
         let tools = server
             .handle(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 35);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 37);
         let bad = server.handle(&json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"page_text","arguments":{"path":EXAM,"page":9}}})).unwrap();
         assert_eq!(bad["result"]["isError"], true);
         let outline = server.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"note_outline","arguments":{"path":EXAM}}})).unwrap();

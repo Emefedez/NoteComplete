@@ -1,3 +1,7 @@
+## What's new in 2.1.100
+
+- MCP can stage PNG and JPEG files, resume chunked uploads, list image IDs and reuse a single embedded copy across Markdown sections.
+
 ## What's new in 2.1.99
 
 - Combine Default and Cheat Sheet typography, spacing, headings and columns in Print preview → Styles. Save named combinations on this device for Markdown PDF export.

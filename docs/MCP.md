@@ -57,6 +57,36 @@ The CLI inventories installed manifests. Modules with `output` set to `items` ar
 | `add_prefab` | Inserts a NoteComplete prefab (charts, timelines, process states, UML, math, truth tables, algorithms, hanzi, sticky notes, …) into a notebook page (`.noteful`/`.notecomp`/`.nfedit`), a notebook's Markdown notes (`target: "notes"`), a Markdown file (`.md`/`.markdown`/`.txt`), an HTML page (`.html`/`.htm`), or a Euro-Office document (`.docx`, `.pptx`, `.odt`, `.odp`). Supports `position`, `after_heading`, and `replace_placeholder`. |
 | `write_anki_deck` | Saves flashcards as an Anki text file with `#separator`, `#deck` and `#tags` headers (Anki → File → Import). It does not overwrite a file unless asked to. |
 
+## Reusing images in portable Markdown
+
+Give a document a stable `scope` such as `timers-lecture-04`. Use 1–64 ASCII letters, digits, underscores or hyphens for scopes and placeholder keys. A scope groups staged files across MCP restarts. Anyone with local access to that store can use the same scope.
+
+1. Call `import_assets` with an explicit list of PNG or JPEG files. For a folder manifest use relative paths with forward slashes.
+
+   ```json
+   {"scope":"timers-lecture-04","folder":"/home/me/figures","files":[{"path":"clock.png","credit":"Lecture 4"},{"path":"chip/pins.jpg"}]}
+   ```
+
+   Without `folder`, each `path` can be a local file path. For inline uploads, use `{"data":"<base64>","name":"clock.png"}` in place of a file entry. A failed batch publishes no entries. Archives, symlinks and parent traversal are rejected. The result lists assets in input order. Each `id` is the lowercase SHA-256 digest of the original bytes. Identical images share one stored blob within a scope.
+
+2. Call `create_markdown` using those IDs. Each key supplies the image's alt text. The same key can appear repeatedly.
+
+   ```json
+   {
+     "title": "Timer notes",
+     "markdown": "# Setup\n\n{{asset:clock}}\n\n# Exercise\n\n{{asset:clock}}",
+     "assets": {"scope":"timers-lecture-04","refs":{"clock":"<first returned ID>"}}
+   }
+   ```
+
+   Use placeholders in Markdown prose, outside code fences. The file contains a single standard Markdown data URI definition per referenced asset. You can move the file and reopen it offline. Image bytes, including any embedded metadata, are preserved. Local paths and staging credits are kept out of the generated references. Include any desired public credit in the caption.
+
+3. To retrieve IDs, dimensions, sizes and source credits later, call `list_assets` with `{"scope":"timers-lecture-04"}`. Staging files persist under `mcp-assets` in the local configuration directory. Set `NOTECOMPLETE_CONFIG` to choose that directory.
+
+**Resumable transfers.** Instead of `files`, pass `upload` to `import_assets` with the full file's `sha256`, total byte `size`, decoded byte `offset` starting at zero and base64 `data`. Include optional `name` and `credit` in the first chunk. On reconnect, repeat the same scope, hash and size without data to receive the next offset or the completed asset. A digest mismatch resets the transfer to zero.
+
+**Limits.** Use up to 32 files per batch, 5 MiB per file, 16 MiB per batch and 256 KiB of decoded data per inline item or chunk. Images can span up to 8,192 pixels per side and 16 megapixels. Asset-backed Markdown must fit within 8 MiB including definitions and 32 MiB of expanded image base64 across all placements. Check `get_capabilities` with `{"section":"limits"}` for current values.
+
 ## Handwriting tools
 
 Text becomes real pen strokes (a fineliner, or a ballpoint with per-point pressure), highlighter is written *under* the page's ink, tape is native Noteful tape, and SVG diagrams become pen outlines with pastel highlighter fills. The result stays editable on the iPad: erase it, recolour it, lasso it.

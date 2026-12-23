@@ -1113,6 +1113,11 @@ pub(super) fn create_markdown(args: &Value) -> Res<Value> {
             rendered_list.push((key.clone(), rendered));
         }
     }
+    let asset_count = if let Some(assets) = args.get("assets") {
+        assets::embed(&mut md, assets)?
+    } else {
+        0
+    };
     if !md.ends_with('\n') {
         md.push('\n');
     }
@@ -1161,6 +1166,7 @@ pub(super) fn create_markdown(args: &Value) -> Res<Value> {
         "written": out,
         "format": "markdown",
         "characters": md.chars().count(),
+        "assets_embedded": asset_count,
         "prefabs_embedded": rendered_list.iter().map(|(k, r)| json!({"key": k, "name": r.name})).collect::<Vec<_>>(),
         "open": "Open this .md file in NoteComplete to view and double-click any embedded prefab to edit it.",
     });
