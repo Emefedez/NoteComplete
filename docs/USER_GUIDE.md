@@ -341,6 +341,22 @@ Long transcripts display
 transcripts perform no word highlight updates. Speech workers terminate after
 completion or cancellation; page thumbnails retain small bitmaps only.
 
+## Mastery heatmap
+
+Open **Study → Saved resources…** (Shift D) and choose **Mastery heatmap**. Switch between **This note** and **All**, or filter by note or quiz title. Select a notebook or quiz cell, enter a percentage and choose **Save**. A manual zero means 0% and an empty field uses the calculated score. Select **Use calculated** and save to clear a manual rating.
+
+Each answered quiz question is worth two points. A correct answer with a hint earns one, and an incorrect answer earns zero. Disputed and unanswered questions are excluded. Enter the combined points earned and possible on paper tests in the notebook cell. The notebook percentage uses total points earned divided by total possible points, rounded for display. Manual quiz ratings affect only their own cell. A notebook with no evidence shows **Unrated**.
+
+For example, one correct, one hinted correct and one incorrect answer earn 3/6. A 3/4 paper test brings the notebook to 6/10, or 60%. A manual rating of 80% stays visible as new answers arrive. Ratings and paper totals are local to this device.
+
+## Print Styles and code tabs
+
+Open a Markdown document and press **Ctrl P**. In the Markdown preview choose **Styles**. Start from **Default** and enable just **Spacing** and **Two columns** to keep the original typography. **Cheat Sheet** enables all four groups. Switch to **Sections** to check exclusions. **Reduced color** suppresses colored headings. Use **Undo** to step back through style choices.
+
+Name a combination and choose **Save style** to reuse it on this device. The **Styled PDF** export also offers saved styles. Print styles apply to the entire Markdown output without rewriting the source. They do not generate or summarize study material.
+
+Use the small tab at the right edge of a code block to copy code from rendered Markdown, a cheat sheet or the live print preview. The tab stays out of printed pages. Previously exported PDF files have no interactive code controls.
+
 ## Save and export
 
 - **Save project .nfedit** keeps unchanged source bytes, edits and undo/redo history.
