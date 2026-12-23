@@ -1,3 +1,8 @@
+## What's new in 2.1.95
+
+- PDFs now open in compatibility mode automatically on devices missing JavaScript Iterator support. You can also enable it in setup or Display quality.
+- Noteful exports reuse matching blank paper templates and preserve the order of inserted pages. Re-exporting older NoteComplete files also restores missing white paper backgrounds on inserted pages.
+
 ## What's new in 2.1.94
 
 - Windows starts Euro-Office faster by sharing WSL checks and starting local services in parallel. Office still starts only when requested.

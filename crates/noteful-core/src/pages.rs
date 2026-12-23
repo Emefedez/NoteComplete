@@ -68,7 +68,44 @@ fn finite(values: &[f64]) -> bool {
     values.iter().all(|v| v.is_finite() && v.abs() <= 1e6)
 }
 
+// Keep the fixed-width ordering keys seen in native notes whenever a
+// representable key is available. Mixed and adjacent keys use the general
+// lexicographic algorithm below.
+fn native_order_between(a: &str, b: Option<&str>) -> Option<String> {
+    const DIGITS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let decode = |key: &str| {
+        let tail = key.strip_prefix('+')?;
+        if tail.len() != 6 {
+            return None;
+        }
+        tail.bytes().try_fold(0u64, |n, c| {
+            Some(n * 62 + DIGITS.iter().position(|&d| d == c)? as u64)
+        })
+    };
+    if a.is_empty() && b.is_none() {
+        return None;
+    }
+    let low = if a.is_empty() { 0 } else { decode(a)? };
+    let high = match b {
+        Some(key) => decode(key)?,
+        None => (low + 2).min(62u64.pow(6)),
+    };
+    if high <= low + 1 {
+        return None;
+    }
+    let mut rank = (low + high) / 2;
+    let mut key = *b"+000000";
+    for byte in key[1..].iter_mut().rev() {
+        *byte = DIGITS[(rank % 62) as usize];
+        rank /= 62;
+    }
+    String::from_utf8(key.to_vec()).ok()
+}
+
 pub(crate) fn order_between(a: &str, b: Option<&str>) -> Option<String> {
+    if let Some(key) = native_order_between(a, b) {
+        return Some(key);
+    }
     const LO: u8 = b'!';
     const HI: u8 = b'~';
     let (a, b) = (a.as_bytes(), b.map(str::as_bytes));
@@ -820,7 +857,10 @@ mod tests {
     use super::order_between;
     #[test]
     fn order_keys_fall_strictly_between_neighbours() {
+        assert_eq!(order_between("+E6h8MR", None).as_deref(), Some("+E6h8MS"));
+        assert_eq!(order_between("+E6h8Mz", None).as_deref(), Some("+E6h8N0"));
         let cases = [
+            ("+E1dL4a", Some("+E54oc9")),
             ("", Some("+FP1Upg")),
             ("+FP1Upg", Some("+FP1Uph")),
             ("+FP1Upg", None),

@@ -1,10 +1,13 @@
-import * as pdfjsWorker from "./vendor/pdfjs/build/pdf.worker.mjs";
-import * as pdfjs from "./vendor/pdfjs/build/pdf.mjs";
 import { normalizeQuality, rasterKind } from "./quality.js";
 
 // Run PDF.js directly inside this dedicated OS worker thread via LoopbackPort (no nested workers).
-globalThis.pdfjsWorker = pdfjsWorker;
-pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/build/pdf.worker.mjs", import.meta.url).href;
+const build = new URL(self.location.search === "?compat" ? "./vendor/pdfjs/legacy/build/" : "./vendor/pdfjs/build/", import.meta.url);
+const workerSrc = new URL("pdf.worker.mjs", build).href;
+const ready = Promise.all([import(workerSrc), import(new URL("pdf.mjs", build).href)]).then(([worker, pdfjs]) => {
+  globalThis.pdfjsWorker = worker;
+  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  return pdfjs;
+});
 
 const PDFJS_BASE = new URL("./vendor/pdfjs/", import.meta.url).href;
 const DETAIL_MAX_SIDE = 4096;
@@ -152,6 +155,7 @@ async function openDocument(id, data) {
   if (docs.has(id)) return docs.get(id);
   const raw = data instanceof Uint8Array ? data : new Uint8Array(data);
   const bytes = typeof SharedArrayBuffer === "function" && raw.buffer instanceof SharedArrayBuffer ? raw.slice() : raw;
+  const pdfjs = await ready;
   const task = pdfjs.getDocument({
     data: bytes,
     cMapUrl: PDFJS_BASE + "cmaps/",

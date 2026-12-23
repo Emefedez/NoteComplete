@@ -484,3 +484,89 @@ fn delete_page_keeps_slots_undo_and_exports_in_display_order() {
     assert!(editor.delete_page(0).is_err());
     assert_eq!(editor.page_order(), vec![2]);
 }
+
+#[test]
+fn inserted_paper_is_an_indexed_pdf_across_repeated_native_exports() {
+    let mut editor = Editor::open(crate::samples::EXAM).unwrap();
+    editor
+        .insert_pages(
+            1,
+            vec![blank(500., 700.), blank(600., 400.), blank(500., 700.)],
+            None,
+        )
+        .unwrap();
+    let first = editor.export_noteful().unwrap();
+    let mut reopened = Editor::open(&first).unwrap();
+    let package = Package::parse(&first).unwrap();
+    let paper = reopened.scene.pages[1].pdf_background.as_ref().unwrap();
+    assert!(package
+        .resource(&paper.resource_id)
+        .unwrap()
+        .starts_with(b"%PDF-"));
+    for (slot, expected) in [(1, 0), (2, 1), (3, 0)] {
+        let bg = reopened.scene.pages[slot].pdf_background.as_ref().unwrap();
+        assert_eq!(bg.resource_id, paper.resource_id);
+        assert_eq!(bg.page_index, expected);
+    }
+    let old_id = paper.resource_id.clone();
+    reopened
+        .insert_pages(0, vec![blank(300., 300.)], None)
+        .unwrap();
+    let second = reopened.export_noteful().unwrap();
+    let final_note = Editor::open(&second).unwrap();
+    assert_eq!(sizes(&reopened), sizes(&final_note));
+    assert_ne!(
+        final_note.scene.pages[0]
+            .pdf_background
+            .as_ref()
+            .unwrap()
+            .resource_id,
+        old_id
+    );
+    assert_eq!(
+        final_note.scene.pages[2]
+            .pdf_background
+            .as_ref()
+            .unwrap()
+            .resource_id,
+        old_id
+    );
+}
+
+#[test]
+fn official_blank_templates_are_shared_without_replacing_the_grid() {
+    for (count, source) in [
+        (
+            1,
+            include_bytes!("../../../../samples/1pag (noteful).noteful").as_slice(),
+        ),
+        (
+            2,
+            include_bytes!("../../../../samples/2pag (noteful).noteful").as_slice(),
+        ),
+        (
+            3,
+            include_bytes!("../../../../samples/3pagunaesdistinta (noteful).noteful").as_slice(),
+        ),
+    ] {
+        let mut editor = Editor::open(source).unwrap();
+        let size = sizes(&editor)[0];
+        let white = editor.view(0).unwrap()["pdf_background"].clone();
+        let last = editor.view(count - 1).unwrap()["pdf_background"].clone();
+        if count == 3 {
+            assert_ne!(white, last);
+        }
+        editor
+            .insert_pages(1, vec![blank(size[0], size[1])], None)
+            .unwrap();
+        let bytes = editor.export_noteful().unwrap();
+        let reopened = Editor::open(&bytes).unwrap();
+        assert_eq!(sizes(&reopened).len(), count + 1);
+        assert_eq!(reopened.view(1).unwrap()["pdf_background"], white);
+        assert_eq!(reopened.view(count).unwrap()["pdf_background"], last);
+        assert_eq!(
+            Package::parse(&bytes).unwrap().blocks.len(),
+            Package::parse(source).unwrap().blocks.len()
+        );
+    }
+}

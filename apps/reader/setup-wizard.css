@@ -276,3 +276,12 @@
 .wizard-cloud-fields { display: grid; gap: 6px; margin-top: 8px; }
 .wizard-cloud-field { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
 .wizard-cloud-field input { width: 100%; box-sizing: border-box; min-height: 28px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--chrome); color: var(--ink); font-size: 12.5px; }
+
+.setup-wizard.is-pdf-step {
+  width: min(490px, calc(100vw - 24px));
+  height: fit-content;
+  max-height: calc(100dvh / var(--ui-zoom, 1) - 24px);
+}
+.is-pdf-step .wizard-body { flex: 0 1 auto; }
+.is-pdf-step .wizard-sub, .is-pdf-step .wizard-steps { display: none; }
+.is-pdf-step .wizard-head { padding-bottom: 16px; }

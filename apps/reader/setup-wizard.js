@@ -246,6 +246,18 @@ export function buildSteps(env) {
       },
     },
     {
+      id: 'pdf', label: 'PDFs', optional: false,
+      available: () => !!s.quality?.pdfCompatibility,
+      render(sec) {
+        const setting = s.quality.pdfCompatibility;
+        const body = section(sec, 'PDF compatibility', setting.required
+          ? 'This device needs compatibility mode. NoteComplete enables it automatically, even with the switch off.'
+          : 'Automatic detection keeps the standard PDF renderer on this device. If PDFs fail to open, turn this on and reopen the document.');
+        body.append(toggle(setting, 'Always use PDF compatibility mode',
+          'You can change this later in Display quality. Your resolution and multi-core settings stay the same.'));
+      },
+    },
+    {
       id: 'markdown', label: 'Markdown', optional: true,
       available: () => has(s, 'markdownRate', 'markdownTurbo'),
       render(sec) {
@@ -782,6 +794,7 @@ export function setupWizard(env = {}) {
   function refresh(id) { if (dialog?.open && !done && steps[index]?.id === id) render(); }
 
   function render() {
+    dialog.classList.toggle('is-pdf-step', !done && steps[index].id === 'pdf');
     dialog.classList.toggle('is-done', done);
     els.back.hidden = index === 0 || done;
     els.skip.hidden = els.counter.hidden = els.next.hidden = done;

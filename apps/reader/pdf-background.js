@@ -1,13 +1,11 @@
-import { CANVAS_MAX_PIXELS, rasterKind, MAX_PDF_RASTERS, normalizeQuality, normalizeRasterCachePages } from "./quality.js";
+import { usePdfCompatibility, CANVAS_MAX_PIXELS, rasterKind, MAX_PDF_RASTERS, normalizeQuality, normalizeRasterCachePages } from "./quality.js";
 import { lagLog } from "./lag-log.js";
 import { createBitmapBudget } from "./bitmap-budget.js";
 let pdfjs;
 export async function openPdf(data) {
-  pdfjs ||= await import("./vendor/pdfjs/build/pdf.mjs");
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-    "./vendor/pdfjs/build/pdf.worker.mjs",
-    import.meta.url,
-  ).href;
+  const build = new URL(usePdfCompatibility() ? "./vendor/pdfjs/legacy/build/" : "./vendor/pdfjs/build/", import.meta.url);
+  pdfjs = await import(new URL("pdf.mjs", build).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", build).href;
   const base = new URL("./vendor/pdfjs/", import.meta.url).href;
   const task = pdfjs.getDocument({
     data,
@@ -539,7 +537,7 @@ export class PdfBackgrounds {
     return this._rawDocs.get(id);
   }
   _spawnPoolWorker() {
-    const worker = new Worker(new URL("./pdf-render-worker.js", import.meta.url), { type: "module" });
+    const worker = new Worker(new URL(usePdfCompatibility() ? "./pdf-render-worker.js?compat" : "./pdf-render-worker.js", import.meta.url), { type: "module" });
     const slot = {
       worker,
       inFlight: 0,

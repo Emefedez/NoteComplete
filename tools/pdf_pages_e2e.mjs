@@ -15,17 +15,18 @@ async function open(name, options = {}) {
 async function pdfShown(p, blank, label) {
   await p.waitForFunction((blank) => {
     const drawn = [...document.querySelectorAll('.sheet')].filter((s) => s.querySelector(':scope > .render') && !blank.includes(Number(s.dataset.page)));
-    return drawn.length && drawn.every((s) => s.querySelector('.render > canvas.pdf-raster, [data-background] > image'));
+    return drawn.length && drawn.every((s) => s.querySelector('.render > canvas.pdf-raster, .render > img.pdf-raster, [data-background] > image'));
   }, blank, { timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(800);
   const pages = await p.evaluate(async (blank) => {
     const out = [];
     for (const s of document.querySelectorAll('.sheet')) {
       if (!s.querySelector(':scope > .render') || blank.includes(Number(s.dataset.page))) continue;
-      const canvas = s.querySelector('.render > canvas.pdf-raster'), image = s.querySelector('[data-background] > image');
+      const canvas = s.querySelector('.render > canvas.pdf-raster'), image = s.querySelector('.render > img.pdf-raster, [data-background] > image');
       const box = (canvas || image)?.getBoundingClientRect();
       let ok = !!box && box.width > 0 && box.height > 0;
       if (canvas) ok &&= canvas.isConnected && canvas.width > 0 && canvas.height > 0;
+      else if (image instanceof HTMLImageElement) ok &&= image.complete && image.naturalWidth > 0;
       else if (image) ok &&= await fetch(image.getAttribute('href')).then(() => true, () => false);
       out.push({ page: Number(s.dataset.page), ok, kind: canvas ? 'canvas' : image ? 'image' : 'none' });
     }
@@ -43,7 +44,7 @@ for (const name of ['Practice book (vol. 1).noteful', 'Examen wuolah.noteful']) 
   const { p, ctx } = await open(name);
   const count = await sheets(p);
   await toEnd(p); await pdfShown(p, [], `${name}, at the end`);
-  await p.click('.add-page-end');
+  await p.click('.add-page-end button:first-child');
   await p.waitForFunction((n) => document.querySelectorAll('.sheet').length === n + 1, count);
   await pdfShown(p, [count], `${name}, page added`);
   await scrollBy(p, -900); await pdfShown(p, [count], `${name}, page added, scrolled up`);
@@ -65,7 +66,7 @@ for (const name of ['Practice book (vol. 1).noteful', 'Examen wuolah.noteful']) 
   for (const wait of [0, 150, 400]) {
     await scrollBy(p, -4000); await p.waitForTimeout(300);
     await toEnd(p); await p.waitForTimeout(wait);
-    await p.evaluate(() => document.querySelector('.add-page-end').click());
+    await p.evaluate(() => document.querySelector('.add-page-end button:first-child').click());
     await p.waitForFunction((n) => document.querySelectorAll('.sheet').length === n + 1, count);
     await pdfShown(p, [count], `added ${wait} ms after reaching the end`);
     await p.evaluate(() => document.getElementById('undo').click());
@@ -80,8 +81,8 @@ for (const name of ['Practice book (vol. 1).noteful', 'Examen wuolah.noteful']) 
   const { p, ctx } = await open('Practice book (vol. 1).noteful', { deviceScaleFactor: 2 });
   const [fit] = await pdfShown(p, [], 'fit');
   assert.equal(fit.kind, 'canvas', 'a page with little ink is a canvas at fit');
-  await p.fill('#zoomValue', '900'); await p.press('#zoomValue', 'Enter');
-  assert.equal(await p.inputValue('#zoomValue'), '400%');
+  await p.fill('#zoomValue', '1500'); await p.press('#zoomValue', 'Enter');
+  assert.equal(await p.inputValue('#zoomValue'), '1200%');
   const zoomed = await pdfShown(p, [], 'largest zoom');
   const sizes = await p.evaluate(() => [...document.querySelectorAll('.sheet .render > canvas.pdf-raster')].map((c) => [c.width, c.height]));
   for (const [w, h] of sizes) assert.ok(w <= 4096 && h <= 4096, `no canvas larger than 4096 px a side (${w}×${h})`);

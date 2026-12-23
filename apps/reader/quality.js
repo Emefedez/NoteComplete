@@ -59,6 +59,18 @@ export function loadQuality() {
 const detailKey = "notecomplete-zoom-detail-v1";
 const rasterKey = "notecomplete-pdf-raster-zoom-v1";
 const fastInkKey = "notecomplete-fast-live-ink-v1";
+// Capture support before the compatibility build installs its own polyfills.
+export const requiresPdfCompatibility = typeof globalThis.Iterator !== "function";
+const compatibilityKey = "notecomplete-pdf-compatibility-v1";
+let forceCompatibility = false;
+try { forceCompatibility = localStorage.getItem(compatibilityKey) === "1"; } catch {}
+export function usePdfCompatibility() {
+  return requiresPdfCompatibility || forceCompatibility;
+}
+function setPdfCompatibility(on) {
+  forceCompatibility = !!on;
+  try { localStorage.setItem(compatibilityKey, on ? "1" : "0"); } catch {}
+}
 const multiCorePdfKey = "notecomplete-multicore-pdf-v1";
 export function rasterOnZoomFrom(stored) {
   return stored === true || stored === "1";
@@ -147,6 +159,7 @@ export function qualitySettings(onApply) {
     if (fastInk) fastInk.checked = fastLiveInk;
     const mc = multiCoreEl();
     if (mc) mc.checked = multiCorePdf;
+    form.elements.pdfCompatibility.checked = forceCompatibility;
     dialog.showModal();
   };
   dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
@@ -160,6 +173,7 @@ export function qualitySettings(onApply) {
       if (fastInk) fastInk.checked = presetFastLiveInk("balanced");
       const mc = multiCoreEl();
       if (mc) mc.checked = true;
+      form.elements.pdfCompatibility.checked = false;
       webpInput.checked = false;
     };
   }
@@ -198,6 +212,7 @@ export function qualitySettings(onApply) {
     event.preventDefault();
     const fastInk = fastInkEl();
     const mc = multiCoreEl();
+    setPdfCompatibility(form.elements.pdfCompatibility.checked);
     save(
       read(),
       form.elements.zoomDetail.checked,
@@ -211,6 +226,7 @@ export function qualitySettings(onApply) {
   onApply({ ...current, webpPdf }, false, detail, false, rasterOnZoom, fastLiveInk, multiCorePdf);
   return {
     get: () => ({ quality: { ...current }, detail, rasterOnZoom, fastLiveInk, multiCorePdf, webpPdf }),
+    pdfCompatibility: { get: () => forceCompatibility, set: setPdfCompatibility, required: requiresPdfCompatibility },
     setWebp: on => save(current, detail, rasterOnZoom, fastLiveInk, multiCorePdf, on),
     set: (next, nextDetail = detail, nextRaster = rasterOnZoom, nextFastInk = fastLiveInk, nextMultiCore = multiCorePdf) =>
       save(normalizeQuality({ rasterCachePages: current.rasterCachePages, ...next }), nextDetail === true, nextRaster, nextFastInk, nextMultiCore),

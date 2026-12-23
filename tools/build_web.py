@@ -73,7 +73,7 @@ def wasm_input_hash():
 
 
 def vendor_input_hash():
-    extra = 'vendor-v1:' + json.dumps(TAILWIND_FILES)
+    extra = 'vendor-v2:' + json.dumps(TAILWIND_FILES)
     return hash_inputs([ROOT / 'apps/reader/package-lock.json'], extra=extra)
 
 
@@ -119,18 +119,23 @@ def build_wasm():
     subprocess.run([str(bindgen), '--target', 'web', '--out-dir', str(pkg / 'import'), str(ROOT / 'target/wasm32-unknown-unknown/release/noteful_import_wasm.wasm')], check=True)
 
 
-def build_vendor():
+def build_pdfjs():
     pdfjs = ROOT / 'apps/reader/node_modules/pdfjs-dist'
     vendor = ROOT / 'apps/reader/vendor/pdfjs'
     if vendor.exists():
         shutil.rmtree(vendor)
-    (vendor / 'build').mkdir(parents=True, exist_ok=True)
-    for name in ['pdf.mjs', 'pdf.worker.mjs']:
-        shutil.copy2(pdfjs / 'build' / name.replace('.mjs', '.min.mjs'), vendor / 'build' / name)
+    # Older Android WebViews need the Iterator polyfill in both execution contexts.
+    for folder in ['build', 'legacy/build']:
+        (vendor / folder).mkdir(parents=True, exist_ok=True)
+        for name in ['pdf.mjs', 'pdf.worker.mjs']:
+            shutil.copy2(pdfjs / folder / name.replace('.mjs', '.min.mjs'), vendor / folder / name)
     for folder in ['cmaps', 'standard_fonts', 'wasm']:
         shutil.copytree(pdfjs / folder, vendor / folder, dirs_exist_ok=True)
     shutil.copy2(pdfjs / 'LICENSE', vendor / 'LICENSE')
 
+
+def build_vendor():
+    build_pdfjs()
     comic = ROOT / 'apps/reader/node_modules/@fontsource/comic-neue'
     fonts = ROOT / 'apps/reader/vendor/fonts'
     fonts.mkdir(parents=True, exist_ok=True)
@@ -267,6 +272,8 @@ def main(force=False):
     # 2. Vendor stage (apps/reader/vendor/ excluding Chinese data & fonts)
     vendor_hash = vendor_input_hash()
     vendor_outputs = (
+        ROOT / 'apps/reader/vendor/pdfjs/legacy/build/pdf.mjs',
+        ROOT / 'apps/reader/vendor/pdfjs/legacy/build/pdf.worker.mjs',
         ROOT / 'apps/reader/vendor/pdfjs/build/pdf.mjs',
         ROOT / 'apps/reader/vendor/pdfjs/build/pdf.worker.mjs',
         ROOT / 'apps/reader/vendor/fonts/comic-neue-400-normal.woff2',
@@ -354,7 +361,7 @@ def check_webllm():
         raise SystemExit(f'WebLLM {version} lib/index.js has SHA-256 {actual}; set WEBLLM_SHA256 in apps/reader/local-ai.js to it.')
 
 
-LAZY = ('vendor/libheif/', 'vendor/transformers/', 'vendor/tesseract/', 'vendor/mammoth/', 'vendor/sheetjs/', 'vendor/katex/', 'vendor/mathlive/', 'vendor/darkreader/', 'vendor/tailwind/', 'vendor/pdfjs/cmaps/', 'vendor/pdfjs/standard_fonts/', 'vendor/pdfjs/wasm/', 'vendor/chinese/', 'vendor/fonts/noto-sans-sc')
+LAZY = ('vendor/pdfjs/legacy/', 'vendor/libheif/', 'vendor/transformers/', 'vendor/tesseract/', 'vendor/mammoth/', 'vendor/sheetjs/', 'vendor/katex/', 'vendor/mathlive/', 'vendor/darkreader/', 'vendor/tailwind/', 'vendor/pdfjs/cmaps/', 'vendor/pdfjs/standard_fonts/', 'vendor/pdfjs/wasm/', 'vendor/chinese/', 'vendor/fonts/noto-sans-sc')
 
 
 SKIP_READER_DIRS = {'node_modules', 'pkg', 'vendor', 'prefabs', 'test', 'tests'}

@@ -289,6 +289,132 @@ fn square_band(line: &Line) -> Line {
     }
     l
 }
+// Recognize only the synthetic white paper emitted by NoteComplete. Keep
+// native templates and any unfamiliar background fields intact.
+fn synthetic_paper(record: &V) -> Option<[f64; 2]> {
+    let page = record.as_fields()?;
+    // Only inserted_page_id uses the reserved slot bit. A cleared background
+    // on an original page must remain empty.
+    let id = field(page, 1)?.as_text()?;
+    if !crate::native::is_uuid32(id) || !id[16..].starts_with("40000000") {
+        return None;
+    }
+    let bg = field(page, 4)?.as_fields()?;
+    let V::Pair(size) = field(bg, 1)? else {
+        return None;
+    };
+    if bg.len() == 4
+        && field(bg, 0)?.as_uint()? == 0
+        && field(bg, 2)?.as_uint()? == 0
+        && field(bg, 6)?.as_text()? == r#"{"pc":16777215}"#
+    {
+        Some(*size)
+    } else {
+        None
+    }
+}
+
+fn has_synthetic_paper(package: &Package) -> bool {
+    package
+        .blocks
+        .iter()
+        .filter(|b| b.kind == "drawing_metadata")
+        .any(|b| {
+            b.fields
+                .as_deref()
+                .and_then(|fs| field(fs, 2))
+                .and_then(V::as_fields)
+                .and_then(|fs| field(fs, 0))
+                .and_then(V::as_array)
+                .is_some_and(|pages| pages.iter().any(|page| synthetic_paper(page).is_some()))
+        })
+}
+
+fn embed_blank_paper(
+    records: &mut [V],
+    blocks: &mut Vec<(String, Cow<'_, [u8]>)>,
+    index: &mut [Field],
+    time: u64,
+) -> Result<()> {
+    if !records.iter().any(|r| synthetic_paper(r).is_some()) {
+        return Ok(());
+    }
+    // Official blank pages of the same size share a type-2 template,
+    // including its PDF reference, provider, fingerprint and paper JSON.
+    let mut templates = HashMap::new();
+    for record in records.iter() {
+        let Some(bg) = record
+            .as_fields()
+            .and_then(|fs| field(fs, 4))
+            .and_then(V::as_fields)
+        else {
+            continue;
+        };
+        if field(bg, 0).and_then(V::as_uint) != Some(2)
+            || field(bg, 5).and_then(V::as_text) != Some("cb.simpleline")
+            || field(bg, 9).is_some()
+            || field(bg, 10).is_some()
+        {
+            continue;
+        }
+        let Some(V::Pair(size)) = field(bg, 1) else {
+            continue;
+        };
+        let key = size.map(f64::to_bits);
+        if templates.contains_key(&key) {
+            continue;
+        }
+        let Some(resource) = field(bg, 3).and_then(V::as_text) else {
+            continue;
+        };
+        let Some(paper) = field(bg, 6)
+            .and_then(V::as_text)
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        else {
+            continue;
+        };
+        if paper["pi"] == "cb.simpleline-blank"
+            && paper["pc"] == 16777215
+            && field(bg, 7).and_then(V::as_uint).is_some()
+            && blocks
+                .iter()
+                .any(|(id, data)| id == resource && data.starts_with(b"%PDF-"))
+        {
+            templates.insert(key, bg.to_vec());
+        }
+    }
+    let mut sizes = Vec::new();
+    let mut id = "blank-paper".to_owned();
+    for suffix in 0.. {
+        if !blocks.iter().any(|(key, _)| key == &id) {
+            break;
+        }
+        id = format!("blank-paper-{suffix}");
+    }
+    for record in records {
+        let Some(size) = synthetic_paper(record) else {
+            continue;
+        };
+        if let (Some(bg), V::Fields(fs)) = (templates.get(&size.map(f64::to_bits)), &mut *record) {
+            set(fs, 4, 0x807, V::Fields(bg.clone()), time);
+            continue;
+        }
+        let page = sizes.iter().position(|s| *s == size).unwrap_or_else(|| {
+            sizes.push(size);
+            sizes.len() - 1
+        });
+        if let V::Fields(fs) = record {
+            let bg = crate::native::pdf_background_fields(size, &id, page as u64, None);
+            set(fs, 4, 0x807, V::Fields(bg), time);
+        }
+    }
+    if !sizes.is_empty() {
+        array(index, 3)?.push(V::Text(id.clone()));
+        blocks.push((id, Cow::Owned(crate::ink::paper::blank_pdf(&sizes))));
+    }
+    Ok(())
+}
+
 impl Editor {
     fn insert_page_records(
         &self,
@@ -452,7 +578,10 @@ impl Editor {
                 )
                 .is_some()
             });
-            if !stale_size && !crate::native::is_legacy_notecomplete_package(&pkg) {
+            if !stale_size
+                && !crate::native::is_legacy_notecomplete_package(&pkg)
+                && !has_synthetic_paper(&pkg)
+            {
                 return Ok(self.source.clone());
             }
         }
@@ -909,6 +1038,7 @@ impl Editor {
         if !page_assets.is_empty()
             || layers_changed
             || pages_inserted
+            || has_synthetic_paper(&package)
             || !removed_pages.is_empty()
             || pages_reordered
             || !resized.is_empty()
@@ -1002,6 +1132,14 @@ impl Editor {
                         &page_assets,
                         pages_reordered,
                         strip_pdfs,
+                        time,
+                    )?;
+                }
+                if !strip_pdfs && !crate::native::is_legacy_notecomplete_package(&package) {
+                    embed_blank_paper(
+                        array(nested(&mut fields, 2)?, 0)?,
+                        &mut blocks,
+                        &mut index,
                         time,
                     )?;
                 }

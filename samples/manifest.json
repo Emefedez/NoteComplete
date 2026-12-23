@@ -1,5 +1,5 @@
 {
-  "scope": "Ten original notes (204 pages) and one annotated PDF reference; not app assets. Filenames and file contents are preserved.",
+  "scope": "Thirteen original notes (210 pages) and one annotated PDF reference; not app assets. Filenames and file contents are preserved.",
   "files": [
     {
       "file": "Examen wuolah.noteful",
@@ -77,6 +77,27 @@
       "sha256": "b9d30b6f89bce4905ac61a9b802b1fb216aac22ffc8fa888a81045bf48ec673b",
       "source": "User-supplied Downloads file",
       "role": "Original native test corpus"
+    },
+    {
+      "file": "1pag (noteful).noteful",
+      "bytes": 18428,
+      "sha256": "95e787d2086991fd74f21fb6d69e5b7869deef49ed17e5b70aa8a8aac1dbbe79",
+      "source": "User-supplied official Noteful export",
+      "role": "One blank page"
+    },
+    {
+      "file": "2pag (noteful).noteful",
+      "bytes": 18952,
+      "sha256": "9ce1ca2301726ec252275f333f2278ded5ad577d6c8c09856de77dd66ad765d1",
+      "source": "User-supplied official Noteful export",
+      "role": "Two blank pages sharing a template"
+    },
+    {
+      "file": "3pagunaesdistinta (noteful).noteful",
+      "bytes": 23971,
+      "sha256": "7124f680d8999000170b5483da1236b167e2c4c1138f586aeadcb915448f9b84",
+      "source": "User-supplied official Noteful export",
+      "role": "Two blank pages and a grid page"
     }
   ]
 }

@@ -61,7 +61,7 @@ Pages are addressed by stable **slots**: original pages keep `0..n`, inserted pa
 
 `size` is in page units; `pdf.resource` names an existing PDF of the note or the edit's own `pdf.id`; `rect` places the PDF page (background tag 9) and defaults to the whole page. Validation: finite sizes of at least 10 units, at most 2000 pages per edit, PDF bytes starting with `%PDF-`, alphanumeric/hyphen IDs not already used. Projects containing `InsertPages` are written as version 3.
 
-Native export writes inserted pages into the page collection (`d:/2`) with an editable-set ID when they have ink, background tag 0 = 1 plus tag 9 for PDF pages (blank pages use this project's paper JSON), and a tag-5 order key strictly between the display neighbours' keys, so sorting by that string reproduces the display order without changing existing page records. Added PDFs become ordinary resources. Official Noteful acceptance of these records is unverified.
+Native export writes inserted pages into the page collection (`d:/2`) with an editable-set ID when they have ink, background tag 0 = 1 plus tag 9 for PDF pages (blank pages reuse matching native white paper templates or share an embedded white PDF with one page per distinct size unless PDFs are explicitly stripped), and a tag-5 order key strictly between the display neighbours' keys, so sorting by that string reproduces the display order without changing existing page records. Added PDFs become ordinary resources. Official Noteful acceptance of these records is unverified.
 
 ## Text boxes (project version 4)
 

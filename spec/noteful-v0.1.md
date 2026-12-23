@@ -66,6 +66,8 @@ Background variants must be distinguished:
 
 **Page and PDF geometry (owner notes, 2026-10).** Background tag 1 is the page size; pages need not share it. Noteful lets a page be widened beyond its PDF. Background tag 9 (type 0x23) is then the PDF page's rect in page units: in *Temas1+2* all 47 pages are 2242.6×990 with tag 9 `[0,0,1320,990]` for 720×540 pt slides; in *Memoria 1* 19 of 206 pages are 1857.2×1091.4 with tag 9 `[0,0,1543.5,1091.4]` for 841.9×595.3 pt pages. Both rects equal MediaBox × 11/6. Where tag 9 equals the page size or is absent, the PDF fills the page; PDFs with `/Rotate 90` reach the page through the rotated viewport. Tag 10 (same type) appeared once on a paper-template page, equal to tag 9; meaning unresolved. The reader draws the PDF into tag 9 over the paper fill. Both notes are owner files that are not in the corpus.
 
+The official one-, two- and three-page samples use a type-2 white template (`cb.simpleline-blank`). The two white pages share a PDF resource and page index. The grid in the third sample has a separate PDF and fingerprint despite having the same page dimensions.
+
 The Practice book references one PDF across 193 pages. The text sample references an embedded ruled-paper PDF. Its paper JSON omits some colors/type fields; rendering only JSON caused a missing background and has been replaced by actual PDF rendering in the reader.
 
 The seven initial notes have size `[1091.3385826771655,1543.464566929134]`, with PDF size approximately `[595.2756,841.8898]`; ratio 11/6. The grid is ALSO drawn inside the PDF. It contains a white background and horizontal/vertical rectangles at spacing 24 and width 0.5. The JSON describes template settings, not ink. The seven 4599-byte PDFs have two file hashes but identical 3843-byte main graphic streams, SHA-256 `2afa806c3390ef51bccfa986ec1d3c516ed8892318c3b523f510bd874f058fb7`.
@@ -205,6 +207,6 @@ The player displays a nonempty stored recording name unchanged. Empty names use 
 
 No fixed file MB or note count ceiling. Nested field depth ≤40. Item/point budgets derive from input byte length; every read/array must fit its buffer. Target address space, available memory, uint32 wire lengths and finite coordinate constraints still apply.
 
-Conformance checks: all ten notes parse without ink errors; typed field/index re-emission reproduces exact original bytes; Rust diagnostics and semantics match the independent Python oracle; shared-renderer SVG output matches exactly; ordered SVG primitives match within 2e−5 internal units; malformed cases fail without panics. Native modified export is tested by re-import into our decoders, not yet the official app.
+Conformance checks: all thirteen notes parse without ink errors; typed field/index re-emission reproduces exact original bytes; Rust diagnostics and semantics match the independent Python oracle; shared-renderer SVG output matches exactly; ordered SVG primitives match within 2e−5 internal units; malformed cases fail without panics. Native modified export is tested by re-import into our decoders, not yet the official app.
 
 CLI JSON may contain uint64 values beyond JavaScript's exact integer range. The editor/WASM view is a separate DTO with decimal-string absolute audio clocks and relative-second timing. SVG is an output representation, never the editable archive model.
