@@ -1,3 +1,7 @@
+## What's new in 2.1.96
+
+- Code copy tabs sit outside Markdown, cheat sheet and print preview blocks. PDF output keeps the code and omits the controls.
+
 ## What's new in 2.1.95
 
 - PDFs now open in compatibility mode automatically on devices missing JavaScript Iterator support. You can also enable it in setup or Display quality.

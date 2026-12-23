@@ -90,6 +90,79 @@ try {
   assert.ok(copied.endsWith('}') && !copied.endsWith('\n'));
   console.log('· Markdown: java and bash fences coloured, labelled, copy works; no label for plain fences');
 
+  const tabOutside = (tab) => tab.evaluate((btn) => {
+    const pre = btn.parentElement;
+    const rect = btn.getBoundingClientRect();
+    const before = pre.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (!btn.contains(hit)) return false;
+    btn.style.display = 'none';
+    const after = pre.getBoundingClientRect();
+    btn.style.removeProperty('display');
+    return rect.left >= before.right - 1 && rect.right <= innerWidth && before.height === after.height;
+  });
+  assert.ok(await tabOutside(p.locator('#textBody .code-copy').first()));
+  await p.setViewportSize({ width: 390, height: 820 });
+  assert.ok(await tabOutside(p.locator('#textBody .code-copy').last()));
+  assert.ok(await p.$eval('#textBody', (el) => el.scrollWidth <= el.clientWidth));
+  await p.setViewportSize({ width: 1180, height: 820 });
+  await p.evaluate(() => document.getElementById('printDoc').click());
+  const frame = p.frameLocator('#printFrame');
+  const tab = frame.locator('pre > .code-copy').nth(1);
+  await tab.waitFor({ timeout: 5000 });
+  assert.ok(await tabOutside(tab));
+  await p.setViewportSize({ width: 390, height: 820 });
+  const firstTab = frame.locator('pre > .code-copy').first();
+  await firstTab.scrollIntoViewIfNeeded();
+  assert.ok(await tabOutside(firstTab), 'narrow print preview tab is reachable');
+  await p.setViewportSize({ width: 1180, height: 820 });
+  await tab.press('Enter');
+  await frame.locator('pre > .code-copy.copied').waitFor({ timeout: 3000 });
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), 'for f in *.java; do javac "$f"; done # compile');
+  assert.equal(await frame.locator('[data-excluded="true"]').count(), 0);
+  if (DIR) await p.screenshot({ path: DIR + 'code-preview.png' });
+  await p.emulateMedia({ media: 'print' });
+  assert.equal(await tab.isVisible(), false);
+  await p.emulateMedia({ media: 'screen' });
+  await p.evaluate(() => { window.notecompleteFiles = { printHtml: (html) => { window.printed = html; } }; });
+  await p.click('#printDialogGo');
+  await p.waitForFunction(() => window.printed, null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => {
+    delete window.notecompleteFiles;
+    const doc = new DOMParser().parseFromString(window.printed, 'text/html');
+    return doc.querySelectorAll('pre > code').length === 3 && !doc.querySelector('pre button, pre svg');
+  }), true);
+  const pdfHtml = await p.evaluate(async () => {
+    const { markdownPdfHtml } = await import('./markdown-pdf.js');
+    window.notecompleteCode = {};
+    try {
+      const html = await markdownPdfHtml({ documentText: 'x', keepSource: false,
+        toHtml: () => '<pre><code class="language-java">int x;</code></pre>' });
+      return new DOMParser().parseFromString(html, 'text/html').querySelector('pre').innerHTML;
+    } finally { delete window.notecompleteCode; }
+  });
+  assert.match(pdfHtml, /code-highlighted/);
+  assert.doesNotMatch(pdfHtml, /button|svg|code-result/);
+  const sheet = await ctx.newPage();
+  await sheet.goto(server.origin + '/code-highlight.css');
+  const html = await p.evaluate(async () => {
+    const { buildCheatsheetHtml, starterCheatsheetData } = await import('./cheatsheet-html.js');
+    const data = starterCheatsheetData();
+    data.sections[0].blocks.unshift(data.sections[2].blocks[0]);
+    return buildCheatsheetHtml(data);
+  });
+  await sheet.setContent(html);
+  const sheetTab = sheet.locator('.cs-copy-btn').first();
+  assert.ok(await tabOutside(sheetTab));
+  await sheetTab.click();
+  await sheet.locator('.cs-copy-btn.copied').waitFor({ timeout: 3000 });
+  assert.match(await sheet.evaluate(() => navigator.clipboard.readText()), /\nint solve\(int n\)/);
+  if (DIR) await sheet.screenshot({ path: DIR + 'code-sheet.png' });
+  await sheet.emulateMedia({ media: 'print' });
+  assert.equal(await sheetTab.isVisible(), false);
+  await sheet.close();
+  console.log('· external tabs copy without shifting code or excluding sections, and print cleanly');
+
   await open('Hello.java', JAVA);
   await p.waitForSelector('#textBody.text-code .tk-kw');
   assert.equal(await p.getAttribute('#textBody', 'data-lang'), 'java');

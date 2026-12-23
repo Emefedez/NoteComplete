@@ -1,3 +1,4 @@
+import { COPY_ICON, DONE_ICON, PAPER_COPY_CSS } from './code-copy.js';
 import { renderRichExamHtml } from './exam-html.js';
 
 export const CHEATSHEET_FOCUS_MODES = [
@@ -368,13 +369,10 @@ ${blocks}
   .hk { background: color-mix(in srgb, var(--c) 20%, #fff); }
   .hg { background: #dbeafe; box-shadow: inset 1.4pt 0 #1d4ed8; }
   .ht { background: #f3e8ff; box-shadow: inset 1.4pt 0 #7e22ce; }
-  .cs-copy-btn {
-    position: absolute; top: 2px; right: 2px; padding: 1px 6px;
-    font: 600 10px/1.3 inherit; border: 1px solid #94a3b8; border-radius: 3px;
-    background: rgba(255,255,255,.92); color: #1e293b; cursor: pointer; opacity: 0.72;
-  }
-  .cs-copy-btn:hover { opacity: 1; background: #fff; }
-  .cs-copy-btn.ok { background: #bbf7d0; border-color: #16a34a; color: #14532d; opacity: 1; }
+  ${PAPER_COPY_CSS}
+  /* The two-column gutter is 4.5mm wide. Never encroach on the other column. */
+  pre > .cs-copy-btn { width: 4mm; height: min(100%, 22px); }
+  pre > .cs-copy-btn svg { width: 12px; height: 12px; }
   .cs-block.cs-hidden-print { opacity: 0.35; outline: 1px dashed #94a3b8; }
   .cs-sec.cs-hidden-print { opacity: 0.35; }
 
@@ -517,7 +515,9 @@ ${blocks}
     }
     pre.innerHTML = out;
     var btn = document.createElement("button");
-    btn.type = "button"; btn.className = "cs-copy-btn"; btn.textContent = "Copy";
+    btn.type = "button"; btn.className = "cs-copy-btn code-copy";
+    btn.title = "Copy code"; btn.setAttribute("aria-label", btn.title);
+    btn.innerHTML = '${COPY_ICON}';
     btn.onclick = function (e) {
       e.stopPropagation();
       copyText(src, btn);
@@ -527,16 +527,21 @@ ${blocks}
 
   function copyText(text, el) {
     function ok() {
-      var old = el.textContent;
+      clearTimeout(el.copyTimer);
       el.classList.add("ok");
-      if (el.tagName === "BUTTON") el.textContent = "Copied";
-      setTimeout(function () { el.classList.remove("ok"); if (el.tagName === "BUTTON") el.textContent = old; }, 1000);
+      if (el.tagName === "BUTTON") {
+        el.classList.add("copied"); el.innerHTML = '${DONE_ICON}'; el.title = "Copied";
+      }
+      el.copyTimer = setTimeout(function () {
+        el.classList.remove("ok", "copied");
+        if (el.tagName === "BUTTON") { el.innerHTML = '${COPY_ICON}'; el.title = "Copy code"; }
+      }, 1000);
     }
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, function () {});
     else {
       var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
       document.body.appendChild(ta); ta.select();
-      try { document.execCommand("copy"); ok(); } catch (e) {}
+      try { if (document.execCommand("copy")) ok(); } catch (e) {}
       document.body.removeChild(ta);
     }
   }
@@ -682,7 +687,7 @@ ${blocks}
     document.body.classList.toggle("editing", on);
     document.querySelectorAll("pre.cs-code").forEach(function (pre) {
       if (on) {
-        var raw = pre.dataset.raw != null ? pre.dataset.raw : pre.textContent.replace(/Copy$/, "");
+        var raw = pre.dataset.raw != null ? pre.dataset.raw : pre.textContent;
         pre.textContent = raw;
       } else {
         pre.dataset.raw = pre.textContent;

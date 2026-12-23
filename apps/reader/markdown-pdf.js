@@ -1,3 +1,4 @@
+import { PAPER_COPY_CSS } from './code-copy.js';
 import { renderMarkdown } from './rich-text.js';
 import { rubyElement } from './chinese/ruby.js';
 import { renderExamPdfAndTapes } from './exam-pdf.js';
@@ -44,6 +45,8 @@ export const PRINT_CSS = `${EXAM_PRINT_CSS}\n${MARKDOWN_PRINT_CSS}`;
 // so it reads like the page that comes out. Sections keep the quiz/flashcard hover
 // and gray-out idiom, and dashed guides mark where pages break.
 export const PRINT_PREVIEW_CSS = `
+  ${PAPER_COPY_CSS}
+  .md-doc pre { position: relative; }
   @media screen {
     html {
       background: #dde1e8;
@@ -230,7 +233,9 @@ export async function markdownPdfHtml({ fitImages = false, title = '', documentT
   const holder = doc.createElement('div');
   const render = async (host, text, own) => {
     if (!text) return;
-    await renderMarkdown(host, text, toHtml, { document: own, imageUrl, katexOutput: 'html' });
+    await renderMarkdown(host, text, toHtml, { document: own, imageUrl, katexOutput: 'html', decorateRuby: false });
+    // Preserve token spans, but never serialize interactive controls into the PDF.
+    for (const control of host.querySelectorAll('pre.code-block > :is(.code-copy, .code-run, .code-result)')) control.remove();
     if (/\p{Script=Han}/u.test(text)) await rubyElement(host).catch(() => {});
   };
   if (sections?.length) {

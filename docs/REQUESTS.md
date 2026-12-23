@@ -82,3 +82,5 @@
 | **Tools & Canvas** | Pan, Pen, Highlighter (straight/freehand/rectangle), Eraser (4 sizes), Tape (strips & rectangles with washi pattern), Lock/unlock tool (`O`), Crop tool for images. |
 | **Reader & Files** | Single-instance app, tabs strip with drag reorder, Dark pages (D) with Dark Reader engine, zoom to fit/percent, recent notes management, folders on Home. |
 | **Notes & Markdown** | TinyMDE docked Notes panel (`N`), LaTeX preview, `<!-- page N -->` markers, `.notecomp` archive export, HTML/plain text editing. |
+
+- [!] 2.1.96 — Code copy tabs sit outside Markdown, cheat sheet and print preview blocks. PDF output keeps the code and omits the controls. Verified with 28 focused tests and Chromium clipboard and narrow preview checks. Physical touch testing pending.

@@ -1,3 +1,4 @@
+import { codeCopyTab } from './code-copy.js';
 import { UNITS_PER_POINT } from './insert-pages.js';
 import { icon } from './icons.js';
 
@@ -502,6 +503,11 @@ export function pageExporter({
     frame.srcdoc = preview.reduced ? preview.reducedHtml : preview.html;
     frame.onload = () => {
       try { frame.contentWindow.scrollTo(0, scroll); } catch { /* same-origin only */ }
+      // Attach only to the live preview, including code nested inside other trim targets.
+      const doc = frame.contentDocument;
+      for (const code of doc?.querySelectorAll?.('.md-doc pre > code') || []) {
+        code.parentElement.prepend(codeCopyTab(doc, code.textContent));
+      }
       applyPreviewState();
       markPageBreaks();
     };
@@ -515,6 +521,7 @@ export function pageExporter({
     try { root = frame?.contentDocument?.documentElement; } catch { return null; }
     if (!root?.cloneNode) return null;
     const clone = root.cloneNode(true);
+    for (const el of clone.querySelectorAll?.('pre > .code-copy') || []) el.remove();
     for (const el of clone.querySelectorAll?.('#nc-preview-only') || []) el.remove();
     for (const el of clone.querySelectorAll?.('[data-excluded="true"]') || []) el.remove();
     for (const el of clone.querySelectorAll?.('.nc-page-guide') || []) el.remove();

@@ -1,4 +1,5 @@
-
+import { codeCopyTab } from './code-copy.js';
+export { copyText } from './code-copy.js';
 
 let styled = false;
 function ensureStyles(doc = globalThis.document) {
@@ -986,23 +987,6 @@ export function colorTextarea(textarea, lang) {
 }
 
 
-const COPY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
-const DONE_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-
-export async function copyText(text, doc = globalThis.document) {
-  try { await navigator.clipboard.writeText(text); return true; } catch {   }
-  const ta = doc.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-  doc.body.append(ta);
-  ta.select();
-  let ok = false;
-  try { ok = doc.execCommand('copy'); } catch { ok = false; }
-  ta.remove();
-  return ok;
-}
-
 export function decorateCodeBlocks(root, { maxChars = 400000 } = {}) {
   const blocks = root.querySelectorAll('pre > code');
   if (!blocks.length) return 0;
@@ -1023,21 +1007,6 @@ export function decorateCodeBlocks(root, { maxChars = 400000 } = {}) {
     pre.classList.add('code-block');
     const shown = lang ? NAMES[lang] : raw && !PLAIN.has(raw.toLowerCase()) ? raw : '';
     if (shown) pre.dataset.lang = shown;
-    const copy = doc.createElement('button');
-    copy.type = 'button';
-    copy.className = 'code-copy';
-    copy.title = 'Copy code';
-    copy.setAttribute('aria-label', shown ? `Copy ${shown} code` : 'Copy code');
-    copy.innerHTML = COPY_ICON;
-    copy.addEventListener('click', async (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const ok = await copyText(source.replace(/\n$/, ''), doc);
-      copy.innerHTML = ok ? DONE_ICON : COPY_ICON;
-      copy.classList.toggle('copied', ok);
-      copy.title = ok ? 'Copied' : 'Could not copy: select the code and copy it';
-      setTimeout(() => { copy.innerHTML = COPY_ICON; copy.classList.remove('copied'); copy.title = 'Copy code'; }, 1400);
-    });
     if (globalThis.notecompleteCode && ['r', 'python', 'c', 'cpp', 'java'].includes(lang) && source.trim() && source.length <= maxChars) {
       const run = doc.createElement('button');
       run.type = 'button';
@@ -1065,7 +1034,7 @@ export function decorateCodeBlocks(root, { maxChars = 400000 } = {}) {
       pre.prepend(run);
       pre.append(output);
     }
-    pre.prepend(copy);
+    pre.prepend(codeCopyTab(doc, source, shown));
     done++;
   }
   return done;
