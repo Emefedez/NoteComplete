@@ -1,8 +1,9 @@
+import { printStyleCss, setupPrintStyles } from './print-styles.js';
 import { codeCopyTab } from './code-copy.js';
 import { UNITS_PER_POINT } from './insert-pages.js';
 import { icon } from './icons.js';
 
-import { splitMarkdownSections, filterMarkdownSections } from './print-reduced-color.js';
+import { splitMarkdownSections, filterMarkdownSections, markdownAssetResolver } from './print-reduced-color.js';
 
 export const IMAGE_TYPES = [
   { id: 'jpeg', label: 'JPEG', mime: 'image/jpeg', ext: 'jpg', quality: 0.88, hint: 'small, photos and scans' },
@@ -67,7 +68,7 @@ export function lineLimitTexts({ documentText = '', notesText = '' } = {}, upToL
   if (!(limit >= 1)) return { documentText, notesText };
   const docLines = String(documentText || '').split('\n').length;
   return {
-    documentText: trimTextLines(documentText, limit),
+    documentText: markdownAssetResolver(documentText)(trimTextLines(documentText, limit)),
     notesText: limit >= docLines ? notesText : '',
   };
 }
@@ -248,6 +249,10 @@ export function pageExporter({
     if (!excludedSections.size || !raw?.documentText) return raw;
     return { ...raw, documentText: filterMarkdownSections(raw.documentText, [...excludedSections]) };
   }
+  function printStyleOptions(info) {
+    const printStyle = Number($?.('pdfStylePreset')?.value) || 0;
+    return printStyle ? { printStyle, sections: splitMarkdownSections(info.documentText || '') } : {};
+  }
   function readReducedColor() {
     const box = $?.('printReducedColor');
     return box ? Boolean(box.checked) : true;
@@ -263,6 +268,7 @@ export function pageExporter({
         if (!info.documentText?.trim() && !info.notesText?.trim()) return job.fail('There is no document text or Markdown to export.');
         docHtml = await import('./markdown-pdf.js').then((m) => m.markdownPdfHtml({
           ...info,
+          ...printStyleOptions(info),
           toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
           imageUrl: info.imageUrl || imageUrl,
           keepSource,
@@ -285,6 +291,7 @@ export function pageExporter({
       const buildHtml = markdownPdfHtml || (await import('./markdown-pdf.js')).markdownPdfHtml;
       html ||= await buildHtml({
         ...info,
+        ...printStyleOptions(info),
         toHtml: info.toHtml || toHtml || ((text) => call('markdownHtml', { text })),
         imageUrl: info.imageUrl || imageUrl,
         keepSource: false,
@@ -320,6 +327,21 @@ export function pageExporter({
   // File → Print / Ctrl+P: a proper preview window. Sections can be unchecked or clicked
   // in the preview to gray them out, reduced color re-renders it, and Print lives here.
   let preview = null;
+  const styles = $ && setupPrintStyles($, mask => {
+    if (preview?.kind !== 'markdown') return;
+    preview.printStyle = mask;
+    const frameDoc = $('printFrame')?.contentDocument;
+    updatePreviewStyle(frameDoc);
+    updatePageCount(markPageBreaks());
+  });
+  function updatePreviewStyle(frameDoc) {
+    const style = frameDoc?.getElementById?.('nc-print-style');
+    if (!style || preview?.kind !== 'markdown') return;
+    const mask = preview.printStyle;
+    if (style.dataset.mask === String(mask)) return;
+    style.dataset.mask = String(mask);
+    style.textContent = printStyleCss(mask, preview.reduced);
+  }
   function previewExcluded() {
     return preview?.excluded || excludedSections;
   }
@@ -438,6 +460,9 @@ export function pageExporter({
     const kept = Math.max(0, count - [...previewExcluded()].filter((i) => i !== 'notes').length);
     const pageEst = preview?.kind === 'pages' ? kept : markPageBreaks();
     if ($('printSectionCount')) $('printSectionCount').textContent = `${kept} / ${count}`;
+    updatePageCount(pageEst, excludedBlocksCount);
+  }
+  function updatePageCount(pageEst, excludedBlocksCount = preview?.excludedBlocks.size) {
     const pagePill = $('printPagePill');
     if (pagePill) {
       pagePill.hidden = !pageEst;
@@ -500,17 +525,20 @@ export function pageExporter({
     if (!frame || !preview) return;
     let scroll = 0;
     try { scroll = frame.contentWindow?.scrollY || 0; } catch { /* cross-origin preview */ }
-    frame.srcdoc = preview.reduced ? preview.reducedHtml : preview.html;
+    const buttons = [$('printDialogPdf'), $('printDialogGo')].filter(Boolean);
+    for (const button of buttons) button.disabled = true;
     frame.onload = () => {
       try { frame.contentWindow.scrollTo(0, scroll); } catch { /* same-origin only */ }
       // Attach only to the live preview, including code nested inside other trim targets.
       const doc = frame.contentDocument;
+      updatePreviewStyle(doc);
+      for (const button of buttons) button.disabled = false;
       for (const code of doc?.querySelectorAll?.('.md-doc pre > code') || []) {
         code.parentElement.prepend(codeCopyTab(doc, code.textContent));
       }
       applyPreviewState();
-      markPageBreaks();
     };
+    frame.srcdoc = preview.reduced ? preview.reducedHtml : preview.html;
     applyPreviewState();
   }
   // Print exactly what the user sees: take the preview document, drop preview-only
@@ -617,6 +645,7 @@ export function pageExporter({
           trimHover: null,
           reduced: false,
         };
+        styles?.open(false);
         if ($('printMdTools')) $('printMdTools').hidden = true;
         if ($('printMdSep')) $('printMdSep').hidden = true;
         if ($('printLineWrap')) $('printLineWrap').hidden = true;
@@ -636,7 +665,7 @@ export function pageExporter({
       const args = { ...limited, toHtml: renderHtml, imageUrl: raw?.imageUrl || imageUrl, keepSource: false, sections, previewCss: true };
       preview = {
         kind: 'markdown',
-        raw, sections, upToLine,
+        raw, sections, upToLine, printStyle: Number($('pdfStylePreset')?.value) || 0,
         html: await buildHtml({ ...args, reducedColor: false }),
         reducedHtml: await buildHtml({ ...args, reducedColor: true }),
         excluded: new Set(excludedSections),
@@ -646,6 +675,7 @@ export function pageExporter({
         trimHover: null,
         reduced: readReducedColor(),
       };
+      styles?.open(true, preview.printStyle);
       if ($('printMdTools')) $('printMdTools').hidden = false;
       if ($('printMdSep')) $('printMdSep').hidden = false;
       if ($('printLineWrap')) $('printLineWrap').hidden = false;

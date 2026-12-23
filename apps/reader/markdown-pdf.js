@@ -1,9 +1,10 @@
+import { printStyleCss } from './print-styles.js';
 import { PAPER_COPY_CSS } from './code-copy.js';
 import { renderMarkdown } from './rich-text.js';
 import { rubyElement } from './chinese/ruby.js';
 import { renderExamPdfAndTapes } from './exam-pdf.js';
 import { EXAM_PRINT_CSS } from './exam-html.js';
-import { REDUCED_COLOR_PRINT_CSS, applyReducedColorToDom } from './print-reduced-color.js';
+import { markdownAssetResolver, REDUCED_COLOR_PRINT_CSS, applyReducedColorToDom } from './print-reduced-color.js';
 
 export const MARKDOWN_PRINT_CSS = `
   /* Native paper flow: the exam paginator only knows exam blocks and clipped this content. */
@@ -228,7 +229,7 @@ async function fitAttachmentPages(holder) {
   return styles.join('\n');
 }
 
-export async function markdownPdfHtml({ fitImages = false, title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, sections = null, previewCss = false, doc = typeof document !== 'undefined' ? document : null }) {
+export async function markdownPdfHtml({ printStyle = 0, fitImages = false, title = '', documentText = '', notesText = '', toHtml, imageUrl = null, keepSource = true, reducedColor = false, sections = null, previewCss = false, doc = typeof document !== 'undefined' ? document : null }) {
   if (!toHtml) throw Error('Markdown rendering is not available.');
   const holder = doc.createElement('div');
   const render = async (host, text, own) => {
@@ -241,11 +242,12 @@ export async function markdownPdfHtml({ fitImages = false, title = '', documentT
   if (sections?.length) {
     // Each heading section gets its own wrapper so the preview can select it,
     // gray it out, and omit it from the printed page independently.
+    const withAssets = markdownAssetResolver(documentText);
     for (const sec of sections) {
       const host = doc.createElement('section');
       host.className = 'md-doc nc-print-section';
       host.dataset.ncSection = String(sec.index);
-      await render(host, sec.text, true);
+      await render(host, withAssets(sec.text), true);
       holder.append(host);
     }
     if (notesText) {
@@ -277,8 +279,9 @@ export async function markdownPdfHtml({ fitImages = false, title = '', documentT
   }
   const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
   // Keep preview-only styling in its own element so printing the preview can drop it.
+  const style = `<style id="nc-print-style" data-mask="${Number.isInteger(printStyle) ? printStyle : 0}" data-reduced="${!!reducedColor}">${printStyleCss(printStyle, reducedColor)}</style>`;
   const previewStyle = previewCss ? `<style id="nc-preview-only">${PRINT_PREVIEW_CSS}</style>` : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}\n${pageStyles}</style>${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}\n${pageStyles}</style>${style}${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
 
 export function printViaIframe(html, doc = typeof document !== 'undefined' ? document : null) {
@@ -311,7 +314,10 @@ export async function printStyledHtml(html, { bridge = globalThis.notecompleteFi
 }
 
 export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = null, keepSource = true } = {}) {
-  const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: css || await fullPrintCss() });
+  const style = html.match(/<style id="nc-print-style" data-mask="(\d+)" data-reduced="(true|false)">/);
+  const reduced = style?.[2] === 'true';
+  const extra = (reduced ? REDUCED_COLOR_PRINT_CSS : '') + (style ? printStyleCss(Number(style[1]), reduced) : '');
+  const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: (css || await fullPrintCss()) + extra });
   const meta = keepSource && html?.match?.(/<meta name="notecomplete:markdown" content="([^"]*)"/);
   if (!meta?.[1] || !call) return pdf;
   try {

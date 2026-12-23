@@ -302,6 +302,7 @@
                   <button id="exportPdf" disabled class="export-item" data-icon="pages" data-palette="Export pages as PDF" title="Every page as one PDF, as shown (runs in the background)"><b>Pages</b><small>Every page, as shown</small></button>
                   <label id="pdfWithMdOption" class="export-check pdf-option" title="Also save the document's Markdown and notes as a .md file beside the PDF"><input id="pdfWithMd" type="checkbox" /> Accompanying .md</label>
                   <button id="exportMarkdownPdf" disabled class="export-item" data-icon="text" data-palette="Export Markdown and notes as a styled PDF" title="Styled PDF of the Markdown document and notes" hidden><b>Styled PDF</b><small>Markdown and notes</small></button>
+                  <label id="pdfStyleOption" class="export-check pdf-option" hidden>Style <select id="pdfStylePreset" data-native aria-label="Styled PDF style" title="Combine and save styles in Print preview"><option value="0">Default</option></select></label>
                   <label id="pdfKeepSourceOption" class="export-check pdf-option" title="Attach the original Markdown so it can be recovered later"><input id="keepMarkdownSource" type="checkbox" checked /> Keep Markdown source in PDF</label>
                   <button id="printPages" disabled class="export-item" data-icon="print" data-palette="Print pages" title="Print every page as shown in the system print dialog"><b>Print pages</b><small>Every page, as shown</small></button>
                   <button id="printMarkdown" disabled class="export-item" data-icon="print" data-palette="Print Markdown and notes" title="Print the Markdown and notes in the system print dialog" hidden><b>Print styled</b><small>Markdown and notes</small></button>
@@ -2405,9 +2406,31 @@
     <aside class="print-sections" aria-label="Document sections">
       <div class="print-sections-head">
         <span id="printSectionsTitle" class="print-sections-title" data-icon="pages">Sections</span>
+        <div id="printStyleTabs" role="tablist" aria-label="Preview controls" class="segmented" hidden>
+          <button type="button" id="printSectionsTab" role="tab" aria-controls="printSectionList" aria-selected="true">Sections</button>
+          <button type="button" id="printStylesTab" role="tab" aria-controls="printStyles" aria-selected="false" tabindex="-1">Styles</button>
+        </div>
         <span id="printSectionCount" class="print-count-pill"></span>
       </div>
       <ul id="printSectionList" class="print-section-list"></ul>
+      <section id="printStyles" role="tabpanel" aria-labelledby="printStylesTab" hidden>
+        <div class="print-style-row">
+          <select id="printStylePreset" aria-label="Document style" data-native></select>
+          <button type="button" id="printStyleUndo" disabled>Undo</button>
+          <button type="button" id="printStyleRemove" disabled>Remove</button>
+        </div>
+        <fieldset><legend>Use Cheat Sheet for</legend>
+          <label><input type="checkbox" /> Typography</label>
+          <label><input type="checkbox" /> Spacing</label>
+          <label><input type="checkbox" /> Headings &amp; tables</label>
+          <label><input type="checkbox" /> Two columns</label>
+        </fieldset>
+        <div class="print-style-row">
+          <input id="printStyleName" type="text" aria-label="New style name" placeholder="New style name" maxlength="48" />
+          <button type="button" id="printStyleSave" class="primary">Save style</button>
+        </div>
+        <span id="printStyleMessage" class="muted" role="status"></span>
+      </section>
     </aside>
     <section class="print-preview-pane" aria-label="Page preview">
       <div class="print-preview-bar">

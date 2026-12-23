@@ -2293,6 +2293,24 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
   font-size: 12.5px;
   flex: none;
 }
+#printStyleTabs { display: flex; padding: 2px; gap: 2px; border-radius: var(--radius); background: var(--fill); }
+#printStyleTabs button { min-height: var(--control); padding: 0 10px; font-size: 12.5px; background: transparent; }
+#printStyleTabs button[aria-selected=true] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #0002; }
+#printStyles { display: grid; align-content: start; gap: 12px; padding: 12px; min-height: 0; overflow: auto; font-size: 13px; }
+#printStyles fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+#printStyles legend { font-weight: 600; padding-inline: 4px; }
+#printStyles label { display: flex; align-items: center; gap: 4px; min-height: var(--control); font-size: 12px; }
+#printStyles label input { margin: 0; flex: none; }
+.print-style-row { display: flex; gap: 6px; align-items: center; }
+.print-style-row :is(input, select), #pdfStylePreset { min-width: 0; flex: 1; min-height: var(--control); padding: 3px 6px; font-size: 13px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); }
+#printStyles button { flex: none; padding-inline: 8px; font-size: 12px; }
+#printStyleMessage { min-height: 1.3em; font-size: 12px; }
+@media (max-width: 820px) {
+  #printStyles { gap: 6px; padding: 6px 10px; }
+  #printStyles fieldset { padding: 2px 6px; gap: 0 4px; }
+  .print-sections:has(#printStyleTabs:not([hidden])) .print-sections-head { padding-block: 4px; }
+  .print-body:has(#printStyleTabs:not([hidden])) { grid-template-rows: minmax(0, min(268px, 60%)) minmax(0, 1fr); }
+}
 .print-sections-title {
   display: inline-flex;
   align-items: center;

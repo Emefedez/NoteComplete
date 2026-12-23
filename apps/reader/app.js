@@ -8713,6 +8713,14 @@ function documentControls() {
   $("exportPdf").hidden = $("pdfWithMdOption").hidden = $("printPages").hidden = !open;
   $("exportMarkdownPdf").hidden = $("exportMarkdownPdf").disabled = $("pdfKeepSourceOption").hidden = !canStylePdf;
   $("printMarkdown").hidden = $("printMarkdown").disabled = $("printUpToLineRow").hidden = !canStylePdf;
+  if ($("pdfStyleOption")) {
+    $("pdfStyleOption").hidden = !canStylePdf;
+    const source = doc || (textView.hasDocument ? textView.key : htmlView.name);
+    if (source !== documentControls.styleSource) {
+      $("pdfStylePreset").selectedIndex = 0;
+      documentControls.styleSource = source;
+    }
+  }
   if ($("printReducedColorRow")) $("printReducedColorRow").hidden = !canStylePdf;
   if ($("printSelectParts")) $("printSelectParts").hidden = !canStylePdf;
   $("printDoc").disabled = !canStylePdf;
@@ -10557,6 +10565,7 @@ $("hubOpen").onclick = () => $("open").click();
       pdf.focus();
       return;
     }
+    if (e.target === $("pdfStylePreset")) return;
     if (e.key === "Tab") {
       if (inPdf) return;
       e.preventDefault();
@@ -10577,7 +10586,7 @@ $("hubOpen").onclick = () => $("open").click();
     }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step && !e.target.closest?.("[role=menu]")) {
-      const options = inPdf ? [...kinds.querySelectorAll("button, input")].filter((el) => !el.closest("[hidden]")) : [];
+      const options = inPdf ? [...kinds.querySelectorAll("button, input, select")].filter((el) => !el.closest("[hidden]")) : [];
       const items = options.length ? [pdf, ...options] : exportItems().filter((b) => !b.disabled);
       if (!items.length) return;
       e.preventDefault();

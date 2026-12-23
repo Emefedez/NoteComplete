@@ -77,12 +77,31 @@ export function splitMarkdownSections(text) {
   return sections.map((s, idx) => ({ ...s, index: idx }));
 }
 
+// MCP stores a single data URI per image at the end of the document. Resolve
+// just the definitions needed by a separately rendered section or filtered copy.
+export function markdownAssetResolver(source) {
+  const definitions = new Map();
+  for (const match of String(source).matchAll(/^\[(nc-[a-f0-9]{64})\]: data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/gm)) {
+    if (!definitions.has(match[1])) definitions.set(match[1], match[0]);
+  }
+  return text => {
+    if (!definitions.size || !text.includes('][nc-')) return text;
+    const missing = new Set();
+    for (const [, id] of text.matchAll(/\]\[(nc-[a-f0-9]{64})\]/g)) {
+      if (definitions.has(id)) missing.add(id);
+    }
+    for (const [, id] of text.matchAll(/^\[(nc-[a-f0-9]{64})\]: /gm)) missing.delete(id);
+    return missing.size ? text + '\n\n' + [...missing].map(id => definitions.get(id)).join('\n') : text;
+  };
+}
+
 export function filterMarkdownSections(text, excludedIndices = []) {
   const excluded = new Set(excludedIndices);
   if (!excluded.size) return String(text ?? '');
   const sections = splitMarkdownSections(text);
   if (!sections.length) return String(text ?? '');
-  return sections.filter((s) => !excluded.has(s.index)).map((s) => s.text).join('\n\n');
+  const kept = sections.filter((s) => !excluded.has(s.index)).map((s) => s.text).join('\n\n');
+  return markdownAssetResolver(text)(kept);
 }
 
 function parseRgb(color) {

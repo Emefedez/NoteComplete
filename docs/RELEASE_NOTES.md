@@ -1,3 +1,7 @@
+## What's new in 2.1.99
+
+- Combine Default and Cheat Sheet typography, spacing, headings and columns in Print preview → Styles. Save named combinations on this device for Markdown PDF export.
+
 ## What's new in 2.1.98
 
 - MCP clients can discover tool guides, formats, prefab modules and renderer support on demand with get_capabilities. The default tool list is smaller.
