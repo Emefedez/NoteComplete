@@ -9,7 +9,7 @@ export const DEFAULT_QUIZ_PROMPT = `You write multiple-choice questions so a stu
 - Ask about concepts, definitions, properties, comparisons, causes and consequences that the pages explain. Do not turn worked exercises or their solutions into questions (for example, no "how many page hits does this sequence produce").
 - At most one question in ten may be a short new exercise that applies the theory; begin its text with **NUEVO EJERCICIO**.
 - Give 4 options of similar length, tone and level of detail, all plausible and from the same topic. The correct option must not stand out by being longer or more precise. Exactly one is correct.
-- Do not explain the answers.
+- Write one short explanation of the correct concept for feedback after submission. Do not mention option numbers or letters because choices are shuffled.
 - For every question say where the notes show the answer: the page number and a box around that region of the page image, as fractions of its width and height [x0, y0, x1, y1].`;
 
 export function quizPrompt(instructions, { amount, language, title, unit = 'page', pages = [] }) {
@@ -21,8 +21,8 @@ export function quizPrompt(instructions, { amount, language, title, unit = 'page
     : ` About ${amount} questions per ${unit}.`;
   const samplePage = pages[0] !== undefined ? pages[0] + 1 : 3;
   if (unit === 'section')
-    return `${instructions.trim()}\nThe notes are the text document "${title}", split into numbered sections; there are no page images, so ignore any instruction about boxes.${multiInfo} ${lang} Ask about all of each section's material evenly. For every question give the section number and a short exact quote from that section (up to 25 words, copied as written) that shows the answer.\nReply with ONLY this JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"source":{"page":${samplePage},"quote":"…"}}]}`;
-  return `${instructions.trim()}\nThe notes are "${title}".${multiInfo} ${lang} Pages are shown with tape lifted so covered parts are readable; ask about all of each page's material evenly, not mainly what is taped or highlighted.\nReply with ONLY this JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"source":{"page":${samplePage},"box":[0.05,0.3,0.95,0.5]}}]}`;
+    return `${instructions.trim()}\nThe notes are the text document "${title}", split into numbered sections; there are no page images, so ignore any instruction about boxes.${multiInfo} ${lang} Ask about all of each section's material evenly. For every question give the section number and a short exact quote from that section (up to 25 words, copied as written) that shows the answer.\nReply with ONLY this JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"explanation":"…","source":{"page":${samplePage},"quote":"…"}}]}`;
+  return `${instructions.trim()}\nThe notes are "${title}".${multiInfo} ${lang} Pages are shown with tape lifted so covered parts are readable; ask about all of each page's material evenly, not mainly what is taped or highlighted.\nReply with ONLY this JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"explanation":"…","source":{"page":${samplePage},"box":[0.05,0.3,0.95,0.5]}}]}`;
 }
 
 export function prepareQuestions(value, pages, random = Math.random) {
@@ -38,6 +38,7 @@ export function prepareQuestions(value, pages, random = Math.random) {
       question: q.question.trim(),
       options: order.map(i => String(q.options[i])),
       answer: order.indexOf(q.answer),
+      ...(typeof q.explanation === 'string' && q.explanation.trim() ? { explanation: { text: q.explanation.trim().slice(0, 8192), withAnswer: true, inline: true } } : {}),
       source: page ? { page, box: validBox(q.source.box) ? q.source.box : null, ...(typeof q.source.quote === 'string' && q.source.quote.trim() ? { quote: q.source.quote.trim().slice(0, 400) } : {}) } : null,
     }];
   });
@@ -139,15 +140,19 @@ export function clarifyPrompt(q, { answered = null, history = [], question = '',
   ].filter(Boolean).join('\n\n');
 }
 
-export function quizController({ library, key, pageCanvas, jump, highlight, clarify, status, factCheck, ai = null, markdown = null, notePath = () => '', notesText = async () => '', pagePdf = null, pageText = async () => '', continueInChat = null, keep = null, grow = () => {}, documentInfo = () => ({}) }) {
+export function quizController({ showPanel = () => {}, library, key, pageCanvas, jump, highlight, clarify, status, factCheck, ai = null, markdown = null, notePath = () => '', notesText = async () => '', pagePdf = null, pageText = async () => '', continueInChat = null, keep = null, grow = () => {}, documentInfo = () => ({}) }) {
   let quiz = null, hint = null, activeKey = null;
   const targetKey = () => activeKey || key();
   const store = async (k = targetKey()) => (await library.store.get('settings', k).catch(() => null)) || [];
-  async function save() {
-    if (!quiz) return;
-    const k = targetKey();
-    const all = (await store(k)).filter(q => q.id !== quiz.id);
-    await library.store.set('settings', k, [quiz, ...all]);
+  let pending = Promise.resolve();
+  function save() {
+    if (!quiz) return pending;
+    const k = targetKey(), value = quiz;
+    pending = pending.then(async () => {
+      const records = (await library.store.get('settings', k)) || [];
+      await library.store.set('settings', k, [value, ...records.filter(q => q.id !== value.id)]);
+    }).catch(() => status('Could not save quiz progress on this device.', true));
+    return pending;
   }
   async function capture(source) {
     if (!source) return null;
@@ -167,7 +172,10 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   }
   function header() {
     const { points, answered, max } = score(quiz);
-    $('quizPanelProgress').textContent = `${Math.min(quiz.at + 1, quiz.questions.length)} / ${quiz.questions.length} · ${points} of ${max} points`;
+    const index = Math.min(quiz.at + 1, quiz.questions.length);
+    $('quizPanelProgress').textContent = quiz.interactive
+      ? `${index}/${quiz.questions.length} · ${points}/${max} pts`
+      : `${index} / ${quiz.questions.length} · ${points} of ${max} points`;
     $('quizMini').textContent = `Quiz ${answered}/${quiz.questions.length} · ${points} pts`;
     const states = barStates(quiz), bar = $('quizBar'), filled = states.filter(Boolean);
     bar.replaceChildren(...filled.map(state => { const s = document.createElement('span'); s.dataset.state = state; s.style.width = `${100 / states.length}%`; return s; }));
@@ -179,16 +187,22 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     $('quizHint').hidden = true;
     $('quizHint').replaceChildren();
     const q = quiz.questions[quiz.at];
+    const feedback = $('quizFeedback');
+    feedback.replaceChildren();
+    feedback.hidden = true;
+    $('quizCorrection').hidden = $('quizCheckBox').hidden = true;
+    $('quizTitle').hidden = !quiz.title;
+    $('quizTitle').title = $('quizTitle').textContent = quiz.title || '';
+    $('quizClarify').closest('.ai-group').hidden = !!quiz.interactive || !q;
     explain.close();
     explain.showSaved(q || null);
     header();
     if (!q) {
       const { points, max } = score(quiz);
-      quiz.done = true;
-      save();
+      if (!quiz.done) { quiz.done = true; save(); }
       $('quizPanelQuestion').replaceChildren(`Finished: ${points} of ${max} points.`);
       $('quizPanelOptions').replaceChildren();
-      for (const id of ['quizHintButton', 'quizClarify', 'quizWhere', 'quizNextButton']) $(id).hidden = true;
+      for (const id of ['quizHintButton', 'quizClarify', 'quizWhere', 'quizNextButton', 'quizCheck', 'quizDispute']) $(id).hidden = true;
       $('quizRestart').hidden = false;
       return;
     }
@@ -228,20 +242,37 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
       }
     }
     $('quizPanelOptions').replaceChildren(...buttons);
-    $('quizHintButton').hidden = !q.source;
-    $('quizClarify').hidden = false;
-    $('quizWhere').hidden = !q.source;
+    if (answer) {
+      const correct = isRight(q, answer);
+      const mark = document.createElement('strong');
+      mark.textContent = q.disputed ? 'Disputed · excluded from score' : correct
+        ? (answer.hinted ? 'Correct with a hint · 1 point' : 'Correct · 2 points')
+        : 'Incorrect · Correct ' + (multi ? 'choices ' : 'choice ') + correctSet(q).map(i => i + 1).join(', ');
+      feedback.dataset.result = correct ? 'right' : 'wrong';
+      feedback.append(mark);
+      if (q.explanation?.inline && !q.correction && !q.disputed) feedback.append(renderAnswer(q.explanation.text));
+      if (quiz.interactive && q.source) {
+        const source = document.createElement('p');
+        source.textContent = 'Source · p. ' + q.source.page + (q.source.quote ? ' · ' + q.source.quote : '');
+        feedback.append(source);
+      }
+      feedback.hidden = false;
+    }
+    $('quizHintButton').hidden = !q.source || !!(quiz.interactive && (answer || !q.source.quote));
+    $('quizClarify').hidden = !!quiz.interactive;
+    $('quizWhere').hidden = !q.source || !!quiz.interactive;
     $('quizWhere').textContent = q.source ? `Where it is: ${documentInfo().unit === 'section' ? 'section' : 'p.'} ${q.source.page}` : '';
     $('quizNextButton').hidden = !answer;
-    $('quizDispute').hidden = $('quizCheck').hidden = !answer;
+    $('quizDispute').hidden = !answer;
+    $('quizCheck').hidden = !answer || !!quiz.interactive;
     $('quizDispute').textContent = q.disputed ? 'Disputed: not counted' : 'Dispute';
     $('quizDispute').dataset.armed = '';
-    $('quizCorrection').hidden = !q.correction?.note && q.correction?.answer === undefined;
+    $('quizCorrection').hidden = !answer || (!q.correction?.note && q.correction?.answer === undefined);
     $('quizCorrection').textContent = q.correction ? `Your correction: option${q.correction.answers?.length > 1 ? 's' : ''} ${(q.correction.answers?.length ? q.correction.answers : [q.correction.answer]).map(i => i + 1).join(', ')}${q.correction.note ? ` · ${q.correction.note}` : ''}` : '';
   }
   async function revealHint(counts = true) {
     const q = quiz.questions[quiz.at];
-    if (!q?.source) return;
+    if (!q?.source || (quiz.interactive && !q.source.quote)) return;
     if (counts && !quiz.answers[quiz.at]) { quiz.hinted = { ...(quiz.hinted || {}), [quiz.at]: true }; save(); }
     $('quizHint').hidden = false;
     if (q.source.quote && !q.source.box) {
@@ -270,7 +301,6 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     const q = quiz.questions[quiz.at];
     if (!q || quiz.answers[quiz.at]) return;
     quiz.answers[quiz.at] = { choice: i, hinted: !!quiz.hinted?.[quiz.at] };
-    if (!isRight(q, quiz.answers[quiz.at])) status('Not right. If you think the quiz is wrong: Dispute (X) or Double check (V).');
     save();
     show();
   }
@@ -281,6 +311,7 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     const now = new Set(quiz.picks[quiz.at] || []);
     now.has(i) ? now.delete(i) : now.add(i);
     quiz.picks[quiz.at] = [...now].sort((a, b) => a - b);
+    save();
     show();
   }
   function submitPicks() {
@@ -288,12 +319,11 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     if (!q || quiz.answers[quiz.at] || !picks.length) return false;
     quiz.answers[quiz.at] = { choices: picks, choice: picks[0], hinted: !!quiz.hinted?.[quiz.at] };
     delete quiz.picks[quiz.at];
-    if (!isRight(q, quiz.answers[quiz.at])) status('Not right. If you think the quiz is wrong: Dispute (X) or Double check (V).');
     save();
     show();
     return true;
   }
-  function next() { if (quiz && quiz.answers[quiz.at]) { quiz.at++; save(); show(); } }
+  function next() { if (quiz && quiz.answers[quiz.at]) { quiz.at++; if (quiz.at < quiz.questions.length) save(); show(); } }
   let shuffleOn = false;
   try { shuffleOn = localStorage.getItem('notecomplete-quiz-shuffle') === '1'; } catch {   }
   const syncShuffle = () => {
@@ -322,6 +352,8 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     quiz.at = Math.min(quiz.at || 0, quiz.questions.length);
     if (shuffleOn && quiz.at === 0 && !Object.keys(quiz.answers).length) reorderQuizQuestions(quiz, true);
     syncShuffle();
+    showPanel();
+    $('quizPanel').classList.toggle('interactive-quiz', !!quiz.interactive);
     $('quizPanel').hidden = false;
     $('quizPanel').classList.remove('minimized', 'in-tray');
     show();
@@ -341,7 +373,7 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
       return continueInChat({ title: `From the quiz: ${q.question}`, about, messages: history, image, label: 'the part of the notes that answers the quiz question', question, onAnswer, extraImages, useNote });
     }),
     unavailable: () => status('Clarify needs the desktop app with an AI tool, or a browser with WebGPU to run a model in this app.', true),
-    saved: q => (q.explanation && (!q.explanation.withAnswer || answerOf(q)) ? q.explanation : null),
+    saved: q => (q.explanation && !q.explanation.inline && (!q.explanation.withAnswer || answerOf(q)) ? q.explanation : null),
     save: async (q, value) => { if (value) q.explanation = value; else delete q.explanation; await save(); },
     prompt: (q, { history, question, withImage }) => clarifyPrompt(q, { answered: answerOf(q), history, question, withImage }),
     async context(q, want) {
@@ -415,7 +447,7 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
   $('quizMinimize').onclick = () => $('quizPanel').classList.toggle('minimized');
   $('quizMini').onclick = () => $('quizPanel').classList.remove('minimized');
   $('quizPanelClose').onclick = () => { save(); $('quizPanel').hidden = true; };
-  const restart = () => { quiz.answers = {}; quiz.hinted = {}; quiz.at = 0; quiz.done = false; reorderQuizQuestions(quiz, shuffleOn); save(); show(); };
+  const restart = () => { quiz.picks = {}; quiz.answers = {}; quiz.hinted = {}; quiz.at = 0; quiz.done = false; reorderQuizQuestions(quiz, shuffleOn); save(); show(); };
   $('quizRestart').onclick = restart;
   let disarm = 0;
   $('quizRestartIcon').onclick = () => {
@@ -437,11 +469,12 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     if ($('quizPanel').classList.contains('minimized')) return false;
     if (/^[1-9]$/.test(k) && Number(k) <= (quiz.questions[quiz.at]?.options.length || 0)) { isMulti(quiz.questions[quiz.at]) ? toggle(Number(k) - 1) : choose(Number(k) - 1); return true; }
     if (k === 'h') { revealHint(); return true; }
-    if (k === 'c') { $('quizClarify').click(); return true; }
+    if (k === 'escape') { if (explain.open) explain.close(); else $('quizPanel').classList.add('minimized'); return true; }
+    if (!quiz.questions[quiz.at]) return false;
+    if (k === 'c' && !$('quizClarify').hidden) { $('quizClarify').click(); return true; }
     if (k === 'x' && !$('quizDispute').hidden) { $('quizDispute').click(); return true; }
     if (k === 'v' && !$('quizCheck').hidden) { $('quizCheck').click(); return true; }
     if (k === 'enter' || k === 'arrowright') { if (isMulti(quiz.questions[quiz.at]) && !quiz.answers[quiz.at] && k === 'enter') { submitPicks(); return true; } next(); return true; }
-    if (k === 'escape') { if (explain.open) explain.close(); else $('quizPanel').classList.add('minimized'); return true; }
     return false;
   }
   async function list(customKey = null) { return store(customKey || key()); }
@@ -453,11 +486,11 @@ export function quizController({ library, key, pageCanvas, jump, highlight, clar
     const k = targetKey();
     const questions = wrongQuestions(await store(k));
     if (!questions.length) { status('No wrong answers to retake in these quizzes.'); return; }
-    const value = { id: String(Date.now()), title: `Wrong answers · ${new Date().toLocaleDateString()}`, created: Date.now(), questions, answers: {}, at: 0, retake: true };
+    const value = { id: String(Date.now()), title: `Wrong answers · ${new Date().toLocaleDateString()}`, created: Date.now(), questions, answers: {}, at: 0, retake: true, interactive: k.startsWith('quizzes:general:quiz-') };
     await library.store.set('settings', k, [value, ...(await store(k))]);
     open(value, activeKey);
   }
-  return { open, key: onKey, list, remove, save, disputed, retakeWrong, get current() { return quiz; },
+  return { open, flush: () => pending, key: onKey, list, remove, save, disputed, retakeWrong, get current() { return quiz; },
     async restore(value) { const all = (await store(key())).filter(q => q.id !== value.id); await library.store.set('settings', key(), [value, ...all]); },
     async add(value, customKey = null) { quiz = null; const k = customKey || key(); const all = (await store(k)).filter(q => q.id !== value.id); await library.store.set('settings', k, [value, ...all]); } };
 }

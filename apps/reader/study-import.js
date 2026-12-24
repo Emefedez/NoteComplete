@@ -195,7 +195,17 @@ export function studyImport({ $, library, quizIndex, quizIndexFp, quizzes, sideV
         pack = readPack({ format: "notecomplete-study", version: 1, title: decks[0].title, created: Date.now(), decks });
         preferOpen = true;
       } else {
-        pack = readPack(text);
+        const value = JSON.parse(text);
+        if (value?.interactive === true) {
+          if (file.size > 8 * 1024 * 1024) throw Error("Interactive quizzes must be 8 MiB or smaller.");
+          const { playInteractiveQuiz } = await import("./interactive-quiz.js");
+          await quizzes.flush?.();
+          const { quiz, key } = await playInteractiveQuiz(library.store, value);
+          quizzes.open(quiz, key);
+          status("Quiz opened. Progress is saved on this device under Study → Saved resources.");
+          return;
+        }
+        pack = readPack(value);
       }
       await importStudyWithChoice(pack, { preferOpen, openAfter: true, extraNote });
     } catch (e) { status(e.message, true); }

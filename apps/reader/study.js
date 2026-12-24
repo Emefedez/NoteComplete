@@ -187,7 +187,7 @@ export function cardVerdict(value, card) {
 export function studySchema(kind) {
   const page = { type: 'integer' };
   if (kind === 'cards') return { type: 'object', properties: { cards: { type: 'array', items: { type: 'object', properties: { front: { type: 'string' }, back: { type: 'string' }, page }, required: ['front', 'back', 'page'] } } }, required: ['cards'] };
-  if (kind === 'quiz') return { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answer: { type: 'integer' }, source: { type: 'object', properties: { page, quote: { type: 'string' } }, required: ['page'] } }, required: ['question', 'options', 'answer', 'source'] } } }, required: ['questions'] };
+  if (kind === 'quiz') return { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answer: { type: 'integer' }, explanation: { type: 'string' }, source: { type: 'object', properties: { page, quote: { type: 'string' } }, required: ['page'] } }, required: ['question', 'options', 'answer', 'source'] } } }, required: ['questions'] };
   return undefined;
 }
 

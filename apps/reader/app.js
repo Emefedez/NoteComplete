@@ -817,6 +817,7 @@ async function openLaunched() {
     if (desktop) {
       if (isMp4Name(desktop.name)) return await openExternalVideo(desktop.path, desktop.name);
       const file = desktopFile(desktop.bytes, desktop.name);
+      if (/\.ncstudy$/i.test(file.name)) return importStudyFile(file, "study-pack");
       if (await openMediaFile(file, { path: desktop.path })) return;
       if (await openArchiveFile(file, { path: desktop.path })) return;
       await load(file);
@@ -830,6 +831,7 @@ async function openLaunched() {
     const [file, ...rest] = launchedFiles.splice(0);
     if (!file || busy()) return;
     if (await openMediaFile(file)) return;
+    if (/\.ncstudy$/i.test(file.name)) return importStudyFile(file, "study-pack");
     if (await openArchiveFile(file, { origin: "Opened file" })) return;
     if (!canReplace()) return;
     await load(file);
@@ -8170,6 +8172,7 @@ async function openLocal() {
       return;
     }
     const file = desktopFile(chosen.bytes, chosen.name);
+    if (/\.ncstudy$/i.test(file.name)) return importStudyFile(file, "study-pack");
     if (await openMediaFile(file, { path: chosen.path })) return;
     if (busy()) return;
     if (await openArchiveFile(file, { path: chosen.path })) return;
@@ -9836,6 +9839,10 @@ async function pagePdfOf(index) {
 const continueInChat = (thread) => { showDocument(); return chat.continueThread(thread); };
 let quizWindow = null, practiceWindow = null;
 const quizzes = quizController({
+  showPanel: () => {
+    const panel = $("quizPanel");
+    if (panel.closest("[hidden]") && panel.parentElement.closest("[hidden]")) document.body.append(panel);
+  },
   ...studyDeps,
   grow: () => quizWindow?.fit(),
   continueInChat,

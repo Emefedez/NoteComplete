@@ -1097,7 +1097,7 @@ pub(super) fn prompts() -> Vec<Value> {
         json!({"name":"summary_page","description":"Turn notes or a topic into a one-page handwritten study summary","arguments":[{"name":"topic","required":true},{"name":"path","description":"A note to summarise (default: textbook knowledge)"},{"name":"pages","description":"e.g. 3-8; default all"}]}),
         json!({"name":"clean_copy","description":"Rewrite a messy page neatly, step by step, right after it","arguments":[{"name":"path","required":true},{"name":"page","required":true}]}),
         json!({"name":"grade_quiz","description":"Grade a quiz page answered by hand: ticks, circles, corrections and a score","arguments":[{"name":"path","required":true},{"name":"page","required":true}]}),
-        json!({"name":"quiz","description":"Write a handwritten multiple-choice quiz from notes","arguments":[{"name":"path","required":true},{"name":"pages"},{"name":"questions","description":"How many (default 5)"}]}),
+        json!({"name":"quiz","description":"Create an interactive quiz from notes. Set format to handwritten for a paper worksheet","arguments":[{"name":"path","required":true},{"name":"pages"},{"name":"questions","description":"How many (default 5)"},{"name":"format","description":"interactive (default) or handwritten"}]}),
         json!({"name":"tree_page","description":"Classify a topic as a tree diagram on black paper","arguments":[{"name":"topic","required":true},{"name":"path"}]}),
     ]
 }
@@ -1135,7 +1135,8 @@ pub(super) fn prompt(name: &str, args: &Value) -> Option<Value> {
             2. page_layout to get the numbered items: each question line and each option line has its bbox [x0, y0, x1, y1].\n\
             3. One write_on_page call with all marks: a green 'check' at x1 + 30 of each right pick; for a wrong pick a red 'ellipse' around it, a mint 'highlight' on the right option and a short red 'text' after it with the reason; the score (e.g. 4/5) near the title, in a red 'ellipse' or as a 'textbox'.\n\
             4. Tell me the score and what to review, and where the marked copy was written.", page = a("page", "1")),
-        "quiz" => with_example("quiz", format!("Read {path} (pages {}) with page_image and page_text. Write a {}-question multiple-choice quiz on what I wrote and highlighted, three options each, one right answer, the wrong ones plausible. Keep the answer key to yourself. Write it with add_pages to {path} (or create_notebook if I prefer a new notebook).", a("pages", "all"), a("questions", "5"))),
+        "quiz" if a("format", "interactive") == "handwritten" => with_example("quiz", format!("Read {path} (pages {}) with page_image and page_text. Write a {}-question multiple-choice quiz on what I wrote and highlighted, three options each, one right answer, the wrong ones plausible. Keep the answer key to yourself. Write it with add_pages to {path} (or create_notebook if I prefer a new notebook).", a("pages", "all"), a("questions", "5"))),
+        "quiz" => format!("Read {path} (pages {}) with page_image and page_text. Create a {}-question interactive quiz from my notes with write_quiz. Use plausible distractors, zero-based answer indices and short explanations for feedback. Return the .ncstudy path without revealing answers. Leave my notes unchanged.", a("pages", "all"), a("questions", "5")),
         "tree_page" => with_example("answers-tree", format!("Make a tree diagram of {} on a dark page (theme 'dark'): the topic and its guiding question at the top, 3-5 branches, two levels of leaves. {}Write it with create_notebook.", a("topic", "the topic"), if path.is_empty() { String::new() } else { format!("Base it on {path}, read with page_image. ") })),
         _ => return None,
     };
@@ -1448,6 +1449,16 @@ mod tests {
                 "quiz",
                 "tree_page"
             ]
+        );
+        assert!(prompt("quiz", &json!({"path":"x.noteful"}))
+            .unwrap()
+            .to_string()
+            .contains("write_quiz"));
+        assert!(
+            prompt("quiz", &json!({"path":"x.noteful","format":"handwritten"}))
+                .unwrap()
+                .to_string()
+                .contains("add_pages")
         );
         for name in names {
             let got = server.handle(&json!({"jsonrpc":"2.0","id":6,"method":"prompts/get","params":{"name":name,"arguments":{"path":"x.noteful","page":"2","topic":"cells"}}})).unwrap();

@@ -6,6 +6,8 @@ mod design_tools;
 mod doc_prefabs;
 #[path = "drive_tools.rs"]
 mod drive_tools;
+#[path = "quiz_tools.rs"]
+mod quiz_tools;
 #[path = "edit_sessions.rs"]
 mod sessions;
 #[path = "mcp_storage.rs"]
@@ -192,6 +194,7 @@ fn tools(detail: Option<&str>) -> Vec<Value> {
         }
     }
     list.push(sessions::tool_spec());
+    list.push(quiz_tools::tool_spec());
     list.extend(assets::tools());
     list.extend(ink_tools::tools(detail == Some("add_prefab")));
     list.extend(design_tools::tools());
@@ -343,7 +346,7 @@ impl Server {
                     json!({"imageAssets":["png","jpeg"],"notebooks":["noteful","notecomp","nfedit"],
                     "import":["goodnotes","ntb","rnote","sdocx"],"notes":["notecomp","notepart","nfedit"],
                     "prefabDocuments":["md","markdown","txt","html","htm","docx","pptx","odt","odp"],
-                    "anki":["txt","tsv"],"nfedit":{"version":13}})
+                    "interactiveQuiz":"ncstudy","anki":["txt","tsv"],"nfedit":{"version":13}})
                 }
                 "packs" => prefab_catalog(None)?,
                 "styles" => {
@@ -385,7 +388,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion":version,"capabilities":{"tools":{},"prompts":{},"resources":{}},
                     "serverInfo":{"name":"notecomplete","version":env!("CARGO_PKG_VERSION")},
-                    "instructions":format!("{pref_notice} Library: {}. Start with note_outline, read handwriting with page_image. Read example_pages before composing ink, page_layout before marking. Use boxes, never stacked highlights. Always use add_prefab or inline prefabs for charts, R plots (r_figure), diagrams, timelines, UML and truth tables. For full guides and examples use get_capabilities with tool or module. Prefer copies and check previews.", library().display())}),
+                    "instructions":format!("{pref_notice} For quizzes use write_quiz (.ncstudy) unless a different format is requested. Library: {}. Start with note_outline, read handwriting with page_image. Read example_pages before composing ink, page_layout before marking. Use boxes, never stacked highlights. Always use add_prefab or inline prefabs for charts, R plots (r_figure), diagrams, timelines, UML and truth tables. For full guides and examples use get_capabilities with tool or module. Prefer copies and check previews.", library().display())}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -439,6 +442,7 @@ impl Server {
             "get_capabilities" => {
                 Ok(json!([{"type":"text","text":self.capabilities(args)?.to_string()}]))
             }
+            "write_quiz" => text(quiz_tools::write(args)?),
             "edit_session" => text(sessions::manage(args)?),
             "import_assets" | "list_assets" => assets::call(name, args),
             "list_notes" => text(list_notes(
@@ -1308,7 +1312,7 @@ fn flashcards_prompt(args: &Value) -> Value {
          1. Call note_outline, then for each page in range call page_text and page_image: the handwriting, highlights and margin notes are the student's own emphasis, so weigh them heavily.\n\
          2. Write concise cards in the note's language: one fact or concept per card, the question on the front, a short answer on the back, a tag with the page (p12). Prefer definitions, comparisons, causes/effects, formulas and worked steps; skip trivia and slide decoration.\n\
          3. Show me the cards grouped by page and ask what to change.\n\
-         4. When I confirm, call write_anki_deck with deck \"{deck}\" and a path next to the note. Offer a five-question quiz from the same cards afterwards.")}}]})
+         4. When I confirm, call write_anki_deck with deck \"{deck}\" and a path next to the note. Offer a five-question interactive quiz from the same cards afterwards. If accepted, call write_quiz with zero-based answer indices.")}}]})
 }
 
 #[cfg(test)]
@@ -1484,7 +1488,7 @@ mod tests {
         let tools = server
             .handle(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 38);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 39);
         let bad = server.handle(&json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"page_text","arguments":{"path":EXAM,"page":9}}})).unwrap();
         assert_eq!(bad["result"]["isError"], true);
         let outline = server.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"note_outline","arguments":{"path":EXAM}}})).unwrap();

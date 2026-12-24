@@ -211,7 +211,7 @@
           <button id="studyOpenDeck" data-icon="storage" data-palette="Study: Saved resources…" title="Saved quizzes, flashcard decks, exams, and AI scratchpad conversations for this note or across all notes">Saved resources…<kbd>Shift D</kbd></button>
           <button id="scratchOpen" data-icon="chat" data-palette="Study: Scratchpad…" title="AI conversations kept with this note">Scratchpad…</button>
           <button id="keptRefsOpen" data-icon="star" data-palette="Study: Kept for exercises…" title="View and manage snippets kept from Grab for exercises alongside any page or figure editor">Kept for exercises…</button>
-          <button data-proxy="importAny" data-icon="import" data-palette="Study: Import quiz or study material…" title="Same as File → Import…: a quiz from Quiz Toolkit (Markdown), a study pack from another NoteComplete, or a flashcard deck">Import quiz or study material…</button>
+          <button data-proxy="importAny" data-icon="import" data-palette="Study: Import quiz or study material…" title="Open an interactive .ncstudy quiz, import a Quiz Toolkit Markdown quiz, or add a study pack or flashcard deck">Import quiz or study material…</button>
           <button id="studyExportQuiz" data-icon="export" disabled title="The open quiz, or the latest one, as an Anki text import">Export quiz to Anki…</button>
           <input id="studyPackFile" type="file" accept=".ncstudy,.json,.md,.markdown,application/json,text/markdown" hidden />
         </div>
@@ -405,7 +405,7 @@
       <input
         id="file"
         type="file"
-        accept=".noteful,.nfedit,.goodnotes,.ntb,.rnote,.sdocx,.notepart,.notecomplete,.notecomp,.tar,.zip,.tgz,.gz,.7z,.rar,application/zip,application/gzip,application/x-tar,.html,.htm,.txt,.md,.markdown,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.r,.rdata,.rda,.rds,.csv,.tsv,.docx,.docm,.dotx,.doc,.rtf,.odt,.fodt,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.pptx,.pptm,.ppt,.odp,.epub,.vpp,.ipynb,.log,.json,.yaml,.yml,.xml,.sh,.py,.c,.h,.cpp,.java,.js,.ts,.sql,.tex,.puml,.plantuml,.pu,.iuml,.wsd,text/*,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.jfif,.apng,.ico,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.weba,.mp4,.m4v,.webm,.mkv,.mov,.avi,.ogv,audio/*,video/*,application/pdf,text/html,text/plain,text/markdown,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif"
+        accept=".ncstudy,.noteful,.nfedit,.goodnotes,.ntb,.rnote,.sdocx,.notepart,.notecomplete,.notecomp,.tar,.zip,.tgz,.gz,.7z,.rar,application/zip,application/gzip,application/x-tar,.html,.htm,.txt,.md,.markdown,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.r,.rdata,.rda,.rds,.csv,.tsv,.docx,.docm,.dotx,.doc,.rtf,.odt,.fodt,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.pptx,.pptm,.ppt,.odp,.epub,.vpp,.ipynb,.log,.json,.yaml,.yml,.xml,.sh,.py,.c,.h,.cpp,.java,.js,.ts,.sql,.tex,.puml,.plantuml,.pu,.iuml,.wsd,text/*,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.jfif,.apng,.ico,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.weba,.mp4,.m4v,.webm,.mkv,.mov,.avi,.ogv,audio/*,video/*,application/pdf,text/html,text/plain,text/markdown,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif"
         hidden
       /><input
         id="imageFile"
@@ -1315,8 +1315,10 @@
         <aside id="quizPanel" class="quiz-panel" aria-label="Quiz" hidden>
           <div class="quiz-panel-head"><button id="quizMini" type="button" class="quiz-mini" title="Expand quiz (M)"></button><span id="quizPanelProgress" class="muted"></span><div id="quizBar" class="quiz-bar" role="img"></div><button id="quizShuffle" type="button" class="icon-button shuffle-toggle" data-icon="shuffle" aria-pressed="false" aria-label="Random order" title="Random order: ask questions in random order"></button><button id="quizRestartIcon" type="button" class="restart-quiz" data-icon="restart" aria-label="Restart quiz" title="Restart this quiz: clear the answers (press twice)"></button><button id="quizDim" type="button" class="dim-toggle" data-icon="sun" aria-pressed="false" aria-label="Dim the background" title="Dim everything behind the quiz"></button><button id="quizMinimize" type="button" title="Minimize (M)" aria-label="Minimize">–</button><button id="quizPanelClose" type="button" title="Close; progress is saved" aria-label="Close">×</button></div>
           <div class="quiz-panel-body">
+            <div id="quizTitle" class="muted" hidden></div>
             <div id="quizPanelQuestion" class="quiz-question"></div>
             <div id="quizPanelOptions" class="quiz-options"></div>
+            <div id="quizFeedback" role="status" hidden></div>
             <div id="quizExplainSaved"></div>
             <div id="quizHint" class="quiz-hint" hidden></div>
             <p id="quizCorrection" class="quiz-correction" hidden></p>
@@ -2491,7 +2493,7 @@
     <li><b>NoteComplete project (.nfedit)</b> choose exactly what to bundle (edit history, embedded PDFs, note audio, added recordings, Markdown notes, handwriting/OCR text, quizzes, flashcards &amp; scratchpad) before saving.</li>
     <li><b>Noteful file</b> a .noteful copy. No undo history.</li>
     <li><b>Noteful + Markdown</b> the .noteful and its notes as a .md file.</li>
-    <li><b>Study material (.ncstudy)</b> export or share flashcards, quizzes and scratchpad on their own, or bundle them inside <b>.nfedit</b>.</li>
+    <li><b>Study material (.ncstudy)</b> open an interactive quiz to play and resume on this device, or export or share flashcards, quizzes and scratchpad on their own, or bundle them inside <b>.nfedit</b>.</li>
     <li>Pages as SVG, PDF or images · study decks for Anki. <b>File → Import…</b> brings any of these back, plus quizzes from Quiz Toolkit.</li>
   </ul>
   <p><strong>Archives</strong> (.zip, .tar, .tar.gz/.tgz, .gz) open to show what they hold, each file checked (CRC-32 for zip and gzip, header checksums for tar) and marked intact or damaged; notes, PDFs, pictures, text and Office files open from inside, and any file can be saved. Nothing is extracted to disk. A zipped Goodnotes notebook opens as the notebook; a zip of several notebooks opens as a group of documents. 7-Zip and RAR archives cannot be opened.</p>

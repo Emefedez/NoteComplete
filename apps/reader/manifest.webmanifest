@@ -45,6 +45,9 @@
         "application/x-notepart": [
           ".notepart"
         ],
+        "application/x-ncstudy": [
+          ".ncstudy"
+        ],
         "application/pdf": [
           ".pdf"
         ],
@@ -170,6 +173,7 @@
             "application/x-nfedit",
             "application/x-notecomp",
             "application/x-notepart",
+            "application/x-ncstudy",
             "application/pdf",
             "image/png",
             "image/jpeg",
@@ -207,6 +211,7 @@
             ".notecomp",
             ".notecomplete",
             ".notepart",
+            ".ncstudy",
             ".pdf",
             ".png",
             ".jpg",

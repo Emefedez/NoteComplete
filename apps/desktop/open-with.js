@@ -6,6 +6,7 @@ export const OWN_TYPES = [
   { ext: ['nfedit'], name: 'NoteComplete project', mimeType: 'application/x-nfedit', uti: 'com.notecomplete.nfedit' },
   { ext: ['notecomp', 'notecomplete'], name: 'NoteComplete package', mimeType: 'application/x-notecomp', uti: 'com.notecomplete.notecomp' },
   { ext: ['notepart'], name: 'NoteComplete part', mimeType: 'application/x-notepart', uti: 'com.notecomplete.notepart' },
+  { ext: ['ncstudy'], name: 'NoteComplete study pack', mimeType: 'application/x-ncstudy', uti: 'com.notecomplete.ncstudy' },
 ];
 export const VPP_TYPE = { ext: ['vpp'], name: 'Visual Paradigm project', mimeType: 'application/x-visual-paradigm-project' };
 export const OTHER_TYPES = [

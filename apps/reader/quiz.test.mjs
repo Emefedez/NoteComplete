@@ -40,7 +40,9 @@ test('the quiz prompt carries the instructions, language and JSON shape', () => 
   assert.match(p, /similar length/);
   assert.match(p, /note's own language/);
   assert.match(p, /"source":\{"page"/);
-  assert.doesNotMatch(p, /explanation/);
+  assert.match(p, /"explanation"/);
+  const [generated] = prepareQuestions({ questions: [{ ...reply.questions[0], explanation: 'A capacitor stores charge.' }] }, [6]);
+  assert.deepEqual(generated.explanation, { text: 'A capacitor stores charge.', withAnswer: true, inline: true });
 
   const multi = quizPrompt(DEFAULT_QUIZ_PROMPT, { amount: 4, language: 'Spanish', title: 'Tema 1', pages: [2, 3, 4] });
   assert.match(multi, /TOTAL of about 12 questions/);

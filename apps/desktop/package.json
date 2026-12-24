@@ -123,6 +123,14 @@
         "mimeType": "application/x-notepart",
         "role": "Editor",
         "rank": "Owner"
+      },
+      {
+        "ext": "ncstudy",
+        "name": "NoteComplete.Study",
+        "description": "NoteComplete study pack",
+        "mimeType": "application/x-ncstudy",
+        "role": "Editor",
+        "rank": "Owner"
       }
     ],
     "mac": {
@@ -504,6 +512,22 @@
               ],
               "public.mime-type": [
                 "application/x-notepart"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.notecomplete.ncstudy",
+            "UTTypeDescription": "NoteComplete study pack",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.content"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "ncstudy"
+              ],
+              "public.mime-type": [
+                "application/x-ncstudy"
               ]
             }
           }

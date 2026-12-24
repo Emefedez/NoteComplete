@@ -186,7 +186,7 @@ export function packPrompt(kind, pack, { count = 4, language = '', title = '', u
     return `Make ${count} flashcards from the ${word}${pack.length > 1 ? 's' : ''} below of the notes "${title}". One fact or concept per card: a clear question on the front, a short exact answer on the back; put each item of a list on its own line (\\n). Use only this material. Set "page" to the ${word} each card comes from (${pages}). ${lang}\nReply with ONLY JSON: {"cards":[{"front":"…","back":"…","page":${pack[0].page + 1}}]}\n\n${material}`;
   if (kind === 'quiz') {
     const own = instructions.trim() ? `\nThe student's instructions for questions:\n${instructions.trim().slice(0, 800)}\n` : '';
-    return `Write ${count} multiple-choice questions about the ${word}${pack.length > 1 ? 's' : ''} below of the notes "${title}" that test understanding. Each has 4 options of similar length, all plausible, exactly one correct; "answer" is the index of the correct one (0-3). Use only this material. Set "page" to the ${word} it comes from (${pages}), "quote" to the exact words of that ${word} that show the answer (3 to 12 words, copied as written) and "point" to the number of the key point it tests (0 if none). ${lang}${own}\nReply with ONLY JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"page":${pack[0].page + 1},"quote":"…","point":0}]}\n\n${material}`;
+    return `Write ${count} multiple-choice questions about the ${word}${pack.length > 1 ? 's' : ''} below of the notes "${title}" that test understanding. Each has 4 options of similar length, all plausible, exactly one correct; "answer" is the index of the correct one (0-3). Use only this material. Set "page" to the ${word} it comes from (${pages}), "quote" to the exact words of that ${word} that show the answer (3 to 12 words, copied as written) and "point" to the number of the key point it tests (0 if none). ${lang}${own}\nReply with ONLY JSON: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"explanation":"one short reason without option letters","page":${pack[0].page + 1},"quote":"…","point":0}]}\n\n${material}`;
   }
   return `Check the ${word}${pack.length > 1 ? 's' : ''} below of the notes "${title}" as a careful teacher: factual errors (dates, names, definitions, formulas, numbers, calculations), unclear or misleading statements, and something important that is missing. Report only what you are sure of. Quote the note's words in "quote", say what is wrong in "problem" and give the corrected statement in "correction". Every ${word} (${pages}) appears once in "pages", with an empty "issues" list when nothing needs correcting. ${lang}\nReply with ONLY JSON: {"pages":[{"page":${pack[0].page + 1},"issues":[{"kind":"error|unclear|missing","quote":"…","problem":"…","correction":"…"}]}]}\n\n${material}`;
 }
@@ -194,7 +194,7 @@ export function packSchema(kind, pack) {
   const page = { type: 'integer', enum: pack.map(e => e.page + 1) };
   const str = { type: 'string' };
   if (kind === 'cards') return { type: 'object', properties: { cards: { type: 'array', items: { type: 'object', properties: { front: str, back: str, page }, required: ['front', 'back', 'page'] } } }, required: ['cards'] };
-  if (kind === 'quiz') return { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: str, options: { type: 'array', items: str }, answer: { type: 'integer' }, page, quote: str, point: { type: 'integer' } }, required: ['question', 'options', 'answer', 'page', 'quote', 'point'] } } }, required: ['questions'] };
+  if (kind === 'quiz') return { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: str, options: { type: 'array', items: str }, answer: { type: 'integer' }, explanation: str, page, quote: str, point: { type: 'integer' } }, required: ['question', 'options', 'answer', 'page', 'quote', 'point'] } } }, required: ['questions'] };
   return { type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: { page, issues: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['error', 'unclear', 'missing'] }, quote: str, problem: str, correction: str }, required: ['kind', 'problem', 'correction'] } } }, required: ['page', 'issues'] } } }, required: ['pages'] };
 }
 export function questionsWithRegions(value, pack) {
@@ -206,7 +206,7 @@ export function questionsWithRegions(value, pack) {
       const quote = typeof q?.quote === 'string' ? q.quote.trim() : '';
       const found = quote ? locateQuote(quote, pack.find(e => e.page + 1 === page)?.layout) : null;
       const box = found || (cited && cited.page === page && cited.box ? cited.box : null);
-      return { question: q?.question, options: q?.options, answer: q?.answer, source: { page, box, ...(quote ? { quote } : {}) } };
+      return { question: q?.question, options: q?.options, answer: q?.answer, ...(q?.explanation ? { explanation: q.explanation } : {}), source: { page, box, ...(quote ? { quote } : {}) } };
     }),
   };
 }

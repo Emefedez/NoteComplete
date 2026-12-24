@@ -42,6 +42,8 @@ The CLI inventories installed manifests. Modules with `output` set to `items` ar
 
 ## Reading and study tools
 
+Use [`write_quiz`](INTERACTIVE-QUIZZES.md) for a playable `.ncstudy` quiz with feedback. It leaves the source notebook intact.
+
 | Tool | What it returns |
 |---|---|
 | `list_notes` | Notes in a folder with title, page count and size (read from the index, without loading the note). |
@@ -216,7 +218,7 @@ Nothing is deleted: removing means Drive's trash, which you can undo for 30 days
   - `summary_page`: a one-page handwritten study summary of a topic or a note.
   - `clean_copy`: a neat step-by-step rewrite inserted after a messy page.
   - `grade_quiz`: ticks, circles, corrections and a score on a quiz answered by hand.
-  - `quiz`: a handwritten multiple-choice quiz from notes.
+  - `quiz` creates a playable [interactive quiz](INTERACTIVE-QUIZZES.md) with `write_quiz`. Request `format=handwritten` for a paper worksheet.
   - `tree_page`: a topic classified as a tree diagram on black paper.
 
 **Handwriting text.** `page_text` returns `handwriting_text`, the page's handwriting in reading order, when the note knows it:

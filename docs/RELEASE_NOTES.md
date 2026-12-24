@@ -1,12 +1,12 @@
 ## What's new in 2.2.0
 
+- Ask for a quiz to get an interactive .ncstudy file with feedback and saved progress. The original notebook stays unchanged.
 - MCP edit sessions let you preview, reject, apply, undo, redo and transfer proposed Markdown edits for one document at a time.
 - Choose Study → Ask AI instructions to reuse a personality, add notebook preferences or preview what accompanies your question.
 - MCP can stage PNG and JPEG files, resume chunked uploads, list image IDs and reuse a single embedded copy across Markdown sections.
 - Combine Default and Cheat Sheet typography, spacing, headings and columns in Print preview → Styles. Save named combinations on this device for Markdown PDF export.
 - MCP clients can discover tool guides, formats, prefab modules and renderer support on demand with get_capabilities. The default tool list is smaller.
 - Open Mastery in saved study resources to set notebook and quiz ratings, or use scores from answered quizzes and entered paper-test totals.
-
 - Code copy tabs sit outside Markdown, cheat sheet and print preview blocks. PDF output keeps the code and omits the controls.
 
 ## What's new in 2.1.95

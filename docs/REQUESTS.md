@@ -98,3 +98,5 @@
 - [!] 2.2.0 — Choose Study → Ask AI instructions to reuse a personality, add notebook preferences or preview what accompanies your question. Browser checks used stub providers and verified notebook switching, late replies and phone layout.
 
 - [!] 2.2.0 — MCP edit sessions let you preview, reject, apply, undo, redo and transfer proposed Markdown edits for one document at a time. 29 MCP tests, nine core tests and cross-process transfer checks passed. Concurrent external writes remain possible.
+
+- [!] 2.2.0 — Ask for a quiz to get an interactive .ncstudy file with feedback and saved progress. The original notebook stays unchanged. 100 focused Node tests, 31 MCP tests and Chromium quiz flows passed. Native OS associations require an installer check.
