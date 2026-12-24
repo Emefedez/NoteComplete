@@ -39,6 +39,8 @@ export async function noteFacts(read, size) {
 
 export const TYPES = {
   pdf: ['PDF', /\.pdf$/i],
+  markdown: ['Markdown', /\.(?:md|markdown)$/i],
+  typst: ['Typst', /\.typ$/i],
   html: ['HTML', /\.html?$/i],
   text: ['Text', TEXT_NAME],
   image: ['Image', IMAGE_NAME],

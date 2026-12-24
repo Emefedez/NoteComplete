@@ -1,7 +1,7 @@
 export const DIAGRAM_EXTENSIONS = ['puml', 'plantuml', 'pu', 'iuml', 'wsd'];
 export const isDiagramName = (name) => new RegExp(`\\.(${DIAGRAM_EXTENSIONS.join('|')})$`, 'i').test(name || '');
 
-export const TEXT_EXTENSIONS = ['txt', 'md', 'markdown', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd',
+export const TEXT_EXTENSIONS = ['txt', 'md', 'markdown', 'typ', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd',
   'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'toml', 'xml', 'ini', 'conf', 'cfg', 'env', 'properties',
   'sh', 'bash', 'zsh', 'fish', 'ps1', 'bat', 'py', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'java', 'kt', 'swift', 'dart',
   'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'css', 'scss', 'rs', 'go', 'rb', 'php', 'sql', 'tex', 'bib',
