@@ -1,6 +1,7 @@
 import { scratchButton, newId, parseConversation, normalizeMessageImages, renderMessageImages, openImagePreview } from './scratchpad.js';
 import { canvasImage, textBlock, notesBlock, hasClipboardImage, clipboardImages } from './ai-context.js';
 import { modelPicker } from './model-picker.js';
+import { notebookInstructions } from './notebook-instructions.js';
 import { runAI } from './small-model.js';
 import { renderMarkdown, plainText, rememberAiFile } from './rich-text.js';
 import { windowOf } from './floating.js';
@@ -75,8 +76,9 @@ export function normalizeThreadMessages(messages = [], fallbackText = '') {
   return out;
 }
 
-export function chatController({ ai, pageCanvas, pageText, documentInfo, currentPage, selection, notePath, status, providers, markdown, toTextBox, toTablePrefab = null, notesText = async () => '', keep = null, selectedText = () => '', win = null, onNoteChanged = null }) {
+export function chatController({ instructionScope = () => '', ai, pageCanvas, pageText, documentInfo, currentPage, selection, notePath, status, providers, markdown, toTextBox, toTablePrefab = null, notesText = async () => '', keep = null, selectedText = () => '', win = null, onNoteChanged = null }) {
   const sectioned = () => documentInfo().unit === 'section';
+  let revision = 0, useInstructions = true;
   let history = [], busy = false, attachments = [], attachedDocs = [], topic = '', conversation = newId(), chatTitle = '', follow = null;
   {
     const panel = $('chatPanel');
@@ -346,6 +348,8 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   }
   async function ask(question) {
     if (busy || !question.trim()) return;
+    const scope = instructionScope(), requestRevision = revision;
+    const current = () => revision === requestRevision && scope === instructionScope();
     busy = true;
     $('chatSend').hidden = true; $('chatStop').hidden = false;
     const pendingAttachments = attachments.splice(0);
@@ -414,6 +418,7 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
         sections
           ? `You are a patient tutor helping a student understand their own text document, "${title}" (split into ${totalPages} sections; they are reading section ${page + 1}). Answer in the student's language, clearly and briefly; use short examples or steps when they help. ${lookupGuidance}`
           : `You are a patient tutor helping a student understand their own notes, "${title}" (currently on page ${page + 1} of ${totalPages}). Handwriting, highlights and text under tape are the student's own. Answer in the student's language, clearly and briefly; use short examples or steps when they help. ${lookupGuidance}`,
+        useInstructions && notebookInstructions(scope),
         context.join('\n\n'),
         transcript && `Conversation so far:\n${transcript}`,
         `Student: ${question}`,
@@ -422,13 +427,16 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       const beforeStat = openNotePath ? await globalThis.notecompleteFiles?.statLocalNote?.(openNotePath).catch(() => null) : null;
       let streamed = '', timer = 0, rendering = Promise.resolve();
       const show = () => { timer = 0; rendering = rendering.then(() => answer(waiting, streamed)).then(() => waiting.scrollIntoView({ block: 'end' })); };
+      if (!current()) throw Error('Document changed. Ask again from the intended document.');
       const { text } = await runAI(ai, { provider: $('chatProvider').value, model: model.value, prompt, images, attachedFiles: diskAttached.map(d => ({ path: d.path, name: d.name })), notePath: targetNotePath, tag: 'chat', label: 'Ask AI', peek: () => streamed }, delta => {
+        if (revision !== requestRevision) return;
         if (!streamed) { waiting.querySelector('small')?.remove(); dots.remove(); }
         streamed += delta;
         timer ||= setTimeout(show, 120);
       }, { small: model?.small, vision: model?.vision });
       clearTimeout(timer);
       await rendering;
+      if (!current()) return;
       history.push(
         sentImages.length ? { role: 'user', content: question, images: sentImages } : { role: 'user', content: question },
         { role: 'assistant', content: text.trim() },
@@ -436,6 +444,7 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       waiting.querySelector('small')?.remove();
       dots.remove();
       await answer(waiting, text, { withTableButtons: true });
+      if (!current()) return;
       actions(waiting, text.trim());
       follow?.(question, text.trim());
       if (openNotePath && onNoteChanged) {
@@ -449,8 +458,10 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       waiting.replaceChildren(error.message);
       waiting.classList.add('chat-error');
     } finally {
-      busy = false;
-      $('chatSend').hidden = false; $('chatStop').hidden = true;
+      if (revision === requestRevision) {
+        busy = false;
+        $('chatSend').hidden = false; $('chatStop').hidden = true;
+      }
     }
   }
   $('chatForm').onsubmit = event => {
@@ -463,8 +474,10 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   };
   if ($('chatAttachFile')) {
     $('chatAttachFile').onclick = async () => {
+      const start = revision;
       if (globalThis.notecompleteFiles?.pickAiFiles) {
         const picked = await globalThis.notecompleteFiles.pickAiFiles().catch(() => []);
+        if (revision !== start) return;
         for (const f of picked || []) attachFile(f);
         $('chatInput')?.focus();
       } else {
@@ -474,6 +487,7 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   }
   if ($('chatFileInput')) {
     $('chatFileInput').onchange = async () => {
+      const start = revision;
       const files = [...($('chatFileInput').files || [])];
       $('chatFileInput').value = '';
       for (const f of files.slice(0, 12)) {
@@ -484,9 +498,11 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
             fr.onerror = () => resolve('');
             fr.readAsDataURL(f);
           });
+          if (revision !== start) return;
           if (url) attach(url, f.name);
         } else {
           const text = f.size <= 2_000_000 ? await f.text().catch(() => '') : '';
+          if (revision !== start) return;
           attachFile({ name: f.name, kind: 'file', text });
         }
       }
@@ -500,19 +516,40 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   $('chatPanel').addEventListener('paste', async event => {
     if (!hasClipboardImage(event.clipboardData)) return;
     event.preventDefault();
-    for (const img of await clipboardImages(event.clipboardData).catch(() => [])) attach(img.url, img.label);
+    const start = revision;
+    const images = await clipboardImages(event.clipboardData).catch(() => []);
+    if (revision === start) for (const img of images) attach(img.url, img.label);
   });
   $('chatStop').onclick = () => ai?.cancel('chat');
   $('chatNotes').onchange = () => { $('chatNotes').dataset.touched = '1'; };
   $('chatClose').onclick = close;
-  $('chatClear').onclick = () => { stopEditing(); history = []; topic = ''; conversation = newId(); chatTitle = ''; follow = null; attachments = []; attachedDocs = []; renderAttachments(); $('chatMessages').replaceChildren(); setHeading(''); open(); };
+  function resetDocument() {
+    revision++;
+    if (busy) ai?.cancel?.('chat');
+    busy = false;
+    useInstructions = true;
+    $('chatSend').hidden = false;
+    $('chatStop').hidden = true;
+    stopEditing(true);
+    history = [];
+    topic = '';
+    conversation = newId();
+    chatTitle = '';
+    follow = null;
+    attachedDocs = [];
+    renderAttachments();
+    $('chatMessages').replaceChildren();
+    setHeading('');
+  }
+  $('chatClear').onclick = () => { resetDocument(); open(); };
   $('chatProvider').onchange = () => {
     $('chatNoteLabel').hidden = !notePath();
     try { localStorage.setItem('notecomplete-ai-provider', $('chatProvider').value); } catch {   }
     model.load($('chatProvider').value);
   };
-  async function openThread({ id = null, title = '', messages = [], text = '', big = false } = {}) {
-    if (busy) ai?.cancel?.('chat');
+  async function openThread({ useInstructions: allowed = true, id = null, title = '', messages = [], text = '', big = false } = {}) {
+    resetDocument();
+    useInstructions = allowed;
     const normalized = normalizeThreadMessages(messages, text);
     const firstUser = normalized.find(m => m.role === 'user')?.content || '';
     const resolvedTitle = String(title || firstUser || 'Ask AI').replace(/\s+/g, ' ').trim() || 'Ask AI';
@@ -561,9 +598,13 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
   }
   return {
     attach,
+    resetDocument,
     openThread,
     async continueThread({ title, about, messages = [], image = null, label = 'the part of the notes it is about', extraImages = [], useNote = false, question, onAnswer = null }) {
+      resetDocument();
+      const start = revision;
       await open();
+      if (revision !== start) return;
       history = messages.slice(-10);
       topic = about;
       conversation = newId(); chatTitle = title; follow = onAnswer;
@@ -583,7 +624,9 @@ export function chatController({ ai, pageCanvas, pageText, documentInfo, current
       return ask(question);
     },
     async askAbout({ question, image, label = 'a region of the notes' }) {
+      const start = revision;
       await open();
+      if (revision !== start) return;
       follow = null;
       if (image) attach(image, label);
       $('chatSelection').checked = false;

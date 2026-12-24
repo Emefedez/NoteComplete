@@ -49,6 +49,7 @@ import { updateNotice } from "./updates.js";
 import { scratchpad } from "./scratchpad.js";
 import { dictation } from "./dictate.js";
 import { installNativeHoverBridge } from "./native-hover.js";
+import { setupInstructions, documentScope, carryInstructions } from "./notebook-instructions.js";
 import { chatController } from "./chat.js";
 import { themeController, savedTheme } from "./theme.js";
 import { themeDialog } from "./theme-dialog.js";
@@ -908,6 +909,8 @@ function canReplace() {
   );
 }
 function reset({ opening = false, keepSession = false } = {}) {
+  if (!reloadingDocument) chat.resetDocument();
+  instructionArchive = null;
   resizeMode = null;
   if (notes?.visible) {
     notes.close();
@@ -5619,6 +5622,7 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
   editing = true;
   const token = epoch;
   try {
+    const priorScope = !noteEntryKey && !instructionArchive ? documentScope(instructionResource()) : "";
     let chosenOptions = projectOptions;
     let packedAudio = null;
     if (as === "project") {
@@ -5702,6 +5706,7 @@ async function save(native, as = native ? "noteful" : "project", projectOptions 
       }
       if (home?.visible) home.renderRecent?.();
     }
+    if (priorScope && epoch === token) carryInstructions(priorScope, documentScope(instructionResource()));
     if (as === "markdown") {
       const text = await call("exportMarkdown", { title: doc.title || filename() });
       const mdDelivery = await download(new TextEncoder().encode(text), filename() + ".md", "text/markdown");
@@ -7674,6 +7679,8 @@ async function saveText() {
   if (view === textView && converted) return saveConvertedCopy();
   if (!view || (!changed && (docMember || saveFileHandle))) return;
   const html = view === htmlView;
+  const priorEpoch = epoch;
+  const priorScope = !html && !noteEntryKey && !instructionArchive ? documentScope(instructionResource()) : "";
   const existingName = docMember?.name || activeFileName || view.name || "";
   const existingExt = existingName.match(/(\.[a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() || "";
   const ext = html ? ".html" : existingExt || (view.markdown ? ".md" : ".txt");
@@ -7749,6 +7756,7 @@ async function saveText() {
       rememberDocument();
       await notes?.load(sideFp, { core: false });
     }
+    if (priorScope && epoch === priorEpoch) carryInstructions(priorScope, documentScope(instructionResource()));
   } catch (error) { status(error.message, true); }
 }
 $("textSave").onclick = () => saveText();
@@ -8184,9 +8192,11 @@ async function openedLocal(path, name, file) {
   sendInbox?.publish();
   sendInbox?.publishRecent();
 }
+let instructionArchive = null;
 let archiveCache = { key: "", name: "", bytes: null };
 const zipWin = archiveView({ open: (file, title) => openFromArchive(file, title), save: saveFromArchive, status });
 function showArchiveTitle(title) {
+  instructionArchive = { entryKey: docMember?.key || "archive:" + JSON.stringify([archiveCache.key, title]), title };
   $("title").textContent = title;
   document.title = `${title} — NoteComplete`;
   tabBar.update({ title }); sendInbox?.publish();
@@ -8734,7 +8744,7 @@ function documentControls() {
   for (const id of ["insertPdf", "extendNotebook", "insertHandwritten", "studyExpandAi"]) if ($(id)) $(id).disabled ||= !!doc?.canvas;
   const insertLabel = [...$("insertBlank").childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
   if (insertLabel) insertLabel.textContent = doc?.canvas ? "Insert canvas" : "Insert blank page…";
-  for (const id of ["studyCards", "studyQuiz", "studyCheck", "studyResume", "studyRetake", "studyExportQuiz", "exportStudy", "chatOpen", "chatToggle"])
+  for (const id of ["studyCards", "studyQuiz", "studyCheck", "studyResume", "studyRetake", "studyExportQuiz", "exportStudy", "chatOpen", "chatToggle", "studyInstructions"])
     if ($(id)) $(id).disabled = !open && !studyText();
   const canViewHtml = open && !!doc?.has_exam;
   if ($("viewExamHtml")) {
@@ -9772,7 +9782,14 @@ async function reloadNoteFromDisk(targetPath) {
   home?.renderRecent?.();
   status("Note updated with AI changes.");
 }
+function instructionResource() {
+  const resource = currentDocResource();
+  return resource && instructionArchive ? { ...resource, ...instructionArchive } : resource;
+}
+const openInstructions = setupInstructions({ $, resource: instructionResource, status });
+$("studyInstructions").onclick = () => { closeMenus(); openInstructions(); };
 const chat = chatController({
+  instructionScope: () => documentScope(instructionResource()),
   ...studyDeps,
   selection,
   selectedText: () => textSource.selected(),
@@ -10140,9 +10157,9 @@ const quizIndex = allQuizzes({
   appendNotes: async (markdown) => (await notesApi()).append(markdown),
   canNote: () => !!doc || htmlView.hasDocument,
   markdown: (text) => call("markdownHtml", { text }),
-  onOpenScratchChat: (entry) => {
+  onOpenScratchChat: (entry, { fp } = {}) => {
     if (doc || studyText()) showDocument();
-    return chat.openThread({ id: entry.id, title: entry.title, messages: entry.messages, text: entry.text, big: true });
+    return chat.openThread({ useInstructions: !!fp && currentDocResource()?.fingerprint === fp, id: entry.id, title: entry.title, messages: entry.messages, text: entry.text, big: true });
   },
 });
 updateNotice({ status, bridge: globalThis.notecompleteUpdates || (globalThis.notecompleteApp?.platform === "android" ? androidUpdates({ app: globalThis.notecompleteApp }) : undefined) });

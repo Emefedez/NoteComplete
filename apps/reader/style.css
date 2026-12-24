@@ -1819,6 +1819,19 @@ dialog button { overflow-wrap: normal; }
 .bar-ai svg { width: 15px; height: 15px; }
 body.bar-compact .bar-ai { min-height: 22px; padding: 0 8px; }
 .chat-panel { position: absolute; top: 10px; right: 22px; bottom: 12px; z-index: 26; width: min(400px, calc(100% - 24px)); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--menu); box-shadow: var(--shadow-pop); overflow: hidden; }
+#instructionsDialog[open] { display: grid; gap: 8px; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; height: min(415px, calc(100dvh - 24px)); }
+#instructionsDialog header, #instructionsDialog section > div { display: flex; align-items: center; gap: 8px; }
+#instructionsTitle { flex: none; margin: 0; }
+#instructionsDocument { margin-left: auto; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#instructionsDialog [role=tablist] { display: flex; gap: 4px; background: var(--fill); padding: 3px; border-radius: var(--radius); }
+#instructionsDialog [role=tab] { flex: 1; background: transparent; padding: 0 4px; }
+#instructionsDialog [role=tab][aria-selected=true] { background: var(--surface); color: var(--accent); }
+#instructionsDialog section { display: flex; flex-direction: column; min-height: 0; gap: 8px; overflow: auto; font-size: 13px; }
+#instructionsDialog :is(input, select, textarea) { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--line); background: var(--surface); color: inherit; border-radius: var(--radius); font: inherit; padding: 4px 8px; min-height: var(--control); }
+#instructionsDialog button { min-height: var(--control); font-size: 13px; white-space: nowrap; }
+#instructionsDialog textarea { flex: 1; min-height: 64px; resize: none; line-height: 1.45; }
+#instructionsDialog small { font-size: 12px; }
+#instructionsStatus { min-height: 1.3em; }
 .chat-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .chat-head strong { margin-right: auto; font-size: 13px; }
 .chat-head select { min-height: 26px; padding: 2px 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 12px; }

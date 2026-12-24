@@ -195,6 +195,7 @@
       <details class="menu bar-menu" id="studyMenu">
         <summary role="menuitem">Study</summary>
         <div class="menu-content" role="menu">
+          <button id="studyInstructions" data-icon="settings" disabled>Ask AI instructions…</button>
           <button id="chatOpen" data-icon="spark" disabled>Ask AI about this note…<kbd>Ctrl J</kbd></button>
           <button id="studyExpandAi" data-icon="batchNotes" disabled data-palette="Study: Expand note or exam with AI…" title="Add handwritten pages or exam problems to this note, written from it or from other notes, folders or files">Expand with AI…</button>
           <button id="studyCards" data-icon="cards" disabled>Generate flashcards…<kbd>Shift C</kbd></button>
@@ -1329,7 +1330,7 @@
           </div>
         </aside>
         <aside id="chatPanel" class="chat-panel side-panel" aria-label="Ask AI" hidden>
-          <div class="chat-head"><strong data-icon="spark">Ask AI</strong><select id="chatProvider" data-native aria-label="AI tool"></select><select id="chatModel" data-native aria-label="Model" title="Model"></select><button id="chatClear" type="button" class="icon-button" data-icon="plus" aria-label="New conversation" title="New conversation"></button><button id="chatClose" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div><input id="chatModelOther" class="model-other" type="text" autocomplete="off" placeholder="Model name, as the tool expects it" aria-label="Other model" hidden />
+          <div class="chat-head"><strong data-icon="spark">Ask AI</strong><select id="chatProvider" data-native aria-label="AI tool"></select><select id="chatModel" data-native aria-label="Model" title="Model"></select><button id="chatInstructions" type="button" class="icon-button" data-icon="settings" aria-label="Ask AI instructions" title="Ask AI instructions and personalities"></button><button id="chatClear" type="button" class="icon-button" data-icon="plus" aria-label="New conversation" title="New conversation"></button><button id="chatClose" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div><input id="chatModelOther" class="model-other" type="text" autocomplete="off" placeholder="Model name, as the tool expects it" aria-label="Other model" hidden />
           <div class="chat-context"><span class="chat-context-label">Send</span>
             <label><input id="chatPage" type="checkbox" checked /> <span id="chatPageLabel">This page</span></label>
             <label><input id="chatSelection" type="checkbox" checked /> Selection</label>
@@ -2093,6 +2094,31 @@
   <ul id="scratchList" class="scratch-list"></ul>
   <p id="scratchEmpty" class="muted" hidden>Nothing kept yet: press Scratchpad under an AI answer.</p>
   <div class="ocr-actions"><button id="scratchFoldAll" type="button" hidden>Collapse all</button><span class="spacer"></span><button id="scratchClose" type="button">Close</button></div>
+</dialog>
+
+<dialog id="instructionsDialog" class="ocr-dialog" aria-labelledby="instructionsTitle">
+  <header><h2 id="instructionsTitle" data-icon="settings">Ask AI instructions</h2><span id="instructionsDocument" class="muted"></span></header>
+  <div role="tablist" aria-label="Ask AI preferences">
+    <button id="personaTab" role="tab" aria-controls="personaPanel" aria-selected="true">Personality</button>
+    <button id="instructionsTab" role="tab" aria-controls="instructionsPanel" aria-selected="false" tabindex="-1">Notebook</button>
+    <button id="previewTab" role="tab" aria-controls="effectivePanel" aria-selected="false" tabindex="-1">Preview</button>
+  </div>
+  <section id="personaPanel" role="tabpanel" aria-labelledby="personaTab">
+    <div><select id="personalityChoice" data-native aria-label="Saved personality"></select><button id="personalityRemove" disabled>Remove</button></div>
+    <textarea id="personalityText" maxlength="1600" aria-label="Personality instructions" placeholder="Give me one hint at a time. Ask me to explain the next step before showing it."></textarea>
+    <div><input id="personalityName" type="text" maxlength="48" aria-label="New personality name" placeholder="New personality name" /><button id="personalitySave">Save for reuse</button></div>
+  </section>
+  <section id="instructionsPanel" role="tabpanel" aria-labelledby="instructionsTab" hidden>
+    <label for="notebookInstructions">Extra instructions for this document override the personality.</label>
+    <textarea id="notebookInstructions" maxlength="2400" placeholder="Use the notation from class and cite page numbers when available."></textarea>
+  </section>
+  <section id="effectivePanel" role="tabpanel" aria-labelledby="previewTab" hidden>
+    <label for="instructionsPreview">Added once to each Ask AI request for this document.</label>
+    <textarea id="instructionsPreview" readonly></textarea>
+  </section>
+  <small class="muted">Saved locally. Apply sends these preferences with future questions to your chosen AI tool.</small>
+  <small id="instructionsStatus" role="status"></small>
+  <div class="ocr-actions"><button id="instructionsReset">Reset</button><span class="spacer"></span><button id="instructionsCancel">Cancel</button><button id="instructionsApply" class="primary">Apply</button></div>
 </dialog>
 
 <dialog id="allQuizzesDialog" class="ocr-dialog saved-dialog all-study float-dialog floating" data-window aria-labelledby="allQuizzesTitle">
