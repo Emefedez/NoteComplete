@@ -600,6 +600,72 @@ pub fn notecomplete_is_canvas(data: &[u8]) -> bool {
     false
 }
 
+/// Replace only the Markdown member of an already validated notebook. Leave all
+/// other TAR members (including opaque extensions and recognition data) verbatim.
+pub fn replace_archive_markdown(data: &[u8], markdown: &str) -> Result<Vec<u8>> {
+    if markdown.len() > MARKDOWN_LIMIT {
+        return Err(Error::new(0, "Notes too large"));
+    }
+    let invalid = |e: std::io::Error| Error::new(0, e.to_string());
+    let mut archive = tar::Archive::new(data);
+    let mut manifest = None;
+    let mut notes = None;
+    let mut end = 0;
+    for entry in archive.entries().map_err(invalid)? {
+        let entry = entry.map_err(invalid)?;
+        let start = entry.raw_header_position() as usize;
+        let offset = entry.raw_file_position() as usize;
+        let size =
+            usize::try_from(entry.size()).map_err(|_| Error::new(start, "Member too large"))?;
+        if size > data.len().saturating_sub(offset) {
+            return Err(Error::new(start, "Truncated archive member"));
+        }
+        end = offset + size.next_multiple_of(512);
+        if end > data.len() {
+            return Err(Error::new(start, "Truncated archive padding"));
+        }
+        let name = entry.path().map_err(invalid)?;
+        let slot = if name == std::path::Path::new(MANIFEST) {
+            &mut manifest
+        } else if name == std::path::Path::new(NOTES) {
+            &mut notes
+        } else {
+            continue;
+        };
+        if slot.is_some()
+            || !entry.header().entry_type().is_file()
+            || offset != start + 512
+            || entry.header().size().map_err(invalid)? != entry.size()
+        {
+            return Err(Error::new(
+                start,
+                "Duplicate or unsupported Markdown or manifest entry",
+            ));
+        }
+        *slot = Some((start, end, &data[offset..offset + size]));
+    }
+    let metadata = manifest.ok_or_else(|| Error::new(0, "Missing manifest"))?;
+    let mut m: serde_json::Value =
+        serde_json::from_slice(metadata.2).map_err(|e| Error::new(0, e.to_string()))?;
+    let mut builder = tar::Builder::new(Vec::new());
+    let (start, stop) = match m["format"].as_str() {
+        Some("notecomplete") => {
+            add(&mut builder, NOTES, markdown.as_bytes())?;
+            notes.map(|(a, b, _)| (a, b)).unwrap_or((end, end))
+        }
+        Some(crate::project_archive::FORMAT) => {
+            m["markdown"] = markdown.into();
+            add(&mut builder, MANIFEST, m.to_string().as_bytes())?;
+            (metadata.0, metadata.1)
+        }
+        _ => return Err(Error::new(0, "Unknown notebook format")),
+    };
+    let mut out = data[..start].to_vec();
+    out.extend_from_slice(builder.get_ref()); // use the original end-of-archive blocks
+    out.extend_from_slice(&data[stop..]);
+    Ok(out)
+}
+
 pub fn unpack_notecomplete(data: &[u8]) -> Result<(Vec<u8>, String)> {
     let invalid = |e: std::io::Error| Error::new(0, format!("Not a NoteComplete file: {e}"));
     let mut archive = tar::Archive::new(data);
@@ -818,6 +884,31 @@ mod tests {
         let html = markdown_html("`{你|nǐ}`\n\n```\n{好|hǎo}\n```\n\n$\\{x|y\\}$");
         assert!(!html.contains("<ruby>"), "{html}");
         assert!(html.contains("<code>{你|nǐ}</code>"), "{html}");
+    }
+    #[test]
+    fn updating_markdown_preserves_manifest_and_unknown_assets() {
+        let mut archive = tar::Builder::new(Vec::new());
+        let meta=br#"{"format":"notecomplete","title":"Custom","canvas":true,"ink_text":"ink.json","ocr_text":"ocr.json","chinese":{"name":"x"},"unknown":42}"#;
+        add(&mut archive, MANIFEST, meta).unwrap();
+        add(&mut archive, NOTE, b"NOTE").unwrap();
+        add(&mut archive, NOTES, b"original").unwrap();
+        for name in ["ink.json", "ocr.json", "audio/1.webm", "opaque.bin"] {
+            add(&mut archive, name, b"opaque data").unwrap();
+        }
+        let before = archive.into_inner().unwrap();
+        let text = "Résumé".repeat(500);
+        let after = replace_archive_markdown(&before, &text).unwrap();
+        assert_eq!(unpack_notecomplete(&after).unwrap().1, text);
+        assert!(notecomplete_is_canvas(&after));
+        assert_eq!(
+            replace_archive_markdown(&after, "original").unwrap(),
+            before
+        );
+        let mut duplicate = tar::Builder::new(Vec::new());
+        add(&mut duplicate, MANIFEST, meta).unwrap();
+        add(&mut duplicate, NOTES, b"a").unwrap();
+        add(&mut duplicate, NOTES, b"b").unwrap();
+        assert!(replace_archive_markdown(&duplicate.into_inner().unwrap(), "text").is_err());
     }
     #[test]
     fn archives_round_trip_and_reject_other_files() {

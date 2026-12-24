@@ -57,6 +57,36 @@ The CLI inventories installed manifests. Modules with `output` set to `items` ar
 | `add_prefab` | Inserts a NoteComplete prefab (charts, timelines, process states, UML, math, truth tables, algorithms, hanzi, sticky notes, …) into a notebook page (`.noteful`/`.notecomp`/`.nfedit`), a notebook's Markdown notes (`target: "notes"`), a Markdown file (`.md`/`.markdown`/`.txt`), an HTML page (`.html`/`.htm`), or a Euro-Office document (`.docx`, `.pptx`, `.odt`, `.odp`). Supports `position`, `after_heading`, and `replace_placeholder`. |
 | `write_anki_deck` | Saves flashcards as an Anki text file with `#separator`, `#deck` and `#tags` headers (Anki → File → Import). It does not overwrite a file unless asked to. |
 
+## Reviewing and moving edits
+
+`create_markdown` and `write_notes` write immediately by default. To stage a proposal, include a `session` and a unique `operation_id`. Use 1–64 ASCII letters, digits, underscores or hyphens for identifiers and the optional `actor` label. Keep one document per session. In `create_markdown`, set `out` explicitly and use `overwrite: true` to propose replacing existing Markdown. In `write_notes`, use the existing `path`, `mode` and `page` options.
+
+```json
+{"session":"timers","operation_id":"a1","actor":"Codex","path":"Lab.notecomp","page":2,"text":"Verify the prescaler."}
+```
+
+Retry the identical request with the same operation ID after a disconnect. Subsequent notebook appends use the staged Markdown. Each Markdown replacement supplies the entire proposed text. Staging leaves the document intact.
+
+Use `edit_session` for the following operations. Review the change before applying it. A later proposal can change the revision, so pass the exact revision returned by preview.
+
+| Arguments | Result |
+|---|---|
+| `{"action":"list"}` | Local sessions with targets, operation IDs and states |
+| `{"action":"status","session":"timers"}` | Check for conflicts and reconcile interrupted writes against file checksums |
+| `{"action":"preview","session":"timers"}` | First 2,048 characters of each side of the changed range. Set `offset` in characters to read more |
+| `{"action":"reject","session":"timers","revision":"<reviewed revision>"}` | Close the staged proposal without changing the target |
+| `{"action":"apply","session":"timers","revision":"<reviewed revision>"}` | Publish the reviewed session as one change |
+| `{"action":"undo","session":"timers","revision":"<reviewed revision>"}` | Restore the original bytes. Undo of a newly created file removes it from its destination |
+| `{"action":"redo","session":"timers","revision":"<reviewed revision>"}` | Restore the exact applied checkpoint |
+| `{"action":"export","session":"timers","bundle":"lab.ncsession"}` | Write a new portable JSON change bundle, preserving any existing destination |
+| `{"action":"import","session":"review2","bundle":"lab.ncsession","path":"MyLab.notecomp"}` | Validate the bundle, bind it to a matching local original and stage for review under an unused session ID |
+
+**Moving a session.** Transfer the `.ncsession` file and supply the byte-identical original on the other device. A creation proposal needs an absent destination. The importer takes the destination from the caller and never applies changes automatically. The checksum detects corruption, without proving who made the bundle. You can upload the exported file separately with `drive_upload` when you intend to share it.
+
+**Privacy.** The portable file contains the Markdown replacement range, a format version and revision checksums. That range can include unchanged text between edits, embedded images or sensitive document content. Inspect it before sharing. The exporter omits local target paths, agent labels, notebook binaries and chat history. Local journals and original/applied checkpoints persist in `mcp-sessions` under the same configuration directory as staged images, including after rejection. Use a private configuration folder.
+
+**Recovery and limits.** Sessions cover standalone Markdown and Markdown inside `.notecomp`, `.notepart` or `.nfedit` notebooks. They support up to 64 operations, 8 MiB of Markdown, 16 MiB per portable bundle and 128 MiB per local document. Paths must avoid symlinks and parent traversal. New destinations require hard-link support. Existing permission bits are copied on replacement. Session writes preserve an existing sibling `.bak`. On conflict, preview or export the proposal and restore it against a separate copy of the original. The server serializes session operations and checks the target immediately before committing. Avoid simultaneous saves from external applications because those writers do not share the session lock.
+
 ## Reusing images in portable Markdown
 
 Give a document a stable `scope` such as `timers-lecture-04`. Use 1–64 ASCII letters, digits, underscores or hyphens for scopes and placeholder keys. A scope groups staged files across MCP restarts. Anyone with local access to that store can use the same scope.

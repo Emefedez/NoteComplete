@@ -35,8 +35,8 @@ mod md5_tests {
 }
 pub use markdown::{
     is_notecomplete, markdown_export, markdown_html, markdown_pages, notecomplete_audio,
-    pack_notecomplete, pack_notecomplete_with, page_marker, unpack_notecomplete, AddedAudio,
-    AddedAudioEntry,
+    pack_notecomplete, pack_notecomplete_with, page_marker, replace_archive_markdown,
+    unpack_notecomplete, AddedAudio, AddedAudioEntry,
 };
 mod imports;
 pub use imports::{Image, Span, TextBox};

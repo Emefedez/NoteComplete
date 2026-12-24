@@ -96,3 +96,5 @@
 - [!] 2.2.0 — MCP can stage PNG and JPEG files, resume chunked uploads, list image IDs and reuse a single embedded copy across Markdown sections. 25 MCP tests and a Chromium round trip passed after removing the staging store. PDF checks reached print HTML.
 
 - [!] 2.2.0 — Choose Study → Ask AI instructions to reuse a personality, add notebook preferences or preview what accompanies your question. Browser checks used stub providers and verified notebook switching, late replies and phone layout.
+
+- [!] 2.2.0 — MCP edit sessions let you preview, reject, apply, undo, redo and transfer proposed Markdown edits for one document at a time. 29 MCP tests, nine core tests and cross-process transfer checks passed. Concurrent external writes remain possible.

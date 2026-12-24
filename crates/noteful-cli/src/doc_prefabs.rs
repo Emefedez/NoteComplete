@@ -1122,6 +1122,13 @@ pub(super) fn create_markdown(args: &Value) -> Res<Value> {
         md.push('\n');
     }
 
+    if args.get("session").is_some() {
+        let path = args["out"]
+            .as_str()
+            .ok_or("Staged Markdown requires an explicit out path")?;
+        let report = sessions::stage(args, Path::new(path), Some(md))?;
+        return Ok(json!([{"type":"text","text":report.to_string()}]));
+    }
     let overwrite = args["overwrite"].as_bool() == Some(true);
     let out = if let Some(p) = args["out"]
         .as_str()

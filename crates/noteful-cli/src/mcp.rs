@@ -6,14 +6,19 @@ mod design_tools;
 mod doc_prefabs;
 #[path = "drive_tools.rs"]
 mod drive_tools;
+#[path = "edit_sessions.rs"]
+mod sessions;
+#[path = "mcp_storage.rs"]
+mod storage;
 pub(crate) use drive_tools::sign_in as drive_sign_in;
 #[path = "ink_tools.rs"]
 mod ink_tools;
 use base64::{engine::general_purpose::STANDARD, Engine};
 pub(crate) use ink_tools::convert;
+#[cfg(test)]
+use noteful_core::pack_notecomplete_with;
 use noteful_core::{
-    is_notecomplete, markdown_pages, notecomplete_audio, pack_notecomplete_with,
-    unpack_notecomplete, AddedAudio, Editor,
+    is_notecomplete, markdown_pages, notecomplete_audio, unpack_notecomplete, AddedAudio, Editor,
 };
 use serde_json::{json, Value};
 use std::{
@@ -174,6 +179,19 @@ fn tools(detail: Option<&str>) -> Vec<Value> {
         tool("create_markdown", "Create a new Markdown (.md) document in the NoteComplete folder (or `out`), optionally embedding editable NoteComplete prefabs. Pass a `prefabs` map of `{ \"key\": <spec> }` and reference them in `markdown` with `<!-- PREFAB:key -->` or `{{prefab:key}}` (unreferenced prefabs are appended at the end). Embedded prefabs stay double-click editable in NoteComplete.", json!({"title":{"type":"string","description":"Document title (used for the default filename)"},"markdown":{"type":"string","description":"Markdown content (may contain <!-- PREFAB:key --> or {{prefab:key}} placeholders)"},"assets":{"type":"object","description":"Bundle {{asset:key}} images from import_assets once per ID","properties":{"scope":{"type":"string"},"refs":{"type":"object","description":"key to asset ID","additionalProperties":{"type":"string"}}},"required":["scope","refs"]},"prefabs":{"type":"object","description":"Optional map of placeholder key -> NoteComplete prefab spec object (same spec shapes as add_prefab)"},"out":{"type":"string","description":"Optional output .md or .markdown path (default: a new file in the NoteComplete folder)"},"overwrite":{"type":"boolean","description":"Replace an existing out file"}}), &["title","markdown"]),
         tool("write_anki_deck", "Write flashcards as an Anki-importable text file (File → Import in Anki). Refuses to overwrite unless overwrite is true.", json!({"path":{"type":"string","description":"Output .txt or .tsv path"},"deck":{"type":"string"},"cards":{"type":"array","items":{"type":"object","properties":{"front":{"type":"string"},"back":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}},"required":["front","back"]}},"overwrite":{"type":"boolean"}}), &["path","deck","cards"]),
     ];
+    for entry in &mut list {
+        if matches!(
+            entry["name"].as_str(),
+            Some("create_markdown" | "write_notes")
+        ) {
+            let props = &mut entry["inputSchema"]["properties"];
+            props["session"] = json!({"type":"string","description":"Optional session ID to stage only. Supply operation_id and an explicit path or out. Review via edit_session."});
+            props["operation_id"] =
+                json!({"type":"string","description":"Stable ID for retrying this staged change"});
+            props["actor"] = json!({"type":"string","description":"Optional agent label"});
+        }
+    }
+    list.push(sessions::tool_spec());
     list.extend(assets::tools());
     list.extend(ink_tools::tools(detail == Some("add_prefab")));
     list.extend(design_tools::tools());
@@ -321,10 +339,12 @@ impl Server {
                         .map(|mut t| t["name"].take())
                         .collect(),
                 ),
-                "formats" => json!({"imageAssets":["png","jpeg"],"notebooks":["noteful","notecomp","nfedit"],
+                "formats" => {
+                    json!({"imageAssets":["png","jpeg"],"notebooks":["noteful","notecomp","nfedit"],
                     "import":["goodnotes","ntb","rnote","sdocx"],"notes":["notecomp","notepart","nfedit"],
                     "prefabDocuments":["md","markdown","txt","html","htm","docx","pptx","odt","odp"],
-                    "anki":["txt","tsv"],"nfedit":{"version":13}}),
+                    "anki":["txt","tsv"],"nfedit":{"version":13}})
+                }
                 "packs" => prefab_catalog(None)?,
                 "styles" => {
                     json!({"inkLook":["study","classic"],"readerOnly":["default","cheatsheet"]})
@@ -333,8 +353,10 @@ impl Server {
                     json!({"node":on_path("node"),"prefabsJs":ink_tools::find_prefabs_js().is_some(),
                     "rsvg-convert":on_path("rsvg-convert"),"pdftoppm":on_path("pdftoppm"),"pdftotext":on_path("pdftotext")})
                 }
-                "limits" => json!({"assets":assets::limits(),"inkMarkdownBytes":noteful_core::ink::MAX_MARKDOWN,
-                    "pageImageWidthPx":[200,2400],"audioGapSeconds":[0,300]}),
+                "limits" => {
+                    json!({"assets":assets::limits(),"inkMarkdownBytes":noteful_core::ink::MAX_MARKDOWN,
+                    "pageImageWidthPx":[200,2400],"audioGapSeconds":[0,300]})
+                }
                 _ => unreachable!(),
             };
         }
@@ -417,6 +439,7 @@ impl Server {
             "get_capabilities" => {
                 Ok(json!([{"type":"text","text":self.capabilities(args)?.to_string()}]))
             }
+            "edit_session" => text(sessions::manage(args)?),
             "import_assets" | "list_assets" => assets::call(name, args),
             "list_notes" => text(list_notes(
                 args["folder"]
@@ -1228,38 +1251,43 @@ fn merged_notes(old: &str, text: &str, mode: &str, page: Option<usize>) -> Res<S
     }
     Ok(merged)
 }
-fn write_notes(args: &Value) -> Res<Value> {
-    let path = note_path(args)?;
-    let data = std::fs::read(&path)?;
+fn merge_request(original: &str, args: &Value) -> Res<String> {
     let mode = args["mode"].as_str().unwrap_or("append");
     let page = match args["page"].as_u64() {
         Some(p) if p > 0 => Some(p as usize),
         Some(_) => return Err("page starts at 1".into()),
         None => None,
     };
-    let merged = merged_notes(
-        &notes_of(&path, &data)?,
+    merged_notes(
+        original,
         args["text"].as_str().ok_or("text is required")?,
         mode,
         page,
-    )?;
-    let out = if is_nfedit(&path) {
-        let mut editor = Editor::open_project_bytes(&data)?;
-        editor.set_markdown(&merged)?;
-        editor.save_project_archive()?
-    } else {
-        let (note, _) = unpack_notecomplete(&data)?;
-        let title = Editor::open(&note)?.view(0)?["title"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        let entries = notecomplete_audio(&data)?;
-        let audio: Vec<(AddedAudio, &[u8])> = entries
-            .iter()
-            .map(|e| (e.audio.clone(), &data[e.offset..e.offset + e.length]))
-            .collect();
-        pack_notecomplete_with(&note, &merged, &title, &audio)?
-    };
+    )
+}
+
+fn updated_notebook(path: &Path, data: &[u8], merged: &str) -> Res<Vec<u8>> {
+    if is_nfedit(path) && !noteful_core::is_project_archive(data) {
+        let mut editor = Editor::open_project_bytes(data)?;
+        editor.set_markdown(merged)?;
+        return Ok(editor.save_project_archive()?);
+    }
+    let out = noteful_core::replace_archive_markdown(data, merged)?;
+    if notes_of(path, &out)? != merged {
+        return Err("Updated archive verification failed".into());
+    }
+    Ok(out)
+}
+
+fn write_notes(args: &Value) -> Res<Value> {
+    let path = note_path(args)?;
+    if args.get("session").is_some() {
+        return sessions::stage(args, &path, None);
+    }
+    let data = std::fs::read(&path)?;
+    let mode = args["mode"].as_str().unwrap_or("append");
+    let merged = merge_request(&notes_of(&path, &data)?, args)?;
+    let out = updated_notebook(&path, &data, &merged)?;
     let backup = PathBuf::from(format!("{}.bak", path.display()));
     std::fs::copy(&path, &backup)?;
     let temp = PathBuf::from(format!("{}.tmp", path.display()));
@@ -1456,7 +1484,7 @@ mod tests {
         let tools = server
             .handle(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 37);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 38);
         let bad = server.handle(&json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"page_text","arguments":{"path":EXAM,"page":9}}})).unwrap();
         assert_eq!(bad["result"]["isError"], true);
         let outline = server.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"note_outline","arguments":{"path":EXAM}}})).unwrap();

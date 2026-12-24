@@ -1,5 +1,6 @@
 ## What's new in 2.2.0
 
+- MCP edit sessions let you preview, reject, apply, undo, redo and transfer proposed Markdown edits for one document at a time.
 - Choose Study → Ask AI instructions to reuse a personality, add notebook preferences or preview what accompanies your question.
 - MCP can stage PNG and JPEG files, resume chunked uploads, list image IDs and reuse a single embedded copy across Markdown sections.
 - Combine Default and Cheat Sheet typography, spacing, headings and columns in Print preview → Styles. Save named combinations on this device for Markdown PDF export.
