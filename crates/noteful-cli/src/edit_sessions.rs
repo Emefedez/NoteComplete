@@ -218,7 +218,11 @@ fn dispatch(root: &Path, args: &Value, staging: Option<(&Path, Option<String>)>)
     // Serialize sessions that might target the same document, even across MCP clients.
     let lock = root.join("journal.lock");
     reject_link(&lock)?;
-    let guard = File::options().create(true).append(true).open(lock)?;
+    let guard = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .open(lock)?;
     guard.lock()?;
     let action = if staging.is_some() {
         "stage"

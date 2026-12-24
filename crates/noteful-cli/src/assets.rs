@@ -243,7 +243,11 @@ fn upload(dir: &Path, index: Catalog, item: &Value) -> Res<Value> {
 fn import(dir: &Path, args: &Value) -> Res<Value> {
     let lock = dir.join("store.lock");
     reject_link(&lock)?;
-    let guard = File::options().create(true).append(true).open(lock)?;
+    let guard = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .open(lock)?;
     guard.lock()?;
     let index = catalog(dir)?;
     if let Some(item) = args.get("upload") {
