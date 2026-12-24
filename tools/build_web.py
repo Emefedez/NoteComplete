@@ -361,7 +361,7 @@ def check_webllm():
         raise SystemExit(f'WebLLM {version} lib/index.js has SHA-256 {actual}; set WEBLLM_SHA256 in apps/reader/local-ai.js to it.')
 
 
-LAZY = ('vendor/pdfjs/legacy/', 'vendor/libheif/', 'vendor/transformers/', 'vendor/tesseract/', 'vendor/mammoth/', 'vendor/sheetjs/', 'vendor/katex/', 'vendor/mathlive/', 'vendor/darkreader/', 'vendor/tailwind/', 'vendor/pdfjs/cmaps/', 'vendor/pdfjs/standard_fonts/', 'vendor/pdfjs/wasm/', 'vendor/chinese/', 'vendor/fonts/noto-sans-sc')
+LAZY = ('vendor/pdfjs/legacy/', 'pdf-compat-polyfills.js', 'pdf-compat-worker.js', 'vendor/libheif/', 'vendor/transformers/', 'vendor/tesseract/', 'vendor/mammoth/', 'vendor/sheetjs/', 'vendor/katex/', 'vendor/mathlive/', 'vendor/darkreader/', 'vendor/tailwind/', 'vendor/pdfjs/cmaps/', 'vendor/pdfjs/standard_fonts/', 'vendor/pdfjs/wasm/', 'vendor/chinese/', 'vendor/fonts/noto-sans-sc')
 
 
 SKIP_READER_DIRS = {'node_modules', 'pkg', 'vendor', 'prefabs', 'test', 'tests'}

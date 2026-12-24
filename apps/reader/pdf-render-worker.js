@@ -1,13 +1,16 @@
 import { normalizeQuality, rasterKind } from "./quality.js";
 
 // Run PDF.js directly inside this dedicated OS worker thread via LoopbackPort (no nested workers).
-const build = new URL(self.location.search === "?compat" ? "./vendor/pdfjs/legacy/build/" : "./vendor/pdfjs/build/", import.meta.url);
+const compat = self.location.search === "?compat";
+const build = new URL(compat ? "./vendor/pdfjs/legacy/build/" : "./vendor/pdfjs/build/", import.meta.url);
 const workerSrc = new URL("pdf.worker.mjs", build).href;
-const ready = Promise.all([import(workerSrc), import(new URL("pdf.mjs", build).href)]).then(([worker, pdfjs]) => {
-  globalThis.pdfjsWorker = worker;
-  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
-  return pdfjs;
-});
+const ready = (compat ? import("./pdf-compat-polyfills.js") : Promise.resolve())
+  .then(() => Promise.all([import(workerSrc), import(new URL("pdf.mjs", build).href)]))
+  .then(([worker, pdfjs]) => {
+    globalThis.pdfjsWorker = worker;
+    pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+    return pdfjs;
+  });
 
 const PDFJS_BASE = new URL("./vendor/pdfjs/", import.meta.url).href;
 const DETAIL_MAX_SIDE = 4096;

@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict';
 import { chromium, startReader, openReader, samplePath } from './e2e_common.mjs';
 
+const stripLegacyApis = `
+  delete globalThis.Iterator;
+  delete Promise.withResolvers;
+  delete AbortSignal.any;
+  delete ArrayBuffer.prototype.transferToFixedLength;
+  delete Array.prototype.findLast;
+  delete Object.hasOwn;
+`;
+
 const server = await startReader({ port: 0 });
 const browser = await chromium.launch();
 try {
   for (const mode of ['modern', 'missing', 'forced']) {
     const page = await browser.newPage();
     const urls = [];
+    const compatUrls = [];
     page.on('request', req => {
       if (/vendor\/pdfjs\/.*pdf(\.worker)?\.mjs/.test(req.url())) urls.push(req.url());
+      if (/pdf-compat-(polyfills|worker)\.js/.test(req.url())) compatUrls.push(req.url());
     });
     if (mode === 'missing') {
-      await page.addInitScript(() => { delete globalThis.Iterator; });
-      await page.route('**/pdf.worker.mjs', async route => {
+      await page.addInitScript(stripLegacyApis);
+      await page.route('**/pdf-compat-polyfills.js', async route => {
         const response = await route.fetch();
-        await route.fulfill({ response, body: 'delete globalThis.Iterator;\n' + await response.text() });
+        await route.fulfill({ response, body: stripLegacyApis + '\n' + await response.text() });
       });
     }
     await openReader(page, server.origin);
@@ -42,6 +53,12 @@ try {
     assert.ok(urls.some(url => url.endsWith('/pdf.mjs')), mode);
     assert.ok(urls.some(url => url.endsWith('/pdf.worker.mjs')), mode);
     assert.ok(urls.every(url => url.includes('/legacy/') === (mode !== 'modern')), urls.join(', '));
+    if (mode === 'modern') {
+      assert.deepEqual(compatUrls, [], 'modern devices must not load compatibility scripts');
+    } else {
+      assert.ok(compatUrls.some(url => url.endsWith('/pdf-compat-polyfills.js')), mode);
+      assert.ok(compatUrls.some(url => url.endsWith('/pdf-compat-worker.js')), mode);
+    }
     await page.close();
     console.log(mode, 'passed');
   }

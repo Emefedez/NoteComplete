@@ -3,9 +3,13 @@ import { lagLog } from "./lag-log.js";
 import { createBitmapBudget } from "./bitmap-budget.js";
 let pdfjs;
 export async function openPdf(data) {
-  const build = new URL(usePdfCompatibility() ? "./vendor/pdfjs/legacy/build/" : "./vendor/pdfjs/build/", import.meta.url);
+  const compat = usePdfCompatibility();
+  const build = new URL(compat ? "./vendor/pdfjs/legacy/build/" : "./vendor/pdfjs/build/", import.meta.url);
+  if (compat) await import("./pdf-compat-polyfills.js");
   pdfjs = await import(new URL("pdf.mjs", build).href);
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", build).href;
+  pdfjs.GlobalWorkerOptions.workerSrc = compat
+    ? new URL("./pdf-compat-worker.js", import.meta.url).href
+    : new URL("pdf.worker.mjs", build).href;
   const base = new URL("./vendor/pdfjs/", import.meta.url).href;
   const task = pdfjs.getDocument({
     data,

@@ -1,5 +1,6 @@
 ## What's new in 2.2.0
 
+- PDF compatibility mode now polyfills `Promise.withResolvers` and other older-WebView APIs in both the main thread and PDF workers (loaded only on affected devices, with zero overhead on modern browsers).
 - Ask for a quiz to get an interactive .ncstudy file with feedback and saved progress. The original notebook stays unchanged.
 - MCP edit sessions let you preview, reject, apply, undo, redo and transfer proposed Markdown edits for one document at a time.
 - Choose Study → Ask AI instructions to reuse a personality, add notebook preferences or preview what accompanies your question.

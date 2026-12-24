@@ -60,7 +60,13 @@ const detailKey = "notecomplete-zoom-detail-v1";
 const rasterKey = "notecomplete-pdf-raster-zoom-v1";
 const fastInkKey = "notecomplete-fast-live-ink-v1";
 // Capture support before the compatibility build installs its own polyfills.
-export const requiresPdfCompatibility = typeof globalThis.Iterator !== "function";
+export const requiresPdfCompatibility =
+  typeof globalThis.Iterator !== "function" ||
+  typeof Promise.withResolvers !== "function" ||
+  typeof Promise.try !== "function" ||
+  typeof URL.parse !== "function" ||
+  typeof AbortSignal?.any !== "function" ||
+  typeof ArrayBuffer.prototype.transferToFixedLength !== "function";
 const compatibilityKey = "notecomplete-pdf-compatibility-v1";
 let forceCompatibility = false;
 try { forceCompatibility = localStorage.getItem(compatibilityKey) === "1"; } catch {}
