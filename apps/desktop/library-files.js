@@ -2,7 +2,7 @@ import { chmod, mkdir, open as openFile, readdir, readFile, realpath, rename, rm
 import path from 'node:path';
 import { crc32 } from 'node:zlib';
 
-const TEXT = 'txt|md|markdown|rst|adoc|asciidoc|org|rmd|qmd|csv|tsv|log|json|ya?ml|toml|xml|ini|conf|cfg|env|properties|sh|bash|zsh|fish|ps1|bat|py|c|h|cc|cpp|hpp|cs|java|kt|swift|dart|m?js|cjs|jsx|ts|tsx|css|scss|rs|go|rb|php|sql|tex|bib|r|m|jl|hs|asm|s|lua|vhdl?|v|sv|mk|cmake|nix|proto|awk|sed|diff|patch|puml|plantuml|pu|iuml|wsd';
+const TEXT = 'txt|md|markdown|rst|adoc|asciidoc|org|rmd|qmd|csv|tsv|log|json|ya?ml|toml|xml|ini|conf|cfg|env|properties|sh|bash|zsh|fish|ps1|bat|py|c|h|cc|cpp|hpp|cs|java|kt|swift|dart|m?js|cjs|jsx|ts|tsx|css|scss|rs|go|rb|php|sql|tex|bib|typ|r|m|jl|hs|asm|s|lua|vhdl?|v|sv|mk|cmake|nix|proto|awk|sed|diff|patch|puml|plantuml|pu|iuml|wsd';
 const NOTE = new RegExp(`(\\.(noteful|nfedit|notepart|notecomp|notecomplete|goodnotes|ntb|rnote|sdocx|vpp|html?|pdf|png|jpe?g|webp|gif|bmp|avif|heic|heif|jfif|apng|ico|svg|mp3|m4a|wav|ogg|oga|opus|flac|aac|weba|mp4|m4v|webm|mkv|mov|avi|ogv|docx|docm|dotx|doc|rtf|odt|fodt|xlsx|xlsm|xlsb|xls|ods|fods|pptx|pptm|ppt|odp|epub|ipynb|rdata|rda|rds|${TEXT})$)|^[^.]+$`, 'i');
 async function textStart(file) {
   const handle = await openFile(file, 'r');

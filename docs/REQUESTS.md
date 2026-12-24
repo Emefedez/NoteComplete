@@ -102,3 +102,5 @@
 - [!] 2.2.0 — Ask for a quiz to get an interactive .ncstudy file with feedback and saved progress. The original notebook stays unchanged. 100 focused Node tests, 31 MCP tests and Chromium quiz flows passed. Native OS associations require an installer check.
 
 - [!] 2.2.1 — Actionable PDF selections (4.46× Bedrock speedup), Engineering prefabs (Digital Circuit 13.35×/20.34× & Timing Diagram 5.78× Bedrock speedups), Markdown HTML `<img>`/`.svg` viewer fix, Apple iPad Sync on-demand Anisette + AltServer toggle, and README screenshot refresh. 118/118 focused Node tests passed.
+
+- [!] 2.2.2 — Typst split editor (`.typ`) with live SVG preview, sibling asset support, clickable diagnostics (including font warnings), bidirectional source ↔ preview sync, 1-click stdout PDF export, and Bedrock 2× optimization (2.38× sync pipeline, 5.91× preview match, superseded compile cancellation). 45/45 focused desktop & reader tests passed, including live compile of `/home/m1-max/Documents/CV/main.typ`.

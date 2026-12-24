@@ -245,6 +245,11 @@ contextBridge.exposeInMainWorld('notecompleteDiagrams', {
   readVpp: bytes => ipcRenderer.invoke('diagrams:vpp', bytes),
   plantuml: (text, file) => ipcRenderer.invoke('diagrams:plantuml', text, file),
 });
+contextBridge.exposeInMainWorld('notecompleteTypst', {
+  status: () => ipcRenderer.invoke('typst:status'),
+  compileSvg: request => ipcRenderer.invoke('typst:compile-svg', request || {}),
+  compilePdf: request => ipcRenderer.invoke('typst:compile-pdf', request || {}),
+});
 contextBridge.exposeInMainWorld('notecompleteClipboard', {
   writePng: (bytes, text) => ipcRenderer.invoke('clipboard:write-png', bytes, text),
 });

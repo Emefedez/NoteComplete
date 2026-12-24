@@ -1,3 +1,8 @@
+## What's new in 2.2.2
+
+- Typst split editor (`.typ`): open and edit Typst documents with live compiled SVG page preview (preserving sibling images/assets), clickable compiler error and font-warning diagnostics, bidirectional source ↔ preview jump, and 1-click PDF export.
+- Engineering prefabs now include upgraded interactive Digital Circuit and Timing Diagram editors alongside the wide Cheat Sheet dialog.
+
 ## What's new in 2.2.1
 
 - Actionable PDF & text selections: highlighting code, equations, tables, exercises, definitions, or citations shows compact contextual actions (Copy code/LaTeX/CSV, safe local math evaluation, Plot, Open as Table, Flashcard, Hint/Solve/Similar, and citation links).

@@ -9,8 +9,17 @@ import { rubyOn, setRuby, rubyElement } from './chinese/ruby.js';
 import { replaceDiagramUri, decorateTinyMdeLines, attachMarkdownPrefabContextMenu, prefabCommand, insertPrefabInto } from './markdown-prefab.js';
 import { buildSourceMap } from './md-source-map.js';
 import { resizablePanels } from './panel-resize.js';
+import {
+  isTypstName,
+  indexTypstSource,
+  findPreviewMatchForLine,
+  findSourceLineForPreviewClick,
+  formatDiagnostics,
+  scopeSvgIds,
+} from './typst-sync.js';
 
 export { isTextName, isMarkdownName, isDiagramName } from './text-types.js';
+export { isTypstName } from './typst-sync.js';
 
 export function diagramMessage(result) {
   if (result?.unavailable) return 'PlantUML diagrams are drawn by the NoteComplete desktop app, with PlantUML installed on the computer. Here you see the source.';
@@ -71,8 +80,11 @@ export function headingFor(headings, fragment) {
   return exact >= 0 ? exact : slugs.findIndex((slug) => loose(slug) === loose(wanted));
 }
 
-export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, onRendered = () => {}, openLink = () => {}, openFragment = () => false, imageUrl = null, diagram = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
+export function textViewer({ root, body, editorHost, title, format, edit, ruby = null, split = null, zoom, editorZoom = null, toHtml, loadEditor, onChange = () => {}, onRendered = () => {}, openLink = () => {}, openFragment = () => false, imageUrl = null, diagram = null, typst = null, editPrefab = null, choosePrefab = null, openInOffice = null, tablePage = null, tableNotify = () => {} }) {
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
+  let typstCompileSeq = 0, typstLastPages = [], typstRenderedPages = [], typstRenderedCards = [], typstRenderedScoped = false, typstPageTexts = [], typstIndex = null, typstIndexSource = null, typstDiagExpanded = true, typstSyncTimer = 0, typstStatusCache = null, typstBandTimer = 0, typstFlashTimer = 0;
+  const typstPdfBtn = root?.querySelector?.('#textTypstPdf') || null;
+  const isTypst = () => Boolean((typst?.is || isTypstName)(key || name));
   const turboButton = root?.querySelector?.('#textTurbo');
   const vppPanel = root?.querySelector?.('#vppExplorerPanel');
   const vppToggle = root?.querySelector?.('#textModelExplorerToggle');
@@ -114,7 +126,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   }
   function syncTurbo() {
     if (!turboButton) return;
-    turboButton.hidden = !markdown || isDiagram() || typeof Worker !== 'function';
+    turboButton.hidden = !markdown || isDiagram() || isTypst() || typeof Worker !== 'function';
     turboButton.setAttribute('aria-pressed', String(turbo));
   }
   function setTurbo(on) {
@@ -373,15 +385,18 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     splitHandle.addEventListener('dblclick', () => setSplitRatio(50, true));
   }
   const syncSplitLayout = () => {
+    const typ = isTypst();
     const canSplit = Boolean(editing && markdown && !isDiagram());
     const inSplit = Boolean(canSplit && splitPreview);
     if (splitBtn) {
       splitBtn.hidden = !canSplit;
       splitBtn.setAttribute('aria-pressed', String(inSplit));
     }
-    if (linesBtn) linesBtn.hidden = !canSplit;
+    if (linesBtn) linesBtn.hidden = !canSplit || typ;
+    if (typstPdfBtn) typstPdfBtn.hidden = !typ;
     root?.classList?.toggle('split-preview', inSplit);
-    root?.classList?.toggle('text-markdown-edit', canSplit);
+    root?.classList?.toggle('text-markdown-edit', canSplit && !typ);
+    root?.classList?.toggle('text-typst', typ);
     if (inSplit) body.hidden = false;
     else if (editing) body.hidden = true;
     if (editorZoomEl) editorZoomEl.hidden = !editing;
@@ -564,9 +579,441 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   const releaseDiagram = () => { if (diagramUrl) URL.revokeObjectURL(diagramUrl); diagramUrl = ''; lastDiagramSvg = ''; };
   function labelFormat() {
     const uml = isDiagram();
-    format.textContent = uml ? 'UML' : formatLabel.text;
-    format.title = uml ? 'UML: the diagram drawn with PlantUML. Off: the source as written' : formatLabel.title;
+    const typ = isTypst();
+    format.textContent = uml ? 'UML' : typ ? 'TYP' : formatLabel.text;
+    format.title = uml
+      ? 'UML: the diagram drawn with PlantUML. Off: the source as written'
+      : typ
+        ? 'Typst: live typeset SVG preview. Off: source only'
+        : formatLabel.title;
   }
+
+  function getTypstIndex() {
+    if (typstIndexSource !== text || !typstIndex) {
+      typstIndex = indexTypstSource(text);
+      typstIndexSource = text;
+    }
+    return typstIndex;
+  }
+
+  function lineFromOffset(str, offset) {
+    let line = 1;
+    const limit = Math.min(str.length, Math.max(0, offset));
+    for (let i = str.indexOf('\n'); i >= 0 && i < limit; i = str.indexOf('\n', i + 1)) line++;
+    return line;
+  }
+
+  async function jumpToTypstLine(lineNumber, col = 1) {
+    if (!editing) await startEditing();
+    const area = editorHost?.querySelector('textarea.doc-editor-plain');
+    if (!area) return;
+    const targetLine = Math.max(1, Number(lineNumber) || 1);
+    const val = area.value;
+    let start = 0;
+    let cur = 1;
+    while (cur < targetLine && start < val.length) {
+      const nl = val.indexOf('\n', start);
+      if (nl < 0) { start = val.length; break; }
+      start = nl + 1;
+      cur++;
+    }
+    let end = val.indexOf('\n', start);
+    if (end < 0) end = val.length;
+    const colOffset = Math.max(0, (Number(col) || 1) - 1);
+    const selStart = col > 1 ? Math.min(end, start + colOffset) : start;
+    const selEnd = col > 1 ? Math.min(end, selStart + 1) : end;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(selStart, selEnd);
+    const computed = globalThis.getComputedStyle?.(area);
+    const lh = parseFloat(computed?.lineHeight || '') || 22;
+    const targetScroll = Math.max(0, (targetLine - 1) * lh - area.clientHeight * 0.42);
+    area.scrollTo?.({ top: targetScroll, behavior: 'smooth' });
+    area.classList.remove('typst-line-flash');
+    void area.offsetWidth;
+    area.classList.add('typst-line-flash');
+    clearTimeout(typstFlashTimer);
+    typstFlashTimer = setTimeout(() => area.classList.remove('typst-line-flash'), 650);
+  }
+
+  function showTypstBand(card, ratioY, scroll = true) {
+    if (!card) return;
+    const band = card.querySelector('.typst-sync-band');
+    if (!band) return;
+    for (const other of body.querySelectorAll('.typst-sync-band.active')) other.classList.remove('active');
+    const clamped = Math.max(0.02, Math.min(0.96, Number.isFinite(ratioY) ? ratioY : 0.5));
+    band.style.top = `${(clamped * 100).toFixed(2)}%`;
+    band.hidden = false;
+    void band.offsetWidth;
+    band.classList.add('active');
+    clearTimeout(typstBandTimer);
+    typstBandTimer = setTimeout(() => { band.classList.remove('active'); band.hidden = true; }, 1400);
+    if (scroll) {
+      const bodyRect = body.getBoundingClientRect();
+      const bandRect = band.getBoundingClientRect();
+      const delta = (bandRect.top + bandRect.height / 2) - (bodyRect.top + bodyRect.height / 2);
+      if (Math.abs(delta) > bodyRect.height * 0.25) {
+        body.scrollTo?.({ top: Math.max(0, body.scrollTop + delta), behavior: 'smooth' });
+      }
+    }
+  }
+
+  function syncTypstPreviewFromEditor() {
+    if (!isTypst() || !editing || !splitPreview || !markdown) return;
+    const area = editorHost?.querySelector('textarea.doc-editor-plain');
+    if (!area) return;
+    const cards = [...body.querySelectorAll('.typst-page-card')];
+    if (!cards.length) return;
+    const lineNumber = lineFromOffset(area.value, area.selectionStart || 0);
+    const match = findPreviewMatchForLine(getTypstIndex(), lineNumber, typstPageTexts);
+    const card = cards[match.pageIndex] || cards[0];
+    if (!card) return;
+    for (const hit of body.querySelectorAll('.typst-text-hit')) hit.classList.remove('typst-text-hit');
+    if (match.snippetIndex >= 0) {
+      const texts = card.querySelectorAll('svg text');
+      const target = texts[match.snippetIndex];
+      if (target) {
+        target.classList.add('typst-text-hit');
+        target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        showTypstBand(card, match.ratioY, false);
+        return;
+      }
+    }
+    showTypstBand(card, match.ratioY, true);
+  }
+
+  function scheduleTypstEditorSync() {
+    clearTimeout(typstSyncTimer);
+    typstSyncTimer = setTimeout(syncTypstPreviewFromEditor, 60);
+  }
+
+  function buildTypstBanner(doc, kind) {
+    const banner = doc.createElement('div');
+    banner.className = 'typst-banner';
+    banner.setAttribute('role', 'status');
+    const heading = doc.createElement('strong');
+    const desc = doc.createElement('p');
+    if (kind === 'unavailable') {
+      heading.textContent = 'Typst live preview is available in NoteComplete Desktop';
+      desc.textContent = 'You can edit and save this .typ file normally here. To render live SVG previews and export PDFs, open NoteComplete Desktop with the typst CLI installed.';
+      banner.append(heading, desc);
+    } else {
+      heading.textContent = 'Typst CLI is not installed on this computer';
+      desc.textContent = 'Full .typ editing and saving still work. Install typst to enable live SVG preview and PDF export:';
+      const cmds = doc.createElement('code');
+      cmds.className = 'typst-install-cmds';
+      cmds.textContent = 'brew install typst  ·  pacman -S typst  ·  cargo install typst-cli  ·  winget install Typst.Typst';
+      const retry = doc.createElement('button');
+      retry.type = 'button';
+      retry.className = 'typst-retry-btn';
+      retry.textContent = 'Retry detection';
+      retry.onclick = () => {
+        typstStatusCache = null;
+        void renderTypst();
+      };
+      banner.append(heading, desc, cmds, retry);
+    }
+    return banner;
+  }
+
+  function buildTypstDiagBar(doc, items, { pageCount = 0, durationMs = null, stale = false } = {}) {
+    const errCount = items.filter((d) => d.severity === 'error').length;
+    const warnCount = items.filter((d) => d.severity === 'warning').length;
+    const bar = doc.createElement('div');
+    bar.className = 'typst-diag-bar';
+    if (errCount) bar.classList.add('has-errors');
+    else if (warnCount) bar.classList.add('has-warnings');
+
+    const head = doc.createElement('div');
+    head.className = 'typst-diag-head';
+
+    const badges = doc.createElement('div');
+    badges.className = 'typst-diag-badges';
+
+    if (errCount) {
+      const b = doc.createElement('span');
+      b.className = 'typst-pill typst-pill-err';
+      b.textContent = `${errCount} ${errCount === 1 ? 'error' : 'errors'}`;
+      badges.append(b);
+    }
+    if (warnCount) {
+      const b = doc.createElement('span');
+      b.className = 'typst-pill typst-pill-warn';
+      b.textContent = `${warnCount} ${warnCount === 1 ? 'warning' : 'warnings'}`;
+      badges.append(b);
+    }
+    if (!errCount && !warnCount) {
+      const b = doc.createElement('span');
+      b.className = 'typst-pill typst-pill-ok';
+      b.textContent = 'Compiled';
+      badges.append(b);
+    }
+    if (pageCount > 0) {
+      const p = doc.createElement('span');
+      p.className = 'typst-pill typst-pill-meta';
+      p.textContent = `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
+      badges.append(p);
+    }
+    if (stale) {
+      const s = doc.createElement('span');
+      s.className = 'typst-pill typst-pill-stale';
+      s.textContent = 'Showing last valid preview';
+      badges.append(s);
+    }
+    if (Number.isFinite(durationMs) && durationMs >= 0) {
+      const ms = doc.createElement('span');
+      ms.className = 'typst-diag-ms';
+      ms.textContent = `${Math.round(durationMs)} ms`;
+      badges.append(ms);
+    }
+    head.append(badges);
+
+    const list = doc.createElement('ul');
+    list.className = 'typst-diag-list';
+    if (items.length) {
+      const toggle = doc.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'typst-diag-toggle';
+      toggle.setAttribute('aria-expanded', String(typstDiagExpanded));
+      toggle.textContent = typstDiagExpanded ? 'Hide' : 'Details';
+      toggle.onclick = () => {
+        typstDiagExpanded = !typstDiagExpanded;
+        toggle.setAttribute('aria-expanded', String(typstDiagExpanded));
+        toggle.textContent = typstDiagExpanded ? 'Hide' : 'Details';
+        list.hidden = !typstDiagExpanded;
+      };
+      head.append(toggle);
+      list.hidden = !typstDiagExpanded;
+
+      for (const item of items) {
+        const li = doc.createElement('li');
+        li.className = `typst-diag-item is-${item.severity}`;
+        const sev = doc.createElement('span');
+        sev.className = 'typst-diag-sev';
+        sev.textContent = item.severity === 'error' ? 'ERR' : 'WARN';
+        li.append(sev);
+        if (item.line != null) {
+          const jump = doc.createElement('button');
+          jump.type = 'button';
+          jump.className = 'typst-diag-loc';
+          jump.textContent = item.col != null ? `L${item.line}:${item.col}` : `L${item.line}`;
+          jump.title = `Jump to line ${item.line}${item.col != null ? `, column ${item.col}` : ''}`;
+          jump.onclick = () => { void jumpToTypstLine(item.line, item.col || 1); };
+          li.append(jump);
+        }
+        const msg = doc.createElement('span');
+        msg.className = 'typst-diag-msg';
+        msg.textContent = item.label;
+        li.append(msg);
+        if (item.hint) {
+          const hint = doc.createElement('span');
+          hint.className = 'typst-diag-hint';
+          hint.textContent = `— ${item.hint}`;
+          li.append(hint);
+        }
+        list.append(li);
+      }
+      bar.append(head, list);
+    } else {
+      bar.append(head);
+    }
+    return bar;
+  }
+
+  function buildTypstPages(doc, pages) {
+    const wrap = doc.createElement('div');
+    wrap.className = 'typst-pages';
+    const nextScoped = pages.length > 1;
+    const prevPages = typstRenderedPages;
+    const prevCards = typstRenderedCards;
+    const prevTexts = typstPageTexts;
+    const canReuse = prevPages.length > 0 && typstRenderedScoped === nextScoped;
+    const nextCards = [];
+    const nextTexts = [];
+
+    for (let i = 0; i < pages.length; i++) {
+      if (canReuse && prevPages[i] === pages[i] && prevCards[i]) {
+        const card = prevCards[i];
+        card.dataset.pageIndex = String(i);
+        if (prevPages.length !== pages.length) {
+          const footer = card.querySelector('.typst-page-num');
+          if (footer) footer.textContent = `Page ${i + 1} / ${pages.length}`;
+        }
+        wrap.append(card);
+        nextCards.push(card);
+        nextTexts.push(prevTexts[i] || []);
+        continue;
+      }
+
+      const card = doc.createElement('div');
+      card.className = 'typst-page-card';
+      card.dataset.pageIndex = String(i);
+
+      const svgHost = doc.createElement('div');
+      svgHost.className = 'typst-page-svg';
+      svgHost.innerHTML = nextScoped ? scopeSvgIds(pages[i], i) : pages[i];
+
+      const band = doc.createElement('div');
+      band.className = 'typst-sync-band';
+      band.hidden = true;
+
+      const footer = doc.createElement('div');
+      footer.className = 'typst-page-num';
+      footer.textContent = `Page ${i + 1} / ${pages.length}`;
+
+      card.append(svgHost, band, footer);
+      wrap.append(card);
+      nextCards.push(card);
+
+      // Extract any <text> nodes for exact text-based sync if present
+      const textEls = [...svgHost.querySelectorAll('svg text')];
+      const svgEl = svgHost.querySelector('svg');
+      const vb = svgEl?.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+      const vbH = vb && vb.length === 4 && vb[3] > 0 ? vb[3] : 842;
+      const snippets = [];
+      for (let ti = 0; ti < textEls.length; ti++) {
+        const t = textEls[ti].textContent?.trim();
+        if (!t) continue;
+        const yAttr = parseFloat(textEls[ti].getAttribute('y') || '');
+        const ratioY = Number.isFinite(yAttr) ? Math.max(0, Math.min(1, yAttr / vbH)) : (textEls.length > 1 ? ti / (textEls.length - 1) : 0.5);
+        snippets.push({ text: t, elementIndex: ti, ratioY });
+      }
+      nextTexts.push(snippets);
+    }
+
+    typstRenderedPages = pages.slice();
+    typstRenderedCards = nextCards;
+    typstRenderedScoped = nextScoped;
+    typstPageTexts = nextTexts;
+
+    wrap.addEventListener('click', (event) => {
+      if (event.target.closest?.('button, a[href]')) return;
+      const card = event.target.closest?.('.typst-page-card');
+      if (!card) return;
+      const svgHost = card.querySelector('.typst-page-svg') || card;
+      const rect = svgHost.getBoundingClientRect();
+      if (!rect.height) return;
+      const pageIndex = Number(card.dataset.pageIndex) || 0;
+      const totalPages = Math.max(1, pages.length);
+      const ratioY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+      const clickedText = event.target.closest?.('text, tspan')?.textContent?.trim() || '';
+      const targetLine = findSourceLineForPreviewClick(getTypstIndex(), clickedText, pageIndex, totalPages, ratioY);
+      showTypstBand(card, ratioY, false);
+      void jumpToTypstLine(targetLine, 1);
+    });
+
+    return wrap;
+  }
+
+  async function renderTypst() {
+    const seq = ++typstCompileSeq;
+    const doc = body.ownerDocument;
+    body.classList.add('text-typst-preview');
+
+    if (!typst?.compileSvg) {
+      body.replaceChildren(buildTypstBanner(doc, 'unavailable'));
+      return;
+    }
+
+    if (typstStatusCache === null && typst.status) {
+      try { typstStatusCache = await typst.status(); }
+      catch { typstStatusCache = { installed: false, unavailable: true }; }
+      if (seq !== typstCompileSeq || !isTypst()) return;
+    }
+    if (typstStatusCache?.unavailable) {
+      body.replaceChildren(buildTypstBanner(doc, 'unavailable'));
+      return;
+    }
+    if (typstStatusCache && typstStatusCache.installed === false) {
+      body.replaceChildren(buildTypstBanner(doc, 'missing'));
+      return;
+    }
+
+    let res;
+    try {
+      res = await typst.compileSvg({ source: text, filePath: typst.getFilePath?.() || '' });
+    } catch (err) {
+      res = { ok: false, pages: [], warnings: [], errors: [{ severity: 'error', message: err?.message || String(err) }] };
+    }
+    if (seq !== typstCompileSeq || !isTypst()) return;
+
+    if (res?.unavailable) {
+      typstStatusCache = { installed: false, unavailable: true };
+      body.replaceChildren(buildTypstBanner(doc, 'unavailable'));
+      return;
+    }
+    if (res?.missing) {
+      typstStatusCache = { installed: false };
+      body.replaceChildren(buildTypstBanner(doc, 'missing'));
+      return;
+    }
+
+    const items = formatDiagnostics(res?.errors, res?.warnings);
+    const ok = Boolean(res?.ok && Array.isArray(res.pages) && res.pages.length > 0);
+    if (ok) {
+      typstLastPages = res.pages;
+    }
+
+    const top = body.scrollTop;
+    const left = body.scrollLeft;
+    const shell = doc.createElement('div');
+    shell.className = 'typst-preview-shell';
+    const stale = !ok && typstLastPages.length > 0;
+    shell.append(buildTypstDiagBar(doc, items, {
+      pageCount: typstLastPages.length,
+      durationMs: res?.durationMs,
+      stale,
+    }));
+
+    if (typstLastPages.length > 0) {
+      const pagesEl = buildTypstPages(doc, typstLastPages);
+      if (stale) pagesEl.classList.add('is-stale');
+      shell.append(pagesEl);
+    } else {
+      const empty = doc.createElement('div');
+      empty.className = 'typst-empty-state';
+      empty.textContent = items.length
+        ? 'Fix the error above to preview the compiled pages.'
+        : 'Empty Typst document.';
+      shell.append(empty);
+    }
+
+    body.replaceChildren(shell);
+    body.scrollTop = top;
+    body.scrollLeft = left;
+    onRendered(body);
+  }
+
+  async function exportTypstPdf() {
+    if (!isTypst()) return;
+    if (!typst?.compilePdf || !typst?.exportPdf) {
+      tableNotify('Typst PDF export requires the NoteComplete desktop app with typst installed.', true);
+      return;
+    }
+    if (typstPdfBtn) typstPdfBtn.disabled = true;
+    try {
+      const res = await typst.compilePdf({ source: text, filePath: typst.getFilePath?.() || '' });
+      if (res?.unavailable || res?.missing) {
+        tableNotify('Typst CLI is not installed on this computer.', true);
+        return;
+      }
+      if (!res?.ok || !res?.bytes) {
+        const items = formatDiagnostics(res?.errors, res?.warnings);
+        const first = items[0]?.label || res?.stderr || 'Typst PDF compilation failed.';
+        tableNotify(`PDF export failed: ${first}`, true);
+        if (!body.hidden) void renderTypst();
+        return;
+      }
+      const base = String(key || name || 'document').split(/[/\\]/).pop().replace(/\.typ$/i, '') || 'document';
+      const pdfName = `${base}.pdf`;
+      await typst.exportPdf({ bytes: res.bytes, name: pdfName });
+      tableNotify(`Exported ${pdfName}.`);
+    } catch (err) {
+      tableNotify(`PDF export failed: ${err?.message || err}`, true);
+    } finally {
+      if (typstPdfBtn) typstPdfBtn.disabled = false;
+    }
+  }
+  if (typstPdfBtn) typstPdfBtn.onclick = () => { void exportTypstPdf(); };
   async function renderDiagram(token) {
     if (diagram.mount) {
       const host = body.ownerDocument.createElement('div');
@@ -649,6 +1096,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     format.setAttribute('aria-pressed', String(markdown));
     body.classList.toggle('text-plain', !markdown);
     body.classList.toggle('text-diagram', markdown && isDiagram());
+    body.classList.toggle('text-typst-preview', markdown && isTypst());
     const lang = !markdown && text.length <= CODE_LIMIT ? codeLang() : '';
     body.classList.toggle('text-code', Boolean(lang));
     if (lang) body.dataset.lang = lang; else delete body.dataset.lang;
@@ -660,6 +1108,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       return;
     }
     if (isDiagram()) { sourceMap = null; previewText = null; clearPreviewMarks(); return renderDiagram(token); }
+    if (isTypst()) { sourceMap = null; previewText = null; clearPreviewMarks(); return renderTypst(); }
     const renderedText = text;
     const scratch = body.ownerDocument.createElement('div');
     const current = () => token === renders && renderedText === text;
@@ -804,6 +1253,13 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     const previewWasCurrent = previewText === text;
     text = next;
     onChange(text);
+    if (isTypst()) {
+      if (markdown && (!editing || splitPreview)) {
+        clearTimeout(splitTimer);
+        splitTimer = setTimeout(() => { if (isTypst() && (!editing || splitPreview)) void renderTypst(); }, 180);
+      }
+      return;
+    }
     if (editing && splitPreview && markdown && !isDiagram()) {
       if (previewWasCurrent) { clearPreviewMarks(); clearCaret(); }
       clearTimeout(splitTimer);
@@ -814,6 +1270,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   function unmount() {
     mount++;
     clearTimeout(splitTimer);
+    clearTimeout(typstSyncTimer);
+    clearTimeout(typstBandTimer);
+    clearTimeout(typstFlashTimer);
     cancelAnimationFrame(selectionFrame);
     selectionFrame = 0;
     tabAbort?.abort(); tabAbort = null;
@@ -854,7 +1313,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       ime.addButton(zhToggle);
       syncZhBar();
     };
-    if (markdown && loadEditor && !isDiagram()) {
+    if (markdown && loadEditor && !isDiagram() && !isTypst()) {
       const TinyMDE = await loadEditor();
       if (!editing || mine !== mount) return;
       const commands = document.createElement('div'), area = document.createElement('div');
@@ -944,6 +1403,41 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       if (mine !== mount) return;
       attachPictureInput(area, (md) => editor.paste(md));
       area.querySelector('.TinyMDE')?.focus?.();
+    } else if (isTypst()) {
+      const area = document.createElement('textarea');
+      area.className = 'doc-editor-plain typst-editor-input';
+      area.spellcheck = false;
+      area.autocomplete = 'off';
+      area.setAttribute('aria-label', name || 'Typst source');
+      area.value = text;
+      area.oninput = () => changed(area.value);
+      area.addEventListener('click', scheduleTypstEditorSync);
+      area.addEventListener('keyup', (event) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Enter'].includes(event.key)) {
+          scheduleTypstEditorSync();
+        }
+      });
+      area.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+        event.preventDefault();
+        const s = area.selectionStart, e = area.selectionEnd;
+        if (!event.shiftKey) {
+          area.setRangeText('  ', s, e, 'end');
+          changed(area.value);
+        } else {
+          const lineStart = area.value.lastIndexOf('\n', s - 1) + 1;
+          const prefix = area.value.slice(lineStart, lineStart + 2);
+          const cut = prefix.startsWith('\t') ? 1 : prefix === '  ' ? 2 : prefix.startsWith(' ') ? 1 : 0;
+          if (cut) {
+            area.setRangeText('', lineStart, lineStart + cut, 'preserve');
+            area.setSelectionRange(Math.max(lineStart, s - cut), Math.max(lineStart, e - cut));
+            changed(area.value);
+          }
+        }
+      });
+      editorHost.append(area);
+      wireIme(area);
+      area.focus();
     } else if (!markdown && codeLang() && text.length <= CODE_LIMIT) {
       code = codeEditor(editorHost, { value: text, lang: codeLang(), onChange: changed, className: 'doc-code', inputClass: 'doc-editor-plain', label: name || 'Code' });
       wireIme(editorHost.querySelector('textarea.doc-editor-plain'));
@@ -985,12 +1479,21 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     open({ text: content, name: shown, markdown: formatted, key: id = shown, edit: openEdit = false, split: openSplit = false }) {
       stopEditing();
       explorer?.control.destroy(); explorer = null; syncVppPanel();
+      typstCompileSeq++;
+      typstLastPages = [];
+      typstRenderedPages = [];
+      typstRenderedCards = [];
+      typstRenderedScoped = false;
+      typstPageTexts = [];
+      typstIndex = null;
+      typstIndexSource = null;
       text = content; name = shown; key = id; markdown = openEdit && formatted ? true : remembered(id, formatted);
       previewText = null;
       sourceMap = null;
       splitPreview = Boolean(openSplit);
       labelFormat();
       syncTurbo();
+      syncSplitLayout();
       syncRubyBtn();
       syncZhBar();
       if (title) title.textContent = shown;
@@ -1041,8 +1544,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
-    close() { explorer?.control.destroy(); explorer = null; syncVppPanel(); stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
+    close() { explorer?.control.destroy(); explorer = null; syncVppPanel(); stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; typstCompileSeq++; typstLastPages = []; typstRenderedPages = []; typstRenderedCards = []; typstRenderedScoped = false; typstPageTexts = []; typstIndex = null; typstIndexSource = null; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.classList.remove('text-typst'); body.classList.remove('text-typst-preview'); if (typstPdfBtn) typstPdfBtn.hidden = true; root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
     get diagram() { return isDiagram(); },
+    get typst() { return isTypst(); },
     diagramModel: () => diagramDoc?.model?.() || null,
     diagramPlantuml: () => diagramDoc?.plantuml?.() || text,
     diagramSvg: () => lastDiagramSvg,

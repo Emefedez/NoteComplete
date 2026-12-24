@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>.noteful</code> · <code>.goodnotes</code> · <code>.ntb</code> · <code>.rnote</code> · <code>.xopp</code> · <code>.mobix</code> · <code>.inkj</code> · <code>Samsung Notes (.sdocx)</code> · <code>Apple Notes</code> · <code>PDF</code> · <code>Markdown</code> · <code>HTML</code> · <code>Office / ODF</code> · <code>EPUB / IPYNB</code> · <code>PlantUML</code> · <code>R / Rmd / qmd</code> · <code>Audio / Video</code>
+  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>.ncstudy</code> · <code>.noteful</code> · <code>.goodnotes</code> · <code>.ntb</code> · <code>.rnote</code> · <code>.xopp</code> · <code>.mobix</code> · <code>.inkj</code> · <code>Samsung Notes (.sdocx)</code> · <code>Apple Notes</code> · <code>PDF</code> · <code>Markdown</code> · <code>Typst (.typ)</code> · <code>HTML</code> · <code>LaTeX (.tex)</code> · <code>Word / Excel / PowerPoint / ODF / RTF</code> · <code>EPUB / IPYNB</code> · <code>CSV / TSV / Code</code> · <code>Visual Paradigm (.vpp)</code> · <code>PlantUML (.puml)</code> · <code>R / Rmd / qmd / RData</code> · <code>Images (PNG/JPG/WebP/HEIC/AVIF/SVG)</code> · <code>Archives (ZIP/TAR/GZ/7z/RAR)</code> · <code>Audio / Video</code>
 </p>
 
 # NoteComplete
@@ -44,6 +44,7 @@ Everything runs on your device with no account required. Try it in the browser a
 - **Split Markdown editor & Side Notes (`N`):** Live KaTeX math, clickable `[[wikilinks]]`, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
 - **Math Adaptation & bilingual cheat sheet:** Highlight math shorthand anywhere — or press **`Shift+Right-click`** for instant conversion — to turn it into LaTeX (`-^x` → `\bar{x}`, `(8 sobre 5)` → `\binom{8}{5}`, annotated `=(como y=7)=`), with a searchable EN/ES cheat sheet (`?`) showing notation, LaTeX, and live KaTeX previews.
 - **Math Mode (`∑ Math`), Live Math & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), reactive page-wide Live Math evaluation in Math Text Boxes and `live-math` prefabs with cached KaTeX rendering, parameterized function plotting (with roots, extrema, and shaded definite integrals), one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
+- **Typst split editor (`.typ`):** Live compiled SVG page preview with sibling asset/font support, clickable compiler error & font-warning diagnostics, bidirectional source ↔ preview jump, and 1-click PDF export.
 - **Print Styles & edge code tabs:** Combine Default and Cheat Sheet typography, spacing, headings, and columns in *Print preview → Styles*, save reusable combinations, and copy code from edge tabs omitted in PDF export.
 - **Documents, slides, spreadsheets & e-books:** Open Word, Excel, PowerPoint, ODF, RTF, CSV, EPUB, and Jupyter notebooks as editable Markdown — or edit Office files natively with **Euro-Office**.
 

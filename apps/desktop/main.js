@@ -31,6 +31,7 @@ import { readerPermissionAllowed } from './permissions.js';
 import { renderHtmlToPdfWithTapes, printHtmlToPrinter } from './html-pdf.js';
 import { appLog } from './app-log.js';
 import { diagramRenderer } from './diagrams.js';
+import { createTypstBridge } from './typst.js';
 import { runCode } from './code-runner.js';
 import { createRBridge } from './r-bridge.js';
 import { createOfficeBridge } from './office-bridge.js';
@@ -221,7 +222,7 @@ let lastDocuments = null, quitSnapshot = null, collectingQuit = false, updating 
 const launchQueue = launchFiles(process.argv, { packaged: app.isPackaged });
 let started = false;
 let sendBridge = null;
-const OPENABLE = ['ncstudy', 'noteful', 'notepart', 'notecomplete', 'notecomp', 'nfedit', 'goodnotes', 'ntb', 'rnote', 'sdocx', 'vpp', 'zip', 'tar', 'tgz', 'gz', '7z', 'rar', 'html', 'htm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'jfif', 'apng', 'ico', 'svg', 'mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'weba', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'fodt', 'xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'pptx', 'pptm', 'ppt', 'odp', 'epub', 'ipynb', 'rdata', 'rda', 'rds', 'txt', 'md', 'markdown', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd', 'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'toml', 'xml', 'ini', 'conf', 'cfg', 'sh', 'py', 'c', 'h', 'cpp', 'hpp', 'java', 'js', 'ts', 'rs', 'go', 'sql', 'tex', 'r', 'm', 'asm', 's', 'lua', 'vhd', 'vhdl', 'v', 'puml', 'plantuml', 'pu', 'iuml', 'wsd'];
+const OPENABLE = ['ncstudy', 'noteful', 'notepart', 'notecomplete', 'notecomp', 'nfedit', 'goodnotes', 'ntb', 'rnote', 'sdocx', 'vpp', 'zip', 'tar', 'tgz', 'gz', '7z', 'rar', 'html', 'htm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'jfif', 'apng', 'ico', 'svg', 'mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'weba', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'fodt', 'xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'pptx', 'pptm', 'ppt', 'odp', 'epub', 'ipynb', 'rdata', 'rda', 'rds', 'txt', 'md', 'markdown', 'rst', 'adoc', 'asciidoc', 'org', 'rmd', 'qmd', 'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'toml', 'xml', 'ini', 'conf', 'cfg', 'sh', 'py', 'c', 'h', 'cpp', 'hpp', 'java', 'js', 'ts', 'rs', 'go', 'sql', 'tex', 'typ', 'r', 'm', 'asm', 's', 'lua', 'vhd', 'vhdl', 'v', 'puml', 'plantuml', 'pu', 'iuml', 'wsd'];
 const webPreferences = { nodeIntegration: false, nodeIntegrationInSubFrames: true, contextIsolation: true, sandbox: true, spellcheck: false, webviewTag: true, preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)) };
 const WEB_SESSION = 'persist:notecomplete-web';
 const isWeb = url => /^https?:\/\//i.test(String(url || ''));
@@ -831,6 +832,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('files:rename-opened', guarded((_event, file, name) => files.renameOpened(file, name)));
   ipcMain.handle('files:trash-opened', guarded((_event, file) => files.trashOpened(file)));
   const diagrams = diagramRenderer({ folderOf: file => files.documentFolder(file) });
+  const typstBridge = createTypstBridge({ files });
   const rBridge = createRBridge({ openPath: (p) => shell.openPath(p) });
   const officeBridge = createOfficeBridge({
     onSaved: (ev) => {
@@ -863,6 +865,9 @@ app.whenReady().then(async () => {
     } finally { await rm(folder, { recursive: true, force: true }); }
   }));
   ipcMain.handle('diagrams:plantuml', guarded((_event, text, file) => diagrams.plantuml(text, typeof file === 'string' ? file : '')));
+  ipcMain.handle('typst:status', guarded(() => typstBridge.status()));
+  ipcMain.handle('typst:compile-svg', guarded((_event, request) => typstBridge.compileSvg(request || {})));
+  ipcMain.handle('typst:compile-pdf', guarded((_event, request) => typstBridge.compilePdf(request || {})));
   ipcMain.handle('code:run', guarded(async (event, language, source) => {
     const answer = await dialog.showMessageBox(windowOf(event.sender), {
       type: 'question', buttons: ['Cancel', 'Run code'], cancelId: 0, defaultId: 0,

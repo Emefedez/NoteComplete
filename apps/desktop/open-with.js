@@ -45,6 +45,7 @@ export const OTHER_TYPES = [
   { ext: ['flac'], name: 'FLAC audio', mimeType: 'audio/flac' },
   { ext: ['mp4', 'm4v'], name: 'MP4 video', mimeType: 'video/mp4' },
   { ext: ['puml', 'plantuml', 'pu', 'iuml', 'wsd'], name: 'PlantUML diagram', mimeType: 'text/vnd.plantuml' },
+  { ext: ['typ'], name: 'Typst document', mimeType: 'text/x-typst' },
   VPP_TYPE,
 ];
 export const SYSTEM_EXTENSIONS = [...OWN_TYPES, ...OTHER_TYPES].flatMap(t => t.ext);

@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -33,6 +33,7 @@
       "library-files.js",
       "system-open-with.js",
       "diagrams.js",
+      "typst.js",
       "vpp-project.js",
       "r-bridge.js",
       "code-runner.js",
@@ -445,6 +446,14 @@
         },
         {
           "ext": [
+            "typ"
+          ],
+          "name": "Typst document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
             "vpp"
           ],
           "name": "Visual Paradigm project",
@@ -588,6 +597,7 @@
         "audio/flac",
         "video/mp4",
         "text/vnd.plantuml",
+        "text/x-typst",
         "application/x-visual-paradigm-project"
       ]
     },

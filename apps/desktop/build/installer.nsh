@@ -68,6 +68,7 @@
   !insertmacro noteCompleteOpenWith "pu"
   !insertmacro noteCompleteOpenWith "iuml"
   !insertmacro noteCompleteOpenWith "wsd"
+  !insertmacro noteCompleteOpenWith "typ"
   !insertmacro noteCompleteOpenWith "vpp"
   System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
 !macroend
@@ -125,6 +126,7 @@
   !insertmacro noteCompleteForget "pu"
   !insertmacro noteCompleteForget "iuml"
   !insertmacro noteCompleteForget "wsd"
+  !insertmacro noteCompleteForget "typ"
   !insertmacro noteCompleteForget "vpp"
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${NOTECOMPLETE_PROGID}"
   DeleteRegKey SHELL_CONTEXT "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}"

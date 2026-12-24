@@ -18,7 +18,7 @@ import {
 } from "./media-import.js";
 import { htmlViewer } from "./html-view.js";
 import { clearSvgImageCache, externalizeSvgDataImages, isSvgImageDecoded, markSvgImageDecoded } from "./svg-image-cache.js";
-import { textViewer, isMarkdownName, isDiagramName, zoomControl, MARKDOWN_PREVIEW_RATES } from "./text-view.js";
+import { textViewer, isMarkdownName, isDiagramName, isTypstName, zoomControl, MARKDOWN_PREVIEW_RATES } from "./text-view.js";
 import { isRScriptName, decodeText } from "./text-types.js";
 import { textStudy } from "./text-study.js";
 import { textFind } from "./text-find.js";
@@ -1097,8 +1097,16 @@ async function load(file, preparedDocument = null, position = null) {
       tabBar.update({ title: sideTitle, dirty: false }); sendInbox?.publish();
       if (prepared.kind === "html") { htmlView.open({ text: prepared.text, fingerprint: sideFp, name: sideTitle }); notes?.load(sideFp, { core: false }); }
       else {
-        await textView.open({ text: prepared.text, name: sideTitle, markdown: prepared.markdown ?? (isMarkdownName(file.name) || isDiagramName(file.name)), key: file.name });
-        if (!textView.diagram && (isMarkdownName(file.name) || prepared.markdown || textView.markdown)) await openMarkdownAudio();
+        const typstFile = isTypstName(file.name);
+        await textView.open({
+          text: prepared.text,
+          name: sideTitle,
+          markdown: prepared.markdown ?? (isMarkdownName(file.name) || isDiagramName(file.name) || typstFile),
+          key: file.name,
+          edit: typstFile,
+          split: typstFile,
+        });
+        if (!textView.diagram && !textView.typst && (isMarkdownName(file.name) || prepared.markdown || textView.markdown)) await openMarkdownAudio();
         textSource.forget();
         if (collab?.role !== "guest") notes?.load(sideFp, { core: false });
       }
@@ -6139,7 +6147,7 @@ async function openOfficeAsText(file) {
   return opened;
 }
 function markdownOfficeName() {
-  if (!textView.hasDocument || textView.diagram) return "";
+  if (!textView.hasDocument || textView.diagram || textView.typst) return "";
   const name = textView.name || activeFileName || "";
   if (isMarkdownName(name)) return name;
   if (isMarkdownName(activeFileName || "")) return activeFileName;
@@ -6279,6 +6287,8 @@ window.addEventListener("focus", async () => {
         name: textView.name,
         markdown: textView.markdown,
         key: docMember.name,
+        edit: textView.editing,
+        split: $("textView").classList.contains("split-preview"),
       });
       status(`Synced ${docMember.name} from disk.`);
     }
@@ -7535,6 +7545,23 @@ const textView = textViewer({
       markdown: (value) => call("markdownHtml", { text: value }),
       onError: (message) => status(message, true),
     })),
+  },
+  typst: {
+    is: isTypstName,
+    status: () => window.notecompleteTypst?.status
+      ? window.notecompleteTypst.status()
+      : Promise.resolve({ installed: false, unavailable: true }),
+    compileSvg: (opts) => window.notecompleteTypst?.compileSvg
+      ? window.notecompleteTypst.compileSvg(opts)
+      : Promise.resolve({ ok: false, unavailable: true, pages: [], warnings: [], errors: [] }),
+    compilePdf: (opts) => window.notecompleteTypst?.compilePdf
+      ? window.notecompleteTypst.compilePdf(opts)
+      : Promise.resolve({ ok: false, unavailable: true, warnings: [], errors: [] }),
+    getFilePath: () => (!converted && docMember?.source === "local" ? docMember.path : ""),
+    exportPdf: async ({ bytes, name }) => {
+      const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      await download(data, name, "application/pdf");
+    },
   },
   loadEditor: () => import("./notes.js").then((m) => m.loadEditor()),
   editPrefab: (spec) => figureEditor(spec, { editing: true }),
