@@ -222,6 +222,7 @@ fn dispatch(root: &Path, args: &Value, staging: Option<(&Path, Option<String>)>)
         .read(true)
         .write(true)
         .create(true)
+        .truncate(false)
         .open(lock)?;
     guard.lock()?;
     let action = if staging.is_some() {

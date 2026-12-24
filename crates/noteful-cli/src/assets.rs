@@ -247,6 +247,7 @@ fn import(dir: &Path, args: &Value) -> Res<Value> {
         .read(true)
         .write(true)
         .create(true)
+        .truncate(false)
         .open(lock)?;
     guard.lock()?;
     let index = catalog(dir)?;
