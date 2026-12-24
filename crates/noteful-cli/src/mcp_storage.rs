@@ -41,6 +41,10 @@ pub(super) fn directory(name: &str) -> Res<PathBuf> {
 }
 
 pub(super) fn reject_link(path: &Path) -> Res<()> {
+    #[cfg(target_os = "macos")]
+    if matches!(path.to_str(), Some("/var" | "/tmp" | "/etc")) {
+        return Ok(());
+    }
     if path.is_symlink() {
         return Err("Symlinks are not supported".into());
     }

@@ -130,7 +130,9 @@ fn destination(args: &Value, title: &str) -> Res<PathBuf> {
 }
 
 fn publish(path: &Path, bytes: &[u8], overwrite: bool) -> Res<()> {
-    if path.ancestors().any(Path::is_symlink)
+    if path
+        .ancestors()
+        .any(|p| super::storage::reject_link(p).is_err())
         || (path.try_exists()? && (!overwrite || !path.is_file()))
     {
         return Err("Choose a new quiz path or set overwrite:true for a regular file".into());

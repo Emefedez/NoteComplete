@@ -350,7 +350,7 @@ test('app.js wires spread persistence, navExamHtml, big scratchpad chat, and rem
   assert.match(appJs, /\$\("studySolveExam"\)\.onclick/);
   assert.match(appJs, /\$\("navExamHtml"\)\.onclick\s*=\s*\(\)\s*=>\s*openEmbeddedExamHtml\(\)/);
   assert.match(appJs, /localStorage\.setItem\("notecomplete-page-spread"/);
-  assert.match(appJs, /onOpenScratchChat:\s*\(entry\)\s*=>[\s\S]*chat\.openThread\(\{\s*id:\s*entry\.id,\s*title:\s*entry\.title,\s*messages:\s*entry\.messages,\s*text:\s*entry\.text,\s*big:\s*true\s*\}\)/);
+  assert.match(appJs, /onOpenScratchChat:\s*\(entry(?:,\s*\{\s*fp\s*\}\s*=\s*\{\})?\)\s*=>[\s\S]*chat\.openThread\(\{[\s\S]*id:\s*entry\.id,\s*title:\s*entry\.title,\s*messages:\s*entry\.messages,\s*text:\s*entry\.text,\s*big:\s*true\s*\}\)/);
   assert.match(appJs, /async function ensureDocumentCover\(/);
 });
 
