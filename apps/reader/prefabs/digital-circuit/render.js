@@ -132,11 +132,14 @@ export function normalize(raw = {}) {
   const inputs = Array.isArray(src.inputs)
     ? src.inputs.map((inp, i) => {
         const id = uniqueId(inp?.id, `IN${i + 1}`);
-        return {
+        const entry = {
           id,
           label: String(inp?.label ?? id),
           value: inp?.value ? 1 : 0,
         };
+        if (Number.isFinite(Number(inp?.x)) && inp?.x !== '' && inp?.x != null) entry.x = Number(inp.x);
+        if (Number.isFinite(Number(inp?.y)) && inp?.y !== '' && inp?.y != null) entry.y = Number(inp.y);
+        return entry;
       })
     : [];
 
@@ -158,11 +161,14 @@ export function normalize(raw = {}) {
   const outputs = Array.isArray(src.outputs)
     ? src.outputs.map((out, i) => {
         const id = uniqueId(out?.id, `OUT${i + 1}`);
-        return {
+        const entry = {
           id,
           label: String(out?.label ?? id),
           from: String(out?.from ?? '').trim(),
         };
+        if (Number.isFinite(Number(out?.x)) && out?.x !== '' && out?.x != null) entry.x = Number(out.x);
+        if (Number.isFinite(Number(out?.y)) && out?.y !== '' && out?.y != null) entry.y = Number(out.y);
+        return entry;
       })
     : [];
 
@@ -228,7 +234,7 @@ function isTopologyValid(raw, c) {
 
   for (let i = 0; i < c.nIn; i++) {
     const inp = rawInputs[i];
-    if (!inp || inp.id !== c.rawInIds[i]) return false;
+    if (!inp || inp.id !== c.rawInIds[i] || inp.x !== c.rawInX[i] || inp.y !== c.rawInY[i]) return false;
   }
   for (let i = 0; i < c.nGates; i++) {
     const g = rawGates[i];
@@ -252,7 +258,7 @@ function isTopologyValid(raw, c) {
   }
   for (let i = 0; i < c.nOut; i++) {
     const o = rawOutputs[i];
-    if (!o || o.id !== c.rawOutIds[i] || o.from !== c.rawOutFrom[i]) return false;
+    if (!o || o.id !== c.rawOutIds[i] || o.from !== c.rawOutFrom[i] || o.x !== c.rawOutX[i] || o.y !== c.rawOutY[i]) return false;
   }
   return true;
 }
@@ -449,6 +455,8 @@ function compileTopology(raw) {
     layoutNoTitle: null,
     // Validation fingerprints
     rawInIds: canCache ? raw.inputs.map((x) => x?.id) : null,
+    rawInX: canCache ? raw.inputs.map((x) => x?.x) : null,
+    rawInY: canCache ? raw.inputs.map((x) => x?.y) : null,
     rawGateIds: canCache ? raw.gates.map((x) => x?.id) : null,
     rawGateTypes: canCache ? raw.gates.map((x) => x?.type) : null,
     rawGateX: canCache ? raw.gates.map((x) => x?.x) : null,
@@ -456,6 +464,8 @@ function compileTopology(raw) {
     rawGateInRefs: canCache ? raw.gates.map((x) => (Array.isArray(x?.inputs) ? x.inputs.slice() : null)) : null,
     rawOutIds: canCache ? raw.outputs.map((x) => x?.id) : null,
     rawOutFrom: canCache ? raw.outputs.map((x) => x?.from) : null,
+    rawOutX: canCache ? raw.outputs.map((x) => x?.x) : null,
+    rawOutY: canCache ? raw.outputs.map((x) => x?.y) : null,
     canCache,
   };
 
@@ -632,17 +642,17 @@ export function simulateCircuit(raw) {
   };
 }
 
-const GATE_W = 54;
-const GATE_H = 36;
-const INPUT_W = 66;
-const INPUT_H = 30;
-const OUTPUT_W = 76;
-const OUTPUT_H = 30;
+export const GATE_W = 54;
+export const GATE_H = 36;
+export const INPUT_W = 66;
+export const INPUT_H = 30;
+export const OUTPUT_W = 76;
+export const OUTPUT_H = 30;
 const COL_GAP = 128;
 const ROW_GAP = 64;
 const PAD_X = 26;
 
-const GATE_SHAPES = {
+export const GATE_SHAPES = {
   AND: {
     body: 'M 2,2 L 26,2 A 16,16 0 0,1 26,34 L 2,34 Z',
     bubble: null,
@@ -707,7 +717,7 @@ const PIN_Y_CACHE = [
   [7, 7 + (GATE_H - 14) / 3, 7 + (2 * (GATE_H - 14)) / 3, GATE_H - 7],
 ];
 
-function pinYOffsets(count) {
+export function pinYOffsets(count) {
   if (count < PIN_Y_CACHE.length) return PIN_Y_CACHE[count];
   const pad = 7;
   const span = GATE_H - 2 * pad;
@@ -792,8 +802,11 @@ function buildCompiledLayout(c, hasTitle) {
 
   const inStartY = topY + (contentH - nIn * ROW_GAP) / 2;
   for (let idx = 0; idx < nIn; idx++) {
-    const x = PAD_X;
-    const y = inStartY + idx * ROW_GAP + (ROW_GAP - INPUT_H) / 2;
+    const inp = c.normInputs[idx];
+    const autoX = PAD_X;
+    const autoY = inStartY + idx * ROW_GAP + (ROW_GAP - INPUT_H) / 2;
+    const x = Number.isFinite(inp.x) ? inp.x : autoX;
+    const y = Number.isFinite(inp.y) ? inp.y : autoY;
     nodeX[idx] = x;
     nodeY[idx] = y;
     nodeOutX[idx] = x + INPUT_W;
@@ -822,9 +835,13 @@ function buildCompiledLayout(c, hasTitle) {
 
   const outColX = PAD_X + INPUT_W + 46 + maxGateDepth * COL_GAP + (maxGateDepth > 0 ? 12 : 30);
   const outStartY = topY + (contentH - nOut * ROW_GAP) / 2;
+  const outX = new Float64Array(nOut);
   const outY = new Float64Array(nOut);
   for (let idx = 0; idx < nOut; idx++) {
-    outY[idx] = outStartY + idx * ROW_GAP + (ROW_GAP - OUTPUT_H) / 2;
+    const out = c.normOutputs[idx];
+    const autoY = outStartY + idx * ROW_GAP + (ROW_GAP - OUTPUT_H) / 2;
+    outX[idx] = Number.isFinite(out.x) ? out.x : outColX;
+    outY[idx] = Number.isFinite(out.y) ? out.y : autoY;
   }
 
   let maxX = outColX + OUTPUT_W + PAD_X;
@@ -834,7 +851,7 @@ function buildCompiledLayout(c, hasTitle) {
     if (nodeY[i] + 60 > maxY) maxY = nodeY[i] + 60;
   }
   for (let i = 0; i < nOut; i++) {
-    if (outColX + 90 > maxX) maxX = outColX + 90;
+    if (outX[i] + OUTPUT_W + PAD_X > maxX) maxX = outX[i] + OUTPUT_W + PAD_X;
     if (outY[i] + 60 > maxY) maxY = outY[i] + 60;
   }
   const bannerH = c.hasCycle ? 30 : 0;
@@ -844,10 +861,11 @@ function buildCompiledLayout(c, hasTitle) {
   // Preformat wire segments
   const wireSrcList = [];
   const wireSegs = [];
+  const wireMeta = [];
   const fanOut = new Int32Array(nNodes);
   let laneCounter = 0;
 
-  const pushWire = (srcIdx, toX, toY) => {
+  const pushWire = (srcIdx, toX, toY, meta) => {
     fanOut[srcIdx]++;
     const x1 = nodeOutX[srcIdx];
     const y1 = nodeOutY[srcIdx];
@@ -864,6 +882,7 @@ function buildCompiledLayout(c, hasTitle) {
     }
     wireSrcList.push(srcIdx);
     wireSegs.push(seg);
+    wireMeta.push({ ...meta, srcId: c.nodeIds[srcIdx], x1, y1, x2: toX, y2: toY, d: seg });
   };
 
   const gateInOffset = c.gateInOffset;
@@ -876,14 +895,14 @@ function buildCompiledLayout(c, hasTitle) {
     const gx = gateInX[gi];
     for (let p = start, k = 0; p < end; p++, k++) {
       const srcIdx = gateInIdx[p];
-      if (srcIdx >= 0) pushWire(srcIdx, gx, gy + pinOffsets[k]);
+      if (srcIdx >= 0) pushWire(srcIdx, gx, gy + pinOffsets[k], { dstKind: 'gate', dstId: c.normGates[gi].id, dstIndex: gi, pinIndex: k });
     }
   }
   const outFromIdx = c.outFromIdx;
   for (let i = 0; i < nOut; i++) {
     const srcIdx = outFromIdx[i];
     if (srcIdx >= 0 && srcIdx < nNodes) {
-      pushWire(srcIdx, outColX, outY[i] + OUTPUT_H / 2);
+      pushWire(srcIdx, outX[i], outY[i] + OUTPUT_H / 2, { dstKind: 'output', dstId: c.normOutputs[i].id, dstIndex: i, pinIndex: 0 });
     }
   }
 
@@ -938,9 +957,9 @@ function buildCompiledLayout(c, hasTitle) {
     const out = c.normOutputs[i];
     const lblEsc = fastEscape(out.label);
     outLabels[i] = out.label;
-    outLowSvg[i] = formatOutputSvg(outColX, outY[i], lblEsc, '0', '#f1f5f9', '#64748b', '#475569');
-    outHighSvg[i] = formatOutputSvg(outColX, outY[i], lblEsc, '1', '#dcfce7', '#15803d', '#15803d');
-    outUnkSvg[i] = formatOutputSvg(outColX, outY[i], lblEsc, 'X', '#fef3c7', '#d97706', '#d97706');
+    outLowSvg[i] = formatOutputSvg(outX[i], outY[i], lblEsc, '0', '#f1f5f9', '#64748b', '#475569');
+    outHighSvg[i] = formatOutputSvg(outX[i], outY[i], lblEsc, '1', '#dcfce7', '#15803d', '#15803d');
+    outUnkSvg[i] = formatOutputSvg(outX[i], outY[i], lblEsc, 'X', '#fef3c7', '#d97706', '#d97706');
   }
 
   const bgRect = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect x="0" y="0" width="${width}" height="${height}" rx="6" fill="#ffffff"/>`;
@@ -959,10 +978,15 @@ function buildCompiledLayout(c, hasTitle) {
     bannerSvg,
     nodeX,
     nodeY,
+    nodeOutX,
+    nodeOutY,
+    gateInX,
     outColX,
+    outX,
     outY,
     wireSrcIdx: Int32Array.from(wireSrcList),
     wireSegs,
+    wireMeta,
     junctionNodeIdx: Int32Array.from(junctionNodeIdx),
     junctionPrefix,
     inLabels,
@@ -1053,13 +1077,13 @@ export function render(raw, precomputedSim) {
         const fill = ov === 1 ? '#dcfce7' : ov === 0 ? '#f1f5f9' : '#fef3c7';
         const stroke = ov === 1 ? '#15803d' : ov === 0 ? '#64748b' : '#d97706';
         const badgeFill = ov === 1 ? '#15803d' : ov === 0 ? '#475569' : '#d97706';
-        svg += formatOutputSvg(L.outColX, L.outY[i], fastEscape(out.label), valStr, fill, stroke, badgeFill);
+        svg += formatOutputSvg(L.outX[i], L.outY[i], fastEscape(out.label), valStr, fill, stroke, badgeFill);
       }
     }
 
     if (hasCycle) svg += L.bannerSvg;
     svg += '</svg>';
-    return { svg, width: L.width, height: L.height, sim };
+    return { svg, width: L.width, height: L.height, sim, layout: L };
   }
 
   // Fallback for custom precomputedSim without _compiled

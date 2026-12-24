@@ -488,6 +488,7 @@ export function render(raw) {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>`,
     width,
     height,
+    layout: { x0, y0, cw, rowH: ROW_H, cycles: maxCycles },
   };
 }
 

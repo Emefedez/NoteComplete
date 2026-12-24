@@ -60,30 +60,24 @@ export function cheatsheetController({
     ).join('');
 
     dialog.innerHTML = `
-      <div class="exam-head">
-        <div class="exam-head-title">
-          <span class="exam-badge" id="csBadgeIcon"></span>
-          <div>
-            <h2 id="csTitleHeading">Create cheatsheet (chuleta)</h2>
-            <p class="muted exam-sub">Ultra-compact A4 study sheet with live 1/2-column toggle, low-ink print patterns, page budget, and editable blocks.</p>
-          </div>
-        </div>
-        <button id="csCloseX" type="button" class="icon-button" aria-label="Close" title="Close (Esc)">×</button>
+      <div class="exam-dlg-head">
+        <h2 id="csTitleHeading"></h2>
+        <button id="csCloseX" type="button" class="dlg-close" aria-label="Close" title="Close (Esc)"></button>
       </div>
 
-      <div class="exam-body">
-        <section class="exam-section">
-          <h3>1. Sources</h3>
+      <div class="exam-dlg-grid">
+        <section class="exam-col">
+          <h3 class="exam-sub">1. Study sources</h3>
           <div id="csSourcesHost"></div>
         </section>
 
-        <section class="exam-section">
-          <h3>2. Page limit &amp; priorities</h3>
-          <div class="exam-grid">
-            <label>Title
-              <input id="csTitle" type="text" placeholder="e.g. ACII — Parcial 2 Cheatsheet" />
-            </label>
-            <label>Max A4 pages
+        <section class="exam-col exam-opts">
+          <h3 class="exam-sub">2. Page limit &amp; layout</h3>
+          <label class="exam-field">Title
+            <input id="csTitle" type="text" placeholder="e.g. ACII — Parcial 2 Cheatsheet" spellcheck="false" />
+          </label>
+          <div class="exam-row-2">
+            <label class="exam-field">Max A4 pages
               <select id="csMaxPages" data-native>
                 <option value="1">1 page (ultra-dense)</option>
                 <option value="2" selected>2 pages (1 sheet duplex)</option>
@@ -94,16 +88,18 @@ export function cheatsheetController({
                 <option value="0">Auto (no fixed cap)</option>
               </select>
             </label>
-            <label>Default layout (toggleable in HTML)
+            <label class="exam-field">Default layout (toggleable)
               <select id="csColumns" data-native>
                 <option value="2" selected>Dual column (compact A4)</option>
                 <option value="1">Single column</option>
               </select>
             </label>
-            <label>Focus
+          </div>
+          <div class="exam-row-2">
+            <label class="exam-field">Focus
               <select id="csFocus" data-native>${focusOptions}</select>
             </label>
-            <label>Language
+            <label class="exam-field">Language
               <select id="csLang" data-native>
                 <option value="auto" selected>Match sources</option>
                 <option value="Spanish">Español</option>
@@ -115,45 +111,44 @@ export function cheatsheetController({
                 <option value="Chinese">中文</option>
               </select>
             </label>
-            <label>AI provider
-              <select id="csProvider" data-native></select>
-            </label>
-            <label>Model
-              <select id="csModel" data-native></select>
-              <input id="csModelOther" type="text" placeholder="Custom model id…" hidden />
-            </label>
           </div>
-          <label style="display:grid;gap:4px;margin-top:8px;">
-            <span>Priority topics / emphasis (optional)</span>
-            <textarea id="csPriorities" rows="3" placeholder="e.g. Prioritize interrupts, DMA buffers and TIM2 formulas from P4; keep CubeMX setup brief; include key C templates and common exam traps…"></textarea>
+          <label class="exam-field">Priority topics / emphasis (optional)
+            <textarea id="csPriorities" rows="2" placeholder="e.g. Prioritize interrupts, DMA buffers and TIM2 formulas; keep setup brief; include key templates and exam traps…"></textarea>
           </label>
-          <div class="exam-checks" style="display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;">
-            <label><input id="csPrintFriendly" type="checkbox" /> Start in print-friendly pattern mode (low ink)</label>
-            <label><input id="csAutoPf" type="checkbox" checked /> Automatically use print-friendly patterns when printing</label>
+          <label class="sp-check exam-theory-toggle">
+            <input id="csPrintFriendly" type="checkbox" />
+            <span>Start in print-friendly pattern mode (low ink)</span>
+          </label>
+          <label class="sp-check exam-theory-toggle">
+            <input id="csAutoPf" type="checkbox" checked />
+            <span>Automatically use print-friendly patterns when printing</span>
+          </label>
+          <div class="hw-ai-row hw-tools">
+            <select id="csProvider" data-native aria-label="AI provider"></select>
+            <select id="csModel" data-native aria-label="Model"></select>
+            <input id="csModelOther" type="text" placeholder="Custom model id…" aria-label="Custom model id" hidden />
           </div>
-        </section>
-
-        <section id="csProgressBox" class="exam-section" hidden>
-          <p id="csProgress" class="muted" aria-live="polite"></p>
-          <div id="csDoneActions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;" hidden>
-            <button id="csOpenResult" type="button" class="primary">Open in viewer</button>
-            <button id="csDownloadResult" type="button">Download .html</button>
+          <div id="csProgressBox" class="exam-ready" hidden>
+            <p id="csProgress" class="muted" style="margin:0" aria-live="polite"></p>
+            <div id="csDoneActions" class="exam-ready-btns" hidden>
+              <button id="csOpenResult" type="button" class="primary">Open in viewer</button>
+              <button id="csDownloadResult" type="button">Download .html</button>
+            </div>
           </div>
         </section>
       </div>
 
       <div class="ocr-actions">
-        <button id="csStarter" type="button" title="Create an editable starter cheatsheet immediately without calling AI">Blank template</button>
-        <span class="spacer"></span>
-        <button id="csCancel" type="button">Close</button>
-        <button id="csGenerate" type="button" class="primary">Generate cheatsheet</button>
+        <button id="csStarter" type="button" style="margin-right:auto" title="Create an editable starter cheatsheet immediately without calling AI">Blank template</button>
+        <button id="csCancel" type="button">Cancel</button>
+        <button id="csGenerate" type="button" class="primary"></button>
       </div>
     `;
 
     document.body.append(dialog);
-    const badge = el('csBadgeIcon');
-    const ic = icon('batchNotes');
-    if (badge && ic) badge.append(ic);
+    el('csTitleHeading').replaceChildren(icon('batchNotes'), document.createTextNode(' Create cheatsheet (chuleta)'));
+    el('csCloseX').replaceChildren(icon('close'));
+    el('csGenerate').replaceChildren(icon('spark'), document.createTextNode(' Generate cheatsheet'));
 
     picker = createSourcePicker(el('csSourcesHost'), {
       library,
