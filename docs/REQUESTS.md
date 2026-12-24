@@ -93,4 +93,4 @@
 
 - [!] 2.1.99 — Combine Default and Cheat Sheet typography, spacing, headings and columns in Print preview → Styles. Save named combinations on this device for Markdown PDF export. 35 focused reader tests passed with Chromium preview, phone layout and raster checks. Native print bridge tested with a stub.
 
-- [!] 2.1.100 — MCP can stage PNG and JPEG files, resume chunked uploads, list image IDs and reuse a single embedded copy across Markdown sections. 25 MCP tests and a Chromium round trip passed after removing the staging store. PDF checks reached print HTML.
+- [!] 2.2.0 — MCP can stage PNG and JPEG files, resume chunked uploads, list image IDs and reuse a single embedded copy across Markdown sections. 25 MCP tests and a Chromium round trip passed after removing the staging store. PDF checks reached print HTML.
