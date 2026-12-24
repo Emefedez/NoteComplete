@@ -100,3 +100,5 @@
 - [!] 2.2.0 — MCP edit sessions let you preview, reject, apply, undo, redo and transfer proposed Markdown edits for one document at a time. 29 MCP tests, nine core tests and cross-process transfer checks passed. Concurrent external writes remain possible.
 
 - [!] 2.2.0 — Ask for a quiz to get an interactive .ncstudy file with feedback and saved progress. The original notebook stays unchanged. 100 focused Node tests, 31 MCP tests and Chromium quiz flows passed. Native OS associations require an installer check.
+
+- [!] 2.2.1 — Actionable PDF selections (4.46× Bedrock speedup), Engineering prefabs (Digital Circuit 13.35×/20.34× & Timing Diagram 5.78× Bedrock speedups), Markdown HTML `<img>`/`.svg` viewer fix, Apple iPad Sync on-demand Anisette + AltServer toggle, and README screenshot refresh. 118/118 focused Node tests passed.

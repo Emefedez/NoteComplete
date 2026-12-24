@@ -1,0 +1,38 @@
+{
+  "id": "timing-diagram",
+  "api": 1,
+  "version": "1.0.0",
+  "order": 96,
+  "pack": "engineering",
+  "label": "Timing diagram",
+  "kind": "custom",
+  "output": "picture",
+  "types": ["timing-diagram"],
+  "names": { "timing-diagram": "Timing diagram" },
+  "editor": "editor.js",
+  "groups": { "engineering": "Engineering" },
+  "prefabs": [
+    {
+      "id": "timing-diagram",
+      "group": "engineering",
+      "label": "Timing diagram",
+      "hint": "WaveDrom-style digital timing waveforms with clocks, buses, high-Z, unknown states and cycle markers",
+      "icon": "activity",
+      "spec": {
+        "type": "timing-diagram",
+        "title": "SPI Transfer",
+        "timescale": "10 ns / cycle",
+        "signals": [
+          { "name": "CLK", "wave": "p......." },
+          { "name": "CS#", "wave": "10.....1" },
+          { "name": "MOSI", "wave": "x.====.x", "data": ["CMD", "A1", "D0", "D1"] },
+          { "name": "MISO", "wave": "z..===.z", "data": ["ST", "R0", "R1"] }
+        ],
+        "markers": [
+          { "cycle": 1, "label": "Start" },
+          { "cycle": 7, "label": "End" }
+        ]
+      }
+    }
+  ]
+}

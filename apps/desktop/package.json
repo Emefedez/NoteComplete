@@ -1,6 +1,6 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
@@ -69,7 +69,11 @@
       {
         "from": "../../agent-runtime",
         "to": "agent-runtime",
-        "filter": ["**/*.js", "!**/*.test.js", "!tests/**"]
+        "filter": [
+          "**/*.js",
+          "!**/*.test.js",
+          "!tests/**"
+        ]
       },
       "preload.cjs",
       "google-auth.js",

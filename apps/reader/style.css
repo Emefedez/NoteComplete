@@ -6143,6 +6143,61 @@ rt.zh-t1 { color: #e53935; } rt.zh-t2 { color: #ef8a00; } rt.zh-t3 { color: #2e9
   padding: 0;
   background: var(--swatch);
 }
+.pdf-action-row {
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+.pdf-action-tag {
+  color: var(--accent);
+}
+.zh-select-bar .pdf-action-btn {
+  border-color: var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 0 7px;
+}
+.zh-select-bar .pdf-action-btn:focus-visible,
+.zh-select-bar .pdf-action-more:focus-visible,
+.zh-select-bar .pdf-action-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pdf-action-more-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.zh-select-bar .pdf-action-more {
+  font-size: 14px;
+  line-height: 1;
+}
+.pdf-action-overflow {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 128px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--menu);
+  box-shadow: var(--shadow-pop);
+}
+.pdf-action-overflow[hidden] { display: none; }
+.zh-select-bar .pdf-action-item {
+  justify-content: flex-start;
+  width: 100%;
+}
+@media (pointer: coarse) {
+  .zh-select-bar .pdf-action-btn,
+  .zh-select-bar .pdf-action-more,
+  .zh-select-bar .pdf-action-item {
+    height: 34px;
+    min-height: 34px;
+  }
+}
 
 .math-adapt-sheet {
   position: fixed;

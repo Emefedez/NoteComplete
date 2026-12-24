@@ -127,6 +127,7 @@ import { chineseField, imeMenuOpen, openSettings as openZhSettings } from "./chi
 import { configureRuby, noteOpened as zhNoteOpened, rubySvg, rubyForExport, wireRubyControls } from "./chinese/ruby.js";
 import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan, svgHit, lookUp as zhLookUp, lookUpTyped } from "./chinese/zh-menu.js";
 import { installZhSelection, openTranslation, showBar as showZhBar } from "./chinese/zh-select.js";
+import { buildPdfActionRow } from "./pdf-actions.js";
 import { embedChineseFont } from "./chinese/fonts.js";
 import { pageDialogs } from "./page-dialogs.js";
 import { studyImport } from "./study-import.js";
@@ -9929,16 +9930,43 @@ configureZh({
   openTracePrefab,
 });
 installZhContext();
+const draftSelectionPrompt = async (prompt) => {
+  await chat.open();
+  const input = $("chatInput");
+  input.value += (input.value ? "\n\n" : "") + prompt;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+};
+const pdfActionHost = {
+  status,
+  draftSelection: draftSelectionPrompt,
+  openExternal: (url) => window.open(url, "_blank", "noopener,noreferrer"),
+  async insertCodeNote(code, lang) {
+    const api = await notesApi();
+    api.append(`\n\n\`\`\`${lang || ""}\n${code}\n\`\`\`\n`);
+    status("Code inserted into your Markdown notes.");
+  },
+  async plotFunction(expr) {
+    const p = panels[page] || (await openBlankNoteForPrefab("Function Graph"));
+    if (!p || !ensureEditableLayer()) return;
+    await insertCompound(p, "graph", null, { functions: [expr || "x^2"] });
+  },
+  async openAsTable(meta) {
+    const spec = { cells: meta.cells, header: meta.header !== false };
+    const p = panels[page] || (await openBlankNoteForPrefab("Table"));
+    if (!p || !ensureEditableLayer()) return;
+    await placeTableDirect(p, spec);
+  },
+  async createFlashcard(card) {
+    const deck = await study.addCards([card], { title: doc?.title ? `${doc.title} — Definitions` : "Definitions" });
+    status(`Flashcard added to “${deck.title}” (${deck.cards.length} cards).`);
+  },
+};
 installZhSelection({
   howToAnswer, pageText: (sel) => selectedText(sel), openTracePrefab, status,
-  async draftSelection(prompt) {
-    await chat.open();
-    const input = $("chatInput");
-    input.value += (input.value ? "\n\n" : "") + prompt;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  },
+  draftSelection: draftSelectionPrompt,
+  selectionActionRow: (text, opts) => buildPdfActionRow(text, pdfActionHost, opts),
 });
 const openGeneratedFile = async (file, entry) => {
   if (entry) return openFromLibrary(file, entry);

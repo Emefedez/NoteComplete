@@ -153,10 +153,60 @@ export function loadKatex() {
   }).catch(error => { katex = null; throw error; });
 }
 
+const CODE_SPLIT_RE = /(`{3,}[\s\S]*?`{3,}|~{3,}[\s\S]*?~{3,}|``[^`\n]+``|`[^`\n]+`)/g;
+const HTML_IMG_ATTR_RE = /\b(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+const HTML_A_IMG_RE = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>\s*<img\b([^>]*?)\/?\s*>\s*<\/a>/gi;
+const HTML_IMG_RE = /<img\b([^>]*?)\/?\s*>/gi;
+const HTML_P_IMG_RE = /<p\b[^>]*>([\s\S]*?)<\/p>/gi;
+
+function decodeBasicEntities(s) {
+  return String(s || '').replace(/&(?:amp|quot|#39|lt|gt);/gi, (m) => ({
+    '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>',
+  }[m.toLowerCase()] || m));
+}
+
+function imgAttrsToMd(attrStr) {
+  let src = '', alt = '';
+  HTML_IMG_ATTR_RE.lastIndex = 0;
+  let m;
+  while ((m = HTML_IMG_ATTR_RE.exec(attrStr))) {
+    const k = m[1].toLowerCase();
+    const v = decodeBasicEntities(m[2] ?? m[3] ?? m[4] ?? '');
+    if (k === 'src' && !src) src = v.trim();
+    else if (k === 'alt' && !alt) alt = v.trim();
+  }
+  if (!src) return null;
+  const safeAlt = alt.replace(/([\\[\]])/g, '\\$1');
+  const safeSrc = /[\s()]/.test(src) ? `<${src}>` : src;
+  return `![${safeAlt}](${safeSrc})`;
+}
+
+export function htmlImagesToMarkdown(text) {
+  const s = String(text ?? '');
+  if (!/<img\b/i.test(s)) return s;
+  return s
+    .split(CODE_SPLIT_RE)
+    .map((part, i) => {
+      if (i % 2 === 1 || !/<img\b/i.test(part)) return part;
+      let out = part.replace(HTML_A_IMG_RE, (whole, h1, h2, attrs) => {
+        const mdImg = imgAttrsToMd(attrs);
+        const href = decodeBasicEntities(h1 ?? h2 ?? '').trim();
+        if (!mdImg || !href) return whole;
+        const safeHref = /[\s()]/.test(href) ? `<${href}>` : href;
+        return `[${mdImg}](${safeHref})`;
+      });
+      out = out.replace(HTML_IMG_RE, (whole, attrs) => imgAttrsToMd(attrs) || whole);
+      out = out.replace(HTML_P_IMG_RE, (whole, inner) => (inner.includes('![') ? `\n\n${inner.trim()}\n\n` : whole));
+      return out;
+    })
+    .join('');
+}
+
 export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true, decorateRuby = decorateCodeAndRuby, current = () => true } = {}) {
   const marker = `NCTABLE${Math.random().toString(36).slice(2, 10)}`;
   const tables = own ? htmlTablesToPipes(text, marker) : { text, tables: [] };
-  const html = await toHtml(normalizeMarkdown(tables.text, { links: !own }));
+  const prepared = own ? htmlImagesToMarkdown(tables.text) : tables.text;
+  const html = await toHtml(normalizeMarkdown(prepared, { links: !own }));
   if (!current()) return;
   const inert = element.ownerDocument.implementation.createHTMLDocument('').createElement('div');
   inert.innerHTML = html;

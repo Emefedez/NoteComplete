@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { plainText, texToText, normalizeMarkdown, renderMarkdown, parseWikilinkHref } from './rich-text.js';
+import { plainText, texToText, normalizeMarkdown, renderMarkdown, parseWikilinkHref, htmlImagesToMarkdown } from './rich-text.js';
 
 test('AI answers become plain text for a text box', () => {
   const answer = '1. Root Directory (5 clusters): Empieza en 02 $\\rightarrow$ ocupa 02, 03.\n* Cadena en la FAT: 02$\\rightarrow$03(FF)\n**Total**: `0F` y $x^{2} \\le \\frac{a}{b}$';
@@ -141,4 +141,21 @@ test('renderMarkdown produces safe nc-wikilink anchors with data-wikilink and sk
   assert.equal(anchors[4].dataset.wikilink, '<script>alert(1)</script>');
   assert.equal(anchors[4].textContent, '<b>Safe</b>');
   assert.equal(parseWikilinkHref(anchors[4].getAttribute('href')).target, '<script>alert(1)</script>');
+});
+
+test('htmlImagesToMarkdown converts HTML img tags (including centered paragraphs and linked badges) and skips code', () => {
+  const input = [
+    '<p align="center"><img src="docs/images/home.png" alt="NoteComplete Home screen" width="100%"></p>',
+    '<p align="center"><a href="https://example.com"><img src="docs/images/badge.svg" alt="Badge"></a></p>',
+    'Inline `<img src="ignored.png" alt="no">` and fence:',
+    '```html',
+    '<img src="also-ignored.png">',
+    '```',
+  ].join('\n');
+  const out = htmlImagesToMarkdown(input);
+  assert.match(out, /!\[NoteComplete Home screen\]\(docs\/images\/home\.png\)/);
+  assert.match(out, /\[!\[Badge\]\(docs\/images\/badge\.svg\)\]\(https:\/\/example\.com\)/);
+  assert.match(out, /`<img src="ignored\.png" alt="no">`/);
+  assert.match(out, /```html\n<img src="also-ignored\.png">\n```/);
+  assert.doesNotMatch(out, /<p align="center">/);
 });

@@ -223,10 +223,73 @@ export function createIosSigner({
     }
   }
 
+  let onDemandAnisetteProc = null;
+  let onDemandAnisetteTimer = null;
+
+  function stopOnDemandAnisette() {
+    if (onDemandAnisetteTimer) {
+      clearTimeout(onDemandAnisetteTimer);
+      onDemandAnisetteTimer = null;
+    }
+    if (onDemandAnisetteProc) {
+      try { onDemandAnisetteProc.kill('SIGTERM'); } catch {}
+      onDemandAnisetteProc = null;
+    }
+  }
+
+  function touchOnDemandAnisette(idleMs = 90_000) {
+    if (!onDemandAnisetteProc) return;
+    if (onDemandAnisetteTimer) clearTimeout(onDemandAnisetteTimer);
+    if (onDemandAltProc) return;
+    onDemandAnisetteTimer = setTimeout(stopOnDemandAnisette, idleMs);
+    onDemandAnisetteTimer.unref?.();
+  }
+
+  async function ensureOnDemandAnisette(tools) {
+    if (typeof execFile === 'function') return false; // unit tests mock execFile
+    const bin = tools?.['anisette-v3-server']?.installed
+      ? (tools['anisette-v3-server'].path || 'anisette-v3-server')
+      : null;
+    if (!bin) return false;
+    const localUrl = 'http://127.0.0.1:6969';
+    if (await probeAnisette(localUrl)) {
+      touchOnDemandAnisette();
+      return true;
+    }
+    if (!onDemandAnisetteProc) {
+      try {
+        const child = nodeSpawn(bin, ['-n', '127.0.0.1', '-p', '6969'], {
+          stdio: 'ignore',
+          env: buildToolEnv(platform),
+        });
+        onDemandAnisetteProc = child;
+        child.once('exit', () => {
+          if (onDemandAnisetteProc === child) onDemandAnisetteProc = null;
+        });
+        process.once('exit', stopOnDemandAnisette);
+      } catch {
+        onDemandAnisetteProc = null;
+        return false;
+      }
+    }
+    for (let i = 0; i < 16; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (!onDemandAnisetteProc) return false;
+      if (await probeAnisette(localUrl)) {
+        touchOnDemandAnisette();
+        return true;
+      }
+    }
+    return false;
+  }
+
   async function resolveAnisetteServer(tools) {
     if (process.env.ALTSERVER_ANISETTE_SERVER) return process.env.ALTSERVER_ANISETTE_SERVER;
     const candidates = [];
-    if (tools?.['anisette-v3-server']?.installed) candidates.push('http://127.0.0.1:6969');
+    if (tools?.['anisette-v3-server']?.installed) {
+      await ensureOnDemandAnisette(tools);
+      candidates.push('http://127.0.0.1:6969');
+    }
     candidates.push(...PUBLIC_ANISETTE_SERVERS);
     for (const url of candidates) {
       if (await probeAnisette(url)) return url;
@@ -467,6 +530,7 @@ export function createIosSigner({
     }
     stopWebPortal();
     stopOnDemandNetmuxd();
+    stopOnDemandAnisette();
     return { ok: true, running: false, message: 'AltServer stopped.' };
   }
 

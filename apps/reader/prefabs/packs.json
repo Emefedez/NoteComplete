@@ -42,5 +42,11 @@
     "label": "Chinese",
     "summary": "Stroke order sheets to play, step and practise",
     "icon": "translate"
+  },
+  "engineering": {
+    "order": 70,
+    "label": "Engineering",
+    "summary": "Digital logic circuits and WaveDrom-style timing diagrams",
+    "icon": "activity"
   }
 }

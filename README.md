@@ -44,9 +44,13 @@ Everything runs on your device with no account required. Try it in the browser a
 - **Split Markdown editor & Side Notes (`N`):** Live KaTeX math, clickable `[[wikilinks]]`, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
 - **Math Adaptation & bilingual cheat sheet:** Highlight math shorthand anywhere — or press **`Shift+Right-click`** for instant conversion — to turn it into LaTeX (`-^x` → `\bar{x}`, `(8 sobre 5)` → `\binom{8}{5}`, annotated `=(como y=7)=`), with a searchable EN/ES cheat sheet (`?`) showing notation, LaTeX, and live KaTeX previews.
 - **Math Mode (`∑ Math`), Live Math & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), reactive page-wide Live Math evaluation in Math Text Boxes and `live-math` prefabs with cached KaTeX rendering, parameterized function plotting (with roots, extrema, and shaded definite integrals), one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
+- **Print Styles & edge code tabs:** Combine Default and Cheat Sheet typography, spacing, headings, and columns in *Print preview → Styles*, save reusable combinations, and copy code from edge tabs omitted in PDF export.
 - **Documents, slides, spreadsheets & e-books:** Open Word, Excel, PowerPoint, ODF, RTF, CSV, EPUB, and Jupyter notebooks as editable Markdown — or edit Office files natively with **Euro-Office**.
 
-<p align="center"><img src="docs/images/math-adapt.png" alt="Split Markdown editor with Math Mode bar and searchable bilingual Math Notation and LaTeX cheat sheet" width="100%"></p>
+<p align="center">
+  <img src="docs/images/math-adapt.png" alt="Split Markdown editor with Math Mode bar and searchable bilingual Math Notation and LaTeX cheat sheet" width="49%">
+  <img src="docs/images/print-styles.png" alt="Print preview with combinable Styles and edge code copy tab" width="49%">
+</p>
 
 </details>
 
@@ -64,10 +68,14 @@ Everything runs on your device with no account required. Try it in the browser a
 <details open>
 <summary><b>Prefabs &amp; Diagrams</b></summary>
 
-- **Editable figures (`Shift+X`):** Sticky notes, rich tables (`Shift+Y`), graphs, charts, CPU timelines, UML diagrams (Visual Paradigm XML/XMI), Textual Analysis, and R statistics plots.
+- **Editable figures (`Shift+X`):** Sticky notes, rich tables (`Shift+Y`), graphs, charts, CPU timelines, UML diagrams (Visual Paradigm XML/XMI), Textual Analysis, R statistics plots, and **Engineering** prefabs (interactive Digital Circuits and Timing Diagrams).
 - **Model Explorer (`View → Model Explorer`):** Cross-note index of UML elements and candidates with **Show in…** jumping and global rename.
 - **On-demand packs & Kept snippets:** Download optional prefab packs as needed and pin Grab snippets to `★ Kept` while solving exercises.
 
+<p align="center">
+  <img src="docs/images/prefab-digital-circuit.png" alt="Interactive Digital Circuit Half Adder prefab with live HIGH/LOW wire propagation" width="49%">
+  <img src="docs/images/prefab-timing-diagram.png" alt="SPI Transfer Timing Diagram prefab with clocks, buses, hatched unknowns and cycle markers" width="49%">
+</p>
 <p align="center"><img src="docs/images/prefabs-menu.png" alt="Prefabs picker menu with on-demand packs and Hide not installed toggle" width="100%"></p>
 <p align="center">
   <img src="docs/images/model-explorer.png" alt="UML diagram editor with Model Explorer" width="49%">
@@ -106,11 +114,15 @@ All AI features run through **your own AI subscription** on desktop (Claude Code
 <details open>
 <summary><b>Ask AI, Flashcards, Quizzes, Handwriting Synthesis &amp; MCP</b></summary>
 
-- **Ask AI (`Ctrl+J`) & Scratchpad:** Chat about the current page, Grab regions, or pasted images (`Ctrl+V` — images stay visible in sent bubbles and Scratchpad, click to enlarge) with clickable page links.
-- **Flashcards, Quizzes & Fact Check:** Background-generated resumable quizzes (Hints, Clarify, Dispute, Double check), math-rendered flashcards with **FSRS-6** spaced repetition scheduling and Anki export, and page Fact Check (`Shift+F`).
+- **Ask AI (`Ctrl+J`), Personalities & Actionable PDFs:** Chat about the current page, Grab regions, or pasted images (`Ctrl+V`) with per-document **Ask AI instructions** and reusable personalities, plus one-click contextual actions on selected code, equations, tables, exercises, definitions, and citations.
+- **Interactive Quizzes (`.ncstudy`), Mastery Heatmap & Flashcards:** Playable single/multi-choice quizzes with feedback and saved progress ([docs/INTERACTIVE-QUIZZES.md](docs/INTERACTIVE-QUIZZES.md)), manual or quiz/test-scored **Mastery heatmap**, **FSRS-6** flashcards with Anki export, and page Fact Check (`Shift+F`).
 - **Handwriting synthesis & Transcription:** Convert Markdown + math into editable, searchable handwriting ink, and transcribe recordings locally with Whisper/Voxtype + word-level timestamps.
-- **Bundled MCP Server:** One-click *Help → Connect AI tools…* lets agents read notes, edit Markdown, insert prefabs, write handwriting, and manage Google Drive backups ([docs/MCP.md](docs/MCP.md)).
+- **Bundled MCP Server:** One-click *Help → Connect AI tools…* with on-demand capability discovery (`get_capabilities`), staged image assets, recoverable `edit_session` reviews, interactive quizzes (`write_quiz`), prefabs, handwriting, and Drive backups ([docs/MCP.md](docs/MCP.md)).
 
+<p align="center">
+  <img src="docs/images/interactive-quiz.png" alt="Interactive .ncstudy quiz player with multi-choice feedback and saved progress" width="49%">
+  <img src="docs/images/ai-instructions.png" alt="Ask AI instructions dialog with reusable Personality, Notebook override, and Preview tabs" width="49%">
+</p>
 <p align="center"><img src="docs/images/ai-chat-images.png" alt="Ask AI panel with persistent sent image in user bubble and KaTeX-rendered answer" width="100%"></p>
 
 </details>
@@ -147,6 +159,6 @@ node tools/serve_web.mjs 8767          # http://127.0.0.1:8767/
 
 Desktop: `cd apps/desktop && npm ci && npm run stage && npm start` (or `python3 tools/update_appimage.py` on Linux). Mobile: `cd apps/mobile && npm ci && npm start`.
 
-More docs: [User Guide](docs/USER_GUIDE.md) · [MCP & AI Agents](docs/MCP.md) · [Google Drive & Dropbox](docs/GOOGLE_DRIVE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](docs/CHANGELOG.md) · [Development](DEVELOPMENT.md).
+More docs: [User Guide](docs/USER_GUIDE.md) · [MCP & AI Agents](docs/MCP.md) · [Interactive Quizzes](docs/INTERACTIVE-QUIZZES.md) · [Roadmap](docs/NOTE-COMPLETE-NEXT.md) · [Google Drive & Dropbox](docs/GOOGLE_DRIVE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](docs/CHANGELOG.md) · [Development](DEVELOPMENT.md).
 
 Active sprint plans: [Touch, Stylus & Performance](docs/TOUCH-STYLUS-UX-PLAN.md) · [Live Math & STEM Prefabs](docs/LIVE-MATH-PREFABS-PLAN.md) · [Backlinks, Graph & FSRS-6](docs/BACKLINKS-KNOWLEDGE-GRAPH-PLAN.md) · [Sync, Merge & Format Interop](docs/SYNC-FORMATS-MERGE-PLAN.md).

@@ -208,6 +208,8 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   }
 
   if (selection && near?.closest?.(PASSAGE)) {
+    const extraRow = host.selectionActionRow?.(text, { near, replace, hideBar });
+    if (extraRow) rows.push(extraRow);
     const actions = passageActions(near, host.draftSelection);
     rows.push(buildRow('Study', [
       !isZh && iconButton('translate', 'Translate selection', t => openTranslation(t, { near, replace })),
@@ -243,7 +245,7 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   const z = Number.isFinite(zRaw) && zRaw > 0 ? zRaw : 1;
   const vw = innerWidth / z, vh = innerHeight / z;
   bar.style.maxWidth = `${vw - 16}px`;
-  for (const row of validRows) row.style.flexWrap = 'wrap';
+  for (const row of validRows) if (!row.classList.contains('pdf-action-row')) row.style.flexWrap = 'wrap';
   const w = bar.offsetWidth || 200, h = bar.offsetHeight || 38;
   const rTop = rect.top / z, rBot = rect.bottom / z, rRight = rect.right / z;
   const below = rBot + 8 + h < vh;
@@ -361,7 +363,18 @@ export function installZhSelection(h = {}) {
     if (bar && !bar.hidden && fromSelection && !bar.contains(document.activeElement) && !String(currentSelection(pointer)?.text || '').trim()) hideBar();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && bar && !bar.hidden) { hideBar(); return; }
+    if (e.key === 'Escape' && bar && !bar.hidden) {
+      const openPop = bar.querySelector('.pdf-action-overflow:not([hidden]), .sel-bar-palette:not([hidden])');
+      if (openPop) {
+        openPop.hidden = true;
+        const opener = openPop.previousElementSibling;
+        opener?.setAttribute?.('aria-expanded', 'false');
+        opener?.focus?.();
+        return;
+      }
+      hideBar();
+      return;
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const active = document.activeElement;
       if (isTextField(active) && !active.closest(SKIP)) {

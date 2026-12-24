@@ -1,3 +1,10 @@
+## What's new in 2.2.1
+
+- Actionable PDF & text selections: highlighting code, equations, tables, exercises, definitions, or citations shows compact contextual actions (Copy code/LaTeX/CSV, safe local math evaluation, Plot, Open as Table, Flashcard, Hint/Solve/Similar, and citation links).
+- Engineering prefab pack (`Shift+X`): added interactive **Digital Circuit** (gates, switches, live HIGH/LOW wire propagation, cycle detection) and **Timing Diagram** (WaveDrom-style clocks, buses, hatched unknowns, and cycle markers) prefabs with tabbed editors and crisp static SVG print output.
+- Markdown viewer now renders raw HTML `<img>` tags (including centered `<p align="center"><img ...></p>` and local `.svg`/`.png` files) safely through Markdown image resolution.
+- Apple iPad Sync now auto-starts local `anisette-v3-server` on demand (avoiding public Anisette 503s from Apple `GsService2`), stops it cleanly on idle/exit, and restores the **Start / Stop AltServer** button in the dialog.
+
 ## What's new in 2.2.0
 
 - PDF compatibility mode now polyfills `Promise.withResolvers` and other older-WebView APIs in both the main thread and PDF workers (loaded only on affected devices, with zero overhead on modern browsers).

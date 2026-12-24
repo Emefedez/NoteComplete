@@ -1,0 +1,39 @@
+{
+  "id": "digital-circuit",
+  "api": 1,
+  "version": "1.0.0",
+  "order": 95,
+  "pack": "engineering",
+  "label": "Digital circuit",
+  "kind": "custom",
+  "output": "picture",
+  "types": ["digital-circuit"],
+  "names": { "digital-circuit": "Digital circuit" },
+  "editor": "editor.js",
+  "groups": { "engineering": "Engineering" },
+  "prefabs": [
+    {
+      "id": "digital-circuit",
+      "group": "engineering",
+      "label": "Digital circuit",
+      "hint": "Combinational logic gates (AND, OR, NOT, NAND, NOR, XOR, XNOR) with live signal propagation and interactive switches",
+      "icon": "share",
+      "spec": {
+        "type": "digital-circuit",
+        "title": "Half Adder",
+        "inputs": [
+          { "id": "A", "label": "A", "value": 1 },
+          { "id": "B", "label": "B", "value": 0 }
+        ],
+        "gates": [
+          { "id": "G1", "type": "XOR", "inputs": ["A", "B"] },
+          { "id": "G2", "type": "AND", "inputs": ["A", "B"] }
+        ],
+        "outputs": [
+          { "id": "S", "label": "Sum", "from": "G1" },
+          { "id": "C", "label": "Carry", "from": "G2" }
+        ]
+      }
+    }
+  ]
+}
