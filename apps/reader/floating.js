@@ -161,7 +161,11 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
       el.classList.add('screen-window');
       if (!s) {
         const z = uiZoom(), a = area();
-        apply({ left: r.left / z - a.left, top: r.top / z - a.top, width: r.width / z, height: r.height / z });
+        const w = r.width / z, h = r.height / z;
+        const center = el.classList.contains('float-dialog');
+        const left = center ? Math.max(0, Math.round((a.width - w) / 2)) : r.left / z - a.left;
+        const top = center ? Math.max(0, Math.round((a.height - h) / 2)) : r.top / z - a.top;
+        apply({ left, top, width: w, height: h });
         if (!stretched && !isCompact()) el.style.height = '';
         return;
       }
