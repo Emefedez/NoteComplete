@@ -6049,7 +6049,7 @@ body.kb-open .select-menu {
 .nc-modal ~ :is(.quick-menu, .context-menu) { z-index: 2000; }
 
 :where(.float-dialog.floating.auto-float-dialog) { width: min(560px, calc(100vw - 24px)); }
-.float-dialog.floating { position: fixed; inset: 0; margin: auto; z-index: var(--z-float, 27); padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: calc(var(--radius-box, 10px) + 2px); box-shadow: var(--shadow-pop); }
+.float-dialog.floating { position: fixed; top: 0; left: 0; right: auto; bottom: auto; margin: 0; z-index: var(--z-float, 27); padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: calc(var(--radius-box, 10px) + 2px); box-shadow: var(--shadow-pop); }
 .float-dialog.floating:not(.auto-float-dialog) { width: min(520px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); }
 .float-dialog.floating.auto-float-dialog { height: fit-content; }
 .chart-dialog.float-dialog.floating { width: min(1040px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 24px)); }
@@ -6072,7 +6072,8 @@ body.kb-open .select-menu {
 .float-dialog.minimized { height: auto !important; }
 .float-dialog.minimized > .panel-body { display: none; }
 .float-head { display: flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); }
-.float-head h2, .float-head h3 { margin: 0; font-size: 14px; flex: 1 1 0; }
+.float-head h2, .float-head h3 { margin: 0; font-size: 14px; flex: 1 1 0; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.float-head h2 > svg, .float-head h3 > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .float-head .float-close { font-size: 16px; line-height: 1; }
 h2[data-icon] > svg, h3[data-icon] > svg, h4[data-icon] > svg { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; margin-right: 6px; }
 .float-head h2[data-icon], .float-head h3[data-icon] { display: flex; align-items: center; min-width: 0; }
