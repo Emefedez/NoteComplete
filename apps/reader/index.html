@@ -187,6 +187,7 @@
           <button id="insertHandwritten" data-icon="draw" disabled data-palette="Insert handwritten pages from Markdown…" title="Write Markdown as real handwriting ink on new pages">Insert handwritten pages…</button>
           <hr />
           <button id="resizePage" data-icon="fit" disabled>Page size…</button>
+          <button id="writingRoom" data-icon="crop" disabled data-palette="Writing room… (reversible margins, crop &amp; gaps)" title="Expandable margins, reversible crop boxes, smart crop and vertical whitespace gaps">Writing room…</button>
           <button id="resizeDrag" data-icon="maximize" disabled>Resize by dragging the borders</button>
           <hr />
           <button id="changePageBg" data-icon="pdfBg" disabled>Change page background…</button>
@@ -1222,7 +1223,7 @@
         </div>
       </div>
       <div class="workspace">
-        <div id="grabMenu" class="grab-menu grab-icons" role="toolbar" aria-label="Grabbed region" hidden><button id="grabSelect" type="button" class="icon-button" data-icon="select" title="Select what is inside" aria-label="Select what is inside"></button><button id="grabCopyImage" type="button" class="icon-button" data-icon="image" title="Copy region as PNG" aria-label="Copy region as PNG"></button><button id="grabCopy" type="button" class="icon-button" data-icon="copy" title="Copy text" aria-label="Copy text"></button><button id="grabZh" aria-expanded="false" aria-controls="grabZhPanel" type="button" data-icon="hanBrush" class="icon-button zh-grab" title="Chinese OCR, pinyin, translation and stroke order (Shift-click to open above)" aria-label="Chinese OCR and pinyin"></button><button id="grabAsk" type="button" class="icon-button primary" data-icon="spark" title="Ask AI" aria-label="Ask AI"></button><button id="grabAttach" type="button" class="icon-button" data-icon="attach" title="Add to chat" aria-label="Add to chat"></button><button id="grabFront" type="button" class="icon-button" data-icon="bringFront" title="Bring what is inside to the front" aria-label="Bring what is inside to the front"></button><button id="grabBack" type="button" class="icon-button" data-icon="sendBack" title="Send what is inside to the back" aria-label="Send what is inside to the back"></button><button id="grabErase" type="button" class="icon-button" data-icon="erase" title="Erase the ink in this region" aria-label="Erase the ink in this region"></button><button id="grabKeep" type="button" class="icon-button" data-icon="star" title="Keep for exercises: shown beside the canvas while filling in a figure" aria-label="Keep for exercises"></button><button id="grabCancel" type="button" class="icon-button" data-icon="close" title="Cancel" aria-label="Cancel"></button></div>
+        <div id="grabMenu" class="grab-menu grab-icons" role="toolbar" aria-label="Grabbed region" hidden><button id="grabSelect" type="button" class="icon-button" data-icon="select" title="Select what is inside" aria-label="Select what is inside"></button><button id="grabCopyImage" type="button" class="icon-button" data-icon="image" title="Copy region as PNG" aria-label="Copy region as PNG"></button><button id="grabCopy" aria-expanded="false" aria-controls="grabCopyPanel" type="button" class="icon-button" data-icon="copy" title="Copy or OCR text" aria-label="Copy text"></button><button id="grabZh" aria-expanded="false" aria-controls="grabZhPanel" type="button" data-icon="hanBrush" class="icon-button zh-grab" title="Chinese OCR, pinyin, translation and stroke order (Shift-click to open above)" aria-label="Chinese OCR and pinyin"></button><button id="grabAsk" type="button" class="icon-button primary" data-icon="spark" title="Ask AI" aria-label="Ask AI"></button><button id="grabAttach" type="button" class="icon-button" data-icon="attach" title="Add to chat" aria-label="Add to chat"></button><button id="grabFront" type="button" class="icon-button" data-icon="bringFront" title="Bring what is inside to the front" aria-label="Bring what is inside to the front"></button><button id="grabBack" type="button" class="icon-button" data-icon="sendBack" title="Send what is inside to the back" aria-label="Send what is inside to the back"></button><button id="grabErase" type="button" class="icon-button" data-icon="erase" title="Erase the ink in this region" aria-label="Erase the ink in this region"></button><button id="grabKeep" type="button" class="icon-button" data-icon="star" title="Keep for exercises: shown beside the canvas while filling in a figure" aria-label="Keep for exercises"></button><button id="grabCancel" type="button" class="icon-button" data-icon="close" title="Cancel" aria-label="Cancel"></button></div>
         <section id="audioBar" class="audio-panel side-panel" hidden aria-label="Audio and transcript">
           <div class="audio-head"><span class="audio-icon" data-icon="headphones"></span><h2 id="recordingTitle"></h2><a id="audioDownload" class="icon-button" title="Download this recording" aria-label="Download this recording" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg></a><button id="audioClose" type="button" class="icon-button" aria-label="Close" title="Close (A)">×</button></div>
           <div class="audio-pick">
@@ -1361,7 +1362,13 @@
             <button id="findCollapse" type="button" class="find-collapse" aria-expanded="true" aria-label="Collapse find bar" title="Collapse find bar"><svg class="chevron-icon" viewBox="0 0 8 5" width="8" height="5" aria-hidden="true"><path d="M1 4l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button id="findClose" type="button" aria-label="Close find" title="Close (Esc)">×</button>
           </div>
-          <div id="findSources" class="find-sources" role="group" aria-label="Search in"></div>
+          <div class="find-meta">
+            <div id="findSources" class="find-sources" role="group" aria-label="Search in"></div>
+            <button id="findFastOcr" type="button" class="find-fast-ocr" aria-pressed="false" title="Fast background OCR for search (low-DPI, idle only)">
+              <span class="find-fast-ocr-label">Fast OCR</span>
+              <span id="findFastOcrBadge" class="find-fast-ocr-badge" hidden></span>
+            </button>
+          </div>
           <p id="findProgress" class="find-progress" hidden></p>
           <ol id="findResults" class="find-results" hidden></ol>
         </div>
@@ -1841,6 +1848,73 @@
   <div class="ocr-actions"><button id="resizeDragInstead" type="button">Drag the borders instead</button><button id="resizeCancel" type="button">Cancel</button><button id="resizeAll" type="button" title="Give every page this size (space added and Original follow each page's own size); one undo restores them">Resize all pages</button><button id="resizeConfirm" type="button" class="primary">Resize this page</button></div>
 </dialog>
 
+<dialog id="writingRoomDialog" class="ocr-dialog wr-dialog" aria-labelledby="writingRoomTitle">
+  <div class="wr-head">
+    <div>
+      <h2 id="writingRoomTitle">Writing room</h2>
+      <p id="wrPageInfo" class="muted wr-sub">Reversible margins, crop box, and vertical whitespace gaps.</p>
+    </div>
+    <div class="wr-tabs" role="tablist" aria-label="Writing room sections">
+      <button id="wrTabMargins" type="button" class="wr-tab" role="tab" data-wr-tab="margins" aria-selected="true" aria-controls="wrPanelMargins">Margins</button>
+      <button id="wrTabCrop" type="button" class="wr-tab" role="tab" data-wr-tab="crop" aria-selected="false" aria-controls="wrPanelCrop">Crop</button>
+      <button id="wrTabGaps" type="button" class="wr-tab" role="tab" data-wr-tab="gaps" aria-selected="false" aria-controls="wrPanelGaps">Gaps</button>
+    </div>
+  </div>
+  <div class="wr-panels">
+    <div id="wrPanelMargins" class="wr-panel" role="tabpanel" aria-labelledby="wrTabMargins" data-wr-panel="margins">
+      <div class="wr-grid">
+        <label>Top (mm)<input id="wrMarginTop" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Right (mm)<input id="wrMarginRight" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Bottom (mm)<input id="wrMarginBottom" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Left (mm)<input id="wrMarginLeft" type="number" min="0" max="500" step="1" value="0" /></label>
+      </div>
+      <div class="wr-presets" role="group" aria-label="Margin presets">
+        <button type="button" data-wr-margin-preset="cornell">Cornell +Right</button>
+        <button type="button" data-wr-margin-preset="wide-bottom">Wide +Bottom</button>
+        <button type="button" data-wr-margin-preset="balanced">Balanced</button>
+        <button type="button" data-wr-margin-preset="reset">Reset</button>
+      </div>
+      <div class="wr-row-actions">
+        <button id="wrMarginsApplyPage" type="button" class="primary">Apply to page</button>
+        <button id="wrMarginsApplyAll" type="button">Apply to all</button>
+      </div>
+    </div>
+    <div id="wrPanelCrop" class="wr-panel" role="tabpanel" aria-labelledby="wrTabCrop" data-wr-panel="crop" hidden>
+      <div class="wr-grid">
+        <label>Top (mm)<input id="wrCropTop" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Right (mm)<input id="wrCropRight" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Bottom (mm)<input id="wrCropBottom" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Left (mm)<input id="wrCropLeft" type="number" min="0" max="500" step="1" value="0" /></label>
+      </div>
+      <div class="wr-smart-box">
+        <div class="wr-smart-label"><strong>Smart Crop</strong> <span class="muted">(Preserves marginal ink)</span></div>
+        <div class="wr-row-actions">
+          <button id="wrSmartCropPage" type="button">This page</button>
+          <button id="wrSmartCropAll" type="button">All pages</button>
+          <button id="wrCropReset" type="button">Reset crop</button>
+        </div>
+      </div>
+      <div class="wr-row-actions">
+        <button id="wrCropApply" type="button" class="primary">Apply crop</button>
+      </div>
+    </div>
+    <div id="wrPanelGaps" class="wr-panel" role="tabpanel" aria-labelledby="wrTabGaps" data-wr-panel="gaps" hidden>
+      <div class="wr-gap-controls">
+        <label>Gap height (mm)<input id="wrGapHeight" type="number" min="5" max="300" step="5" value="40" /></label>
+        <button id="wrStartSplit" type="button" class="primary">Split at whitespace…</button>
+        <button id="wrGapsReset" type="button">Reset gaps</button>
+      </div>
+      <div id="wrGapList" class="wr-gap-list" aria-live="polite"></div>
+    </div>
+  </div>
+  <p id="wrStatus" class="muted wr-status" role="status" aria-live="polite"></p>
+  <div class="ocr-actions wr-footer">
+    <button id="wrUndo" type="button">Undo</button>
+    <button id="wrResetPage" type="button">Reset page</button>
+    <button id="wrDone" type="button" class="primary">Done</button>
+  </div>
+</dialog>
+
 <dialog id="pageBgDialog" class="ocr-dialog" aria-labelledby="pageBgTitle">
   <h2 id="pageBgTitle" data-icon="pdfBg">Change page background</h2>
   <p class="muted">Swap to a paper predesign, reuse or import a PDF, or clear the background behind specific pages. Writing and drawings stay intact; one undo restores everything.</p>
@@ -2020,6 +2094,7 @@
   <label id="ocrProgressiveRow" class="ocr-skip"><input id="ocrProgressive" type="checkbox" checked /> Quick result first: every page with Normal (searchable at once), then improved with the rest of the passes</label>
   <label class="ocr-skip"><input id="ocrSkipPdf" type="checkbox" checked /> Skip the printed text of PDF pages (handwriting on them is still read)</label>
   <label class="ocr-skip"><input id="ocrRedo" type="checkbox" /> Recognize again pages already done (otherwise a stopped run continues where it left off)</label>
+  <label class="ocr-skip"><input id="ocrFastSearch" type="checkbox" /> Fast background OCR for search (low-DPI, idle only)</label>
   <p id="ocrStatus" class="muted" role="status" aria-live="polite"></p>
   <div class="ocr-actions"><button id="ocrClose" type="button">Close</button><button id="ocrReview" type="button">Review page</button><button id="ocrStart" type="button" class="primary">Recognize</button></div>
 </dialog>

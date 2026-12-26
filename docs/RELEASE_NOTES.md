@@ -1,3 +1,27 @@
+## What's new in 2.2.8
+
+- Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop
+
+## What's new in 2.2.7
+
+- Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation
+
+## What's new in 2.2.6
+
+- Toggleable lightweight Fast Search OCR (low-DPI, single-pass, idle-yielding, activity-pausing) in Find bar and OCR dialog
+
+## What's new in 2.2.5
+
+- Reworked Grab Copy Text workbench with editable preview, selection-aware copy, on-demand preprocessed region OCR, and CJK-aware line joining
+
+## What's new in 2.2.4
+
+- Grabbing Pinyin and detecting associated Hanzi/Kanji styled text with multi-script OCR, spatial pairing, candidate pills, and ruby/HTML copy
+
+## What's new in 2.2.3
+
+- Mobile & touch PDF text selection parity with draggable handles, Copy/Select-all toolbar actions, and actionable PDF selections (fixes #138)
+
 ## What's new in 2.2.2
 
 - Typst split editor (`.typ`): open and edit Typst documents with live compiled SVG page preview (preserving sibling images/assets), clickable compiler error and font-warning diagnostics, bidirectional source ↔ preview jump, and 1-click PDF export.

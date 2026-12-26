@@ -40,7 +40,7 @@ test('guide search accepts Spanish without accents, English and variants', () =>
   assert.ok(radicalSearch('corazon').includes('忄'));
 });
 
-import { pdfCrop } from './pick.js';
+import { pdfCrop, analyzeGrabResult, copyStyledToClipboard } from './pick.js';
 test('PDF recognition uses a padded 300 dpi crop with the page placement offset', async t => {
   const prior = globalThis.document;
   t.after(() => { if (prior) globalThis.document = prior; else delete globalThis.document; });
@@ -55,4 +55,48 @@ test('PDF recognition uses a padded 300 dpi crop with the page placement offset'
   assert.equal(canvas.width, 348);
   assert.equal(canvas.height, 198);
   assert.deepEqual(render.transform, [1, 0, 0, 1, -76, -176]);
+});
+
+test('chineseLines accepts structured OCR result objects and analyzeGrabResult preserves Pinyin', () => {
+  assert.equal(chineseLines({ text: 'Vocabulary\n电 话\n手 机', lines: [] }), '电话\n手机');
+  const py = analyzeGrabResult({ text: 'nǐ hǎo shì jiè', lines: [{ text: 'nǐ hǎo shì jiè', bbox: { x0: 0, y0: 0, x1: 100, y1: 20 } }] });
+  assert.equal(py.mode, 'pinyin');
+  assert.equal(py.pinyinText, 'nǐ hǎo shì jiè');
+
+  const paired = analyzeGrabResult('nǐ hǎo\n你好');
+  assert.equal(paired.mode, 'paired');
+  assert.deepEqual(paired.pairs, [{ han: '你好', pinyin: 'nǐ hǎo', source: 'above' }]);
+});
+
+test('copyStyledToClipboard writes rich text/plain + text/html ruby when ClipboardItem is supported', async t => {
+  const priorItem = globalThis.ClipboardItem;
+  t.after(() => { if (priorItem) globalThis.ClipboardItem = priorItem; else delete globalThis.ClipboardItem; });
+  globalThis.ClipboardItem = class FakeClipboardItem {
+    constructor(data) { this.data = data; }
+  };
+
+  let writtenItems = null;
+  let writtenText = null;
+  const clipboard = {
+    async write(items) { writtenItems = items; },
+    async writeText(text) { writtenText = text; },
+  };
+
+  const rubyRes = await copyStyledToClipboard('你好', 'nǐ hǎo', 'ruby', clipboard);
+  assert.equal(rubyRes.rich, true);
+  assert.equal(rubyRes.plain, '你好[nǐ hǎo]');
+  assert.equal(rubyRes.html, '<ruby>你<rt>nǐ</rt>好<rt>hǎo</rt></ruby>');
+  assert.equal(writtenItems.length, 1);
+  assert.equal(await writtenItems[0].data['text/plain'].text(), '你好[nǐ hǎo]');
+  assert.equal(await writtenItems[0].data['text/html'].text(), '<ruby>你<rt>nǐ</rt>好<rt>hǎo</rt></ruby>');
+
+  // Fallback to writeText when ClipboardItem is absent
+  delete globalThis.ClipboardItem;
+  const fallbackRes = await copyStyledToClipboard('你好', 'nǐ hǎo', 'ruby', clipboard);
+  assert.equal(fallbackRes.rich, false);
+  assert.equal(writtenText, '你好[nǐ hǎo]');
+
+  // Plain Pinyin copy
+  await copyStyledToClipboard('你好', 'ni3 hao3', 'pinyin', clipboard);
+  assert.equal(writtenText, 'nǐ hǎo');
 });

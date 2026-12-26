@@ -1,10 +1,13 @@
 import { fuzzyEnabled } from './fuzzy-search.js';
 import { SearchIndex } from './search-index.js';
 import { parse } from './parse-spinner.js';
-import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePasses, pageHasInk, hasPdfText, OCR_LANGUAGES } from './ocr.js';
+import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePasses, readPageFast, terminateFastWorker, pageHasInk, hasPdfText, OCR_LANGUAGES } from './ocr.js';
+import { loadFastOcrEnabled, saveFastOcrEnabled, createFastOcrScheduler, FAST_OCR_MAX_DIM, FAST_OCR_MIN_PDF_WORDS } from './fast-ocr.js';
 import { loadDictionary, releaseDictionaries, correctWords, isWord as isLexiconWord, DICTIONARY_LANGUAGES } from './ocr-dictionary.js';
 import { textLayer } from './text-layer.js';
 import { transcriptText } from './ai-context.js';
+import { joinWordsSmart } from './grab-ocr.js';
+import { isIdentityTransform, transformedPageSize, sourceToDisplayRect, mapTextWords } from './page-transforms.js';
 
 const $ = id => document.getElementById(id);
 const ns = 'http://www.w3.org/2000/svg';
@@ -26,6 +29,17 @@ export const pdfSource = (view) => {
 };
 export const emptyStore = () => ({ pdf: {}, ocr: {}, pdfFrom: {}, pdfWords: PDF_WORDS, text: {}, audio: {}, pages: {} });
 export const plainText = words => (words || []).map(w => w.text).join(' ');
+export function ocrEntryWords(entry) {
+  if (!entry) return [];
+  if (Array.isArray(entry)) return entry;
+  return Array.isArray(entry.words) ? entry.words : [];
+}
+export function isFastOcrEntry(entry) {
+  return Boolean(entry && !Array.isArray(entry) && entry.fast === true);
+}
+export function isFullOcrEntry(entry) {
+  return Boolean(entry && (Array.isArray(entry) || !entry.fast));
+}
 
 export function reviewedWords(original, draft) {
   return original.flatMap((word, i) => {
@@ -35,7 +49,12 @@ export function reviewedWords(original, draft) {
   });
 }
 
-export function findController({ call, library, backgrounds, panels, jump, audio, status, pageCanvas, documentInfo, jobs }) {
+export function findController({
+  call, library, backgrounds, panels, jump, audio, status, pageCanvas, documentInfo, jobs,
+  currentPage = () => 0, isBusy = () => false, fastRecognize = readPageFast,
+  fastOcrStorage = globalThis.localStorage, fastOcrOptions = {},
+  pageTransform = () => null,
+}) {
   let index = new SearchIndex(), fingerprint = '', stored = emptyStore();
   let building = null, generation = 0, hits = [], current = -1, debounce = 0, ocrRun = null, loading = null;
   let pdfOrder = new Set(), pdfEvicted = false, pendingPdf = {}, pendingPdfFrom = {};
@@ -87,8 +106,10 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     generation++; building = null; loading = null; ocrRun?.cancel();
     clearTimeout(persistTimer); persistTimer = 0;
     pdfOrder.clear(); pdfEvicted = false; pendingPdf = {}; pendingPdfFrom = {};
+    pageSlots.clear(); fastOcrRev = 0;
     index = new SearchIndex(); fingerprint = nextFingerprint || ''; stored = emptyStore();
     hits = []; current = -1;
+    fastOcr.reset();
     close();
   }
   function saveStored(note, data, mergeEvicted, extraPdf, extraPdfFrom) {
@@ -201,7 +222,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
             if (await readPdfWords(slot, view, { evict: false })) extracted = true;
             index.add({ page, source: 'pdf', words: stored.pdf[slot] });
           }
-          const recognized = stored.ocr[slot] || written(view);
+          const recognized = stored.ocr[slot] ? ocrEntryWords(stored.ocr[slot]) : written(view);
           if (recognized.length) index.add({ page, source: 'ocr', words: recognized });
           for (const t of view.timings || []) {
             if (!timings.has(t.recording_id)) timings.set(t.recording_id, []);
@@ -321,11 +342,17 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   }
   function paint(p) {
     if (!p?.el || !p.render) return;
+    const t = pageTransform(p);
+    const active = t && !isIdentityTransform(t);
+    const viewSize = active ? transformedPageSize(t) : p.size;
     const rects = [];
     if (!$('findBar').hidden && hits.length) {
       hits.forEach((hit, i) => {
         if (hit.page !== p.index) return;
-        for (const [x, y, w, h] of hit.boxes) {
+        for (const rawBox of hit.boxes) {
+          const mapped = active ? sourceToDisplayRect(t, rawBox) : rawBox;
+          if (!mapped) continue;
+          const [x, y, w, h] = mapped;
           const rect = document.createElementNS(ns, 'rect');
           const pad = Math.max(2, h * 0.12);
           for (const [k, v] of Object.entries({ x: x - pad, y: y - pad, width: w + pad * 2, height: h + pad * 2, rx: pad }))
@@ -343,11 +370,11 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     if (!layer || !layer.isConnected) {
       layer = document.createElementNS(ns, 'svg');
       layer.classList.add('find-layer');
-      layer.setAttribute('viewBox', `0 0 ${p.size.join(' ')}`);
       layer.setAttribute('aria-hidden', 'true');
       p.el.append(layer);
       p.findLayer = layer;
     }
+    layer.setAttribute('viewBox', `0 0 ${viewSize.join(' ')}`);
     layer.replaceChildren(...rects);
   }
   const written = (view) => [...(view.ink_text || []), ...(view.recognized_text || [])].map((w) => ({ text: w.text, box: w.bounds, link: w.link }));
@@ -369,19 +396,27 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     const slot = view.slot ?? p.index;
     if (view.pdf_background && await readPdfWords(slot, view) && token === generation) persistSoon();
     if (token !== generation || p.view !== view || !p.el || !p.near) return;
-    const recognized = stored.ocr[slot] || written(view);
-    const pdf = stored.pdf[slot], key = [view.size.join(), stored.ocr[slot] ? '' : JSON.stringify(recognized)].join('|');
+    const ocrEntry = stored.ocr[slot];
+    const recognized = ocrEntry ? ocrEntryWords(ocrEntry) : written(view);
+    const pdf = stored.pdf[slot];
+    const t = pageTransform(p);
+    const active = t && !isIdentityTransform(t);
+    const transformSig = active ? JSON.stringify(t) : '';
+    const key = [view.size.join(), ocrEntry ? '' : JSON.stringify(recognized), transformSig].join('|');
     if (!pdf?.length && !recognized.length) {
       if (p.textLayer) { p.textLayer.remove(); p.textLayer = null; }
       return;
     }
     const layer = p.textLayer;
-    if (layer && layer.pdf === pdf && layer.ocr === stored.ocr[slot] && layer.key === key) {
+    if (layer && layer.pdf === pdf && layer.ocr === ocrEntry && layer.key === key) {
       if (layer.parentNode !== p.el) p.el.append(layer);
       return;
     }
     layer?.remove();
-    p.textLayer = Object.assign(textLayer(view.size, { pdf, ocr: recognized.length ? recognized : undefined }), { pdf, ocr: stored.ocr[slot], key });
+    const displaySize = active ? transformedPageSize(t) : view.size;
+    const pdfWords = active && pdf ? mapTextWords(t, pdf) : pdf;
+    const ocrWords = recognized.length ? (active ? mapTextWords(t, recognized) : recognized) : undefined;
+    p.textLayer = Object.assign(textLayer(displaySize, { pdf: pdfWords, ocr: ocrWords }), { pdf, ocr: ocrEntry, key });
     p.el.append(p.textLayer);
   }
   function go(i) {
@@ -390,7 +425,10 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     const hit = hits[current];
     render();
     for (const p of panels()) paint(p);
-    jump(hit.page, hit.boxes[0]);
+    const targetPanel = panels().find(p => p.index === hit.page);
+    const t = targetPanel ? pageTransform(targetPanel) : null;
+    const jumpBox = hit.boxes[0] && t && !isIdentityTransform(t) ? (sourceToDisplayRect(t, hit.boxes[0]) || hit.boxes[0]) : hit.boxes[0];
+    jump(hit.page, jumpBox);
     if (hit.source === 'audio') audio.seekRecording(hit.recordingId, hit.time);
     $('findResults').querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }
@@ -401,6 +439,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     $('findInput').focus(); $('findInput').select();
     build();
     run();
+    fastOcr.kick();
   }
   function close() {
     $('findBar').hidden = true;
@@ -445,13 +484,14 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       await load();
       if (token !== generation) return;
       const view = await call('view', { page }), slot = view.slot ?? page;
-      const original = stored.ocr[slot];
+      const originalEntry = stored.ocr[slot];
+      const original = ocrEntryWords(originalEntry);
       if (!original?.length) {
         message.textContent = 'No OCR words on this page. Run recognition first.';
         return;
       }
       const { canvas, scale } = await pageCanvas(page, 1800);
-      const stale = () => token !== generation || original !== stored.ocr[slot] || !!ocrRun;
+      const stale = () => token !== generation || originalEntry !== stored.ocr[slot] || !!ocrRun;
       if (stale() || !$('ocrDialog').open) { canvas.width = canvas.height = 0; return; }
       message.textContent = '';
       const dialog = document.createElement('dialog');
@@ -513,7 +553,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
         try {
           await persist();
         } catch {
-          if (token === generation && stored.ocr[slot] === words) stored.ocr[slot] = original;
+          if (token === generation && stored.ocr[slot] === words) stored.ocr[slot] = originalEntry;
           for (const control of dialog.querySelectorAll('button,input')) control.disabled = false;
           show(at);
           counter.textContent = 'Could not save changes. Please try again.';
@@ -543,8 +583,14 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     const { pages } = documentInfo();
     $('ocrFrom').max = $('ocrTo').max = pages;
     $('ocrFrom').value = $('ocrTo').value = currentPage + 1;
+    const entries = Object.values(stored.ocr);
+    const fullCount = entries.filter(isFullOcrEntry).length;
+    const fastCount = entries.filter(isFastOcrEntry).length;
     $('ocrStatus').textContent = ocrRun ? 'Recognition is running in the background; its progress is in the bar. Stop it there to start another.'
-      : Object.keys(stored.ocr).length ? `${Object.keys(stored.ocr).length} ${Object.keys(stored.ocr).length === 1 ? 'page' : 'pages'} already recognized in this note.` : 'Recognition runs on this device. Language data downloads once on first use, with word lists that correct misread words (every language but Chinese).';
+      : fullCount ? `${fullCount} ${fullCount === 1 ? 'page' : 'pages'} already recognized in this note${fastCount ? ` (+${fastCount} fast-indexed)` : ''}.`
+      : fastCount ? `${fastCount} ${fastCount === 1 ? 'page' : 'pages'} fast-indexed for search. Run recognition here for higher accuracy.`
+      : 'Recognition runs on this device. Language data downloads once on first use, with word lists that correct misread words (every language but Chinese).';
+    if ($('ocrFastSearch')) $('ocrFastSearch').checked = fastOcrEnabled;
     $('ocrReview').disabled = !!ocrRun;
     $('ocrReview').onclick = () => reviewPage(currentPage);
     $('ocrStart').disabled = !!ocrRun;
@@ -576,7 +622,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
     }
     const whole = p => !(skipPdf && pageHasPdfText(slots.get(p), p));
     const wanted = selected.filter(p => whole(p) || inked.has(p));
-    const pages = $('ocrRedo').checked ? wanted : wanted.filter(p => !stored.ocr[slots.get(p)]);
+    const pages = $('ocrRedo').checked ? wanted : wanted.filter(p => !isFullOcrEntry(stored.ocr[slots.get(p)]));
     const skipped = wanted.length - pages.length;
     $('ocrStart').disabled = false;
     if (!wanted.length) { $('ocrStatus').textContent = 'Those pages already have PDF text and no handwriting. Untick “Skip the printed text of PDF pages” to recognize them anyway.'; return; }
@@ -665,15 +711,162 @@ export function findController({ call, library, backgrounds, panels, jump, audio
   };
   $('ocrClose').onclick = () => $('ocrDialog').close();
 
+  const pageSlots = new Map();
+  let fastOcrRev = 0;
+  let fastOcrEnabled = loadFastOcrEnabled(fastOcrStorage);
+  let fastScheduler = null;
+
+  function selectedOcrLangs() {
+    const chosen = [...(languages?.selectedOptions || [])].map(o => o.value).filter(Boolean);
+    if (chosen.length) return chosen.join('+');
+    let saved = 'spa,eng';
+    try { saved = localStorage.getItem('notecomplete-ocr-languages') || saved; } catch {   }
+    return saved.split(',').filter(Boolean).join('+') || 'eng';
+  }
+
+  function syncFastOcrUi(st = fastScheduler?.getStatus?.() || { enabled: fastOcrEnabled, running: false, paused: false, done: 0, total: 0, reason: 'disabled' }) {
+    const btn = $('findFastOcr');
+    const badge = $('findFastOcrBadge');
+    const check = $('ocrFastSearch');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(Boolean(st.enabled)));
+      btn.classList.toggle('is-running', Boolean(st.enabled && st.running));
+      btn.classList.toggle('is-paused', Boolean(st.enabled && st.paused));
+    }
+    if (check) check.checked = Boolean(st.enabled);
+    if (badge) {
+      if (!st.enabled) {
+        badge.hidden = true;
+        badge.textContent = '';
+      } else if (st.paused) {
+        badge.hidden = false;
+        badge.textContent = 'Paused';
+      } else if (st.total > 0) {
+        badge.hidden = false;
+        badge.textContent = `${st.done}/${st.total}`;
+      } else {
+        badge.hidden = true;
+        badge.textContent = '';
+      }
+    }
+  }
+
+  function fastOcrPages() {
+    const { pages } = documentInfo();
+    if (!pages) return [];
+    const panelList = panels() || [];
+    const out = [];
+    for (let i = 0; i < pages; i++) {
+      const slot = panelList[i]?.view?.slot ?? pageSlots.get(i) ?? i;
+      const entry = stored.ocr[slot];
+      const pdfWordCount = stored.pdf[slot]?.length ?? 0;
+      out.push({
+        index: i,
+        revision: fastOcrRev,
+        pdfWordCount,
+        hasFullOcr: isFullOcrEntry(entry),
+        hasFastOcr: isFastOcrEntry(entry),
+        fastOcrRevision: isFastOcrEntry(entry) ? entry.rev : undefined,
+        hasContent: true,
+      });
+    }
+    return out;
+  }
+
+  async function runFastOcrPage(pageIndex, signal) {
+    const token = generation;
+    if (signal?.aborted || token !== generation) return;
+    await load();
+    if (signal?.aborted || token !== generation) return;
+    const view = await call('view', { page: pageIndex });
+    if (signal?.aborted || token !== generation || !view) return;
+    const slot = view.slot ?? pageIndex;
+    pageSlots.set(pageIndex, slot);
+    if (isFullOcrEntry(stored.ocr[slot])) return;
+
+    if (view.pdf_background) {
+      if (!stored.pdf[slot] || stored.pdfFrom[slot] !== pdfSource(view)) {
+        await readPdfWords(slot, view);
+        if (signal?.aborted || token !== generation) return;
+      }
+      if ((stored.pdf[slot]?.length ?? 0) >= FAST_OCR_MIN_PDF_WORDS && !pageHasInk(view)) {
+        return;
+      }
+    }
+
+    const rendered = await pageCanvas(pageIndex, FAST_OCR_MAX_DIM);
+    if (!rendered?.canvas) return;
+    let res;
+    try {
+      if (signal?.aborted || token !== generation) return;
+      res = await fastRecognize(rendered.canvas, {
+        langs: selectedOcrLangs(),
+        maxDim: FAST_OCR_MAX_DIM,
+        signal,
+      });
+    } finally {
+      rendered.canvas.width = rendered.canvas.height = 0;
+    }
+    if (signal?.aborted || token !== generation || res?.aborted) return;
+    if (isFullOcrEntry(stored.ocr[slot])) return;
+
+    const invScale = rendered.scale ? 1 / rendered.scale : 1;
+    const words = (res?.words || []).map(w => ({
+      ...w,
+      box: Array.isArray(w.box) ? w.box.map(n => n * invScale) : w.box,
+    }));
+    stored.ocr[slot] = { words, fast: true, rev: fastOcrRev };
+    index.remove(u => u.source === 'ocr' && u.page === pageIndex);
+    if (words.length) index.add({ page: pageIndex, source: 'ocr', words });
+    persistSoon();
+    const panel = (panels() || []).find(p => p.index === pageIndex);
+    if (panel) selectable(panel);
+    refresh();
+  }
+
+  function createFastScheduler() {
+    fastScheduler?.dispose();
+    fastScheduler = createFastOcrScheduler({
+      enabled: fastOcrEnabled,
+      getPages: fastOcrPages,
+      getCurrentPage: currentPage,
+      isBusy: () => Boolean(ocrRun || isBusy()),
+      recognizeFast: runFastOcrPage,
+      onStatus: syncFastOcrUi,
+      ...fastOcrOptions,
+    });
+    syncFastOcrUi(fastScheduler.getStatus());
+  }
+
+  const fastOcr = {
+    isEnabled: () => fastOcrEnabled,
+    setEnabled(next) {
+      fastOcrEnabled = saveFastOcrEnabled(Boolean(next), fastOcrStorage);
+      fastScheduler?.setEnabled(fastOcrEnabled);
+      if (!fastOcrEnabled) void terminateFastWorker();
+      syncFastOcrUi();
+      return fastOcrEnabled;
+    },
+    kick: () => { if (fastOcrEnabled) fastScheduler?.kick(); },
+    noteActivity: (reason) => { fastScheduler?.noteActivity(reason); },
+    reset: () => { createFastScheduler(); },
+    status: () => fastScheduler?.getStatus?.() || { enabled: fastOcrEnabled, running: false, paused: false, done: 0, total: 0, currentPage: null, reason: 'disabled' },
+  };
+  createFastScheduler();
+  if ($('findFastOcr')) $('findFastOcr').onclick = () => { fastOcr.setEnabled(!fastOcr.isEnabled()); };
+  if ($('ocrFastSearch')) $('ocrFastSearch').onchange = () => { fastOcr.setEnabled($('ocrFastSearch').checked); };
+
   function restructure() {
     generation++; building = null; ocrRun?.cancel();
+    fastOcrRev++;
     index = new SearchIndex(); hits = []; current = -1;
     if (!$('findBar').hidden) { build(); run(); }
+    fastOcr.kick();
   }
   let aiOcr = null, aiOcrIdle = 0;
   async function recognizeForAI(page) {
     const view = await call('view', { page }), slot = view.slot ?? page;
-    if (stored.ocr[slot] || !pageHasInk(view)) return false;
+    if (isFullOcrEntry(stored.ocr[slot]) || !pageHasInk(view)) return false;
     const token = generation;
     clearTimeout(aiOcrIdle);
     let chosen = 'spa,eng';
@@ -713,7 +906,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       .flatMap(u => u.words.filter(w => Array.isArray(w.box)).map(w => ({ text: w.text, box: w.box })));
     return { size: view.size, words };
   }
-  async function wordsIn(page, [rx, ry, rw, rh]) {
+  async function wordsInDetails(page, [rx, ry, rw, rh]) {
     await build();
     const picked = [];
     for (const unit of index.units) {
@@ -721,25 +914,27 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       for (const w of unit.words) {
         const [x, y, bw, bh] = w.box || [];
         const cx = x + bw / 2, cy = y + bh / 2;
-        if (w.box && cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) picked.push({ text: w.text, x, y: cy, h: bh, source: unit.source });
+        if (w.box && cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) {
+          picked.push({ text: w.text, box: [x, y, bw, bh], x, y: cy, h: bh, source: unit.source });
+        }
       }
     }
     const sources = new Set(picked.map(w => w.source));
     const use = sources.has('pdf') ? picked.filter(w => w.source !== 'ocr' || !picked.some(p => p.source === 'pdf' && Math.abs(p.y - w.y) < w.h)) : picked;
-    use.sort((a, b) => (Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.6 ? a.x - b.x : a.y - b.y));
-    let out = '', last = null;
-    for (const w of use) {
-      out += !last ? w.text : Math.abs(w.y - last.y) < Math.min(w.h, last.h) * 0.6 ? ` ${w.text}` : `\n${w.text}`;
-      last = w;
-    }
-    return out;
+    const text = joinWordsSmart(use);
+    const usedSources = new Set(use.map(w => w.source));
+    const source = !text ? '' : usedSources.has('pdf') ? 'PDF text' : usedSources.has('text') ? 'Note text' : usedSources.has('ocr') ? 'Page OCR' : 'Text';
+    return { text, source };
+  }
+  async function wordsIn(page, rect) {
+    return (await wordsInDetails(page, rect)).text;
   }
   return {
-    reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn, trim, hibernate,
+    reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn, wordsInDetails, trim, hibernate, fastOcr,
     recognizedText() {
       const out = {};
-      for (const [slot, words] of Object.entries(stored.ocr || {}))
-        out[slot] = (words || []).filter((w) => w?.text && Array.isArray(w.box)).slice(0, 5000)
+      for (const [slot, entry] of Object.entries(stored.ocr || {}))
+        out[slot] = ocrEntryWords(entry).filter((w) => w?.text && Array.isArray(w.box)).slice(0, 5000)
           .map((w) => ({ text: String(w.text).slice(0, 100), bounds: w.box.map(Number) }));
       return out;
     },

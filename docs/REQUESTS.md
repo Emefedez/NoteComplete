@@ -104,3 +104,15 @@
 - [!] 2.2.1 — Actionable PDF selections (4.46× Bedrock speedup), Engineering prefabs (Digital Circuit 13.35×/20.34× & Timing Diagram 5.78× Bedrock speedups), Markdown HTML `<img>`/`.svg` viewer fix, Apple iPad Sync on-demand Anisette + AltServer toggle, and README screenshot refresh. 118/118 focused Node tests passed.
 
 - [!] 2.2.2 — Typst split editor (`.typ`) with live SVG preview, sibling asset support, clickable diagnostics (including font warnings), bidirectional source ↔ preview sync, 1-click stdout PDF export, and Bedrock 2× optimization (2.38× sync pipeline, 5.91× preview match, superseded compile cancellation). 45/45 focused desktop & reader tests passed, including live compile of `/home/m1-max/Documents/CV/main.typ`.
+
+- [!] 2.2.3 — Mobile & touch PDF text selection parity with draggable handles, Copy/Select-all toolbar actions, and actionable PDF selections (fixes #138) (bedrock: 155x controller drag, 230x selection hot path)
+
+- [!] 2.2.4 — Grabbing Pinyin and detecting associated Hanzi/Kanji styled text with multi-script OCR, spatial pairing, candidate pills, and ruby/HTML copy (bedrock: 16.6x pinyin-grab pipeline)
+
+- [!] 2.2.5 — Reworked Grab Copy Text workbench with editable preview, selection-aware copy, on-demand preprocessed region OCR, and CJK-aware line joining (bedrock: 4.4-5.5x preprocessGrabCrop, 6.1-6.4x joinWordsSmart)
+
+- [!] 2.2.6 — Toggleable lightweight Fast Search OCR (low-DPI, single-pass, idle-yielding, activity-pausing) in Find bar and OCR dialog (bedrock: 8.84x downscaleGrayscale, 15.2x blank-page skip)
+
+- [!] 2.2.7 — Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation (static template, 8/8 tests)
+
+- [!] 2.2.8 — Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop (bedrock: 13.0x detectContentBounds, 5.2x detectWhitespaceGaps, 14.7x mapStrokePoints)

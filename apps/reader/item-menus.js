@@ -14,7 +14,7 @@ import { PREFABS, recentPrefabs } from "./prefabs.js";
 import { pageZhEntries, pageZhPicture, pageZhLongPress } from "./chinese/zh-menu.js";
 import { getSharedUmlClip, readUmlClipFromText } from "./uml-clipboard.js";
 
-export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, action, blankPageEntries, busy, call, cancelGesture, compoundLabel, copyItem, currentClip, editCompound, editTextItem, importImages, insertCompound, insertPrefab, insertShapeAt, insertUml, pageCanvas, palettes, pasteClip, pasteFromPicture, pasteUmlIntoPage, patchItem, pickColor, pickWhole, pictureClip, point, quick, removeItem, restackItem, selection, setTapeMode, status, tapeOpen, textBox, toggleTape, app }) {
+export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, action, blankPageEntries, busy, call, cancelGesture, compoundLabel, copyItem, currentClip, editCompound, editTextItem, importImages, insertCompound, insertPrefab, insertShapeAt, insertUml, pageCanvas, palettes, pasteClip, pasteFromPicture, pasteUmlIntoPage, patchItem, pickColor, pickWhole, pictureClip, point, quick, removeItem, restackItem, selection, setTapeMode, startTouchPdfSelect, status, tapeOpen, textBox, toggleTape, app }) {
   // Colours and thickness of a shape or stroke, from its menu: the same change as the selection's
   // fields (one undo step). A closed shape's fill (rectangle, ellipse, triangle, star) changes too.
   const hexOf = (rgba) => "#" + rgba.slice(0, 3).map((n) => Math.round(n * 255).toString(16).padStart(2, "0")).join("");
@@ -380,8 +380,12 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
           cancelGesture();
           selection.cancel?.();
           navigator.vibrate?.(12);
-          // On a Chinese character: its panel at once (chinese/zh-menu.js); else the menu.
-          pageZhLongPress(a.p, a.x, a.y).catch(() => false).then((opened) => opened || pageMenu(a.p, point({ clientX: a.x, clientY: a.y }, a.p), a.x, a.y));
+          // On a Chinese character: its panel at once (chinese/zh-menu.js); on PDF/OCR text:
+          // start touch word selection with draggable handles; else open the page menu.
+          Promise.resolve(pageZhLongPress(a.p, a.x, a.y))
+            .catch(() => false)
+            .then((opened) => opened || Promise.resolve(startTouchPdfSelect?.(a.p, a.x, a.y)).catch(() => false))
+            .then((handled) => handled || pageMenu(a.p, point({ clientX: a.x, clientY: a.y }, a.p), a.x, a.y));
         }, 550);
       },
       move(e) {

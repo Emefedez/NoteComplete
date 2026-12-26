@@ -46,8 +46,67 @@ export function selectionText(sel) {
   return out;
 }
 
-let bar = null, barFor = '', barNear = null, fromSelection = false;
-function hideBar() { if (bar) bar.hidden = true; barFor = ''; barNear = null; }
+export async function copySelectionText(text, { clipboard = globalThis.navigator?.clipboard, doc = globalThis.document } = {}) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  if (clipboard?.writeText) {
+    try {
+      await clipboard.writeText(value);
+      return true;
+    } catch { /* fall through to execCommand fallback */ }
+  }
+  if (!doc?.createElement || !doc?.body) return false;
+  const ta = doc.createElement('textarea');
+  ta.value = value;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  ta.style.pointerEvents = 'none';
+  ta.style.left = '-9999px';
+  doc.body.append(ta);
+  try {
+    ta.focus?.({ preventScroll: true });
+    ta.select?.();
+    ta.setSelectionRange?.(0, value.length);
+    return Boolean(doc.execCommand?.('copy'));
+  } catch {
+    return false;
+  } finally {
+    ta.remove?.();
+  }
+}
+
+export function shouldKeepBarOnPointerDown(target) {
+  return Boolean(target?.closest?.('.zh-select-bar, .pdf-touch-sel-handle'));
+}
+
+let bar = null, barFor = '', barNear = null, fromSelection = false, copyFeedbackTimer = 0;
+function hideBar() {
+  clearTimeout(copyFeedbackTimer);
+  copyFeedbackTimer = 0;
+  if (bar) bar.hidden = true;
+  barFor = '';
+  barNear = null;
+}
+function positionBar(rect, { preferAbove = false } = {}) {
+  if (!bar || !rect) return;
+  const zRaw = parseFloat(document.documentElement.style.zoom);
+  const z = Number.isFinite(zRaw) && zRaw > 0 ? zRaw : 1;
+  const vw = innerWidth / z, vh = innerHeight / z;
+  bar.style.maxWidth = `${vw - 16}px`;
+  const w = bar.offsetWidth || 200, h = bar.offsetHeight || 38;
+  const rTop = rect.top / z, rBot = rect.bottom / z;
+  const anchorX = preferAbove && Number.isFinite(rect.left) ? (rect.left + rect.right) / (2 * z) : rect.right / z;
+  const gapBelow = preferAbove ? 42 : 8;
+  const fitsAbove = rTop - 8 - h >= 8;
+  const fitsBelow = rBot + gapBelow + h < vh;
+  const placeAbove = preferAbove ? (fitsAbove || !fitsBelow) : !fitsBelow;
+  Object.assign(bar.style, {
+    position: 'fixed',
+    left: `${Math.max(8, Math.min(vw - w - 8, anchorX - w / 2))}px`,
+    top: `${placeAbove ? Math.max(8, rTop - h - 8) : Math.min(vh - h - 8, rBot + gapBelow)}px`,
+  });
+}
 function iconButton(name, title, run, { keepBarUntilRun = false } = {}) {
   const b = el('button', 'sel-bar-icon');
   b.type = 'button';
@@ -143,14 +202,56 @@ function buildRow(tag, controls) {
   row.append(el('span', 'sel-bar-tag', tag), ...items);
   return row;
 }
-export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null, question = text) {
+export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null, question = text, extra = null) {
+  clearTimeout(copyFeedbackTimer);
+  copyFeedbackTimer = 0;
   fromSelection = selection;
   const isEditable = typeof replace === 'function';
   const inMathBar = Boolean(near?.closest?.('.math-bar-input'));
   const inMath = inMathBar || Boolean(insideMath);
   const inTinyMde = Boolean(near?.closest?.('.TinyMDE'));
   const isZh = hasHan(text) || isPinyin(text);
+  const isTouchSel = Boolean(extra?.isTouch);
+  const isPdfText = Boolean(isTouchSel || near?.closest?.('.text-layer'));
+  const inPassage = Boolean(isPdfText || near?.closest?.(PASSAGE));
   const rows = [];
+
+  if (selection && isPdfText) {
+    const copyBtn = el('button', 'sel-bar-btn sel-bar-copy');
+    copyBtn.type = 'button';
+    copyBtn.title = 'Copy selected text';
+    copyBtn.setAttribute('aria-label', 'Copy selected text');
+    const copyLabel = el('span', '', 'Copy');
+    copyBtn.append(icon('copy'), copyLabel);
+    copyBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+    copyBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const t = barFor;
+      const ok = await copySelectionText(t);
+      if (ok) {
+        copyLabel.textContent = 'Copied';
+        copyBtn.classList.add('copied');
+        host.status?.('Copied.');
+        clearTimeout(copyFeedbackTimer);
+        copyFeedbackTimer = setTimeout(() => { hideBar(); extra?.clear?.(); }, 650);
+      } else {
+        host.status?.('Could not copy to clipboard.', true);
+      }
+    };
+
+    const selectAllBtn = typeof extra?.selectAll === 'function' ? (() => {
+      const b = el('button', 'sel-bar-btn');
+      b.type = 'button';
+      b.title = 'Select all text on this page';
+      b.setAttribute('aria-label', 'Select all text on this page');
+      b.append(icon('text'), el('span', '', 'Select all'));
+      b.addEventListener('pointerdown', (e) => e.preventDefault());
+      b.onclick = (e) => { e.stopPropagation(); extra.selectAll(); };
+      return b;
+    })() : null;
+
+    rows.push(buildRow('Text', [copyBtn, selectAllBtn]));
+  }
 
   if (isEditable) {
     rows.push(buildRow('Math', [
@@ -207,7 +308,7 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     ]));
   }
 
-  if (selection && near?.closest?.(PASSAGE)) {
+  if (selection && inPassage) {
     const extraRow = host.selectionActionRow?.(text, { near, replace, hideBar });
     if (extraRow) rows.push(extraRow);
     const actions = passageActions(near, host.draftSelection);
@@ -241,19 +342,8 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   if (dialog && bar.parentElement !== dialog) dialog.append(bar);
   else if (!dialog && bar.parentElement !== document.body) document.body.append(bar);
   bar.hidden = false;
-  const zRaw = parseFloat(document.documentElement.style.zoom);
-  const z = Number.isFinite(zRaw) && zRaw > 0 ? zRaw : 1;
-  const vw = innerWidth / z, vh = innerHeight / z;
-  bar.style.maxWidth = `${vw - 16}px`;
   for (const row of validRows) if (!row.classList.contains('pdf-action-row')) row.style.flexWrap = 'wrap';
-  const w = bar.offsetWidth || 200, h = bar.offsetHeight || 38;
-  const rTop = rect.top / z, rBot = rect.bottom / z, rRight = rect.right / z;
-  const below = rBot + 8 + h < vh;
-  Object.assign(bar.style, {
-    position: 'fixed',
-    left: `${Math.max(8, Math.min(vw - w - 8, rRight - w / 2))}px`,
-    top: `${below ? rBot + 8 : Math.max(8, rTop - h - 8)}px`,
-  });
+  positionBar(rect, { preferAbove: isTouchSel });
 }
 
 function rangeInsideMath(editable, range) {
@@ -298,6 +388,19 @@ function rangeAtOffsets(editable, from, to) {
   return null;
 }
 function currentSelection(lastPointer) {
+  const custom = host.customSelection?.();
+  if (custom && String(custom.text || '').trim()) {
+    return {
+      text: custom.text,
+      rect: custom.rect,
+      near: custom.near || custom.page?.textLayer || custom.page?.el || null,
+      replace: null,
+      insideMath: false,
+      mathText: '',
+      replaceFormula: null,
+      extra: custom,
+    };
+  }
   const active = document.activeElement;
   if (isTextField(active) && !active.closest(SKIP)) {
     const { selectionStart: a, selectionEnd: b } = active;
@@ -340,22 +443,27 @@ function currentSelection(lastPointer) {
 export function installZhSelection(h = {}) {
   host = { ...host, ...h };
   installMarkdownChineseTouch();
-  let pointer = null, timer = 0;
+  let pointer = null, timer = 0, repositionFrame = 0;
+  const syncNow = () => {
+    const s = currentSelection(pointer);
+    const text = String(s?.text || '').trim();
+    const isZh = hasHan(text) || isPinyin(text);
+    const isEditable = Boolean(s?.replace);
+    const isTouch = Boolean(s?.extra?.isTouch);
+    if (!s || !text || text.length > MAX || (!isZh && !isEditable && !isTouch && !s.near?.closest?.(PASSAGE))) return fromSelection && hideBar();
+    if (text === barFor && s.near === barNear && !bar?.hidden) {
+      if (isTouch && s.rect) positionBar(s.rect, { preferAbove: true });
+      return;
+    }
+    showBar(text, s.rect, s.near, true, s.replace, s.insideMath, s.mathText, s.replaceFormula, text, s.extra || null);
+  };
   const check = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      const s = currentSelection(pointer);
-      const text = String(s?.text || '').trim();
-      const isZh = hasHan(text) || isPinyin(text);
-      const isEditable = Boolean(s?.replace);
-      if (!s || !text || text.length > MAX || (!isZh && !isEditable && !s.near?.closest?.(PASSAGE))) return fromSelection && hideBar();
-      if (text === barFor && s.near === barNear && !bar?.hidden) return;
-      showBar(text, s.rect, s.near, true, s.replace, s.insideMath, s.mathText, s.replaceFormula);
-    }, 30);
+    timer = setTimeout(syncNow, 30);
   };
   document.addEventListener('pointerup', (e) => { pointer = [e.clientX, e.clientY]; if (!e.target.closest?.('.zh-select-bar')) check(); }, true);
   document.addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a')) { pointer = null; check(); } }, true);
-  document.addEventListener('pointerdown', (e) => { if (bar && !bar.hidden && !e.target.closest?.('.zh-select-bar')) hideBar(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (bar && !bar.hidden && !shouldKeepBarOnPointerDown(e.target)) hideBar(); }, true);
   document.addEventListener('selectionchange', () => {
     const node = document.getSelection()?.anchorNode;
     const anchor = node?.parentElement;
@@ -473,9 +581,30 @@ export function installZhSelection(h = {}) {
       host: s.near?.closest?.('dialog[open]') || null,
     });
   }, true);
-  const dismiss = () => { clearTimeout(timer); hideBar(); };
-  addEventListener('scroll', dismiss, { capture: true, passive: true });
-  addEventListener('resize', dismiss);
+  const onViewportChange = () => {
+    const custom = host.customSelection?.();
+    if (custom && String(custom.text || '').trim()) {
+      if (repositionFrame) return;
+      repositionFrame = requestAnimationFrame(() => {
+        repositionFrame = 0;
+        const fresh = host.customSelection?.();
+        if (!fresh || !String(fresh.text || '').trim()) { hideBar(); return; }
+        const r = fresh.rect;
+        if (!r || r.bottom < 0 || r.top > innerHeight) {
+          if (bar) bar.hidden = true;
+          return;
+        }
+        if (!bar || bar.hidden || barFor !== String(fresh.text).trim()) syncNow();
+        else positionBar(r, { preferAbove: true });
+      });
+      return;
+    }
+    clearTimeout(timer);
+    hideBar();
+  };
+  addEventListener('scroll', onViewportChange, { capture: true, passive: true });
+  addEventListener('resize', onViewportChange);
+  return { update: syncNow, hide: hideBar };
 }
 
 function pickMarkdownChinese(hit, near) {
