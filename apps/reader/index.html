@@ -1361,7 +1361,13 @@
             <button id="findCollapse" type="button" class="find-collapse" aria-expanded="true" aria-label="Collapse find bar" title="Collapse find bar"><svg class="chevron-icon" viewBox="0 0 8 5" width="8" height="5" aria-hidden="true"><path d="M1 4l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button id="findClose" type="button" aria-label="Close find" title="Close (Esc)">×</button>
           </div>
-          <div id="findSources" class="find-sources" role="group" aria-label="Search in"></div>
+          <div class="find-meta">
+            <div id="findSources" class="find-sources" role="group" aria-label="Search in"></div>
+            <button id="findFastOcr" type="button" class="find-fast-ocr" aria-pressed="false" title="Fast background OCR for search (low-DPI, idle only)">
+              <span class="find-fast-ocr-label">Fast OCR</span>
+              <span id="findFastOcrBadge" class="find-fast-ocr-badge" hidden></span>
+            </button>
+          </div>
           <p id="findProgress" class="find-progress" hidden></p>
           <ol id="findResults" class="find-results" hidden></ol>
         </div>
@@ -2020,6 +2026,7 @@
   <label id="ocrProgressiveRow" class="ocr-skip"><input id="ocrProgressive" type="checkbox" checked /> Quick result first: every page with Normal (searchable at once), then improved with the rest of the passes</label>
   <label class="ocr-skip"><input id="ocrSkipPdf" type="checkbox" checked /> Skip the printed text of PDF pages (handwriting on them is still read)</label>
   <label class="ocr-skip"><input id="ocrRedo" type="checkbox" /> Recognize again pages already done (otherwise a stopped run continues where it left off)</label>
+  <label class="ocr-skip"><input id="ocrFastSearch" type="checkbox" /> Fast background OCR for search (low-DPI, idle only)</label>
   <p id="ocrStatus" class="muted" role="status" aria-live="polite"></p>
   <div class="ocr-actions"><button id="ocrClose" type="button">Close</button><button id="ocrReview" type="button">Review page</button><button id="ocrStart" type="button" class="primary">Recognize</button></div>
 </dialog>

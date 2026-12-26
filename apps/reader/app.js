@@ -972,6 +972,7 @@ function reset({ opening = false, keepSession = false } = {}) {
   $("textAudioToggle").setAttribute("aria-expanded", "false");
   if (globalAudio.isExternal) globalAudio.detachExternal({ stop: false });
   audio.reset();
+  find?.fastOcr?.reset?.();
   panels = [];
   doc = null;
   projectModelController?.reset?.();
@@ -1188,6 +1189,7 @@ async function load(file, preparedDocument = null, position = null) {
     await zhNoteOpened();
     rememberDocument();
     void ensureDocumentCover({ skipExisting: true });
+    find.fastOcr.kick();
     if (prepared.kind === "notebook") {
       const left = result.import_warnings || [];
       status(`${({ notability: "Notability notebook", rnote: "Rnote note", sdocx: "Samsung Notes notebook" })[result.origin?.format] || "Goodnotes notebook"} opened as a note. Save keeps it as a .nfedit project with the notebook inside.${left.length ? ` Not brought over: ${left.join("; ")}.` : ""}`, false);
@@ -2442,6 +2444,7 @@ function finishSetPage(index) {
   unmountSoon();
   updateZoom();
   notes?.pageChanged(index);
+  find.fastOcr.kick();
 }
 function setPage(index, { scrolling = false } = {}) {
   if (index === page) {
@@ -3150,6 +3153,7 @@ function pointerDown(e, p) {
     };
     pagesScroll.begin();
     p.el.setPointerCapture(e.pointerId);
+    find.fastOcr.noteActivity("panning");
     return;
   }
   if (tool === "text") {
@@ -3270,6 +3274,7 @@ function pointerDown(e, p) {
     tool === "highlight" ? 0.5 : tool === "erase" ? 0.3 : 1,
   );
   p.overlay.append(el, dot);
+  find.fastOcr.noteActivity("drawing");
   gesture = {
     id: e.pointerId,
     tool,
@@ -4277,6 +4282,7 @@ $("viewport").addEventListener("wheel", (e) => {
   pinchBy(e.clientX, e.clientY, Math.exp(-delta * 0.009));
 }, { passive: false });
 function pinchBy(clientX, clientY, step) {
+  find.fastOcr.noteActivity("zooming");
   const e = { clientX, clientY };
   const viewport = $("viewport"), box = viewport.getBoundingClientRect();
   if (!pinch) {
@@ -4323,7 +4329,7 @@ const glide = momentum({
   apply: (dx, dy) => pagesScroll.by(dx, dy),
   onEnd: () => pagesScroll.end(),
 });
-for (const type of ["wheel", "pointerdown"]) $("viewport").addEventListener(type, () => glide.stop(), { passive: true, capture: true });
+for (const type of ["wheel", "pointerdown"]) $("viewport").addEventListener(type, () => { glide.stop(); if (type === "wheel") find.fastOcr.noteActivity("scrolling"); }, { passive: true, capture: true });
 addEventListener("keydown", () => glide.stop(), true);
 const PENCIL_DRAWS = new Set(["draw", "highlight", "erase", "shape", "tape", "grab"]);
 $("viewport").addEventListener("touchstart", (e) => {
@@ -4689,7 +4695,12 @@ const quick = quickMenu({
 let lastPointer = null, lastPointerType = "mouse";
 let lastInputAt = 0, penSeen = false;
 try { penSeen = localStorage.getItem("notecomplete-pen-seen") === "1"; } catch {   }
-for (const type of ["pointerdown", "keydown", "wheel"]) document.addEventListener(type, () => { lastInputAt = performance.now(); }, { passive: true, capture: true });
+for (const type of ["pointerdown", "keydown", "wheel"]) document.addEventListener(type, (e) => {
+  lastInputAt = performance.now();
+  if (type === "keydown" && e.target?.id !== "findInput" && (editing || e.target?.matches?.("textarea, input, [contenteditable='true']"))) {
+    find?.fastOcr?.noteActivity?.("typing");
+  }
+}, { passive: true, capture: true });
 document.addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "pen" || penSeen) return;
   penSeen = true;
@@ -9853,6 +9864,8 @@ const find = findController({
   pageCanvas,
   documentInfo: () => ({ pages: doc?.pages || 0 }),
   jobs: () => jobs,
+  currentPage: () => page,
+  isBusy: () => Boolean(gesture || pinch || editing),
 });
 const scratch = scratchpad({
   store: library.store,

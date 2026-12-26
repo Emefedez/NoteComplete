@@ -80,7 +80,7 @@ function installDomStub() {
 }
 
 installDomStub();
-const { findController, PDF_LRU_LIMIT, PDF_WORDS, pdfSource } = await import('./find.js');
+const { findController, PDF_LRU_LIMIT, PDF_WORDS, pdfSource, ocrEntryWords, isFastOcrEntry, isFullOcrEntry } = await import('./find.js');
 
 function makeView(page) {
   return {
@@ -274,4 +274,95 @@ test('persisting new pages after LRU eviction merges with IndexedDB instead of l
   assert.equal(persisted.pdf[0][0].text, 'saved0');
   assert.equal(persisted.pdf[29][0].text, 'page29');
   h.controller.reset('');
+});
+
+test('fastOcr is opt-in, indexes fast:true entries into SearchIndex/text-layer, and syncs toggle UI', async () => {
+  const idb = new Map();
+  const views = [
+    { slot: 0, size: [612, 792], svg: '<svg><path data-item="stroke:1"/></svg>', texts: [], ink_text: [], recognized_text: [], timings: [] },
+    { slot: 1, size: [612, 792], svg: '<svg><path data-item="stroke:2"/></svg>', texts: [], ink_text: [], recognized_text: [], timings: [] },
+  ];
+  const panelList = views.map((view, index) => ({
+    index,
+    view,
+    size: view.size,
+    near: true,
+    render: true,
+    el: document.createElement('div'),
+  }));
+  const fastCalls = [];
+  const canvasWidths = [];
+  const storageMap = new Map();
+  const storage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => { storageMap.set(k, String(v)); },
+  };
+
+  const controller = findController({
+    call: async (_method, { page }) => views[page],
+    library: {
+      async searchData(fp) { const v = idb.get(fp); return v ? structuredClone(v) : null; },
+      async saveSearchData(fp, value) { idb.set(fp, structuredClone(value)); },
+    },
+    backgrounds: () => ({ async words() { return []; } }),
+    panels: () => panelList,
+    jump: () => {},
+    audio: { entries: [] },
+    status: () => {},
+    pageCanvas: async (page, width) => {
+      canvasWidths.push(width);
+      return { canvas: { width, height: Math.round(width * 1.2) }, scale: width / 612 };
+    },
+    documentInfo: () => ({ pages: views.length }),
+    jobs: () => ({ start: () => ({ set() {}, finish() {}, fail() {} }) }),
+    currentPage: () => 0,
+    isBusy: () => false,
+    fastOcrStorage: storage,
+    fastOcrOptions: { cooldownMs: 5, idleResumeMs: 20 },
+    fastRecognize: async (canvas) => {
+      fastCalls.push(canvas.width);
+      return {
+        words: [{ text: `handwritten${fastCalls.length}`, box: [100, 100, 80, 20], confidence: 82 }],
+        fast: true,
+      };
+    },
+  });
+
+  controller.reset('note-fast');
+  // Opt-in: off by default
+  assert.equal(controller.fastOcr.isEnabled(), false);
+  assert.equal(document.getElementById('findFastOcr').getAttribute('aria-pressed'), 'false');
+  assert.equal(document.getElementById('ocrFastSearch').checked, false);
+  controller.open();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(fastCalls.length, 0);
+
+  // Enable via toggle -> syncs UI and indexes both pages at <= 960px
+  controller.fastOcr.setEnabled(true);
+  assert.equal(controller.fastOcr.isEnabled(), true);
+  assert.equal(document.getElementById('findFastOcr').getAttribute('aria-pressed'), 'true');
+  assert.equal(document.getElementById('ocrFastSearch').checked, true);
+
+  for (let i = 0; i < 40 && fastCalls.length < 2; i++) {
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  assert.equal(fastCalls.length, 2);
+  assert.ok(canvasWidths.every((w) => w <= 960));
+
+  // Fast OCR words are searchable in pageText and indexed into SearchIndex
+  const p0Text = await controller.pageText(0);
+  assert.equal(p0Text.ocr, 'handwritten1');
+
+  // Verify fast:true vs full OCR upgrade semantics
+  const fastEntry = { words: [{ text: 'approx', box: [0, 0, 10, 10] }], fast: true, rev: 0 };
+  const fullEntry = [{ text: 'exact', box: [0, 0, 10, 10] }];
+  assert.equal(isFastOcrEntry(fastEntry), true);
+  assert.equal(isFullOcrEntry(fastEntry), false);
+  assert.deepEqual(ocrEntryWords(fastEntry), fastEntry.words);
+  assert.equal(isFastOcrEntry(fullEntry), false);
+  assert.equal(isFullOcrEntry(fullEntry), true);
+  assert.deepEqual(ocrEntryWords(fullEntry), fullEntry);
+
+  controller.fastOcr.setEnabled(false);
+  controller.reset('');
 });

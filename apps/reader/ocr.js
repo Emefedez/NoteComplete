@@ -1,4 +1,5 @@
 import { preprocessGrabCrop, joinWordsSmart } from './grab-ocr.js';
+import { downscaleGrayscale, hasReadableContent, FAST_OCR_MAX_DIM } from './fast-ocr.js';
 
 let engine;
 export const OCR_LANGUAGES = { spa: 'Español', eng: 'English', fra: 'Français', deu: 'Deutsch', ita: 'Italiano', por: 'Português', cat: 'Català', chi_sim: '中文（简体）', chi_tra: '中文（繁體）' };
@@ -340,5 +341,116 @@ export async function recognizeGrabRegion(canvas, {
   } finally {
     padded.width = padded.height = 0;
     if (!injectedWorker) scheduleGrabWorkerIdle();
+  }
+}
+
+let fastWorkerCache = null;
+let fastWorkerIdle = 0;
+
+async function acquireFastWorker(langSpec, onProgress) {
+  clearTimeout(fastWorkerIdle);
+  if (fastWorkerCache && fastWorkerCache.langSpec === langSpec) {
+    return fastWorkerCache.promise;
+  }
+  if (fastWorkerCache) {
+    const stale = fastWorkerCache.promise;
+    fastWorkerCache = null;
+    stale.then(w => w?.terminate?.()).catch(() => {});
+  }
+  const promise = ocrWorker(langSpec, onProgress).catch(err => {
+    if (fastWorkerCache?.promise === promise) fastWorkerCache = null;
+    throw err;
+  });
+  fastWorkerCache = { langSpec, promise };
+  return promise;
+}
+
+function scheduleFastWorkerIdle() {
+  clearTimeout(fastWorkerIdle);
+  fastWorkerIdle = setTimeout(() => {
+    const cached = fastWorkerCache;
+    fastWorkerCache = null;
+    cached?.promise?.then(w => w?.terminate?.()).catch(() => {});
+  }, 45000);
+}
+
+export function terminateFastWorker() {
+  clearTimeout(fastWorkerIdle);
+  fastWorkerIdle = 0;
+  const cached = fastWorkerCache;
+  fastWorkerCache = null;
+  return cached?.promise?.then(w => w?.terminate?.()).catch(() => {}) || Promise.resolve();
+}
+
+function createFastCanvas(width, height) {
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const el = document.createElement('canvas');
+    el.width = width;
+    el.height = height;
+    return el;
+  }
+  if (typeof OffscreenCanvas === 'function') {
+    return new OffscreenCanvas(width, height);
+  }
+  throw new Error('No canvas implementation available for Fast OCR');
+}
+
+/**
+ * Single-pass low-DPI Fast Search OCR recognizer.
+ * Downscales to grayscale, skips blank/uniform pages without touching Tesseract,
+ * runs a single pass (no voting, no adaptive retries, no dictionary retries),
+ * and maps word bounding boxes back to the original canvas coordinates.
+ */
+export async function readPageFast(canvas, {
+  langs = 'eng',
+  maxDim = FAST_OCR_MAX_DIM,
+  signal = null,
+  worker: injectedWorker = null,
+  psm = '3',
+  minConfidence = 35,
+  onProgress = () => {},
+} = {}) {
+  if (signal?.aborted) return { words: [], fast: true, aborted: true };
+  if (!canvas || !canvas.width || !canvas.height) {
+    return { words: [], skipped: true, fast: true };
+  }
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }) || canvas.getContext('2d');
+  if (!ctx || typeof ctx.getImageData !== 'function') {
+    return { words: [], skipped: true, fast: true };
+  }
+
+  const img = ctx.getImageData(0, 0, w, h);
+  const prep = downscaleGrayscale(img.data, w, h, maxDim);
+  if (!prep.width || !prep.height || !hasReadableContent(prep.gray, prep.width, prep.height)) {
+    return { words: [], skipped: true, fast: true };
+  }
+  if (signal?.aborted) return { words: [], fast: true, aborted: true };
+
+  const small = createFastCanvas(prep.width, prep.height);
+  try {
+    const sctx = small.getContext('2d');
+    const outImg = typeof ImageData === 'function'
+      ? new ImageData(prep.data, prep.width, prep.height)
+      : Object.assign(sctx.createImageData(prep.width, prep.height), { data: prep.data });
+    sctx.putImageData(outImg, 0, 0);
+
+    const langSpec = normalizeOcrLangs(langs);
+    const worker = injectedWorker || await acquireFastWorker(langSpec, onProgress);
+    if (signal?.aborted) return { words: [], fast: true, aborted: true };
+
+    await segmentation(worker, String(psm));
+    if (signal?.aborted) return { words: [], fast: true, aborted: true };
+
+    const result = await worker.recognize(small, {}, { text: false, blocks: true });
+    if (signal?.aborted) return { words: [], fast: true, aborted: true };
+
+    const words = readingOrder(ocrWords(result?.data, prep.scale, minConfidence));
+    return { words, fast: true };
+  } finally {
+    small.width = small.height = 0;
+    if (!injectedWorker) scheduleFastWorkerIdle();
   }
 }

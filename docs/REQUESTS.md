@@ -110,3 +110,5 @@
 - [!] 2.2.4 — Grabbing Pinyin and detecting associated Hanzi/Kanji styled text with multi-script OCR, spatial pairing, candidate pills, and ruby/HTML copy (bedrock: 16.6x pinyin-grab pipeline)
 
 - [!] 2.2.5 — Reworked Grab Copy Text workbench with editable preview, selection-aware copy, on-demand preprocessed region OCR, and CJK-aware line joining (bedrock: 4.4-5.5x preprocessGrabCrop, 6.1-6.4x joinWordsSmart)
+
+- [!] 2.2.6 — Toggleable lightweight Fast Search OCR (low-DPI, single-pass, idle-yielding, activity-pausing) in Find bar and OCR dialog (bedrock: 8.84x downscaleGrayscale, 15.2x blank-page skip)

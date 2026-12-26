@@ -1,3 +1,7 @@
+## What's new in 2.2.6
+
+- Toggleable lightweight Fast Search OCR (low-DPI, single-pass, idle-yielding, activity-pausing) in Find bar and OCR dialog
+
 ## What's new in 2.2.5
 
 - Reworked Grab Copy Text workbench with editable preview, selection-aware copy, on-demand preprocessed region OCR, and CJK-aware line joining

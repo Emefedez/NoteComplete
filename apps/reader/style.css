@@ -1924,6 +1924,7 @@ body.bar-compact .palette-trigger span, body.bar-compact .palette-trigger kbd { 
 .find-bar.collapsed .find-field { min-height: 26px; max-width: 140px; border-color: transparent; background: transparent; }
 .find-bar.collapsed .find-field-buttons,
 .find-bar.collapsed #findListToggle,
+.find-bar.collapsed .find-meta,
 .find-bar.collapsed #findSources,
 .find-bar.collapsed #findProgress,
 .find-bar.collapsed #findResults { display: none !important; }
@@ -1950,9 +1951,18 @@ html:not(.motion) .find-bar, html:not(.motion) .find-collapse .chevron-icon { tr
 .find-field-buttons .find-toggle u { text-underline-offset: 2px; }
 .find-field-buttons .zh-inline { position: static !important; left: auto !important; top: auto !important; margin: 0; border-color: transparent; background: transparent; opacity: 1; line-height: 1; }
 .find-count { font-size: 12px; color: var(--muted); padding: 0 6px; white-space: nowrap; }
-.find-sources { display: flex; gap: 4px; margin: 6px 2px 0; flex-wrap: wrap; }
+.find-meta { display: flex; align-items: center; gap: 6px; margin: 6px 2px 0; flex-wrap: wrap; min-width: 0; }
+.find-sources { display: flex; gap: 4px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .find-source { min-height: 24px; padding: 1px 9px; border-radius: 99px; background: var(--fill); font-size: 11px; color: var(--muted); }
 .find-source[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.find-fast-ocr { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 24px; max-width: 100%; padding: 1px 9px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.find-fast-ocr[aria-pressed="true"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); font-weight: 600; }
+.find-fast-ocr-badge { display: inline-block; padding: 0 5px; border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.find-fast-ocr.is-paused .find-fast-ocr-badge { opacity: .8; }
+@media (hover: hover) and (pointer: fine) {
+  .find-fast-ocr:hover { color: var(--ink); background: var(--fill); }
+  .find-fast-ocr[aria-pressed="true"]:hover { color: var(--accent); background: var(--accent-soft); }
+}
 .find-progress { margin: 6px 4px 0; font-size: 12px; color: var(--muted); }
 .find-results { list-style: none; margin: 6px 0 0; padding: 0; max-height: min(420px, 50dvh); overflow: auto; border-top: 1px solid var(--line); }
 .find-results button { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; width: 100%; padding: 7px 6px; text-align: left; justify-items: start; border-radius: 6px; }
