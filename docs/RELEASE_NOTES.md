@@ -1,3 +1,7 @@
+## What's new in 2.2.12
+
+- Typst (.typ) syntax highlighting in the split editor, source view, and Markdown fenced code blocks (typ / typst)
+
 ## What's new in 2.2.11
 
 - UX overhaul: Writing Room Auto/Expand/Fit scaling + border-drag resize bar button, compact single-line Study dropdown selection bar (240ms delay), movable floatingWindow controls for Writing Room/Reading Views/Page Size/OCR/Chinese Compose & Draw, and full CHANGELOG.md sync

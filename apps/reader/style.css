@@ -616,6 +616,10 @@ body.pages-dark .typst-page-svg svg { filter: invert(0.88) hue-rotate(180deg); }
 }
 .typst-page-svg svg text.typst-text-hit { fill: var(--accent, #087bff); }
 .typst-editor-input { padding: 18px 20px 30vh; line-height: 1.6; }
+.code-editor.doc-code.typst-code-editor {
+  --code-pad: 18px 20px 30vh;
+  font: calc(14px * var(--text-editor-zoom, var(--text-zoom, 1)))/1.6 ui-monospace, "JetBrains Mono", monospace;
+}
 .typst-editor-input.typst-line-flash { animation: typstEditorFlash .6s ease-out; }
 @keyframes typstEditorFlash {
   0% { box-shadow: inset 3px 0 0 var(--accent, #087bff); }
