@@ -2,7 +2,7 @@
 // Makes scanned/handwritten notebooks searchable with minimal CPU/battery cost.
 
 export const FAST_OCR_STORAGE_KEY = 'notecomplete.fastSearchOcr';
-export const FAST_OCR_MIN_PDF_WORDS = 4;
+export const FAST_OCR_MIN_PDF_WORDS = 20;
 export const FAST_OCR_MAX_RETRIES = 1;
 export const FAST_OCR_MAX_DIM = 960;
 
