@@ -173,3 +173,11 @@ test('normalizeMarkdown escapes pipes inside inline math on Markdown table rows 
   assert.match(out, /\$P\(\\vert X-\\mu\\vert\\le c\)=1-\\alpha\$/);
   assert.match(out, /Outside table: \$P\(\|X\|>k\)\$ stays untouched\./);
 });
+
+test('htmlImagesToMarkdown converts centered <p><code>...</code></p> badges into clean Markdown inline code', () => {
+  const input = '<p align="center">\n  <code>.nfedit</code> · <code>.notecomp / .notepart</code> · <code>Typst (.typ)</code>\n</p>';
+  const out = htmlImagesToMarkdown(input);
+  assert.match(out, /`\.nfedit` · `\.notecomp \/ \.notepart` · `Typst \(\.typ\)`/);
+  assert.doesNotMatch(out, /<p align="center">/);
+  assert.doesNotMatch(out, /<code>/);
+});

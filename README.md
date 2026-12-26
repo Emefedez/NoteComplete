@@ -31,8 +31,9 @@ Everything runs on your device with no account required. Try it in the browser a
 <details open>
 <summary><b>Drawing, Pages &amp; Notebook Compatibility</b></summary>
 
-- **Ink & annotation tools:** Pressure-sensitive Pen, smart Highlighter, Eraser, auto-snap Shapes, Tape, Grab, Lock, and z-order stacking.
-- **Flexible pages & canvases:** Mix fixed pages and multiple infinite canvases per note, 2-up spread, Dark pages (`D`), and configurable PDF preloading.
+- **Ink & annotation tools:** Pressure-sensitive Pen, smart Highlighter, Eraser, auto-snap Shapes, Tape, Grab (with an editable **Grab OCR Copy Workbench** and on-demand region OCR), Lock, and z-order stacking.
+- **Flexible pages, Writing Room & Reading Views:** Mix fixed pages, infinite canvases, and **Compact 10-Stave Musical Staff** paper; add reversible **Writing Room** margins (with Auto/Expand/Fit scaling and border-drag resize bar access), marginal-ink-preserving Smart Crop, and split-at-whitespace vertical gaps; switch to **Reading Views** (continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/hyphenation repair).
+- **Mobile PDF selection & Navigation:** Full touch PDF text selection with draggable handles and compact single-line `Study ▾` bar on mobile/tablets, plus **Navigation tools** (colored edge bookmarks, O(1) virtualized minimap, hold/keyboard link preview with pinned comparison, Focus lens & Pencil spotlight with exact viewport restore, and revisioned multi-device reading anchors).
 - **Other apps' notebooks:** Open **Noteful**, **Goodnotes** (`.goodnotes`), **Notability** (`.ntb`), **Rnote** (`.rnote`), **Xournal++** (`.xopp`, gzip or ZIP with `mobix:meta`), **MobiXournal** (`.mobix` / `.pmobix`), **InkStead** (`.inkj`), and **Samsung Notes** (`.sdocx`) notebooks as editable notes. Samsung Notes imports include strokes, highlighter marks, and tables. You can also import **Apple Notes** directly from `NoteStore.sqlite` (protobuf + CRDT tables, headings, checklists, highlights, hashtags, folders) and iCloud/Markdown/HTML `.zip` exports.
 - **Quick menu & export:** Pen side-button / `Shift+S` radial menu (with tap-to-pick and Hover-Flick release-to-commit), dockable toolbar, automatic recovery, and export to PDF, SVG, images, `.odt`, or Anki.
 
@@ -41,11 +42,11 @@ Everything runs on your device with no account required. Try it in the browser a
 <details open>
 <summary><b>Text, Markdown &amp; Math Adaptation</b></summary>
 
-- **Split Markdown editor & Side Notes (`N`):** Live KaTeX math, clickable `[[wikilinks]]`, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
+- **Split Markdown editor & Side Notes (`N`):** Live KaTeX math (including pipe-safe inline math in GFM tables), **GitHub Flavored Markdown alerts** (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), clickable `[[wikilinks]]`, PlantUML, `==highlighting==`, clickable prefab pills, independent Edit/View zoom, and page-linked side notes.
 - **Math Adaptation & bilingual cheat sheet:** Highlight math shorthand anywhere — or press **`Shift+Right-click`** for instant conversion — to turn it into LaTeX (`-^x` → `\bar{x}`, `(8 sobre 5)` → `\binom{8}{5}`, annotated `=(como y=7)=`), with a searchable EN/ES cheat sheet (`?`) showing notation, LaTeX, and live KaTeX previews.
 - **Math Mode (`∑ Math`), Live Math & R Commander Studio:** Live formula bar with built-in CAS (`=`, `d/dx`, `∫`, `Solve`), reactive page-wide Live Math evaluation in Math Text Boxes and `live-math` prefabs with cached KaTeX rendering, parameterized function plotting (with roots, extrema, and shaded definite integrals), one-click R Commander Studio install, and live `.R` / `.Rmd` / `.qmd` workspaces.
-- **Typst split editor (`.typ`):** Live compiled SVG page preview with sibling asset/font support, clickable compiler error & font-warning diagnostics, bidirectional source ↔ preview jump, and 1-click PDF export.
-- **Print Styles & edge code tabs:** Combine Default and Cheat Sheet typography, spacing, headings, and columns in *Print preview → Styles*, save reusable combinations, and copy code from edge tabs omitted in PDF export.
+- **Typst split editor (`.typ`):** Live syntax-highlighted `.typ` editor (plus fenced `typ`/`typst` blocks in Markdown), compiled SVG page preview with sibling asset/font support, clickable compiler error & font-warning diagnostics, bidirectional source ↔ preview jump, and 1-click PDF export.
+- **Extended Print Styles & edge code tabs:** 6 built-in presets (`Default`, `Cheat Sheet`, `Academic`, `Lecture Notes`, `Slides Handout`, `Minimal Ink`), Markdown `<!-- style: ... -->` section-level overrides, validated JSON theme import/export (`defineTheme`/`importStyle`), and edge code copy tabs omitted in PDF export.
 - **Documents, slides, spreadsheets & e-books:** Open Word, Excel, PowerPoint, ODF, RTF, CSV, EPUB, and Jupyter notebooks as editable Markdown — or edit Office files natively with **Euro-Office**.
 
 <p align="center">
@@ -59,7 +60,7 @@ Everything runs on your device with no account required. Try it in the browser a
 <summary><b>Chinese &amp; Translation</b></summary>
 
 - **Built-in Chinese IME (`中`):** Tone-digit and accent input with fuzzy suggestions and keyboard candidate navigation.
-- **Pinyin over characters (`拼`), Look up & Stroke order:** Tone-colored ruby annotations, right-click ES/EN dictionary with character decomposition, audio, and animated stroke practice.
+- **Pinyin over characters (`拼`), Grab Pinyin→Hanzi, Look up & Stroke order:** Tone-colored ruby annotations, Grab detection for Pinyin & paired Hanzi/Kanji with candidate pills and ruby/HTML copy, right-click ES/EN dictionary with character decomposition, audio, and animated stroke practice.
 - **Universal right-click Translate:** Translate highlighted text anywhere across 33+ languages with ★ favorites and one-click Replace.
 
 <p align="center"><img src="docs/images/markdown-chinese.png" alt="Markdown split editor with Pinyin over characters, LaTeX math, and Chinese Look up panel" width="100%"></p>
@@ -69,7 +70,7 @@ Everything runs on your device with no account required. Try it in the browser a
 <details open>
 <summary><b>Prefabs &amp; Diagrams</b></summary>
 
-- **Editable figures (`Shift+X`):** Sticky notes, rich tables (`Shift+Y`), graphs, charts, CPU timelines, UML diagrams (Visual Paradigm XML/XMI), Textual Analysis, R statistics plots, and **Engineering** prefabs (interactive Digital Circuits and Timing Diagrams).
+- **Editable, interactive & dark-mode-ready figures (`Shift+X`):** Sticky notes, rich tables (`Shift+Y`), graphs, charts, CPU timelines, UML diagrams (Visual Paradigm XML/XMI), Textual Analysis, R statistics plots (with multi-group Boxplot comparison colors, syntax-highlighted R code, and R Commander-inspired sections), **Engineering** prefabs (Digital Circuits & Timing Diagrams), live **interactive sliders & fields** (`params`) on Graph/Chart/Live-Math/R prefabs, optional per-prefab **animation metadata** (`iTXt`/SVG) with a migration tool, and static fallback frames for crisp `.noteful`/PDF export.
 - **Model Explorer (`View → Model Explorer`):** Cross-note index of UML elements and candidates with **Show in…** jumping and global rename.
 - **On-demand packs & Kept snippets:** Download optional prefab packs as needed and pin Grab snippets to `★ Kept` while solving exercises.
 
@@ -99,9 +100,9 @@ Everything runs on your device with no account required. Try it in the browser a
 
 ### Library, Cloud, Moodle & Search
 
-- **Local folders & Recent:** Open disk folders as collapsible sidebar groups, browse folder-by-folder on Home, star/tag/filter files, and switch between cover cards and list view.
+- **Local folders & Recent:** Open disk folders as collapsible sidebar groups (or **Browse folder without adding to Recent** from the File menu), browse folder-by-folder on Home, star/tag/filter files, and switch between cover cards and list view.
 - **Cloud & Moodle:** Connect **Google Drive**, **Dropbox**, **Nextcloud / WebDAV**, **Internet Archive**, **GitHub**, and **Moodle** courses (deadlines, grades, announcements, interactive MCP tools, batch downloads) — configurable from Home or the Setup wizard and searchable from one box on Home.
-- **Formula Find & Batch OCR (`Ctrl+F`):** Formula-aware search with **Aa** (case), **ab** (whole word), and **.\*** (regex) toggles across typed text, PDFs, transcripts, and on-device handwriting OCR.
+- **Formula Find, Fast Search OCR & Batch OCR (`Ctrl+F`):** Formula-aware search with **Aa** (case), **ab** (whole word), and **.\*** (regex) toggles across typed text, PDFs, transcripts, and on-device OCR (filtering out embedded prefab payloads), plus an opt-in low-DPI idle-yielding **Fast Search OCR** toggle that pauses immediately while drawing or panning.
 
 <p align="center"><img src="docs/images/home.png" alt="NoteComplete Home screen with Cloud provider dropdown" width="100%"></p>
 <p align="center"><img src="docs/images/find-formulas.png" alt="Find bar with Aa, ab, and regex toggles and active matches highlighted on page" width="100%"></p>
@@ -133,7 +134,7 @@ All AI features run through **your own AI subscription** on desktop (Claude Code
 ### Live Sharing, Desktop, Web & Mobile
 
 - **Live sessions & Drawing Tablet:** Share notes live over local Wi-Fi or an encrypted Cloudflare link, or scan a QR code to turn any phone/tablet into a low-latency pen tablet.
-- **Cross-platform workspace:** Multi-tab/multi-window desktop app, first-run Setup wizard, custom themes, command palette (`Ctrl+K`), automatic updates, and an adaptive offline PWA for mobile/tablets.
+- **Cross-platform workspace:** Multi-tab/multi-window desktop app with uniform movable/trayed floating dialogs across the entire UI, first-run Setup wizard, custom themes, command palette (`Ctrl+K`), automatic updates, and an adaptive offline PWA for mobile/tablets.
 - **[NoteComplete Companion](https://github.com/Emefedez/NoteComplete-Companion) (Android APK):** Standalone Android Linux runtime & dark-mode KivyMD control panel (with sticky Foreground Service, autoplay, and in-app update checks) that unlocks **AI agents** (Claude Code, Codex, OpenCode, Gemini CLI), **Euro-Office**, **Code Runner**, and **R** on Android, iPad, and Web — over localhost, LAN, Wi-Fi Direct, Tailscale, or **Bluetooth pairing** without needing shared Wi-Fi. Desktop NoteComplete can also act as a bridge for mobile/iPad devices.
 
 ---

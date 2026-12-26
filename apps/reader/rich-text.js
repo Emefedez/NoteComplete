@@ -205,20 +205,37 @@ function imgAttrsToMd(attrStr) {
 
 export function htmlImagesToMarkdown(text) {
   const s = String(text ?? '');
-  if (!/<img\b/i.test(s)) return s;
+  if (!/<(?:img|p|code)\b/i.test(s)) return s;
   return s
     .split(CODE_SPLIT_RE)
     .map((part, i) => {
-      if (i % 2 === 1 || !/<img\b/i.test(part)) return part;
-      let out = part.replace(HTML_A_IMG_RE, (whole, h1, h2, attrs) => {
-        const mdImg = imgAttrsToMd(attrs);
-        const href = decodeBasicEntities(h1 ?? h2 ?? '').trim();
-        if (!mdImg || !href) return whole;
-        const safeHref = /[\s()]/.test(href) ? `<${href}>` : href;
-        return `[${mdImg}](${safeHref})`;
-      });
-      out = out.replace(HTML_IMG_RE, (whole, attrs) => imgAttrsToMd(attrs) || whole);
-      out = out.replace(HTML_P_IMG_RE, (whole, inner) => (inner.includes('![') ? `\n\n${inner.trim()}\n\n` : whole));
+      if (i % 2 === 1 || !/<(?:img|p|code)\b/i.test(part)) return part;
+      let out = part;
+      if (/<img\b/i.test(out)) {
+        out = out.replace(HTML_A_IMG_RE, (whole, h1, h2, attrs) => {
+          const mdImg = imgAttrsToMd(attrs);
+          const href = decodeBasicEntities(h1 ?? h2 ?? '').trim();
+          if (!mdImg || !href) return whole;
+          const safeHref = /[\s()]/.test(href) ? `<${href}>` : href;
+          return `[${mdImg}](${safeHref})`;
+        });
+        out = out.replace(HTML_IMG_RE, (whole, attrs) => imgAttrsToMd(attrs) || whole);
+      }
+      if (/<p\b/i.test(out)) {
+        out = out.replace(HTML_P_IMG_RE, (whole, inner) => {
+          let body = inner;
+          const hadCode = /<code\b/i.test(body);
+          if (hadCode) {
+            body = body.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, code) => {
+              const decoded = decodeBasicEntities(code).replace(/\r?\n/g, ' ').trim();
+              if (!decoded) return '';
+              return decoded.includes('`') ? `\`\` ${decoded} \`\`` : `\`${decoded}\``;
+            });
+          }
+          if (body.includes('![') || hadCode) return `\n\n${body.replace(/\s+/g, ' ').trim()}\n\n`;
+          return whole;
+        });
+      }
       return out;
     })
     .join('');

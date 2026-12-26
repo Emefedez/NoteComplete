@@ -136,3 +136,5 @@
 - [!] 2.2.17 — Strip embedded prefab JSON/base64/data-URI noise from file content search (preserving readable prefab titles) and support Fast Search OCR entries in cross-file search (29/29 search tests passing)
 
 - [!] 2.2.18 — Wave 3 Navigation & Reading Anchors: colored edge bookmarks, O(1) virtualized minimap, hold/keyboard link preview with pinned comparison, Focus lens & Pencil spotlight with exact viewport restore, and revisioned multi-device reading anchors (34/34 tests passing)
+
+- [!] 2.2.19 — R Plot & Boxplot Comparison UI overhaul (arbitrary N groups with per-group color pickers, R Commander Studio-inspired Setup/Sliders/R Code tabs, live R syntax highlighting), README update, and centered <p><code> Markdown badge rendering fix (r-preview + rich-text tests passing)
