@@ -84,7 +84,7 @@ import { decorateIcons, icon } from "./icons.js";
 import { qualitySettings } from "./quality.js";
 import { PdfBackgrounds, backgroundPlacement, openPdf, copyCanvas } from "./pdf-background.js";
 import { PRESETS, SPACE, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
-import { CANVAS_START_UNITS, NEW_DOC_PRESETS, PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, computePaperSize, buildPaperPdf, staffPaperPreview } from "./paper-template.js";
+import { CANVAS_START_UNITS, NEW_DOC_PRESETS, PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, computePaperSize, buildPaperPdf, staffPaperPreview, isStaffTemplate } from "./paper-template.js";
 import { handwritingConverter } from "./convert.js";
 import { examController } from "./exam.js";
 import { cheatsheetController } from "./cheatsheet.js";
@@ -5855,8 +5855,8 @@ function updateNewDocPreview() {
     sheet.dataset.template = newDocTemplate;
     sheet.dataset.orient = canvas ? "portrait" : newDocOrientation;
     sheet.dataset.canvas = String(canvas);
-    const size = newDocTemplate === "staff" ? newDocPaperSize(preset, canvas) : [];
-    const preview = size.length ? staffPaperPreview(size, swatch.hex) : "";
+    const size = isStaffTemplate(newDocTemplate) ? newDocPaperSize(preset, canvas) : [];
+    const preview = size.length ? staffPaperPreview(size, swatch.hex, newDocTemplate) : "";
     if (preview) {
       sheet.style.setProperty("--staff-ratio", String(size[0] / size[1]));
       sheet.style.backgroundImage = `url("${preview}")`;

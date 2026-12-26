@@ -1,3 +1,7 @@
+## What's new in 2.2.7
+
+- Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation
+
 ## What's new in 2.2.6
 
 - Toggleable lightweight Fast Search OCR (low-DPI, single-pass, idle-yielding, activity-pausing) in Find bar and OCR dialog

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   CANVAS_START_UNITS,
   PAPER_COLORS,
+  PAPER_TEMPLATES,
   buildPaperPdf,
   computePaperSize,
   findPaperColor,
+  isStaffTemplate,
   staffPaperPreview,
 } from './paper-template.js';
 
@@ -60,7 +62,7 @@ test('a short custom sheet still fits one staff', () => {
 
 test('buildPaperPdf emits valid multi-page PDF 1.4 for grid, dot, ruled, and tinted paper', () => {
   const size = computePaperSize({ preset: 'a4', orientation: 'portrait' });
-  for (const template of ['blank', 'grid', 'dot', 'ruled', 'staff']) {
+  for (const template of ['blank', 'grid', 'dot', 'ruled', 'staff', 'staff-compact']) {
     const color = template === 'blank' ? '#fbf7ef' : '#26282e';
     const bytes = buildPaperPdf({ sizes: [size, size, size], template, color });
     assert.ok(bytes.byteLength > 200, `${template} should generate a non-empty PDF`);
@@ -71,4 +73,61 @@ test('buildPaperPdf emits valid multi-page PDF 1.4 for grid, dot, ruled, and tin
     assert.ok(text.includes('%%EOF\n'));
   }
   assert.equal(findPaperColor('cream').hex, PAPER_COLORS[1].hex);
+});
+
+test('isStaffTemplate identifies staff and staff-compact only', () => {
+  assert.equal(isStaffTemplate('staff'), true);
+  assert.equal(isStaffTemplate('staff-compact'), true);
+  for (const id of ['blank', 'grid', 'dot', 'ruled', '', null, undefined, 'staff-other']) {
+    assert.equal(isStaffTemplate(id), false, `expected false for ${String(id)}`);
+  }
+  const staffIdx = PAPER_TEMPLATES.findIndex((t) => t.id === 'staff');
+  assert.equal(PAPER_TEMPLATES[staffIdx + 1]?.id, 'staff-compact');
+});
+
+test('staff-compact renders exactly 10 compact staves on A4 portrait in preview and PDF', () => {
+  const size = computePaperSize({ preset: 'a4', orientation: 'portrait' });
+  const compactPreview = decodeURIComponent(staffPaperPreview(size, '#ffffff', 'staff-compact').split(',')[1]);
+  const regularPreview = decodeURIComponent(staffPaperPreview(size, '#ffffff', 'staff').split(',')[1]);
+  const [, width, height] = compactPreview.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  const pdf = new TextDecoder().decode(buildPaperPdf({ sizes: [size], template: 'staff-compact' }));
+
+  assert.ok(pdf.includes(`/MediaBox [0 0 ${width} ${height}]`));
+
+  const compactSegs = [...compactPreview.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)];
+  const regularSegs = [...regularPreview.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)];
+  assert.equal(compactSegs.length, 70, '10 staves x (5 horizontal + 2 vertical) = 70 segments');
+
+  // Compact staff height (~34 pt) is much shorter than regular staff height (~96 pt).
+  const compactStaffHeight = Number(compactSegs[4][2]) - Number(compactSegs[0][2]);
+  const regularStaffHeight = Number(regularSegs[4][2]) - Number(regularSegs[0][2]);
+  assert.equal(compactStaffHeight, 34);
+  assert.equal(regularStaffHeight, 96);
+  assert.ok(compactStaffHeight < regularStaffHeight);
+
+  // Symmetric top and bottom margins (~64 pt each) and 75.5 pt pitch.
+  const firstTop = Number(compactSegs[0][2]);
+  const lastBottom = Number(compactSegs[compactSegs.length - 1][4]);
+  const bottomMargin = Number(height) - lastBottom;
+  assert.equal(firstTop, 64);
+  assert.ok(Math.abs(firstTop - bottomMargin) < 1, `margins should be symmetric (${firstTop} vs ${bottomMargin})`);
+  assert.equal(Number(compactSegs[7][2]) - Number(compactSegs[0][2]), 75.5);
+
+  const fmtCoord = (n) => Number(n).toFixed(2).replace(/\.00$/, '');
+  for (const [, x1, y1, x2, y2] of compactSegs) {
+    const pdfLine = `${x1} ${fmtCoord(Number(height) - Number(y1))} m ${x2} ${fmtCoord(Number(height) - Number(y2))} l`;
+    assert.ok(pdf.includes(pdfLine), pdfLine);
+  }
+});
+
+test('a short custom sheet still fits at least one compact staff with valid coordinates', () => {
+  const size = computePaperSize({ preset: 'custom', customMm: [25, 30] });
+  const preview = decodeURIComponent(staffPaperPreview(size, '#ffffff', 'staff-compact').split(',')[1]);
+  const segments = [...preview.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)];
+  assert.equal(segments.length, 7);
+  for (const [, x1, y1, x2, y2] of segments) {
+    for (const v of [x1, y1, x2, y2].map(Number)) {
+      assert.ok(Number.isFinite(v) && v >= 0, `invalid coordinate: ${v}`);
+    }
+  }
 });

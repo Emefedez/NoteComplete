@@ -3748,7 +3748,21 @@ dialog.new-doc-dialog {
   background-position: 6px 10px;
   background-repeat: repeat-y;
 }
-.nd-preview-stage > .nd-preview-sheet[data-template="staff"] {
+.nd-paper-thumb[data-template="staff-compact"] {
+  background-image: linear-gradient(
+    to bottom,
+    var(--nd-paper-line) 0 1px, transparent 1px 2.5px,
+    var(--nd-paper-line) 2.5px 3.5px, transparent 3.5px 5px,
+    var(--nd-paper-line) 5px 6px, transparent 6px 7.5px,
+    var(--nd-paper-line) 7.5px 8.5px, transparent 8.5px 10px,
+    var(--nd-paper-line) 10px 11px, transparent 11px 100%
+  );
+  background-size: calc(100% - 12px) 17px;
+  background-position: 6px 8px;
+  background-repeat: repeat-y;
+}
+.nd-preview-stage > .nd-preview-sheet[data-template="staff"],
+.nd-preview-stage > .nd-preview-sheet[data-template="staff-compact"] {
   width: min(96%, calc(var(--staff-ratio, 0.71) * 156px));
   height: auto;
   aspect-ratio: var(--staff-ratio, 0.71);
@@ -3756,7 +3770,8 @@ dialog.new-doc-dialog {
   background-repeat: no-repeat;
 }
 @media (max-width: 520px) {
-  .nd-preview-stage > .nd-preview-sheet[data-template="staff"] {
+  .nd-preview-stage > .nd-preview-sheet[data-template="staff"],
+  .nd-preview-stage > .nd-preview-sheet[data-template="staff-compact"] {
     width: min(96%, calc(var(--staff-ratio, 0.71) * 108px));
   }
 }

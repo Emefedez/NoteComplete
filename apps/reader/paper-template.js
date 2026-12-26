@@ -8,7 +8,12 @@ export const PAPER_TEMPLATES = [
   { id: 'dot', label: 'Dotted' },
   { id: 'ruled', label: 'Ruled' },
   { id: 'staff', label: 'Staff' },
+  { id: 'staff-compact', label: 'Staff (Compact)' },
 ];
+
+export function isStaffTemplate(id) {
+  return id === 'staff' || id === 'staff-compact';
+}
 
 export const PAPER_COLORS = [
   { id: 'white', label: 'White', hex: '#ffffff', line: '#d4d8e0' },
@@ -73,13 +78,18 @@ function fmt(n) {
   return Number(n).toFixed(2).replace(/\.00$/, '');
 }
 
-function staffLines(width, height) {
-  // Match the roomy Staff thumbnail at A4 scale, shrinking only if one staff would not fit.
-  const topMargin = 54, bottomMargin = 34, normalLineGap = 24;
+const STAFF_LAYOUTS = {
+  staff: { topMargin: 54, bottomMargin: 34, normalLineGap: 24, normalPitch: 162 },
+  'staff-compact': { topMargin: 64, bottomMargin: 64, normalLineGap: 8.5, normalPitch: 75.5 },
+};
+
+function staffLines(width, height, variant = 'staff') {
+  // Match the Staff / Staff (Compact) layout at A4 scale, shrinking only if one staff would not fit.
+  const { topMargin, bottomMargin, normalLineGap, normalPitch } = STAFF_LAYOUTS[variant] || STAFF_LAYOUTS.staff;
   const scale = Math.min(1, height / (topMargin + 4 * normalLineGap + bottomMargin));
   const lineGap = normalLineGap * scale;
   const staffHeight = 4 * lineGap;
-  const staffPitch = 162 * scale;
+  const staffPitch = normalPitch * scale;
   const left = Math.min(34, width * 0.06), right = width - left;
   const staffCount = Math.max(1, 1 + Math.floor((height - (topMargin + bottomMargin) * scale - staffHeight) / staffPitch));
   const lines = [];
@@ -94,11 +104,13 @@ function staffLines(width, height) {
   return lines;
 }
 
-export function staffPaperPreview(size, color) {
+export function staffPaperPreview(size, color, template = 'staff') {
   const [width, height] = size.map(n => n / UNITS_PER_POINT);
   if (![width, height].every(n => Number.isFinite(n) && n > 0)) return '';
-  const path = staffLines(width, height).map(([x1, y1, x2, y2]) => `M${fmt(x1)} ${fmt(y1)}L${fmt(x2)} ${fmt(y2)}`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}"><path d="${path}" fill="none" stroke="${findPaperColor(color).line}" stroke-width="0.75" vector-effect="non-scaling-stroke"/></svg>`;
+  const variant = template === 'staff-compact' ? 'staff-compact' : 'staff';
+  const strokeWidth = variant === 'staff-compact' ? '0.65' : '0.75';
+  const path = staffLines(width, height, variant).map(([x1, y1, x2, y2]) => `M${fmt(x1)} ${fmt(y1)}L${fmt(x2)} ${fmt(y2)}`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}"><path d="${path}" fill="none" stroke="${findPaperColor(color).line}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -152,9 +164,10 @@ export function buildPaperPdf({ sizes = [], template = 'blank', color = '#ffffff
       ops.push(`0 ${fmt(y)} m ${fmt(wPt)} ${fmt(y)} l`);
     }
     ops.push('S');
-  } else if (tpl === 'staff') {
-    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG 0.75 w`);
-    for (const [x1, y1, x2, y2] of staffLines(wPt, hPt)) {
+  } else if (isStaffTemplate(tpl)) {
+    const strokeWidth = tpl === 'staff-compact' ? '0.65' : '0.75';
+    ops.push(`${fmt(lnR)} ${fmt(lnG)} ${fmt(lnB)} RG ${strokeWidth} w`);
+    for (const [x1, y1, x2, y2] of staffLines(wPt, hPt, tpl)) {
       ops.push(`${fmt(x1)} ${fmt(hPt - y1)} m ${fmt(x2)} ${fmt(hPt - y2)} l`);
     }
     ops.push('S');
