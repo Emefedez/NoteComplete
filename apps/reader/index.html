@@ -49,6 +49,8 @@
         <div class="menu-content" role="menu">
           <button data-proxy="homeButton" data-icon="home">Home</button>
           <button id="open" data-icon="open" disabled>Open…<kbd>Ctrl O</kbd></button>
+          <button id="fileOpenFolder" data-icon="folder" data-palette="Open folder…" title="Open a folder of notes and documents as a browsable sidebar group">Open folder…</button>
+          <button id="fileBrowseFolderNoRecent" data-icon="folder" data-palette="Browse folder (don't add to Recent)…" title="Browse a folder of notes and documents without adding the folder or its files to Recent">Browse folder (no Recent)…</button>
           <button id="showInFolder" data-icon="folder" hidden disabled data-palette="Show in folder" title="Open the folder containing the current file on your computer">Show in folder</button>
           <button id="reloadFromDisk" data-icon="restart" hidden disabled data-palette="Reload from disk" title="Reload the current document from disk to pick up external changes">Reload from disk<kbd>Ctrl R</kbd></button>
           <hr />
@@ -270,7 +272,8 @@
               <section aria-labelledby="exportOpenHead">
                 <h3 id="exportOpenHead">Local &amp; web</h3>
                 <button id="hubOpen" type="button" class="export-item" data-icon="open"><b>Open…</b><small>A note, PDF, HTML page, text file or image (Ctrl O)</small></button>
-                <button id="openFolder" hidden class="export-item" data-icon="folder"><b>Open folder…</b><small>Notes in a folder, as a group beside the document</small></button>
+                <button id="openFolder" class="export-item" data-icon="folder"><b>Open folder…</b><small>Notes in a folder, as a group beside the document</small></button>
+                <label class="export-check folder-skip-recent-opt" title="When checked, opening a folder lets you browse its files without adding the folder or its files to Recent"><input id="openFolderSkipRecent" type="checkbox" /> Don’t add opened folder to Recent</label>
                 <button id="addDocuments" hidden disabled class="export-item" data-icon="plus"><b>Add documents…</b><small>Add files to the open document’s group</small></button>
                 <button id="openLink" class="export-item" data-icon="link"><b>Open link…</b><small>A web page, such as a Notion page, like a document</small></button>
               </section>
@@ -409,7 +412,7 @@
         type="file"
         accept=".ncstudy,.noteful,.nfedit,.goodnotes,.ntb,.rnote,.sdocx,.notepart,.notecomplete,.notecomp,.tar,.zip,.tgz,.gz,.7z,.rar,application/zip,application/gzip,application/x-tar,.html,.htm,.txt,.md,.markdown,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.r,.rdata,.rda,.rds,.csv,.tsv,.docx,.docm,.dotx,.doc,.rtf,.odt,.fodt,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.pptx,.pptm,.ppt,.odp,.epub,.vpp,.ipynb,.log,.json,.yaml,.yml,.xml,.sh,.py,.c,.h,.cpp,.java,.js,.ts,.sql,.tex,.puml,.plantuml,.pu,.iuml,.wsd,text/*,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.jfif,.apng,.ico,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.weba,.mp4,.m4v,.webm,.mkv,.mov,.avi,.ogv,audio/*,video/*,application/pdf,text/html,text/plain,text/markdown,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif"
         hidden
-      /><input
+      /><input id="folderInput" type="file" webkitdirectory multiple hidden /><input
         id="imageFile"
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,image/svg+xml,.heic,.heif,.svg"
@@ -445,7 +448,7 @@
               <button id="homeMenuTakeNotesAi" type="button" class="filter-option" role="menuitem" data-icon="batchNotes"><span>Take notes with AI…</span></button>
               <hr role="separator" />
               <button id="emptyOpenFile" type="button" class="filter-option" role="menuitem" data-icon="open"><span>Open file…</span><kbd>Ctrl O</kbd></button>
-              <button id="emptyOpenFolder" type="button" class="filter-option" role="menuitem" data-icon="folder" hidden><span>Open folder…</span></button>
+              <button id="emptyOpenFolder" type="button" class="filter-option" role="menuitem" data-icon="folder"><span>Open folder…</span></button>
             </div>
           </div>
         </div>

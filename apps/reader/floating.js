@@ -107,6 +107,7 @@ export function trayPut(el, label, restore) {
 export function trayDrop(el) { if (trayed.delete(el)) renderTray(); }
 
 export function floatingWindow(el, { key, head, close, label, compact = null, enabled = () => true, minWidth = 280, minHeight = 200, scroll = false, buttonClass = '', screen = null }) {
+  const doc = el?.ownerDocument || document;
   key = `${key}:screen`;
   const fixed = () => getComputedStyle(el).position === 'fixed';
   const area = () => {
@@ -175,21 +176,21 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   }
 
   if (scroll) {
-    const body = document.createElement('div');
+    const body = doc.createElement('div');
     body.className = 'panel-body';
     body.append(...[...el.childNodes].filter(n => n !== head));
     el.append(body);
     el.classList.add('has-body');
   }
 
-  const away = document.createElement('button');
+  const away = doc.createElement('button');
   away.type = 'button'; away.className = `icon-button window-away ${buttonClass}`.trim();
   away.title = 'Put away (bring it back from the tray at the bottom left)'; away.setAttribute('aria-label', `Put ${label} away`);
   away.append(icon('minimize'));
   away.onclick = () => putAway();
   let size = compact?.button;
   if (compact && !size) {
-    size = document.createElement('button');
+    size = doc.createElement('button');
     size.type = 'button'; size.className = `icon-button ${buttonClass}`.trim();
     size.onclick = () => el.classList.toggle(compact.cls);
   }
@@ -278,7 +279,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   }, true);
 
   for (const [name, edges] of Object.entries(EDGES)) {
-    const grip = document.createElement('div');
+    const grip = doc.createElement('div');
     grip.className = `panel-grip grip-${name}`;
     grip.setAttribute('aria-hidden', 'true');
     el.append(grip);
@@ -388,5 +389,143 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   place();
   const api = { place, putAway, fit, setLarge, openLarge, toggleLarge, get large() { return large; } };
   windows.set(el, api);
+  return api;
+}
+
+function slugKey(text) {
+  return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'dialog';
+}
+
+function directChildren(el) {
+  return [...(el?.children || [])];
+}
+
+function findHeadingForDialog(dlg, doc) {
+  const labelledBy = dlg.getAttribute?.('aria-labelledby');
+  const byId = labelledBy && typeof doc?.getElementById === 'function' ? doc.getElementById(labelledBy) : null;
+  const kids = directChildren(dlg);
+
+  const directHeading = kids.find(c => /^(H2|H3)$/.test(c.tagName || ''));
+  if (directHeading) return { move: directHeading, hideContainer: null, delegatedClose: null };
+
+  const form = kids.find(c => (c.tagName || '') === 'FORM');
+  if (form) {
+    const first = directChildren(form)[0];
+    if (first && /^(H2|H3)$/.test(first.tagName || '')) {
+      return { move: first, hideContainer: null, delegatedClose: null };
+    }
+  }
+
+  const examHead = kids.find(c => c.classList?.contains('exam-dlg-head'));
+  if (examHead) {
+    const h = directChildren(examHead).find(c => /^(H2|H3)$/.test(c.tagName || ''));
+    const closeBtn = examHead.querySelector?.('.dlg-close, button[aria-label*="Close" i]') || null;
+    if (h) return { move: h, hideContainer: examHead, delegatedClose: closeBtn };
+  }
+
+  const exportHead = kids.find(c => c.classList?.contains('export-head'));
+  if (exportHead) {
+    const h = directChildren(exportHead).find(c => /^(H2|H3)$/.test(c.tagName || ''));
+    if (h) return { move: h, hideContainer: null, delegatedClose: null };
+  }
+
+  const fallbackText = (byId?.textContent || dlg.querySelector?.('h2, h3')?.textContent || dlg.getAttribute?.('aria-label') || dlg.id || 'Dialog').trim() || 'Dialog';
+  return { move: null, hideContainer: null, delegatedClose: null, fallbackText };
+}
+
+function makeCloseButton(doc, dlg, delegatedClose = null) {
+  const btn = doc.createElement('button');
+  btn.type = 'button';
+  btn.className = 'icon-button float-close';
+  btn.setAttribute('aria-label', 'Close');
+  btn.title = 'Close';
+  btn.textContent = '×';
+  btn.addEventListener('click', () => {
+    if (delegatedClose) {
+      delegatedClose.click?.();
+      if (dlg.open) dlg.close?.();
+      return;
+    }
+    const win = doc.defaultView || globalThis;
+    const cancel = typeof win.Event === 'function' ? new win.Event('cancel', { cancelable: true }) : null;
+    if (!cancel || typeof dlg.dispatchEvent !== 'function' || dlg.dispatchEvent(cancel)) {
+      dlg.close?.();
+    }
+  });
+  return btn;
+}
+
+export function ensureFloatingDialog(dlg, opts = {}) {
+  if (!dlg) return null;
+  if (dlg.dataset?.modal === 'native' || dlg.getAttribute?.('data-modal') === 'native') return null;
+
+  const existing = windowOf(dlg) || dlg.__ncFloatWindow;
+  if (existing) return existing;
+
+  const doc = opts.doc || dlg.ownerDocument || globalThis.document;
+  if (!doc || typeof doc.createElement !== 'function') return null;
+
+  const hadHead = directChildren(dlg).find(c => c.classList?.contains('float-head')) || dlg.querySelector?.('.float-head') || null;
+  const hadWindowAttr = dlg.dataset?.window !== undefined || dlg.hasAttribute?.('data-window');
+
+  if (dlg.dataset) {
+    if (dlg.dataset.window === undefined) dlg.dataset.window = '';
+  } else {
+    dlg.setAttribute?.('data-window', '');
+  }
+  dlg.classList?.add('float-dialog', 'floating');
+  if (!hadHead && !hadWindowAttr) dlg.classList?.add('auto-float-dialog');
+
+  let head = hadHead;
+  let close = null;
+  let label = String(opts.label || '').trim();
+
+  if (head) {
+    close = head.querySelector?.('.float-close, .dlg-close, [data-float-close], button[aria-label*="Close" i]')
+      || directChildren(head).filter(c => (c.tagName || '') === 'BUTTON').at(-1)
+      || null;
+    if (!close) {
+      close = makeCloseButton(doc, dlg);
+      head.append(close);
+    }
+    if (!label) {
+      label = (head.querySelector?.('h2, h3')?.textContent || dlg.getAttribute?.('aria-label') || dlg.id || 'Dialog').trim() || 'Dialog';
+    }
+  } else {
+    head = doc.createElement('div');
+    head.className = 'float-head auto-float-head';
+    const found = findHeadingForDialog(dlg, doc);
+    if (found.move) {
+      head.append(found.move);
+      if (found.hideContainer) found.hideContainer.hidden = true;
+      if (!label) label = (found.move.textContent || dlg.getAttribute?.('aria-label') || dlg.id || 'Dialog').trim() || 'Dialog';
+    } else {
+      const h2 = doc.createElement('h2');
+      h2.className = 'auto-float-title';
+      h2.textContent = label || found.fallbackText || 'Dialog';
+      head.append(h2);
+      if (!label) label = h2.textContent;
+    }
+    close = makeCloseButton(doc, dlg, found.delegatedClose);
+    head.append(close);
+    if (typeof dlg.prepend === 'function') dlg.prepend(head);
+    else if (typeof dlg.insertBefore === 'function') dlg.insertBefore(head, dlg.firstChild || null);
+    else dlg.append?.(head);
+  }
+
+  const key = opts.key || (dlg.id ? `notecomplete-dlg-${dlg.id}` : `notecomplete-dlg-${slugKey(label)}`);
+  const register = opts.register || floatingWindow;
+  const api = register(dlg, {
+    screen: opts.screen || null,
+    key,
+    head,
+    close,
+    label,
+    compact: opts.compact === undefined ? { cls: 'minimized' } : opts.compact,
+    minWidth: opts.minWidth ?? 300,
+    minHeight: opts.minHeight ?? 180,
+    scroll: opts.scroll !== false,
+  });
+  dlg.__ncFloatWindow = api;
   return api;
 }

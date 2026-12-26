@@ -5998,7 +5998,11 @@ body.kb-open .select-menu {
 }
 .nc-modal ~ :is(.quick-menu, .context-menu) { z-index: 2000; }
 
-.float-dialog.floating { position: fixed; inset: 0; margin: auto; z-index: var(--z-float, 27); padding: 0; width: min(520px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); box-shadow: var(--shadow-pop); }
+:where(.float-dialog.floating.auto-float-dialog) { width: min(560px, calc(100vw - 24px)); }
+.float-dialog.floating { position: fixed; inset: 0; margin: auto; z-index: var(--z-float, 27); padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); box-shadow: var(--shadow-pop); }
+.float-dialog.floating:not(.auto-float-dialog) { width: min(520px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); }
+.float-dialog.floating.auto-float-dialog { height: auto; }
+.float-dialog.floating.auto-float-dialog.has-body > .panel-body { padding: 14px 18px 16px; gap: 10px; }
 #writingRoomDialog.float-dialog.floating,
 #readingViewsDialog.float-dialog.floating,
 #resizeDialog.float-dialog.floating,
@@ -6011,10 +6015,12 @@ body.kb-open .select-menu {
 .float-dialog.minimized { height: auto !important; }
 .float-dialog.minimized > .panel-body { display: none; }
 .float-head { display: flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); }
-.float-head h2 { margin: 0; font-size: 14px; flex: 1 1 0; }
+.float-head h2, .float-head h3 { margin: 0; font-size: 14px; flex: 1 1 0; }
+.float-head .float-close { font-size: 16px; line-height: 1; }
 h2[data-icon] > svg, h3[data-icon] > svg, h4[data-icon] > svg { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; margin-right: 6px; }
-.float-head h2[data-icon] { display: flex; align-items: center; min-width: 0; }
+.float-head h2[data-icon], .float-head h3[data-icon] { display: flex; align-items: center; min-width: 0; }
 .float-head button { width: 28px; padding: 0; }
+.folder-skip-recent-opt { margin: 4px 0 6px 6px; font-size: 12px; color: var(--muted); }
 .screen-window.pushed { min-width: 0 !important; min-height: 0 !important; }
 .screen-window.over-bar, .pk-window.over-bar { --window-floor: 41; }
 .window-head { max-height: 96px; transition: min-height .16s ease, max-height .16s ease, padding .16s ease; }

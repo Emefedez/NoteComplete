@@ -1,3 +1,7 @@
+## What's new in 2.2.13
+
+- App-wide uniform movable floatingWindow upgrade for all static and dynamic dialogs (Expand with AI, settings, export, study, etc.) plus File -> Open folder and Browse folder (no Recent)
+
 ## What's new in 2.2.12
 
 - Typst (.typ) syntax highlighting in the split editor, source view, and Markdown fenced code blocks (typ / typst)

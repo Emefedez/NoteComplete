@@ -293,7 +293,7 @@ if (window.parent !== window) {
   } catch {   }
 }
 const navHistory = new NavHistory();
-installModalDialogs();
+installModalDialogs({ floatingOptions: () => ({ screen: screenArea }) });
 let tabActive = true, hibernateTimer = 0, hibernated = false;
 let idleRendering = null;
 const tabBar = tabStrip(window.notecompleteTabs || null, {
@@ -5485,7 +5485,7 @@ document.addEventListener("keydown", (e) => {
         .at(-1);
     if (openFloat) {
       e.preventDefault();
-      openFloat.close();
+      if (openFloat.dispatchEvent(new Event("cancel", { cancelable: true }))) openFloat.close();
       return;
     }
     endResizeDrag();
@@ -7133,7 +7133,86 @@ async function openChosen(file, entry = null) {
   return true;
 }
 const library = new Library();
-const groups = groupStore({ store: library.store });
+const rawGroups = groupStore({ store: library.store });
+const transientFolders = new Map();
+const groups = {
+  ...rawGroups,
+  async openFolder(chosen, { skipRecent = false } = {}) {
+    if (skipRecent || chosen?.skipRecent) {
+      const id = `transient-folder:${chosen.folder || chosen.name}`;
+      const group = {
+        id,
+        name: chosen.name,
+        folder: chosen.folder || '',
+        transient: true,
+        skipRecent: true,
+        starred: [],
+        members: (chosen.files || []).map((f) => ({
+          ...(f.path ? localMember(f.path, f.name) : { key: `browser-folder:${id}:${f.name}`, name: f.name, source: 'browser-folder', file: f.file || null, handle: f.handle || null, folderName: chosen.name }),
+          inFolder: true,
+          skipRecent: true,
+          ...(f.modified ? { modified: f.modified } : {}),
+          ...(f.size ? { size: f.size } : {}),
+        })),
+      };
+      transientFolders.set(id, group);
+      return group;
+    }
+    if (chosen?.browserFiles) {
+      const id = `browser-folder:${chosen.name}:${Date.now().toString(36)}`;
+      const group = {
+        id,
+        name: chosen.name,
+        folder: '',
+        transient: true,
+        skipRecent: false,
+        starred: [],
+        members: chosen.browserFiles.map((f) => ({
+          key: `browser-folder:${id}:${f.name}`,
+          name: f.name,
+          source: 'browser-folder',
+          file: f.file || null,
+          handle: f.handle || null,
+          folderName: chosen.name,
+          inFolder: true,
+          skipRecent: false,
+        })),
+      };
+      transientFolders.set(id, group);
+      return group;
+    }
+    return rawGroups.openFolder(chosen);
+  },
+  async of(member) {
+    if (member?.key) {
+      for (const g of transientFolders.values()) {
+        if (g.members?.some((m) => m.key === member.key)) return g;
+        if (g.folder && member.path && (member.path.startsWith(g.folder.endsWith('/') ? g.folder : g.folder + '/') || member.path.replace(/\/[^/]*$/, '') === g.folder)) return g;
+      }
+    }
+    return rawGroups.of(member);
+  },
+  async members(group, opts) {
+    if (group?.transient) {
+      const on = new Set(group.starred || []);
+      const list = group.members || [];
+      return [...list.filter((m) => on.has(m.key)).map((m) => ({ ...m, starred: true })), ...list.filter((m) => !on.has(m.key))];
+    }
+    return rawGroups.members(group, opts);
+  },
+  async star(group, key, on) {
+    if (group?.transient) {
+      group.starred = (group.starred || []).filter((k) => k !== key);
+      if (on) group.starred.push(key);
+      return;
+    }
+    return rawGroups.star(group, key, on);
+  },
+  async touch(group) {
+    if (group?.transient) return;
+    return rawGroups.touch(group);
+  },
+};
 addedStore = addedAudio({ store: library.store });
 let addedList = addedStore.list, clockTimer = 0;
 addedStore.onchange = (list) => {
@@ -8317,8 +8396,15 @@ async function openLocal() {
     status(error.message, true);
   }
 }
-async function openedLocal(path, name, file) {
+async function openedLocal(path, name, file, { skipRecent = false } = {}) {
   notePath = path;
+  if (skipRecent) {
+    noteEntryKey = "";
+    activeCoverKeyOverride = "";
+    setDocMember({ ...localMember(path, name), skipRecent: true });
+    sendInbox?.publish();
+    return;
+  }
   const entry = await library.rememberLocal(path, name, file.size);
   noteEntryKey = entry.key;
   activeCoverKeyOverride = entry.key;
@@ -8358,7 +8444,7 @@ async function saveFromArchive(bytes, name) {
   await download(bytes, name, "application/octet-stream");
   status(`${name} downloaded.`);
 }
-async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) {
+async function openArchiveFile(file, { path = "", origin = "", key = "", skipRecent = false } = {}) {
   if (!file) return false;
   const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
   const format = archiveFormat(file.name, head);
@@ -8366,10 +8452,12 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
   if (format === "7z" || format === "rar") { status(unsupportedMessage(format), true); return true; }
   status(`Reading ${file.name}…`);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!key && path) key = (await library.rememberLocal(path, file.name, file.size).catch(() => null))?.key || "";
-  else if (!key && origin) key = (await library.rememberImported(file, { origin }).catch(() => null))?.key || "";
-  else if (key) await library.touch(key).catch(() => {});
-  if (home?.visible) home.renderRecent();
+  if (!skipRecent) {
+    if (!key && path) key = (await library.rememberLocal(path, file.name, file.size).catch(() => null))?.key || "";
+    else if (!key && origin) key = (await library.rememberImported(file, { origin }).catch(() => null))?.key || "";
+    else if (key) await library.touch(key).catch(() => {});
+    if (home?.visible) home.renderRecent();
+  }
   if (format === "zip") {
     const listing = await readArchive(bytes, { name: file.name, verify: false }).catch(() => null);
     if (listing && looksLikeGoodnotes(listing.entries)) {
@@ -8377,8 +8465,8 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
       if (busy() || !canReplace()) return true;
       notePath = noteEntryKey = "";
       await load(notebook);
-      if (path) await openedLocal(path, file.name, notebook);
-      else if (key) {
+      if (path) await openedLocal(path, file.name, notebook, { skipRecent });
+      else if (key && !skipRecent) {
         noteEntryKey = key; activeCoverKeyOverride = key; rememberDocument(key);
         await setDocMember({ key, name: file.name, source: "imported" });
         void Promise.resolve(home.rememberCover(key, notebook)).then(() => ensureDocumentCover({ skipExisting: true }));
@@ -8537,15 +8625,37 @@ async function openMember(member) {
   if (member.source === "web") return openWeb(member);
   if (member.source === "archive") return openArchiveMember(member);
   if (busy()) return;
+  if (member.source === "browser-folder") {
+    const file = member.file || (await member.handle?.getFile?.());
+    if (!file) throw Error(`${member.name} could not be read from the folder.`);
+    if (await openMediaFile(file)) return;
+    if (await openArchiveFile(file, { skipRecent: Boolean(member.skipRecent) })) return;
+    if (!canReplace()) return;
+    notePath = noteEntryKey = "";
+    await load(file);
+    if (member.skipRecent) {
+      activeCoverKeyOverride = "";
+      await setDocMember(member);
+      return;
+    }
+    const entry = await library.rememberImported(file, { origin: `Folder: ${member.folderName || "Folder"}` }).catch(() => null);
+    if (entry?.key) {
+      noteEntryKey = entry.key;
+      activeCoverKeyOverride = entry.key;
+      rememberDocument(entry.key);
+    }
+    await setDocMember(member);
+    return;
+  }
   if (member.source === "local") {
     const bytes = await window.notecompleteFiles?.readRecent(member.path);
     if (!bytes) throw Error(`${member.name} is no longer in its folder.`);
     const file = new File([bytes], member.name);
     if (await openMediaFile(file, { path: member.path })) return;
-    if (await openArchiveFile(file, { path: member.path })) return;
+    if (await openArchiveFile(file, { path: member.path, skipRecent: Boolean(member.skipRecent) })) return;
     if (!canReplace()) return;
     await load(file);
-    return openedLocal(member.path, member.name, file);
+    return openedLocal(member.path, member.name, file, { skipRecent: Boolean(member.skipRecent) });
   }
   const entry = await library.store.get("entries", member.key).catch(() => null);
   const file = entry && await library.open(entry);
@@ -8553,19 +8663,108 @@ async function openMember(member) {
   if (await openMediaFile(file)) return;
   await openFromLibrary(file, entry);
 }
-if (window.notecompleteFiles?.openFolder) {
-  $("openFolder").hidden = $("addDocuments").hidden = $("emptyOpenFolder").hidden = false;
-  $("emptyOpenFolder").onclick = () => $("openFolder").click();
-  $("openFolder").onclick = async () => {
-    try {
-      const chosen = await window.notecompleteFiles.openFolder();
+const FOLDER_SKIP_RECENT_KEY = "notecomplete-folder-skip-recent";
+let folderSkipRecent = false;
+try { folderSkipRecent = localStorage.getItem(FOLDER_SKIP_RECENT_KEY) === "1"; } catch {}
+if ($("openFolderSkipRecent")) {
+  $("openFolderSkipRecent").checked = folderSkipRecent;
+  $("openFolderSkipRecent").onchange = () => {
+    folderSkipRecent = $("openFolderSkipRecent").checked;
+    try { localStorage.setItem(FOLDER_SKIP_RECENT_KEY, folderSkipRecent ? "1" : "0"); } catch {}
+  };
+}
+let pendingFolderInputSkipRecent = false;
+async function walkDirectoryHandle(dirHandle, prefix = "", depth = 0, out = []) {
+  if (depth > 6 || out.length >= 500) return out;
+  for await (const [name, handle] of dirHandle.entries()) {
+    if (out.length >= 500 || name.startsWith(".")) continue;
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (handle.kind === "directory") {
+      await walkDirectoryHandle(handle, rel, depth + 1, out);
+    } else if (handle.kind === "file") {
+      out.push({ name: rel, handle });
+    }
+  }
+  return out;
+}
+async function openBrowserFolderList(name, browserFiles, { skipRecent = false } = {}) {
+  if (!browserFiles.length) return status(`${name} has no files.`, true);
+  const group = await groups.openFolder({ name, browserFiles, files: browserFiles, skipRecent }, { skipRecent });
+  const members = await groups.members(group);
+  const firstDoc = members.find((m) => !isMp3Name(m.name) && !isMp4Name(m.name)) || members[0];
+  if (firstDoc) await openMember(firstDoc);
+  if (skipRecent) status(`Browsing ${name} (not added to Recent).`);
+}
+async function openFolderFlow({ skipRecent = false } = {}) {
+  try {
+    closeMenus();
+    if ($("exportDialog")?.open) $("exportDialog").close();
+    if (window.notecompleteFiles?.openFolder) {
+      const chosen = await window.notecompleteFiles.openFolder({ skipRecent });
       if (!chosen) return;
-      await groups.openFolder(chosen);
+      const group = await groups.openFolder(chosen, { skipRecent });
       if (!chosen.files.length) return status(`${chosen.name} has no notes, PDFs, HTML, text, media or images.`, true);
       const firstDoc = chosen.files.find((f) => !isMp3Name(f.name) && !isMp4Name(f.name)) || chosen.files[0];
-      await openMember(localMember(firstDoc.path, firstDoc.name));
-    } catch (error) { status(error.message, true); }
+      const member = skipRecent
+        ? { ...localMember(firstDoc.path, firstDoc.name), skipRecent: true }
+        : localMember(firstDoc.path, firstDoc.name);
+      await openMember(member);
+      if (skipRecent && group?.transient) status(`Browsing ${chosen.name} (not added to Recent).`);
+      return;
+    }
+    if (typeof window.showDirectoryPicker === "function") {
+      const dirHandle = await window.showDirectoryPicker({ mode: "read" });
+      const browserFiles = await walkDirectoryHandle(dirHandle);
+      await openBrowserFolderList(dirHandle.name || "Folder", browserFiles, { skipRecent });
+      return;
+    }
+    const input = $("folderInput");
+    if (input) {
+      pendingFolderInputSkipRecent = skipRecent;
+      input.value = "";
+      input.click();
+      return;
+    }
+    status("Folder picking is not supported in this browser.", true);
+  } catch (error) {
+    if (error?.name === "AbortError") return;
+    status(error.message, true);
+  }
+}
+if ($("folderInput")) {
+  $("folderInput").onchange = async (e) => {
+    const files = [...(e.target.files || [])].filter((f) => !(f.name || "").startsWith("."));
+    if (!files.length) return;
+    const firstRel = files[0].webkitRelativePath || files[0].name;
+    const folderName = firstRel.includes("/") ? firstRel.split("/")[0] : "Folder";
+    const browserFiles = files.map((file) => {
+      const rel = file.webkitRelativePath || file.name;
+      const name = rel.startsWith(`${folderName}/`) ? rel.slice(folderName.length + 1) : rel;
+      return { name, file, size: file.size, modified: file.lastModified };
+    });
+    try {
+      await openBrowserFolderList(folderName, browserFiles, { skipRecent: pendingFolderInputSkipRecent });
+    } catch (error) {
+      status(error.message, true);
+    }
   };
+}
+if ($("openFolder")) {
+  $("openFolder").hidden = false;
+  $("openFolder").onclick = () => openFolderFlow({ skipRecent: folderSkipRecent });
+}
+if ($("emptyOpenFolder")) {
+  $("emptyOpenFolder").hidden = false;
+  $("emptyOpenFolder").onclick = () => openFolderFlow({ skipRecent: folderSkipRecent });
+}
+if ($("fileOpenFolder")) {
+  $("fileOpenFolder").onclick = () => openFolderFlow({ skipRecent: false });
+}
+if ($("fileBrowseFolderNoRecent")) {
+  $("fileBrowseFolderNoRecent").onclick = () => openFolderFlow({ skipRecent: true });
+}
+if (window.notecompleteFiles?.openFolder) {
+  $("addDocuments").hidden = false;
   $("addDocuments").onclick = () => groupList.pick().catch((error) => status(error.message, true));
 }
 if (window.notecompleteFiles?.showInFolder && $("showInFolder")) {

@@ -124,3 +124,5 @@
 - [!] 2.2.11 — UX overhaul: Writing Room Auto/Expand/Fit scaling + border-drag resize bar button, compact single-line Study dropdown selection bar (240ms delay), movable floatingWindow controls for Writing Room/Reading Views/Page Size/OCR/Chinese Compose & Draw, and full CHANGELOG.md sync (53/53 targeted tests passing)
 
 - [!] 2.2.12 — Typst (.typ) syntax highlighting in the split editor, source view, and Markdown fenced code blocks (typ / typst) (21/21 tests passing)
+
+- [!] 2.2.13 — App-wide uniform movable floatingWindow upgrade for all static and dynamic dialogs (Expand with AI, settings, export, study, etc.) plus File -> Open folder and Browse folder (no Recent) (48/48 tests passing)
