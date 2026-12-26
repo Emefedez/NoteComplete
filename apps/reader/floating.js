@@ -237,9 +237,8 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     expandBtn.setAttribute('aria-pressed', String(large));
   };
   expandBtn.onclick = () => setLarge(!large);
-  close.before(away);
+  close.before(expandBtn, away);
   if (size) away.after(size);
-  (size || away).after(expandBtn);
   sizeIcon();
   expandIcon();
 
