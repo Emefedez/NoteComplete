@@ -656,6 +656,343 @@ function markdownInline(text, push) {
   push('', text.slice(at));
 }
 
+const TYPST_STMT_KW = words('let set show import include if else for while return context');
+const TYPST_KW = words('let set show import include if else for while in return break continue as and or not none auto true false context');
+const TYPST_CODE_NUM = /(?:0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?:%|(?:pt|mm|cm|in|em|fr|deg|rad|px)\b)?/y;
+const TYPST_UNIT_NUM = /(?:\d+(?:\.\d*)?|\.\d+)(?:%|(?:pt|mm|cm|in|em|fr|deg|rad|px)\b)/y;
+const TYPST_LABEL = /<[A-Za-z_][\w:.-]*>/y;
+const TYPST_REF = /@[A-Za-z_][\w:.-]*/y;
+
+function scanTypstBlockComment(code, i) {
+  const n = code.length;
+  let j = i + 2, depth = 1;
+  while (j < n && depth > 0) {
+    if (code.startsWith('/*', j)) { depth++; j += 2; }
+    else if (code.startsWith('*/', j)) { depth--; j += 2; }
+    else j++;
+  }
+  return j;
+}
+
+function scanTypstRaw(code, i) {
+  const n = code.length;
+  let ticks = 0;
+  while (i + ticks < n && code[i + ticks] === '`') ticks++;
+  let j = i + ticks;
+  while (j < n) {
+    if (code[j] === '`') {
+      let run = 0;
+      while (j + run < n && code[j + run] === '`') run++;
+      if (ticks >= 3 ? run >= ticks : run === ticks) return j + run;
+      j += run;
+    } else j++;
+  }
+  return n;
+}
+
+function scanTypstMath(code, i) {
+  const n = code.length;
+  let j = i + 1;
+  while (j < n) {
+    const ch = code[j];
+    if (ch === '\\') { j = Math.min(n, j + 2); continue; }
+    if (ch === '"') {
+      j++;
+      while (j < n && code[j] !== '"' && code[j] !== '\n') {
+        if (code[j] === '\\') j += 2;
+        else j++;
+      }
+      if (j < n && code[j] === '"') j++;
+      continue;
+    }
+    if (ch === '$') return j + 1;
+    j++;
+  }
+  return n;
+}
+
+function scanTypstIdent(code, i) {
+  const n = code.length;
+  let j = i + 1;
+  while (j < n && (isId(code[j]) || (code[j] === '-' && isId(code[j + 1] || '')))) j++;
+  return j;
+}
+
+function scanTypst(code, out = []) {
+  const push = pusher(out);
+  const n = code.length;
+  const stack = [{ mode: 'markup', close: '' }];
+  let i = 0, lineStart = true;
+
+  while (i < n) {
+    const top = stack[stack.length - 1];
+    const c = code[i];
+
+    if (isSpace(c)) {
+      let j = i + 1;
+      while (j < n && isSpace(code[j])) j++;
+      const chunk = code.slice(i, j);
+      if (chunk.includes('\n')) {
+        lineStart = true;
+        if (top.close === 'stmt') stack.pop();
+      }
+      push('', chunk);
+      i = j;
+      continue;
+    }
+
+    if (code.startsWith('/*', i)) {
+      const j = scanTypstBlockComment(code, i);
+      push('tk-com', code.slice(i, j));
+      if (code.slice(i, j).includes('\n')) lineStart = false;
+      i = j;
+      continue;
+    }
+
+    if (code.startsWith('//', i) && !(i > 0 && code[i - 1] === ':')) {
+      let j = code.indexOf('\n', i);
+      if (j < 0) j = n;
+      push('tk-com', code.slice(i, j));
+      lineStart = false;
+      i = j;
+      continue;
+    }
+
+    if (c === '`') {
+      const j = scanTypstRaw(code, i);
+      push('tk-str', code.slice(i, j));
+      lineStart = false;
+      i = j;
+      continue;
+    }
+
+    if (c === '$') {
+      const j = scanTypstMath(code, i);
+      push('tk-num', code.slice(i, j));
+      lineStart = false;
+      i = j;
+      continue;
+    }
+
+    if (top.mode === 'markup') {
+      if (top.close === ']' && c === ']') {
+        push('tk-op', ']');
+        stack.pop();
+        lineStart = false;
+        i++;
+        continue;
+      }
+
+      if (c === '\\' && i + 1 < n && code[i + 1] !== '\n') {
+        push('tk-op', code.slice(i, i + 2));
+        lineStart = false;
+        i += 2;
+        continue;
+      }
+
+      if (lineStart && c === '=') {
+        let eq = i;
+        while (eq < n && code[eq] === '=') eq++;
+        if (eq === n || code[eq] === ' ' || code[eq] === '\t' || code[eq] === '\n' || code[eq] === '\r') {
+          let j = eq;
+          while (j < n && code[j] !== '\n') {
+            if (code.startsWith('//', j) && !(j > 0 && code[j - 1] === ':')) break;
+            if (code.startsWith('/*', j)) break;
+            if (code[j] === '<') {
+              TYPST_LABEL.lastIndex = j;
+              if (TYPST_LABEL.exec(code)) break;
+            }
+            j++;
+          }
+          push('tk-kw', code.slice(i, j));
+          lineStart = false;
+          i = j;
+          continue;
+        }
+      }
+
+      lineStart = false;
+
+      if (c === '#') {
+        const next = code[i + 1] || '';
+        if (isIdStart(next)) {
+          const j = scanTypstIdent(code, i + 1);
+          const word = code.slice(i + 1, j);
+          if (TYPST_KW.has(word)) {
+            push('tk-kw', code.slice(i, j));
+            i = j;
+            if (TYPST_STMT_KW.has(word)) stack.push({ mode: 'code', close: 'stmt' });
+            continue;
+          }
+          push('tk-fn', code.slice(i, j));
+          i = j;
+          while (i < n && code[i] === '.' && isIdStart(code[i + 1] || '')) {
+            push('tk-op', '.');
+            const mEnd = scanTypstIdent(code, i + 1);
+            push('tk-fn', code.slice(i + 1, mEnd));
+            i = mEnd;
+          }
+          if (code[i] === '(') {
+            push('tk-op', '(');
+            stack.push({ mode: 'code', close: ')' });
+            i++;
+          } else if (code[i] === '[') {
+            push('tk-op', '[');
+            stack.push({ mode: 'markup', close: ']' });
+            i++;
+          }
+          continue;
+        }
+        if (next === '{' || next === '(') {
+          push('tk-op', code.slice(i, i + 2));
+          stack.push({ mode: 'code', close: next === '{' ? '}' : ')' });
+          i += 2;
+          continue;
+        }
+        push('tk-op', '#');
+        i++;
+        continue;
+      }
+
+      if (c === '"') {
+        i = scanString(code, i, DQ, push, false);
+        continue;
+      }
+
+      if (c === '<') {
+        TYPST_LABEL.lastIndex = i;
+        const m = TYPST_LABEL.exec(code);
+        if (m) { push('tk-anno', m[0]); i += m[0].length; continue; }
+      }
+
+      if (c === '@' && (i === 0 || !isId(code[i - 1]))) {
+        TYPST_REF.lastIndex = i;
+        const m = TYPST_REF.exec(code);
+        if (m) { push('tk-anno', m[0]); i += m[0].length; continue; }
+      }
+
+      if (c === '*' && i + 1 < n && !isSpace(code[i + 1]) && code[i + 1] !== '*') {
+        let j = i + 1;
+        while (j < n && code[j] !== '\n') {
+          if (code[j] === '\\') { j += 2; continue; }
+          if (code[j] === '*' && !isSpace(code[j - 1])) { j++; break; }
+          j++;
+        }
+        if (j <= n && code[j - 1] === '*' && j > i + 2) {
+          push('tk-type', code.slice(i, j));
+          i = j;
+          continue;
+        }
+      }
+
+      if (c === '_' && (i === 0 || !isId(code[i - 1])) && i + 1 < n && !isSpace(code[i + 1]) && code[i + 1] !== '_') {
+        let j = i + 1;
+        while (j < n && code[j] !== '\n') {
+          if (code[j] === '\\') { j += 2; continue; }
+          if (code[j] === '_' && !isSpace(code[j - 1]) && !isId(code[j + 1] || '')) { j++; break; }
+          j++;
+        }
+        if (j <= n && code[j - 1] === '_' && j > i + 2 && !isId(code[j] || '')) {
+          push('tk-type', code.slice(i, j));
+          i = j;
+          continue;
+        }
+      }
+
+      if ((isDigit(c) || (c === '.' && isDigit(code[i + 1] || ''))) && (i === 0 || !isId(code[i - 1]))) {
+        TYPST_UNIT_NUM.lastIndex = i;
+        const m = TYPST_UNIT_NUM.exec(code);
+        if (m) { push('tk-num', m[0]); i += m[0].length; continue; }
+      }
+
+      push('', c);
+      i++;
+      continue;
+    }
+
+    // Code mode
+    lineStart = false;
+
+    if (c === top.close) {
+      push('tk-op', c);
+      stack.pop();
+      i++;
+      continue;
+    }
+
+    if (c === ';') {
+      push('tk-op', ';');
+      if (top.close === 'stmt') stack.pop();
+      i++;
+      continue;
+    }
+
+    if (c === '(' || c === '{') {
+      push('tk-op', c);
+      stack.push({ mode: 'code', close: c === '(' ? ')' : '}' });
+      i++;
+      continue;
+    }
+
+    if (c === '[') {
+      push('tk-op', '[');
+      stack.push({ mode: 'markup', close: ']' });
+      i++;
+      continue;
+    }
+
+    if (c === '"') {
+      i = scanString(code, i, DQ, push, false);
+      continue;
+    }
+
+    if (c === '<') {
+      TYPST_LABEL.lastIndex = i;
+      const m = TYPST_LABEL.exec(code);
+      if (m) { push('tk-anno', m[0]); i += m[0].length; continue; }
+    }
+
+    if (c === '@' && (i === 0 || !isId(code[i - 1]))) {
+      TYPST_REF.lastIndex = i;
+      const m = TYPST_REF.exec(code);
+      if (m) { push('tk-anno', m[0]); i += m[0].length; continue; }
+    }
+
+    if (isDigit(c) || (c === '.' && isDigit(code[i + 1] || ''))) {
+      TYPST_CODE_NUM.lastIndex = i;
+      const m = TYPST_CODE_NUM.exec(code);
+      if (m) { push('tk-num', m[0]); i += m[0].length; continue; }
+    }
+
+    if (isIdStart(c)) {
+      const j = scanTypstIdent(code, i);
+      const word = code.slice(i, j);
+      const nextCh = nextNonSpace(code, j);
+      let cls = '';
+      if (TYPST_KW.has(word)) cls = 'tk-kw';
+      else if (nextCh === ':' && code[nextNonSpaceAt(code, j) + 1] !== ':') cls = 'tk-type';
+      else if (nextCh === '(' || nextCh === '[') cls = 'tk-fn';
+      push(cls, word);
+      i = j;
+      continue;
+    }
+
+    if (OPS.includes(c) || c === ',' || c === '.') {
+      let j = i + 1;
+      if (OPS.includes(c)) {
+        while (j < n && OPS.includes(code[j]) && !code.startsWith('//', j) && !code.startsWith('/*', j)) j++;
+      }
+      push('tk-op', code.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    push('', c);
+    i++;
+  }
+  return out;
+}
+
 
 const ALIASES = {
   java: 'java', jav: 'java', jsh: 'java',
@@ -689,6 +1026,7 @@ const ALIASES = {
   vhdl: 'vhdl', vhd: 'vhdl',
   verilog: 'verilog', v: 'verilog', sv: 'verilog', systemverilog: 'verilog', svh: 'verilog',
   tex: 'tex', latex: 'tex', sty: 'tex', cls: 'tex', bib: 'tex', bibtex: 'tex',
+  typst: 'typst', typ: 'typst',
   makefile: 'makefile', make: 'makefile', mk: 'makefile', mak: 'makefile', gnumakefile: 'makefile',
   dockerfile: 'dockerfile', docker: 'dockerfile', containerfile: 'dockerfile',
   matlab: 'matlab', octave: 'matlab', m: 'matlab',
@@ -698,7 +1036,7 @@ const NAMES = {
   java: 'Java', c: 'C', cpp: 'C++', csharp: 'C#', js: 'JavaScript', ts: 'TypeScript', python: 'Python', bash: 'Shell', json: 'JSON', sql: 'SQL',
   rust: 'Rust', go: 'Go', kotlin: 'Kotlin', swift: 'Swift', php: 'PHP', ruby: 'Ruby', lua: 'Lua', r: 'R', html: 'HTML', xml: 'XML', css: 'CSS',
   yaml: 'YAML', toml: 'TOML', ini: 'INI', markdown: 'Markdown', plantuml: 'PlantUML', diff: 'Diff', asm: 'Assembly', vhdl: 'VHDL',
-  verilog: 'Verilog', tex: 'LaTeX', makefile: 'Makefile', dockerfile: 'Dockerfile', matlab: 'MATLAB', awk: 'AWK',
+  verilog: 'Verilog', tex: 'LaTeX', typst: 'Typst', makefile: 'Makefile', dockerfile: 'Dockerfile', matlab: 'MATLAB', awk: 'AWK',
 };
 
 const PLAIN = new Set(['text', 'txt', 'plain', 'plaintext', 'none', 'nohighlight', 'output', 'log', 'csv', 'tsv']);
@@ -733,6 +1071,7 @@ function tokenize(code, lang) {
     case 'diff': return scanDiff(code);
     case 'asm': return scanAsm(code);
     case 'markdown': return scanMarkdown(code);
+    case 'typst': return scanTypst(code);
     default: {
       const cfg = CONFIGS[lang];
       return cfg ? scanGeneric(code, cfg) : [['', code]];
@@ -902,8 +1241,8 @@ export function codeEditor(host, { value = '', lang = '', onChange = null, readO
           replace(s, e, key + sel + PAIRS[key], s + 1, e + 1);
           return;
         }
-        if (okNext && okPrev && !(key === '`' && current !== 'js' && current !== 'ts' && current !== 'markdown' && current !== 'go')
-          && !(key === "'" && (current === 'rust' || current === 'markdown' || current === 'plantuml'))) {
+        if (okNext && okPrev && !(key === '`' && current !== 'js' && current !== 'ts' && current !== 'markdown' && current !== 'go' && current !== 'typst')
+          && !(key === "'" && (current === 'rust' || current === 'markdown' || current === 'plantuml' || current === 'typst'))) {
           event.preventDefault();
           replace(s, e, key + PAIRS[key], s + 1);
         }

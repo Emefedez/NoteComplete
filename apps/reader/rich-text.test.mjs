@@ -159,3 +159,17 @@ test('htmlImagesToMarkdown converts HTML img tags (including centered paragraphs
   assert.match(out, /```html\n<img src="also-ignored\.png">\n```/);
   assert.doesNotMatch(out, /<p align="center">/);
 });
+
+test('normalizeMarkdown escapes pipes inside inline math on Markdown table rows so GFM tables do not split formulas', () => {
+  const md = [
+    '| Tipo | Fórmula |',
+    '| --- | --- |',
+    '| Intervalo | $P(a\\le X\\le b)$, $P(|X|>k)$ y hallar $c$ con $P(|X-\\mu|\\le c)=1-\\alpha$. |',
+    '',
+    'Outside table: $P(|X|>k)$ stays untouched.',
+  ].join('\n');
+  const out = normalizeMarkdown(md, { links: false });
+  assert.match(out, /\$P\(\\vert X\\vert>k\)\$/);
+  assert.match(out, /\$P\(\\vert X-\\mu\\vert\\le c\)=1-\\alpha\$/);
+  assert.match(out, /Outside table: \$P\(\|X\|>k\)\$ stays untouched\./);
+});

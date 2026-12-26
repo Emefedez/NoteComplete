@@ -57,6 +57,16 @@ export async function umlPng(model, scale = 2) {
 export function mountUmlEditor(root, initial, { onApply = null, onCancel = null, onChange = null, applyLabel = 'Apply', markdown = null, ignoreKey = null, view: startView = null, preamble = [], draw: drawPlantuml = null, project = null } = {}) {
   ensureStyles();
   let model = normalizeModel(initial || starterModel('class'));
+  const settleFittedBounds = (m) => {
+    for (const e of m?.elements || []) {
+      const b = fitBounds(e);
+      if (Array.isArray(b) && b.every(Number.isFinite)) {
+        e.bounds[2] = Math.max(e.bounds[2], b[2]);
+        e.bounds[3] = Math.max(e.bounds[3], b[3]);
+      }
+    }
+  };
+  settleFittedBounds(model);
   let docPreamble = Array.isArray(preamble) && preamble.length ? [...preamble] : Array.isArray(model.preamble) ? [...model.preamble] : [];
   let selected = null;
   let tool = { kind: 'select' };
@@ -828,6 +838,7 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   }
   function setModel(next, { keepView = false } = {}) {
     model = normalizeModel(next);
+    settleFittedBounds(model);
     if (!CODE_KINDS.has(model.diagram) && currentView !== 'visual') setView('visual');
     selected = null;
     if (!keepView) view = null;

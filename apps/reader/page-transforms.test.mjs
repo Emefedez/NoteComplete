@@ -8,6 +8,8 @@ import {
   identityTransform,
   normalizeTransform,
   isIdentityTransform,
+  effectiveScaleMode,
+  pageWidthMultiplier,
   transformedPageSize,
   sourceToDisplayPoint,
   displayToSourcePoint,
@@ -403,4 +405,90 @@ test('HTML, CSS, find.js, and app.js wire Writing Room controls and integration 
   assert.match(appSrc, /mapEraserHits/);
   assert.match(appSrc, /writing-room:\$\{fp\}/);
   assert.match(appSrc, /"Writing room…"/);
+});
+
+test('scaleMode, effectiveScaleMode, and pageWidthMultiplier handle auto, expand, and fit cleanly', () => {
+  const id = identityTransform([600, 800]);
+  assert.equal(id.scaleMode, 'auto');
+  assert.equal(effectiveScaleMode(id), 'fit');
+  assert.equal(pageWidthMultiplier(id), 1);
+
+  // Invalid scaleMode normalizes to 'auto'
+  const bad = normalizeTransform({ margins: { right: 150 }, scaleMode: 'bogus' }, [600, 800]);
+  assert.equal(bad.scaleMode, 'auto');
+  assert.equal(effectiveScaleMode(bad), 'expand');
+  approx(pageWidthMultiplier(bad), 750 / 600);
+
+  // Vertical-only margins or gaps also resolve 'auto' -> 'expand' (keeps 1:1 width)
+  const gapOnly = normalizeTransform({ gaps: [{ id: 'g1', sourceY: 200, height: 80 }] }, [600, 800]);
+  assert.equal(effectiveScaleMode(gapOnly), 'expand');
+  approx(pageWidthMultiplier(gapOnly), 1);
+
+  const topMarginOnly = normalizeTransform({ margins: { top: 40 } }, [600, 800]);
+  assert.equal(effectiveScaleMode(topMarginOnly), 'expand');
+  approx(pageWidthMultiplier(topMarginOnly), 1);
+
+  // Crop-only resolves 'auto' -> 'fit' so cropped content fills viewport width
+  const cropOnly = normalizeTransform({ crop: [50, 50, 400, 600] }, [600, 800]);
+  assert.equal(effectiveScaleMode(cropOnly), 'fit');
+  assert.equal(pageWidthMultiplier(cropOnly), 1);
+
+  // Explicit 'expand' on crop keeps 1:1 source scale (< 1 multiplier)
+  const cropExpand = normalizeTransform({ crop: [50, 50, 400, 600], scaleMode: 'expand' }, [600, 800]);
+  assert.equal(effectiveScaleMode(cropExpand), 'expand');
+  approx(pageWidthMultiplier(cropExpand), 400 / 600);
+
+  // Explicit 'fit' on margins forces multiplier = 1
+  const marginFit = normalizeTransform({ margins: { right: 150 }, scaleMode: 'fit' }, [600, 800]);
+  assert.equal(effectiveScaleMode(marginFit), 'fit');
+  assert.equal(pageWidthMultiplier(marginFit), 1);
+
+  // Store serialize/deserialize and undo/redo preserve scaleMode
+  const store = createTransformStore();
+  store.set(0, { sourceSize: [600, 800], margins: { right: 120 }, scaleMode: 'fit' });
+  const restored = createTransformStore();
+  restored.deserialize(JSON.parse(JSON.stringify(store.serialize())));
+  assert.equal(restored.get(0, [600, 800]).scaleMode, 'fit');
+  assert.equal(pageWidthMultiplier(restored.get(0, [600, 800])), 1);
+});
+
+test('resize-bar Writing Room button and movable floatingWindow dialogs are wired cleanly', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const radicalsSrc = fs.readFileSync(path.join(__dirname, 'chinese', 'radicals.js'), 'utf8');
+  const handwriteSrc = fs.readFileSync(path.join(__dirname, 'chinese', 'handwrite.js'), 'utf8');
+
+  // Scale selector in Writing Room dialog & multiplier in resize()
+  assert.match(html, /id="wrScaleMode"/);
+  assert.match(html, /value="auto"/);
+  assert.match(html, /value="expand"/);
+  assert.match(html, /value="fit"/);
+  assert.match(appSrc, /pageWidthMultiplier\(t\)/);
+
+  // Border-drag resize bar Writing Room button
+  assert.match(appSrc, /wrBtn\.className = "page-resize-wr"/);
+  assert.match(appSrc, /wrBtn\.textContent = "Writing room…"/);
+  assert.match(appSrc, /wrBtn\.title = "Margins, Crop & Whitespace gaps"/);
+  assert.match(css, /\.page-resize-label \.page-resize-wr/);
+
+  // Floating window registration & .float-head markup for all upgraded dialogs
+  for (const [id, xId, key] of [
+    ['writingRoomDialog', 'writingRoomX', 'writing-room'],
+    ['readingViewsDialog', 'readingViewsX', 'reading-views'],
+    ['resizeDialog', 'resizeX', 'page-size'],
+    ['ocrDialog', 'ocrX', 'ocr'],
+  ]) {
+    assert.match(html, new RegExp(`<dialog id="${id}"[^>]*float-dialog floating[^>]*data-window`));
+    assert.match(html, new RegExp(`id="${xId}"`));
+    assert.match(appSrc, new RegExp(`\\["${id}",\\s*"${xId}",\\s*"${key}"`));
+  }
+
+  // Chinese Compose & Handwriting Draw popups use .float-head + floatingWindow
+  assert.match(radicalsSrc, /floatingWindow\(dialog,/);
+  assert.match(radicalsSrc, /class="float-head"/);
+  assert.match(radicalsSrc, /dialog\.dataset\.window\s*=/);
+  assert.match(handwriteSrc, /floatingWindow\(dialog,/);
+  assert.match(handwriteSrc, /class="float-head"/);
+  assert.match(handwriteSrc, /dialog\.dataset\.window\s*=/);
 });

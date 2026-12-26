@@ -1,4 +1,5 @@
 import { escapeHtml } from '../kit/svg.js';
+import { paramsToValues, substituteParams } from '../../prefab-params.js';
 
 const clamp = (v, lo, hi, d) => {
   const n = Number(v);
@@ -73,7 +74,8 @@ function boxplot(box, values, cx, half, col) {
 }
 
 export function presetPreview(s, box, col = '#245dc4') {
-  const p = s.params || {};
+  const interactiveValues = s.paramDefs?.length ? paramsToValues(s.paramDefs) : null;
+  const p = interactiveValues ? { ...(s.params || {}), ...interactiveValues } : (s.params || {});
   const [x0, y0, x1, y1] = box;
   const axes = `<line x1="${x0}" y1="${y1}" x2="${x1}" y2="${y1}" stroke="#94a3b8" stroke-width="1.2"/><line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y1}" stroke="#94a3b8" stroke-width="1.2"/>`;
   const label = (text, x, y, anchor = 'middle') => `<text x="${f(x)}" y="${f(y)}" text-anchor="${anchor}" font-size="10" fill="#626b76">${escapeHtml(text)}</text>`;
@@ -145,7 +147,9 @@ export function presetPreview(s, box, col = '#245dc4') {
   }
   const maxLines = Math.max(1, Math.floor((y1 - y0 - 16) / 15));
   const maxChars = Math.max(12, Math.floor((x1 - x0 - 20) / 6.8));
-  const code = String(s.rCode || 'plot(1:10, main = "Custom R Plot")').split('\n').filter((l) => l.trim()).slice(0, maxLines);
+  const rawCustomCode = String(s.rCode || 'plot(1:10, main = "Custom R Plot")');
+  const effectiveCustomCode = interactiveValues ? substituteParams(rawCustomCode, interactiveValues, 'r') : rawCustomCode;
+  const code = effectiveCustomCode.split('\n').filter((l) => l.trim()).slice(0, maxLines);
   const clipId = `rc_${Math.round(x0)}_${Math.round(y0)}_${Math.round(x1 - x0)}`;
   return `<defs><clipPath id="${clipId}"><rect x="${x0 + 4}" y="${y0 + 4}" width="${Math.max(0, x1 - x0 - 8)}" height="${Math.max(0, y1 - y0 - 8)}" rx="4"/></clipPath></defs>`
     + `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="6" fill="#f5f7fa" stroke="#dce0e5"/>`

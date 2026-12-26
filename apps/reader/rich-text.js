@@ -115,7 +115,29 @@ export function normalizeMarkdown(markdown, { links = true, wikilinks = true } =
     const label = alias?.trim() || (cleanAnchor ? `${cleanTarget}#${cleanAnchor}` : cleanTarget);
     return `[${escapeMdLabel(label)}](${encodeWikilinkHref(cleanTarget, cleanAnchor)})`;
   }) : segment;
-  const rewriteSegment = segment0 => linkWikilinks(linkBarePaths(segment0)
+  const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+  const escapeTableMathPipes = segment => {
+    const lines = segment.split('\n');
+    const inTable = new Uint8Array(lines.length);
+    for (let i = 1; i < lines.length; i++) {
+      if (!TABLE_SEP_RE.test(lines[i])) continue;
+      if (lines[i - 1].includes('|')) inTable[i - 1] = 1;
+      for (let j = i + 1; j < lines.length && lines[j].trim() && lines[j].includes('|'); j++) inTable[j] = 1;
+    }
+    for (let i = 0; i < lines.length; i++) {
+      if (!inTable[i] && !/^\s*\|/.test(lines[i])) continue;
+      if (!lines[i].includes('$') || !lines[i].includes('|')) continue;
+      lines[i] = lines[i].replace(/(?<!\\)\$(?!\$)((?:\\.|[^\\$\n])+?)\$(?![$\d])/g, (whole, body) => {
+        if (!body.includes('|')) return whole;
+        const safe = body
+          .replace(/\\\|(?=[A-Za-z])|\\\|/g, m => (m.length > 2 ? m : '\\Vert '))
+          .replace(/(?<!\\)\|([A-Za-z])?/g, (_m, next) => (next ? `\\vert ${next}` : '\\vert'));
+        return `$${safe}$`;
+      });
+    }
+    return lines.join('\n');
+  };
+  const rewriteSegment = segment0 => escapeTableMathPipes(linkWikilinks(linkBarePaths(segment0)
     .replace(/(!?)\[([^\]]*)\]\(<([^>\n]+)>\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(((?:file:\/\/|\/|[A-Za-z]:[/\\])(?:[^()\n]|\([^()\n]*\))+?)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
@@ -125,7 +147,7 @@ export function normalizeMarkdown(markdown, { links = true, wikilinks = true } =
       if (displayDollar != null) return `$$${displayDollar.replace(/\n\s*\n/g, '\n')}$$`;
       if (inlineDollar != null && !/^\d+\s+[A-Za-z]{2,}/.test(inlineDollar.trim())) return `$${inlineDollar.trim()}$`;
       return whole;
-    }));
+    })));
   return String(markdown ?? '')
     .split(/(`{3,}[\s\S]*?`{3,}|~{3,}[\s\S]*?~{3,}|``[^`\n]+``|`[^`\n]+`)/g)
     .map((part, i) => (i % 2 === 1 ? part : rewriteSegment(part)))
@@ -202,6 +224,186 @@ export function htmlImagesToMarkdown(text) {
     .join('');
 }
 
+const ALERT_ICON_PATHS = {
+  note: 'M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z',
+  tip: 'M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z',
+  important: 'M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
+  warning: 'M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
+  caution: 'M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z',
+};
+
+const ALERT_TYPES = {
+  NOTE: { kind: 'note', label: 'Note' },
+  INFO: { kind: 'note', label: 'Info' },
+  SUMMARY: { kind: 'note', label: 'Summary' },
+  ABSTRACT: { kind: 'note', label: 'Abstract' },
+  TIP: { kind: 'tip', label: 'Tip' },
+  HINT: { kind: 'tip', label: 'Hint' },
+  SUCCESS: { kind: 'tip', label: 'Success' },
+  CHECK: { kind: 'tip', label: 'Check' },
+  IMPORTANT: { kind: 'important', label: 'Important' },
+  EXAMPLE: { kind: 'important', label: 'Example' },
+  QUOTE: { kind: 'important', label: 'Quote' },
+  WARNING: { kind: 'warning', label: 'Warning' },
+  WARN: { kind: 'warning', label: 'Warning' },
+  ATTENTION: { kind: 'warning', label: 'Attention' },
+  CAUTION: { kind: 'caution', label: 'Caution' },
+  DANGER: { kind: 'caution', label: 'Danger' },
+  ERROR: { kind: 'caution', label: 'Error' },
+  BUG: { kind: 'caution', label: 'Bug' },
+  FAILURE: { kind: 'caution', label: 'Failure' },
+};
+
+const ALERT_MARKER_RE = /^[ \t]*\[!([A-Za-z]+)\]([ \t]*[^\r\n]*)(\r?\n)?([\s\S]*)$/;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function firstElementChildOf(node) {
+  for (const child of node.childNodes || []) {
+    if (child.nodeType === 1) return child;
+  }
+  return null;
+}
+
+function hasElementAfter(parent, target) {
+  let seen = false;
+  for (const child of parent.childNodes || []) {
+    if (seen && child.nodeType === 1) return true;
+    if (child === target) seen = true;
+  }
+  return false;
+}
+
+function nextNodeAfter(parent, target) {
+  const nodes = parent.childNodes || [];
+  const idx = Array.prototype.indexOf.call(nodes, target);
+  return idx >= 0 && idx + 1 < nodes.length ? nodes[idx + 1] : null;
+}
+
+function removeNode(parent, child) {
+  if (typeof child.remove === 'function') child.remove();
+  else if (typeof parent.removeChild === 'function') parent.removeChild(child);
+}
+
+function isNodeEmpty(el) {
+  for (const child of el.childNodes || []) {
+    if (child.nodeType === 1) return false;
+    if (child.nodeType === 3 && (child.nodeValue ?? child.textContent ?? '').trim() !== '') return false;
+  }
+  return true;
+}
+
+function createAlertTitle(doc, kind, titleText) {
+  const titleEl = doc.createElement('p');
+  titleEl.className = 'markdown-alert-title';
+  const createSvg = (tag) => (typeof doc.createElementNS === 'function' ? doc.createElementNS(SVG_NS, tag) : doc.createElement(tag));
+  const svg = createSvg('svg');
+  svg.setAttribute('class', 'markdown-alert-icon');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = createSvg('path');
+  path.setAttribute('d', ALERT_ICON_PATHS[kind] || ALERT_ICON_PATHS.note);
+  svg.append(path);
+  const label = doc.createElement('span');
+  label.textContent = titleText;
+  titleEl.append(svg, label);
+  return titleEl;
+}
+
+export function decorateGithubAlerts(root) {
+  if (!root?.querySelectorAll) return;
+  const doc = root.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!doc) return;
+  for (const bq of root.querySelectorAll('blockquote')) {
+    if (bq.classList?.contains('markdown-alert')) continue;
+    const firstP = firstElementChildOf(bq);
+    if (!firstP || firstP.tagName !== 'P') continue;
+    let firstText = null;
+    for (const child of firstP.childNodes || []) {
+      if (child.nodeType === 3) {
+        if ((child.nodeValue ?? child.textContent ?? '') !== '') { firstText = child; break; }
+      } else {
+        break;
+      }
+    }
+    if (!firstText) continue;
+    const raw = firstText.nodeValue ?? firstText.textContent ?? '';
+    const match = raw.match(ALERT_MARKER_RE);
+    if (!match) continue;
+    const spec = ALERT_TYPES[match[1].toUpperCase()];
+    if (!spec) continue;
+
+    const sameLineRaw = match[2] || '';
+    const sameLine = sameLineRaw.trim();
+    const hasNewline = Boolean(match[3]);
+    const restOfText = match[4] || '';
+    const nextSib = nextNodeAfter(firstP, firstText);
+    const nextIsBr = Boolean(nextSib && nextSib.nodeType === 1 && nextSib.tagName === 'BR');
+    const hasMoreBlocks = hasElementAfter(bq, firstP);
+
+    let title = spec.label;
+    let nextValue = '';
+    let dropBr = false;
+
+    if (sameLine) {
+      if (hasNewline) {
+        title = sameLine;
+        nextValue = restOfText;
+      } else if (nextIsBr) {
+        title = sameLine;
+        nextValue = '';
+        dropBr = true;
+      } else if (!nextSib && hasMoreBlocks) {
+        title = sameLine;
+        nextValue = '';
+      } else {
+        // Inline body on the same line (e.g. `> [!WARNING] Watch out`)
+        nextValue = sameLineRaw.replace(/^[ \t]+/, '');
+      }
+    } else if (hasNewline) {
+      nextValue = restOfText;
+    } else if (nextIsBr) {
+      nextValue = '';
+      dropBr = true;
+    } else {
+      nextValue = '';
+    }
+
+    if (nextValue) {
+      if ('nodeValue' in firstText) firstText.nodeValue = nextValue;
+      else firstText.textContent = nextValue;
+    } else {
+      removeNode(firstP, firstText);
+    }
+
+    if (dropBr && nextSib) {
+      const afterBr = nextNodeAfter(firstP, nextSib);
+      removeNode(firstP, nextSib);
+      if (afterBr && afterBr.nodeType === 3) {
+        const afterRaw = afterBr.nodeValue ?? afterBr.textContent ?? '';
+        const cleaned = afterRaw.replace(/^\r?\n/, '');
+        if (cleaned) {
+          if ('nodeValue' in afterBr) afterBr.nodeValue = cleaned;
+          else afterBr.textContent = cleaned;
+        } else {
+          removeNode(firstP, afterBr);
+        }
+      }
+    }
+
+    if (isNodeEmpty(firstP)) removeNode(bq, firstP);
+
+    bq.classList.add('markdown-alert', `markdown-alert-${spec.kind}`);
+    bq.setAttribute('data-alert', spec.kind);
+    if (bq.dataset && bq.dataset.alert !== spec.kind) bq.dataset.alert = spec.kind;
+
+    const titleEl = createAlertTitle(doc, spec.kind, title);
+    if (typeof bq.prepend === 'function') bq.prepend(titleEl);
+    else if (typeof bq.insertBefore === 'function') bq.insertBefore(titleEl, bq.firstChild || null);
+  }
+}
+
 export async function renderMarkdown(element, text, toHtml, { document: own = false, imageUrl = null, katexOutput = 'html', decorateCodeAndRuby = true, decorateRuby = decorateCodeAndRuby, current = () => true } = {}) {
   const marker = `NCTABLE${Math.random().toString(36).slice(2, 10)}`;
   const tables = own ? htmlTablesToPipes(text, marker) : { text, tables: [] };
@@ -227,6 +429,7 @@ export async function renderMarkdown(element, text, toHtml, { document: own = fa
   if (!current()) return;
   highlightElement(inert);
   element.replaceChildren(...inert.childNodes);
+  decorateGithubAlerts(element);
   for (const a of element.querySelectorAll('a')) {
     const rawHref = a.getAttribute('href') || '';
     const wiki = parseWikilinkHref(rawHref);

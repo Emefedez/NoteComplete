@@ -4,6 +4,8 @@ import { ensureChineseFont } from "./fonts.js";
 import { actionIcon } from './controls.js';
 import { decodeChars } from './engine.js';
 import { HAN } from './vocab.js';
+import { floatingWindow, trayDrop } from '../floating.js';
+import { icon } from '../icons.js';
 
 const forms = new Map([...('亻氵扌忄讠纟钅饣礻衤犭灬艹辶刂阝氺⺮罒王月')].map((c,i) =>
   [c, [...'人水手心言糸金食示衣犬火艸辵刀阜水竹网玉肉'][i]]));
@@ -73,10 +75,11 @@ export function compose(entries, query) {
 export async function composeCharacter({ lookup, insert, find, onClose }) {
   ensureChineseFont();
   const dialog = document.createElement('dialog');
-  dialog.className = 'ocr-dialog zh-components';
+  dialog.className = 'ocr-dialog zh-components float-dialog floating';
+  dialog.dataset.window = '';
   dialog.setAttribute('aria-label', 'Compose Chinese words');
   dialog.dataset.noZhBar = '';
-  dialog.innerHTML = `<h2>Compose Chinese words</h2>
+  dialog.innerHTML = `<div class="float-head"><h2>Compose Chinese words</h2><button type="button" class="icon-button zh-float-close" aria-label="Close" title="Close"></button></div>
     <div class="zh-part-row">
       <input type="text" aria-label="Chinese term" placeholder="Build a word or phrase" autocomplete="off">
       <button title="Draw a character">Draw</button>
@@ -92,13 +95,21 @@ export async function composeCharacter({ lookup, insert, find, onClose }) {
     <input type="search" aria-label="Search radicals in Spanish or English" placeholder="Buscar radical · water, agua, 氵" autocomplete="off">
     <div class="zh-part-grid" aria-label="Radicals"></div>
     <div class="ocr-actions"><button>Close</button><span class="spacer"></span><button>Copy</button><button>Find in note</button><button>Look up</button><button class="primary">Insert</button></div>`;
-  document.body.append(dialog);
-  dialog.showModal();
-  dialog.onclose = () => { dialog.remove(); onClose?.(); };
+  const head = dialog.querySelector('.float-head');
+  const floatClose = head.querySelector('.zh-float-close');
+  floatClose.append(icon('close'));
+  floatClose.onclick = () => dialog.close();
   const [term, field, search] = dialog.querySelectorAll('input');
   const message = dialog.querySelector('[role=status]'), reading = dialog.querySelector('.zh-term-reading');
   const results = dialog.querySelector('.zh-pick-actions'), matchInfo = dialog.querySelector('.zh-match-info'), choices = dialog.querySelector('.zh-part-grid');
-  const [drawChar, undo, clear, draw, close, copy, locate, dictionary, commit] = dialog.querySelectorAll('button');
+  const [drawChar, undo, clear, draw, close, copy, locate, dictionary, commit] = [...dialog.querySelectorAll('button')].filter((b) => !head.contains(b));
+  document.body.append(dialog);
+  floatingWindow(dialog, { key: 'notecomplete-zh-compose-window', head, close: floatClose, label: 'Compose Chinese', compact: { cls: 'minimized' }, minWidth: 340, minHeight: 240, scroll: true });
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); dialog.close(); }
+  });
+  dialog.showModal();
+  dialog.onclose = () => { trayDrop(dialog); dialog.remove(); onClose?.(); };
   actionIcon(drawChar, 'hanBrush', 'Draw a character');
   actionIcon(undo, 'undo', 'Undo last component');
   actionIcon(clear, 'trash', 'Clear components');

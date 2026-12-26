@@ -1,7 +1,231 @@
 import { atTableBlock, syncAtTables } from './at-tables.js';
 import { paintEditorHighlights, applyHighlight, stripHighlights } from './md-highlight.js';
+import {
+  stripAnimationFromDataUri,
+  extractPrefabMetaFromDataUri,
+  isPrefabAnimated,
+  unwrapPrefabPayload,
+  wrapPrefabPayload,
+  embedPrefabMetaInSvg,
+} from './prefab-meta.js';
+import {
+  extractSpecParams,
+  applyParamValuesToSpec,
+  createParamRunner,
+  mountPrefabParamControls,
+} from './prefab-params.js';
 const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?!\s)([^$\n]+?)(?<![\s\\])\$(?![$\d])/g;
 import { paths as iconPaths } from './icons.js';
+
+const NO_DARK_INVERT_KINDS = new Set(['stickynote', 'photo', 'image']);
+
+export function ensureMarkdownPrefabStyles(doc = globalThis.document) {
+  if (!doc?.head) return;
+  if (doc.querySelector('style[data-nc-md-prefab-css]')) return;
+  const style = doc.createElement('style');
+  style.dataset.ncMdPrefabCss = '1';
+  style.textContent = `
+.md-diagram-wrap.nc-prefab-figure {
+  position: relative;
+  margin: 10px 0 16px;
+  padding-top: 2px;
+}
+.md-diagram-wrap.nc-prefab-figure > .md-diagram-bar {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  margin: 0;
+  pointer-events: none;
+}
+.md-diagram-wrap.nc-prefab-figure > .md-diagram-bar > .md-diagram-edit-btn.nc-prefab-edit-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--line, #d0d7de) 85%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface, #ffffff) 88%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--ink, #1f2328);
+  font: 600 11.5px/1.2 system-ui, -apple-system, sans-serif;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  opacity: 0.72;
+  transition: opacity 140ms ease, background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.md-diagram-wrap.nc-prefab-figure > .md-diagram-bar > .md-diagram-edit-btn.nc-prefab-edit-pill svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.md-diagram-wrap.nc-prefab-figure:hover > .md-diagram-bar > .md-diagram-edit-btn.nc-prefab-edit-pill,
+.md-diagram-wrap.nc-prefab-figure:focus-within > .md-diagram-bar > .md-diagram-edit-btn.nc-prefab-edit-pill,
+.md-diagram-wrap.nc-prefab-figure > .md-diagram-bar > .md-diagram-edit-btn.nc-prefab-edit-pill:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .md-diagram-wrap.nc-prefab-figure > .md-diagram-bar > .md-diagram-edit-btn.nc-prefab-edit-pill:hover {
+    background: var(--accent-soft, rgba(10, 132, 255, 0.14));
+    color: var(--accent, #0a84ff);
+    border-color: var(--accent, #0a84ff);
+    transform: translateY(-0.5px);
+  }
+}
+:root[data-theme="dark"] .nc-prefab-figure.nc-prefab-dark-adaptive > img[src^="data:image/svg+xml"],
+:root[data-theme="dark"] img.nc-prefab-dark-adaptive[src^="data:image/svg+xml"] {
+  filter: invert(0.92) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .nc-prefab-figure.nc-prefab-dark-adaptive > img[src^="data:image/svg+xml"],
+  :root:not([data-theme="light"]) img.nc-prefab-dark-adaptive[src^="data:image/svg+xml"] {
+    filter: invert(0.92) hue-rotate(180deg);
+  }
+}
+:root[data-theme="dark"] .nc-prefab-figure.nc-prefab-no-invert > img {
+  filter: none;
+}
+@media print {
+  .md-diagram-wrap.nc-prefab-figure > .md-diagram-bar {
+    display: none !important;
+  }
+  .nc-prefab-figure > img,
+  img.nc-prefab-dark-adaptive {
+    filter: none !important;
+  }
+}
+`;
+  doc.head.append(style);
+}
+
+/**
+ * Re-render a UML/flowchart prefab data URI from its embedded spec using the
+ * canonical UML renderer so Markdown previews always display the exact same
+ * differentiated box shapes (diamonds, rounded boxes, stadiums, circles) as
+ * the editor on the very first load.
+ */
+export async function reconcileMarkdownDiagramUri(uri, alt = '') {
+  if (typeof uri !== 'string' || !/^data:image\/svg\+xml/i.test(uri)) return uri;
+  const { extractPrefabSpecFromDataUri, renderedPrefabDataUri } = await import('./chinese/zh-menu.js');
+  const rawSpec = extractPrefabSpecFromDataUri(uri, alt) || extractPrefabMetaFromDataUri(uri);
+  if (!rawSpec) return uri;
+  const unwrapped = unwrapPrefabPayload(rawSpec);
+  const spec = unwrapped?.spec || rawSpec;
+  if (!(spec.type === 'uml' || spec.diagram)) return uri;
+  const { renderUml } = await import('./uml.js');
+  const rendered = renderUml(spec);
+  if (!rendered?.svg) return uri;
+  let svg = rendered.svg;
+  try {
+    const withMeta = embedPrefabMetaInSvg(svg, wrapPrefabPayload(rawSpec));
+    if (withMeta) svg = withMeta;
+  } catch { /* keep static svg */ }
+  return renderedPrefabDataUri(spec, svg);
+}
+
+export async function enhanceMarkdownPrefabPreview(previewContainer, { onSpecCommit = null } = {}) {
+  if (!previewContainer?.querySelectorAll) return;
+  const doc = previewContainer.ownerDocument || globalThis.document;
+  ensureMarkdownPrefabStyles(doc);
+  const reducedMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const { extractPrefabSpecFromDataUri, renderedPrefabDataUri, markdownPrefabBlockForSpec } = await import('./chinese/zh-menu.js');
+  const imgs = [...previewContainer.querySelectorAll('img[src^="data:image/svg+xml"]')];
+  for (const img of imgs) {
+    const src = img.getAttribute('src') || '';
+    const alt = img.getAttribute('alt') || '';
+    const rawSpec = extractPrefabSpecFromDataUri(src, alt) || extractPrefabMetaFromDataUri(src);
+    if (!rawSpec) continue;
+    const unwrapped = unwrapPrefabPayload(rawSpec);
+    const spec = unwrapped?.spec || rawSpec;
+    const kind = String(spec.type || spec.kind || (spec.diagram ? 'uml' : 'prefab'));
+    const animated = isPrefabAnimated(rawSpec, { reducedMotion });
+    const wrap = img.closest?.('.md-diagram-wrap');
+    const host = wrap || img;
+    host.classList?.add('nc-prefab-figure');
+    if (NO_DARK_INVERT_KINDS.has(kind)) host.classList?.add('nc-prefab-no-invert');
+    else host.classList?.add('nc-prefab-dark-adaptive');
+    if (host.dataset) {
+      host.dataset.ncPrefabKind = kind;
+      host.dataset.ncPrefabAnimated = String(animated);
+    }
+    const btn = wrap?.querySelector?.('.md-diagram-edit-btn');
+    if (btn && !btn.classList.contains('nc-prefab-edit-pill')) {
+      btn.classList.add('nc-prefab-edit-pill');
+      const label = (btn.textContent || '').trim() || 'Open in editor';
+      btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths.draw}" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"/></svg><span>${label.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</span>`;
+    }
+    if ((spec.type === 'uml' || spec.diagram) && img.dataset?.ncReconciled !== src) {
+      const fresh = await reconcileMarkdownDiagramUri(src, alt).catch(() => src);
+      if (fresh && fresh !== src) img.setAttribute('src', fresh);
+      if (img.dataset) img.dataset.ncReconciled = img.getAttribute('src') || fresh || src;
+    }
+
+    const interactiveParams = extractSpecParams(spec);
+    if (interactiveParams.length > 0 && img.dataset?.ncParamsMounted !== '1') {
+      if (img.dataset) img.dataset.ncParamsMounted = '1';
+      let currentSpec = spec;
+      const paramHost = doc.createElement('div');
+      paramHost.className = 'nc-md-prefab-params-host';
+      if (wrap) wrap.append(paramHost);
+      else img.insertAdjacentElement?.('afterend', paramHost);
+
+      const renderUpdated = async (nextValues, { signal } = {}) => {
+        const nextSpec = applyParamValuesToSpec(currentSpec, nextValues);
+        const { ensureModuleLoaded } = await import('./prefab-registry.js');
+        const { prefabSvg } = await import('./prefabs.js');
+        await ensureModuleLoaded(nextSpec).catch(() => {});
+        if (signal?.aborted) return null;
+        let out = null;
+        if (nextSpec.type === 'r_figure' && globalThis.window?.notecompleteRBridge) {
+          try {
+            const { buildPresetRCode } = await import('./prefabs/r-math/render.js');
+            const rCode = buildPresetRCode(nextSpec);
+            const res = await globalThis.window.notecompleteRBridge.evalFigure({
+              rCode,
+              width: nextSpec.width || 480,
+              height: nextSpec.height || 300,
+              bg: '#ffffff',
+            });
+            if (signal?.aborted) return null;
+            if (res?.ok && res.svg) {
+              const withCache = { ...nextSpec, cache: { svg: res.svg, stdout: res.stdout || '', generatedAt: new Date().toISOString(), rVersion: res.rVersion || '' } };
+              out = prefabSvg(withCache);
+              currentSpec = withCache;
+            }
+          } catch { /* fall back to JS preview */ }
+        }
+        if (!out) {
+          const previewSpec = nextSpec.type === 'r_figure' ? { ...nextSpec, cache: null } : nextSpec;
+          out = prefabSvg(previewSpec);
+          currentSpec = nextSpec;
+        }
+        if (!out?.svg || signal?.aborted) return null;
+        const nextUri = renderedPrefabDataUri(currentSpec, out.svg);
+        if (nextUri) img.setAttribute('src', nextUri);
+        return { spec: currentSpec, uri: nextUri };
+      };
+
+      const runner = createParamRunner({
+        delayMs: spec.type === 'r_figure' ? 140 : 40,
+        render: renderUpdated,
+      });
+
+      mountPrefabParamControls(paramHost, spec, {
+        onChange: (values) => { runner.schedule(values); },
+        onReset: (values) => { runner.schedule(values); },
+        onKeep: typeof onSpecCommit === 'function'
+          ? async (values) => {
+              const res = await renderUpdated(values);
+              if (!res?.spec) return;
+              const block = await markdownPrefabBlockForSpec(res.spec).catch(() => '');
+              if (block) onSpecCommit(img, block, res.spec);
+            }
+          : null,
+      });
+    }
+  }
+}
 
 export const MARKER = /^\s*<!--\s*page\s+(\d+)\s*-->\s*$/;
 const PREFAB_ALT = '((?:[^\\]\\n]|\\](?!\\())*)';
@@ -130,7 +354,7 @@ export async function markdownForOffice(md, rasterize, { embedSpec = false, math
   if (!found.length) return text;
   const { extractPrefabSpecFromDataUri } = embedSpec ? await import('./chinese/zh-menu.js') : {};
   const pngs = new Map();
-  for (const m of found) if (!pngs.has(m[2])) pngs.set(m[2], await rasterize(m[2]).catch(() => null));
+  for (const m of found) if (!pngs.has(m[2])) pngs.set(m[2], await rasterize(stripAnimationFromDataUri(m[2])).catch(() => null));
   let out = '', last = 0;
   for (const m of found) {
     const png = pngs.get(m[2]);
@@ -157,10 +381,11 @@ export function svgUriSize(uri) {
 
 export async function svgUriToPng(uri, { scale = 2, maxSide = 4096 } = {}) {
   const { imageReady } = await import('./image-ready.js');
+  const staticUri = stripAnimationFromDataUri(uri);
   const img = new Image();
-  await imageReady(img, uri);
+  await imageReady(img, staticUri);
   let { naturalWidth: w, naturalHeight: h } = img;
-  if (!w || !h) [w, h] = svgUriSize(uri) || [400, 300];
+  if (!w || !h) [w, h] = svgUriSize(staticUri) || [400, 300];
   const k = Math.min(scale, maxSide / Math.max(w, h));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(w * k));
@@ -428,6 +653,31 @@ export function attachMarkdownPrefabContextMenu({
     });
   }
   if (previewContainer) {
+    let enhanceQueued = false;
+    const onSpecCommit = (img, nextBlock) => {
+      const allImgs = [...previewContainer.querySelectorAll('img[src^="data:image/svg+xml"]')];
+      const occurrence = allImgs.indexOf(img);
+      const md = String(getText() || '');
+      const matches = findPrefabMatches(md);
+      const hit = matches[occurrence];
+      if (!hit) return;
+      setText(`${md.slice(0, hit.index)}${nextBlock}${md.slice(hit.index + hit.full.length)}`);
+    };
+    const queueEnhance = () => {
+      if (enhanceQueued) return;
+      enhanceQueued = true;
+      queueMicrotask(() => {
+        enhanceQueued = false;
+        enhanceMarkdownPrefabPreview(previewContainer, { onSpecCommit }).catch(() => {});
+      });
+    };
+    queueEnhance();
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver((records) => {
+        if (records.some((r) => r.addedNodes.length > 0)) queueEnhance();
+      });
+      mo.observe(previewContainer, { childList: true, subtree: true });
+    }
     const previewTarget = (event) => {
       const img = event.target.closest?.('img[src^="data:image/svg+xml"]');
       if (!img) return null;

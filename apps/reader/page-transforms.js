@@ -9,7 +9,8 @@
  *   sourceSize: [w, h],
  *   crop: null | [x, y, w, h],
  *   margins: { top, right, bottom, left },
- *   gaps: [{ id, sourceY, height }]
+ *   gaps: [{ id, sourceY, height }],
+ *   scaleMode: 'auto' | 'expand' | 'fit'
  * }
  */
 
@@ -36,6 +37,10 @@ function normalizeSourceSize(sourceSize) {
   return [w, h];
 }
 
+function normalizeScaleMode(mode) {
+  return mode === 'expand' || mode === 'fit' || mode === 'auto' ? mode : 'auto';
+}
+
 export function identityTransform(sourceSize) {
   return {
     version: 1,
@@ -43,6 +48,7 @@ export function identityTransform(sourceSize) {
     crop: null,
     margins: { top: 0, right: 0, bottom: 0, left: 0 },
     gaps: [],
+    scaleMode: 'auto',
   };
 }
 
@@ -94,7 +100,29 @@ export function normalizeTransform(raw, sourceSize) {
     crop,
     margins,
     gaps,
+    scaleMode: normalizeScaleMode(raw.scaleMode),
   };
+}
+
+export function effectiveScaleMode(t) {
+  if (!t || typeof t !== 'object') return 'fit';
+  const mode = normalizeScaleMode(t.scaleMode);
+  if (mode === 'expand' || mode === 'fit') return mode;
+  const m = t.margins && typeof t.margins === 'object' ? t.margins : {};
+  const hasMargins = (finiteNonNeg(m.left) + finiteNonNeg(m.right) > EPS)
+    || (finiteNonNeg(m.top) + finiteNonNeg(m.bottom) > EPS);
+  const hasGaps = Array.isArray(t.gaps) && t.gaps.some((g) => g && finiteNonNeg(g.height) > EPS);
+  if (hasMargins || hasGaps) return 'expand';
+  return 'fit';
+}
+
+export function pageWidthMultiplier(t) {
+  if (!t || typeof t !== 'object' || isIdentityTransform(t)) return 1;
+  if (effectiveScaleMode(t) === 'fit') return 1;
+  const [sw] = normalizeSourceSize(t.sourceSize);
+  const [dw] = transformedPageSize(t);
+  if (!(sw > EPS) || !(dw > EPS)) return 1;
+  return dw / sw;
 }
 
 export function isIdentityTransform(t) {
@@ -958,6 +986,7 @@ function cloneMap(map) {
       crop: v.crop ? [...v.crop] : null,
       margins: { ...v.margins },
       gaps: v.gaps.map((g) => ({ ...g })),
+      scaleMode: normalizeScaleMode(v.scaleMode),
     });
   }
   return copy;
@@ -1062,6 +1091,7 @@ export function createTransformStore() {
           crop: v.crop ? [...v.crop] : null,
           margins: { ...v.margins },
           gaps: v.gaps.map((g) => ({ ...g })),
+          scaleMode: normalizeScaleMode(v.scaleMode),
         };
       }
       return { version: 1, slots };

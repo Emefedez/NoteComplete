@@ -218,7 +218,7 @@ contextBridge.exposeInMainWorld('notecompleteFiles', {
   showInFolder: file => ipcRenderer.invoke('files:show-in-folder', file),
   readLocalNote: file => ipcRenderer.invoke('files:read-local-note', file),
   statLocalNote: file => ipcRenderer.invoke('files:stat-local-note', file),
-  openFolder: () => ipcRenderer.invoke('files:open-folder'),
+  openFolder: (options) => ipcRenderer.invoke('files:open-folder', options),
   listFolder: (folder, options) => ipcRenderer.invoke('files:list-folder', folder, options),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   writeOpened: (file, bytes) => ipcRenderer.invoke('files:write-opened', file, bytes),

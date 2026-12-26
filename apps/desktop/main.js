@@ -797,12 +797,16 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('files:read-local-note', guarded((_event, file) => files.readLocalNote(file)));
   ipcMain.handle('files:stat-local-note', guarded((_event, file) => files.statLocalNote(file)));
-  ipcMain.handle('files:open-folder', guarded(async event => {
-    const chosen = await dialog.showOpenDialog(windowOf(event.sender), { title: 'Open a folder of notes', properties: ['openDirectory'] });
+  ipcMain.handle('files:open-folder', guarded(async (event, options) => {
+    const skipRecent = options?.skipRecent === true;
+    const chosen = await dialog.showOpenDialog(windowOf(event.sender), {
+      title: skipRecent ? 'Browse a folder (without adding to Recent)' : 'Open a folder of notes',
+      properties: ['openDirectory'],
+    });
     if (chosen.canceled) return null;
     const folder = chosen.filePaths[0];
     await files.rememberFolder(folder);
-    return { folder, name: path.basename(folder), files: await files.listFolder(folder) };
+    return { folder, name: path.basename(folder), files: await files.listFolder(folder), ...(skipRecent ? { skipRecent: true } : {}) };
   }));
   ipcMain.handle('files:list-folder', guarded((_event, folder, options) => files.listFolder(folder, { all: options?.all === true })));
   ipcMain.handle('files:read-sibling', guarded((_event, file, relative) => files.readSibling(file, relative)));

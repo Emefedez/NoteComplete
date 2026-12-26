@@ -21,16 +21,36 @@ export async function renderSource(source, { width = 900 } = {}) {
   try {
     const root = host.querySelector('svg');
     if (!root) throw Error('Mermaid returned no SVG.');
-    const props = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin',
-      'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline',
-      'marker-end', 'marker-start', 'marker-mid'];
+    const styleProps = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin',
+      'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline'];
+    const markerProps = ['marker-end', 'marker-start', 'marker-mid'];
+    const normalizeMarkerUrl = (val) => {
+      const m = String(val || '').match(/url\(\s*["']?[^"'#)]*#([A-Za-z_][A-Za-z0-9_-]*)["']?\s*\)/i);
+      return m ? `url(#${m[1]})` : '';
+    };
     for (const el of root.querySelectorAll('*')) {
       const cs = getComputedStyle(el), parts = [];
-      for (const p of props) {
+      for (const p of styleProps) {
         const v = cs.getPropertyValue(p);
-        if (v && v !== 'none' && !(p === 'font-family' && !v.replace(/["']/g, '').trim())) parts.push(`${p}:${v}`);
+        if (!v) continue;
+        if (p === 'font-family' && !v.replace(/["']/g, '').trim()) continue;
+        if (v === 'none' && p !== 'fill') continue;
+        parts.push(`${p}:${v}`);
       }
       if (parts.length) el.setAttribute('style', parts.join(';'));
+      for (const mp of markerProps) {
+        const attrVal = el.getAttribute(mp) || cs.getPropertyValue(mp);
+        const norm = normalizeMarkerUrl(attrVal);
+        if (norm) el.setAttribute(mp, norm);
+      }
+      if (el.tagName.toLowerCase() === 'rect') {
+        for (const rProp of ['rx', 'ry']) {
+          if (!el.getAttribute(rProp)) {
+            const rv = parseFloat(cs.getPropertyValue(rProp));
+            if (Number.isFinite(rv) && rv > 0) el.setAttribute(rProp, String(rv));
+          }
+        }
+      }
     }
     const vb = (root.getAttribute('viewBox') || '0 0 900 600').trim().split(/[\s,]+/).map(Number);
     const W = Math.max(320, Math.min(2000, Math.round(width)));

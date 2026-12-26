@@ -29,6 +29,17 @@ export const MARKDOWN_PRINT_CSS = `
   th, td { border: 1px solid #aaa; padding: 4px 7px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   th code, td code { overflow-wrap: anywhere; word-break: break-word; }
   blockquote { padding-left: 10px; border-left: 3px solid #ccc; color: #555; }
+  blockquote.markdown-alert { --alert-color: #0969da; margin: .6em 0; padding: .55em .9em; border-left: 3.5px solid var(--alert-color); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--alert-color) 7%, transparent); color: #242830; break-inside: avoid; }
+  blockquote.markdown-alert.markdown-alert-note { --alert-color: #0969da; }
+  blockquote.markdown-alert.markdown-alert-tip { --alert-color: #1a7f37; }
+  blockquote.markdown-alert.markdown-alert-important { --alert-color: #8250df; }
+  blockquote.markdown-alert.markdown-alert-warning { --alert-color: #9a6700; }
+  blockquote.markdown-alert.markdown-alert-caution { --alert-color: #cf222e; }
+  blockquote.markdown-alert > :first-child { margin-top: 0; }
+  blockquote.markdown-alert > :last-child { margin-bottom: 0; }
+  blockquote.markdown-alert .markdown-alert-title { display: flex; align-items: center; gap: .45em; margin: 0 0 .35em; font-weight: 600; line-height: 1.25; color: var(--alert-color); }
+  blockquote.markdown-alert .markdown-alert-title:last-child { margin-bottom: 0; }
+  blockquote.markdown-alert .markdown-alert-icon { width: 15px; height: 15px; flex: 0 0 auto; fill: currentColor; }
   img { max-width: 100%; }
   .md-doc img { max-height: 245mm; object-fit: contain; }
   ruby rt { font-size: .6em; }
@@ -279,7 +290,10 @@ export async function markdownPdfHtml({ printStyle = 0, fitImages = false, title
   }
   const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
   // Keep preview-only styling in its own element so printing the preview can drop it.
-  const style = `<style id="nc-print-style" data-mask="${Number.isInteger(printStyle) ? printStyle : 0}" data-reduced="${!!reducedColor}">${printStyleCss(printStyle, reducedColor)}</style>`;
+  const styleMask = Number.isInteger(printStyle) ? printStyle : (Number.isInteger(printStyle?.mask) ? printStyle.mask : 0);
+  const styleName = typeof printStyle === 'string' ? printStyle : (typeof printStyle?.base === 'string' ? printStyle.base : '');
+  const styleAttr = styleName ? ` data-style="${escapeHtml(styleName)}"` : '';
+  const style = `<style id="nc-print-style" data-mask="${styleMask}"${styleAttr} data-reduced="${!!reducedColor}">${printStyleCss(printStyle, reducedColor)}</style>`;
   const previewStyle = previewCss ? `<style id="nc-preview-only">${PRINT_PREVIEW_CSS}</style>` : '';
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}\n${pageStyles}</style>${style}${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
@@ -313,10 +327,31 @@ export async function printStyledHtml(html, { bridge = globalThis.notecompleteFi
   return printViaIframe(html, doc);
 }
 
+const UNSAFE_STYLE_RE = /@import|url\s*\(|expression\s*\(|<\/style/i;
+
+export function extractPrintStyleCss(html) {
+  const match = String(html ?? '').match(/<style\b[^>]*\bid="nc-print-style"[^>]*>([\s\S]*?)<\/style>/i);
+  if (!match) return { reduced: false, css: '' };
+  const openTag = match[0].slice(0, match[0].indexOf('>') + 1);
+  const reduced = /\bdata-reduced="true"/i.test(openTag);
+  const rawBody = match[1] || '';
+  if (rawBody.trim() && !UNSAFE_STYLE_RE.test(rawBody)) {
+    return { reduced, css: rawBody };
+  }
+  const maskMatch = openTag.match(/\bdata-mask="(\d+)"/i);
+  const styleMatch = openTag.match(/\bdata-style="([^"]+)"/i);
+  if (styleMatch?.[1]) {
+    return { reduced, css: printStyleCss(styleMatch[1], reduced) };
+  }
+  if (maskMatch) {
+    return { reduced, css: printStyleCss(Number(maskMatch[1]), reduced) };
+  }
+  return { reduced, css: '' };
+}
+
 export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = null, keepSource = true } = {}) {
-  const style = html.match(/<style id="nc-print-style" data-mask="(\d+)" data-reduced="(true|false)">/);
-  const reduced = style?.[2] === 'true';
-  const extra = (reduced ? REDUCED_COLOR_PRINT_CSS : '') + (style ? printStyleCss(Number(style[1]), reduced) : '');
+  const { reduced, css: styleCss } = extractPrintStyleCss(html);
+  const extra = (reduced ? `\n${REDUCED_COLOR_PRINT_CSS}` : '') + (styleCss ? `\n${styleCss}` : '');
   const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: (css || await fullPrintCss()) + extra });
   const meta = keepSource && html?.match?.(/<meta name="notecomplete:markdown" content="([^"]*)"/);
   if (!meta?.[1] || !call) return pdf;

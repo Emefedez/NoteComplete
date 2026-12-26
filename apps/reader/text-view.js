@@ -160,8 +160,12 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       mde.editor.setContent(next);
       requestAnimationFrame(() => decorateTinyMdeLines(editorHost?.querySelector('.TinyMDE')));
     }
-    const area = editorHost?.querySelector('textarea.doc-editor-plain');
-    if (area) area.value = next;
+    if (code) {
+      code.value = next;
+    } else {
+      const area = editorHost?.querySelector('textarea.doc-editor-plain');
+      if (area) area.value = next;
+    }
     changed(next);
     if (!editing || splitPreview) void render();
   }
@@ -1404,38 +1408,33 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
       attachPictureInput(area, (md) => editor.paste(md));
       area.querySelector('.TinyMDE')?.focus?.();
     } else if (isTypst()) {
-      const area = document.createElement('textarea');
-      area.className = 'doc-editor-plain typst-editor-input';
-      area.spellcheck = false;
-      area.autocomplete = 'off';
-      area.setAttribute('aria-label', name || 'Typst source');
-      area.value = text;
-      area.oninput = () => changed(area.value);
+      let area;
+      if (text.length <= CODE_LIMIT) {
+        code = codeEditor(editorHost, {
+          value: text,
+          lang: 'typst',
+          onChange: changed,
+          className: 'doc-code typst-code-editor',
+          inputClass: 'doc-editor-plain typst-editor-input',
+          label: name || 'Typst source',
+        });
+        area = code.textarea;
+      } else {
+        area = document.createElement('textarea');
+        area.className = 'doc-editor-plain typst-editor-input';
+        area.spellcheck = false;
+        area.autocomplete = 'off';
+        area.setAttribute('aria-label', name || 'Typst source');
+        area.value = text;
+        area.oninput = () => changed(area.value);
+        editorHost.append(area);
+      }
       area.addEventListener('click', scheduleTypstEditorSync);
       area.addEventListener('keyup', (event) => {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Enter'].includes(event.key)) {
           scheduleTypstEditorSync();
         }
       });
-      area.addEventListener('keydown', (event) => {
-        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-        event.preventDefault();
-        const s = area.selectionStart, e = area.selectionEnd;
-        if (!event.shiftKey) {
-          area.setRangeText('  ', s, e, 'end');
-          changed(area.value);
-        } else {
-          const lineStart = area.value.lastIndexOf('\n', s - 1) + 1;
-          const prefix = area.value.slice(lineStart, lineStart + 2);
-          const cut = prefix.startsWith('\t') ? 1 : prefix === '  ' ? 2 : prefix.startsWith(' ') ? 1 : 0;
-          if (cut) {
-            area.setRangeText('', lineStart, lineStart + cut, 'preserve');
-            area.setSelectionRange(Math.max(lineStart, s - cut), Math.max(lineStart, e - cut));
-            changed(area.value);
-          }
-        }
-      });
-      editorHost.append(area);
       wireIme(area);
       area.focus();
     } else if (!markdown && codeLang() && text.length <= CODE_LIMIT) {

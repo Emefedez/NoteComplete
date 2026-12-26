@@ -1,9 +1,9 @@
-import { printStyleCss, setupPrintStyles } from './print-styles.js';
+import { BUILTIN_PRESET_LIST, CHEAT_SHEET, loadSavedStyles, printStyleCss, setupPrintStyles } from './print-styles.js';
 import { codeCopyTab } from './code-copy.js';
 import { UNITS_PER_POINT } from './insert-pages.js';
 import { icon } from './icons.js';
 
-import { splitMarkdownSections, filterMarkdownSections, markdownAssetResolver } from './print-reduced-color.js';
+import { splitMarkdownSections, parseDocumentStyleHint, filterMarkdownSections, markdownAssetResolver } from './print-reduced-color.js';
 
 export const IMAGE_TYPES = [
   { id: 'jpeg', label: 'JPEG', mime: 'image/jpeg', ext: 'jpg', quality: 0.88, hint: 'small, photos and scans' },
@@ -249,9 +249,50 @@ export function pageExporter({
     if (!excludedSections.size || !raw?.documentText) return raw;
     return { ...raw, documentText: filterMarkdownSections(raw.documentText, [...excludedSections]) };
   }
+  function readPdfStylePreset() {
+    const raw = $?.('pdfStylePreset')?.value;
+    if (raw === undefined || raw === null || raw === '' || raw === '0' || raw === 'default') return 0;
+    if (/^\d+$/.test(String(raw))) return Number(raw);
+    if (String(raw).startsWith('theme:')) return String(raw).slice(6);
+    return String(raw);
+  }
+  function composeStyleSpec(docStyle, sectionOverrides = null) {
+    const overrides = {};
+    if (sectionOverrides) {
+      for (const [k, v] of Object.entries(sectionOverrides)) {
+        if (v && v !== 'inherit') overrides[k] = v;
+      }
+    }
+    const hasOverrides = Object.keys(overrides).length > 0;
+    if (!hasOverrides) return docStyle;
+    if (typeof docStyle === 'number') {
+      return { base: docStyle === CHEAT_SHEET ? 'cheatsheet' : 'default', mask: docStyle, sectionOverrides: overrides };
+    }
+    if (typeof docStyle === 'string') {
+      return { base: docStyle || 'default', sectionOverrides: overrides };
+    }
+    if (docStyle && typeof docStyle === 'object') {
+      return { ...docStyle, sectionOverrides: { ...(docStyle.sectionOverrides || {}), ...overrides } };
+    }
+    return { base: 'default', sectionOverrides: overrides };
+  }
+  function sectionHintsFrom(sections) {
+    const overrides = {};
+    for (const sec of sections || []) {
+      if (sec.styleHint) overrides[sec.index] = sec.styleHint;
+    }
+    return overrides;
+  }
   function printStyleOptions(info) {
-    const printStyle = Number($?.('pdfStylePreset')?.value) || 0;
-    return printStyle ? { printStyle, sections: splitMarkdownSections(info.documentText || '') } : {};
+    const text = info.documentText || '';
+    const sections = splitMarkdownSections(text);
+    const docHint = parseDocumentStyleHint(text);
+    const selected = readPdfStylePreset();
+    const docStyle = selected || docHint || 0;
+    const sectionOverrides = sectionHintsFrom(sections);
+    const hasOverrides = Object.keys(sectionOverrides).length > 0;
+    if (!docStyle && !hasOverrides) return {};
+    return { printStyle: composeStyleSpec(docStyle, sectionOverrides), sections };
   }
   function readReducedColor() {
     const box = $?.('printReducedColor');
@@ -327,20 +368,30 @@ export function pageExporter({
   // File → Print / Ctrl+P: a proper preview window. Sections can be unchecked or clicked
   // in the preview to gray them out, reduced color re-renders it, and Print lives here.
   let preview = null;
-  const styles = $ && setupPrintStyles($, mask => {
+  const styles = $ && setupPrintStyles($, nextStyle => {
     if (preview?.kind !== 'markdown') return;
-    preview.printStyle = mask;
+    preview.printStyle = nextStyle;
     const frameDoc = $('printFrame')?.contentDocument;
     updatePreviewStyle(frameDoc);
     updatePageCount(markPageBreaks());
   });
+  function buildPreviewStyleSpec() {
+    if (!preview) return 0;
+    return composeStyleSpec(preview.printStyle, preview.sectionOverrides);
+  }
   function updatePreviewStyle(frameDoc) {
     const style = frameDoc?.getElementById?.('nc-print-style');
     if (!style || preview?.kind !== 'markdown') return;
-    const mask = preview.printStyle;
-    if (style.dataset.mask === String(mask)) return;
-    style.dataset.mask = String(mask);
-    style.textContent = printStyleCss(mask, preview.reduced);
+    const spec = buildPreviewStyleSpec();
+    const css = printStyleCss(spec, preview.reduced);
+    const styleMask = Number.isInteger(spec) ? spec : (Number.isInteger(spec?.mask) ? spec.mask : 0);
+    const styleName = typeof spec === 'string' ? spec : (typeof spec?.base === 'string' ? spec.base : '');
+    if (style.textContent === css && style.dataset.reduced === String(Boolean(preview.reduced))) return;
+    style.dataset.mask = String(styleMask);
+    if (styleName) style.dataset.style = styleName;
+    else delete style.dataset.style;
+    style.dataset.reduced = String(Boolean(preview.reduced));
+    style.textContent = css;
   }
   function previewExcluded() {
     return preview?.excluded || excludedSections;
@@ -561,10 +612,68 @@ export function pageExporter({
     clone.querySelector?.('body')?.classList?.remove?.('nc-block-mode');
     return `<!doctype html>${clone.outerHTML}`;
   }
+  function availableStyleChoices() {
+    if (styles?.getStyleChoices) return styles.getStyleChoices();
+    const saved = loadSavedStyles();
+    return [
+      ...BUILTIN_PRESET_LIST.map((p) => ({ id: p.id, name: p.name })),
+      ...saved.map((s) => ({ id: s.id, name: s.name })),
+    ];
+  }
   function populateSectionList(sections, hasNotes) {
     const list = $('printSectionList');
     if (!list) return;
     list.replaceChildren();
+    const isMarkdown = preview?.kind === 'markdown';
+    const choices = isMarkdown ? availableStyleChoices() : [];
+    const makeSectionSelect = (secKey, hint) => {
+      const sel = doc.createElement('select');
+      sel.className = 'nc-section-style';
+      sel.setAttribute?.('aria-label', 'Section style override');
+      sel.style && (sel.style.cssText = 'font-size:11px;max-width:110px;margin-left:auto;');
+      const inheritOpt = doc.createElement('option');
+      inheritOpt.value = '';
+      inheritOpt.textContent = 'Inherit';
+      sel.append(inheritOpt);
+      const currentVal = preview.sectionOverrides?.[secKey] || '';
+      let matched = !currentVal;
+      for (const ch of choices) {
+        const opt = doc.createElement('option');
+        opt.value = ch.id;
+        opt.textContent = ch.name;
+        if (currentVal && (ch.id.toLowerCase() === String(currentVal).toLowerCase() || ch.name.toLowerCase() === String(currentVal).toLowerCase())) {
+          opt.selected = true;
+          matched = true;
+        }
+        sel.append(opt);
+      }
+      if (!matched && currentVal) {
+        const customOpt = doc.createElement('option');
+        customOpt.value = String(currentVal);
+        customOpt.textContent = String(currentVal);
+        customOpt.selected = true;
+        sel.append(customOpt);
+      }
+      sel.value = matched && currentVal
+        ? (choices.find((c) => c.id.toLowerCase() === String(currentVal).toLowerCase() || c.name.toLowerCase() === String(currentVal).toLowerCase())?.id || String(currentVal))
+        : String(currentVal || '');
+      if (hint) {
+        sel.dataset.mdHint = hint;
+        sel.title = `Section style (Markdown hint: ${hint})`;
+      } else {
+        sel.title = 'Override style for this section';
+      }
+      sel.onclick = (e) => e?.stopPropagation?.();
+      sel.onchange = () => {
+        if (!preview) return;
+        preview.sectionOverrides ||= {};
+        if (sel.value) preview.sectionOverrides[secKey] = sel.value;
+        else delete preview.sectionOverrides[secKey];
+        updatePreviewStyle($('printFrame')?.contentDocument);
+        updatePageCount(markPageBreaks());
+      };
+      return sel;
+    };
     for (const sec of sections) {
       const li = doc.createElement('li');
       li.dataset.section = String(sec.index);
@@ -584,6 +693,7 @@ export function pageExporter({
         label.append(range);
       }
       li.append(label);
+      if (isMarkdown) li.append(makeSectionSelect(sec.index, sec.styleHint));
       list.append(li);
     }
     if (hasNotes) {
@@ -599,6 +709,7 @@ export function pageExporter({
       span.textContent = 'Notes';
       label.append(box, span);
       li.append(label);
+      if (isMarkdown) li.append(makeSectionSelect('notes', null));
       list.append(li);
     }
   }
@@ -609,7 +720,9 @@ export function pageExporter({
     const sections = splitMarkdownSections(limited?.documentText || '');
     const buildHtml = markdownPdfHtml || (await import('./markdown-pdf.js')).markdownPdfHtml;
     const renderHtml = raw?.toHtml || toHtml || ((text) => call('markdownHtml', { text }));
-    const args = { ...limited, toHtml: renderHtml, imageUrl: raw?.imageUrl || imageUrl, keepSource: false, sections, previewCss: true };
+    preview.sectionOverrides = { ...sectionHintsFrom(sections), ...(preview.sectionOverrides || {}) };
+    const printStyle = buildPreviewStyleSpec();
+    const args = { ...limited, printStyle, toHtml: renderHtml, imageUrl: raw?.imageUrl || imageUrl, keepSource: false, sections, previewCss: true };
     preview.sections = sections;
     preview.upToLine = upToLine;
     preview.html = await buildHtml({ ...args, reducedColor: false });
@@ -660,12 +773,24 @@ export function pageExporter({
       const upToLine = readUpToLine();
       const limited = { ...raw, ...lineLimitTexts(raw, upToLine) };
       const sections = splitMarkdownSections(limited?.documentText || '');
+      const docHint = parseDocumentStyleHint(limited?.documentText || '');
+      const initialStyle = readPdfStylePreset() || docHint || 0;
+      const initialOverrides = sectionHintsFrom(sections);
       const buildHtml = markdownPdfHtml || (await import('./markdown-pdf.js')).markdownPdfHtml;
       const renderHtml = raw?.toHtml || toHtml || ((text) => call('markdownHtml', { text }));
-      const args = { ...limited, toHtml: renderHtml, imageUrl: raw?.imageUrl || imageUrl, keepSource: false, sections, previewCss: true };
+      const args = {
+        ...limited,
+        printStyle: composeStyleSpec(initialStyle, initialOverrides),
+        toHtml: renderHtml,
+        imageUrl: raw?.imageUrl || imageUrl,
+        keepSource: false,
+        sections,
+        previewCss: true,
+      };
       preview = {
         kind: 'markdown',
-        raw, sections, upToLine, printStyle: Number($('pdfStylePreset')?.value) || 0,
+        raw, sections, upToLine, printStyle: initialStyle,
+        sectionOverrides: initialOverrides,
         html: await buildHtml({ ...args, reducedColor: false }),
         reducedHtml: await buildHtml({ ...args, reducedColor: true }),
         excluded: new Set(excludedSections),

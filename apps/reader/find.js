@@ -54,6 +54,7 @@ export function findController({
   currentPage = () => 0, isBusy = () => false, fastRecognize = readPageFast,
   fastOcrStorage = globalThis.localStorage, fastOcrOptions = {},
   pageTransform = () => null,
+  onTextLayerReady = null,
 }) {
   let index = new SearchIndex(), fingerprint = '', stored = emptyStore();
   let building = null, generation = 0, hits = [], current = -1, debounce = 0, ocrRun = null, loading = null;
@@ -403,21 +404,24 @@ export function findController({
     const active = t && !isIdentityTransform(t);
     const transformSig = active ? JSON.stringify(t) : '';
     const key = [view.size.join(), ocrEntry ? '' : JSON.stringify(recognized), transformSig].join('|');
+    const displaySize = active ? transformedPageSize(t) : view.size;
     if (!pdf?.length && !recognized.length) {
       if (p.textLayer) { p.textLayer.remove(); p.textLayer = null; }
+      onTextLayerReady?.(p, { pdf: [], ocr: [], size: displaySize });
       return;
     }
+    const pdfWords = active && pdf ? mapTextWords(t, pdf) : pdf;
+    const ocrWords = recognized.length ? (active ? mapTextWords(t, recognized) : recognized) : undefined;
     const layer = p.textLayer;
     if (layer && layer.pdf === pdf && layer.ocr === ocrEntry && layer.key === key) {
       if (layer.parentNode !== p.el) p.el.append(layer);
+      onTextLayerReady?.(p, { pdf: pdfWords || [], ocr: ocrWords || [], size: displaySize });
       return;
     }
     layer?.remove();
-    const displaySize = active ? transformedPageSize(t) : view.size;
-    const pdfWords = active && pdf ? mapTextWords(t, pdf) : pdf;
-    const ocrWords = recognized.length ? (active ? mapTextWords(t, recognized) : recognized) : undefined;
     p.textLayer = Object.assign(textLayer(displaySize, { pdf: pdfWords, ocr: ocrWords }), { pdf, ocr: ocrEntry, key });
     p.el.append(p.textLayer);
+    onTextLayerReady?.(p, { pdf: pdfWords || [], ocr: ocrWords || [], size: displaySize });
   }
   function go(i) {
     if (!hits.length) return;

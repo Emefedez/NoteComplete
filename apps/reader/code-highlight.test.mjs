@@ -130,23 +130,108 @@ test('markup, CSS, YAML, TOML, Markdown, PlantUML, diff, assembly, VHDL, Verilog
   has("assign y = 4'b1010; `define W 8", 'v', 'anno', '`define');
 });
 
+test('Typst: comments, strings, raw spans, math, headings, emphasis, labels, refs, keywords, units', () => {
+  const doc = [
+    '= Introduction <intro>',
+    '== Subsection',
+    '// line comment',
+    '/* outer /* inner */ still comment */',
+    'See https://typst.app and *bold* with _italic_ and foo_bar_baz.',
+    'Ref @intro and <sec:1> but not user@example.com.',
+    'Inline `raw code` and fenced:',
+    '```rust',
+    'fn main() {}',
+    '```',
+    'Inline math $x^2 + y^2$ and display:',
+    '$ sum_(i=1)^n i = (n(n+1)) / 2 $',
+    '#set page(paper: "a4", margin: 20mm)',
+    '#set text(size: 12pt, fill: blue)',
+    '#show heading: it => [ *#it.body* ]',
+    '#import "@preview/cetz:0.2.0": canvas',
+    '#include "chapter.typ"',
+    '#let pad = 2.5em',
+    '#let cols = (1fr, 100%, 45deg)',
+    '#let msg = "hello \\"typst\\""',
+    '#if true and not false or none == auto { #return } else { #for x in cols { #while x != 0 {} } }',
+    '#heading(level: 2)[Nested *title*]',
+  ].join('\n');
+
+  has(doc, 'typst', 'kw', '= Introduction ');
+  has(doc, 'typst', 'anno', '<intro>');
+  has(doc, 'typst', 'kw', '== Subsection');
+  has(doc, 'typst', 'com', '// line comment');
+  has(doc, 'typst', 'com', '/* outer /* inner */ still comment */');
+  assert.ok(!tokens('Visit https://typst.app today', 'typst').some(([c]) => c === 'com'));
+  has(doc, 'typst', 'type', '*bold*');
+  has(doc, 'typst', 'type', '_italic_');
+  assert.ok(!tokens('foo_bar_baz', 'typst').some(([c]) => c === 'type'));
+  has(doc, 'typst', 'anno', '@intro');
+  has(doc, 'typst', 'anno', '<sec:1>');
+  assert.ok(!tokens('mail user@example.com now', 'typst').some(([c]) => c === 'anno'));
+  has(doc, 'typst', 'str', '`raw code`');
+  has(doc, 'typst', 'str', '```rust\nfn main() {}\n```');
+  has(doc, 'typst', 'num', '$x^2 + y^2$');
+  has(doc, 'typst', 'num', '$ sum_(i=1)^n i = (n(n+1)) / 2 $');
+  has(doc, 'typst', 'kw', '#set');
+  has(doc, 'typst', 'fn', 'page');
+  has(doc, 'typst', 'type', 'paper');
+  has(doc, 'typst', 'str', '"a4"');
+  has(doc, 'typst', 'num', '20mm');
+  has(doc, 'typst', 'num', '12pt');
+  has(doc, 'typst', 'kw', '#show');
+  has(doc, 'typst', 'kw', '#import');
+  has(doc, 'typst', 'str', '"@preview/cetz:0.2.0"');
+  has(doc, 'typst', 'kw', '#include');
+  has(doc, 'typst', 'kw', '#let');
+  has(doc, 'typst', 'num', '2.5em');
+  has(doc, 'typst', 'num', '1fr');
+  has(doc, 'typst', 'num', '100%');
+  has(doc, 'typst', 'num', '45deg');
+  has(doc, 'typst', 'str', '"hello \\"typst\\""');
+  has(doc, 'typst', 'kw', '#if');
+  has(doc, 'typst', 'kw', 'true');
+  has(doc, 'typst', 'kw', 'and');
+  has(doc, 'typst', 'kw', 'not');
+  has(doc, 'typst', 'kw', 'false');
+  has(doc, 'typst', 'kw', 'or');
+  has(doc, 'typst', 'kw', 'none');
+  has(doc, 'typst', 'kw', 'auto');
+  has(doc, 'typst', 'kw', 'else');
+  has(doc, 'typst', 'fn', '#heading');
+  has(doc, 'typst', 'type', 'level');
+  has(doc, 'typst', 'type', '*title*');
+
+  for (const kw of ['#let', '#set', '#show', '#import', '#include', '#if', '#else', '#for', '#while', '#return', '#in', '#and', '#or', '#not', '#none', '#auto', '#true', '#false']) {
+    has(kw, 'typ', 'kw', kw);
+  }
+
+  // Fenced typ / typst blocks inside Markdown
+  has('```typ\n#let x = 12pt\n```', 'markdown', 'kw', '#let');
+  has('```typ\n#let x = 12pt\n```', 'markdown', 'num', '12pt');
+  has('```typst\n= Title\n```', 'md', 'kw', '= Title');
+});
+
 test('language ids, aliases and file names', () => {
-  for (const [alias, id] of [['sh', 'bash'], ['shell', 'bash'], ['zsh', 'bash'], ['py', 'python'], ['javascript', 'js'], ['c++', 'cpp'], ['h', 'c'], ['yml', 'yaml'], ['language-java', 'java'], ['JSON', 'json'], ['puml', 'plantuml']]) {
+  for (const [alias, id] of [['sh', 'bash'], ['shell', 'bash'], ['zsh', 'bash'], ['py', 'python'], ['javascript', 'js'], ['c++', 'cpp'], ['h', 'c'], ['yml', 'yaml'], ['language-java', 'java'], ['JSON', 'json'], ['puml', 'plantuml'], ['typ', 'typst'], ['typst', 'typst'], ['language-typst', 'typst']]) {
     assert.equal(resolveLang(alias), id, alias);
   }
   assert.equal(resolveLang('klingon'), '');
   assert.equal(langFromName('Main.java'), 'java');
   assert.equal(langFromName('dir/script.SH'), 'bash');
+  assert.equal(langFromName('notes.typ'), 'typst');
+  assert.equal(langFromName('docs/paper.TYP'), 'typst');
   assert.equal(langFromName('Makefile'), 'makefile');
   assert.equal(langFromName('Dockerfile'), 'dockerfile');
   assert.equal(langFromName('notes.txt'), '');
   assert.equal(langFromName('README'), '');
   assert.equal(langName('cpp'), 'C++');
+  assert.equal(langName('typ'), 'Typst');
+  assert.equal(langName('typst'), 'Typst');
 });
 
 test('escaping: code is text, never markup', () => {
   const evil = '<script>alert("x")</script> <img src=x onerror=alert(1)> & "q" \'s\'';
-  for (const lang of ['java', 'js', 'html', 'markdown', 'python', 'bash', 'unknown', '']) {
+  for (const lang of ['java', 'js', 'html', 'markdown', 'typst', 'python', 'bash', 'unknown', '']) {
     const html = highlight(evil, lang);
     assert.ok(!/<script|<img/i.test(html), `${lang}: ${html}`);
     assert.ok([...html.matchAll(/<[^>]*>/g)].every(([t]) => /^<span class="tk-\w+">$|^<\/span>$/.test(t)), lang);
@@ -169,6 +254,10 @@ test('unterminated strings and comments still come out whole', () => {
     ['x = `open ${', 'js'],
     ["/' open\nclass A", 'plantuml'],
     ['```java\nint x', 'markdown'],
+    ['/* outer /* inner */\n= Heading', 'typst'],
+    ['#let s = "open\n= Heading', 'typst'],
+    ['```typ\nunclosed', 'typst'],
+    ['$x + y', 'typst'],
   ];
   for (const [code, lang] of cases) {
     assert.equal(strip(highlight(code, lang)), code, lang);
@@ -180,7 +269,7 @@ test('unterminated strings and comments still come out whole', () => {
 
 test('highlightLines: one balanced string per line, multi-line tokens split', () => {
   const code = 'int a; /* one\ntwo\nthree */ int b;\nString s = """\nx\n""";\n';
-  for (const lang of ['java', 'c', 'python', 'html', 'markdown', 'yaml', 'unknown']) {
+  for (const lang of ['java', 'c', 'python', 'html', 'markdown', 'typst', 'yaml', 'unknown']) {
     const lines = highlightLines(code, lang);
     assert.equal(lines.length, code.split('\n').length, lang);
     for (const line of lines) {

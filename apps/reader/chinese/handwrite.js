@@ -1,4 +1,6 @@
 import { actionIcon } from './controls.js';
+import { floatingWindow, trayDrop } from '../floating.js';
+import { icon } from '../icons.js';
 
 // Sample each pen path at equal distances, independent of writing speed.
 function sample(path) {
@@ -69,24 +71,33 @@ export function matches(paths, index) {
 
 export function drawCharacter(lookup) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'ocr-dialog zh-handwrite';
+  dialog.className = 'ocr-dialog zh-handwrite float-dialog floating';
+  dialog.dataset.window = '';
   dialog.setAttribute('aria-label', 'Draw a Chinese character');
-  dialog.innerHTML = `<h2>Draw a Chinese character</h2>
+  dialog.innerHTML = `<div class="float-head"><h2>Draw a Chinese character</h2><button type="button" class="icon-button zh-float-close" aria-label="Close" title="Close"></button></div>
     <canvas width="600" height="600" aria-label="Handwriting pad"></canvas>
     <div class="ocr-actions"><button>Undo stroke</button><button>Clear</button><button>Close</button></div>
     <p role="status">Loading stroke shapes…</p><div class="zh-pick-actions"></div>`;
-  document.body.append(dialog);
-  dialog.showModal();
+  const head = dialog.querySelector('.float-head');
+  const floatClose = head.querySelector('.zh-float-close');
+  floatClose.append(icon('close'));
+  floatClose.onclick = () => dialog.close();
   const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
-  const results = dialog.lastElementChild, message = dialog.querySelector('p');
-  const [undo, clear, close] = dialog.querySelectorAll('button');
+  const results = dialog.querySelector('.zh-pick-actions'), message = dialog.querySelector('p');
+  const [undo, clear, close] = [...dialog.querySelectorAll('button')].filter((b) => !head.contains(b));
+  document.body.append(dialog);
+  floatingWindow(dialog, { key: 'notecomplete-zh-draw-window', head, close: floatClose, label: 'Draw Chinese', compact: { cls: 'minimized' }, minWidth: 300, minHeight: 260, scroll: true });
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); dialog.close(); }
+  });
+  dialog.showModal();
   actionIcon(undo, "undo");
   actionIcon(clear, "trash");
   actionIcon(close, "close");
   const paths = [];
   let active = null, version = 0;
   const worker = new Worker(new URL('./handwrite-worker.js', import.meta.url), { type: 'module' });
-  dialog.onclose = () => { worker.terminate(); dialog.remove(); };
+  dialog.onclose = () => { worker.terminate(); trayDrop(dialog); dialog.remove(); };
   worker.onerror = () => { message.textContent = 'Could not load stroke shapes.'; };
   worker.onmessage = ({ data }) => {
     if (data.version !== version) return;

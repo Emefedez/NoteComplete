@@ -88,6 +88,8 @@ import {
   identityTransform,
   normalizeTransform,
   isIdentityTransform,
+  effectiveScaleMode,
+  pageWidthMultiplier,
   transformedPageSize,
   sourceToDisplayPoint,
   displayToSourcePoint,
@@ -151,6 +153,7 @@ import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan
 import { extractPinyinTokens } from "./chinese/pinyin-grab.js";
 import { installZhSelection, openTranslation, showBar as showZhBar } from "./chinese/zh-select.js";
 import { buildPdfActionRow } from "./pdf-actions.js";
+import { createReadingViews } from "./reading-views.js";
 import { embedChineseFont } from "./chinese/fonts.js";
 import { pageDialogs } from "./page-dialogs.js";
 import { studyImport } from "./study-import.js";
@@ -290,7 +293,7 @@ if (window.parent !== window) {
   } catch {   }
 }
 const navHistory = new NavHistory();
-installModalDialogs();
+installModalDialogs({ floatingOptions: () => ({ screen: screenArea }) });
 let tabActive = true, hibernateTimer = 0, hibernated = false;
 let idleRendering = null;
 const tabBar = tabStrip(window.notecompleteTabs || null, {
@@ -941,6 +944,7 @@ function reset({ opening = false, keepSession = false } = {}) {
   resizeMode = null;
   endSplitPreview();
   writingRoom.clear();
+  readingViews?.reset();
   wrUndoTimeline.length = 0;
   wrRedoTimeline.length = 0;
   if (notes?.visible) {
@@ -1197,6 +1201,7 @@ async function load(file, preparedDocument = null, position = null) {
     documentControls();
     buildPages(result.page_sizes, { deferThumbnails: true, position });
     await loadWritingRoom(find.fingerprint);
+    await readingViews.load(find.fingerprint);
     updateTools(result);
     layerPanel(result.layers);
     try { await renderPage(panels[page], result); }
@@ -1357,7 +1362,7 @@ function buildPages(sizes, { deferThumbnails = false, position = null } = {}) {
     placeholder(p);
     fragment.append(el);
     el.onpointerdown = (e) => {
-      if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame, .pdf-touch-sel-handle")) return;
+      if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame, .pdf-touch-sel-handle, .rv-code-actions, .rv-build-pill, .rv-review-bar")) return;
       if (palmPointer(e) || (e.pointerType === "touch" && (penInContact() || penJustWrote()))) return;
       p.audioTap = tool === "pan" && e.button === 0 ? [e.clientX, e.clientY] : null;
       const last = lastPress;
@@ -2046,8 +2051,9 @@ function resize() {
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
   const reraster = [];
   for (const p of panels) {
-    const dSize = displaySizeFor(p);
-    p.el.style.width = (fit ? fitWidth : dSize[0] * zoom) + "px";
+    const t = pageTransform(p);
+    const baseWidth = fit ? fitWidth : p.size[0] * zoom;
+    p.el.style.width = (baseWidth * pageWidthMultiplier(t)) + "px";
     if (p.liveCanvas && gesture?.panel !== p) releaseLiveCanvas(p);
   }
   // Free alignment adds half a window of panning room on each side.
@@ -2063,7 +2069,7 @@ function resize() {
   for (const p of panels) {
     if (!zoomRaster) break;
     if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
-    const width = rasterWidthFor(Math.round(fit ? fitWidth : p.size[0] * zoom), viewportWidth);
+    const width = rasterWidthFor(Math.round((fit ? fitWidth : p.size[0] * zoom) * pageWidthMultiplier(pageTransform(p))), viewportWidth);
     if (Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.12) {
       if (!p.near && Math.abs(p.index - page) > 1 && gesture?.panel !== p) unmountPage(p);
       else reraster.push(p);
@@ -2287,7 +2293,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       keepHeld(p, shows, true);
       if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
       showHeic(render, result.svg);
-      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .resize-frame")) p.el.append(resizeFrame(p));
+      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .page-resize-frame")) p.el.append(resizeFrame(p));
       textBox.restoreOnRender(p, shows, typing);
       pdfEdit.fontsFor(p);
       if (result.texts?.length) typesetMath(render, result.texts);
@@ -2310,6 +2316,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       if (p.ink.length) syncInk();
       if (tool === "select" || result.shapes?.length) shapeHandles(p);
       if (pageTransform(p)) applyWritingRoomToPanel(p);
+      readingViews.applyToPanel(p);
     }
 
     p.el.querySelector(":scope > .page-error")?.remove();
@@ -2566,7 +2573,7 @@ let barCompactTimer = 0;
 let pageBottomsCache = null, pageBottomsKey = "";
 function getPageBottoms() {
   const vp = $("viewport");
-  const key = `${panels.length}:${spread}:${zoom}:${vp.clientWidth}`;
+  const key = `${panels.length}:${spread}:${zoom}:${vp.clientWidth}:${readingViews?.layoutKey?.() || ""}`;
   if (pageBottomsCache && pageBottomsKey === key) return pageBottomsCache;
   const bottoms = new Float64Array(panels.length);
   for (let i = 0; i < panels.length; i++) {
@@ -3115,7 +3122,7 @@ const notePen = (e) => {
   if (e.type === "pointerdown") {
     const touchy = e.pointerType !== "mouse";
     document.body.classList.toggle("touch-pointer", touchy);
-    if (touchy && e.target.closest?.(".sheet") && !e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar")) window.getSelection()?.removeAllRanges();
+    if (touchy && e.target.closest?.(".sheet") && !e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar")) window.getSelection()?.removeAllRanges();
   }
   if (e.type === "pointermove" && e.pointerType === "mouse" && (e.movementX || e.movementY) && document.body.classList.contains("touch-pointer")) {
     document.body.classList.remove("touch-pointer");
@@ -3174,7 +3181,7 @@ function pointerDown(e, p) {
     }
   }
   if (!doc || editing || !p.view || e.button !== 0) return;
-  if (e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar") || touchPdfSelect?.isDragging()) return;
+  if (e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar") || touchPdfSelect?.isDragging()) return;
   if (e.target.closest?.(".ink-link") && (tool === "pan" || tool === "select")) return;
   setPage(p.index);
   const sharedPan = collab?.touchPans(e);
@@ -4395,7 +4402,7 @@ const PENCIL_DRAWS = new Set(["draw", "highlight", "erase", "shape", "tape", "gr
 $("viewport").addEventListener("touchstart", (e) => {
   if (!doc || ![...e.changedTouches].some((t) => t.touchType === "stylus")) return;
   if (!PENCIL_DRAWS.has(tool) && !document.body.classList.contains("tablet-mode")) return;
-  if (e.target.closest?.(".text-editor, .text-format, .ink-link, .pdf-touch-sel-handle, .zh-select-bar")) return;
+  if (e.target.closest?.(".text-editor, .text-format, .ink-link, .pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar")) return;
   e.preventDefault();
   const typing = document.activeElement;
   if (typing && typing !== document.body && typing.matches?.("input, textarea, select, [contenteditable]") && !typing.closest(".text-editor")) typing.blur();
@@ -4414,7 +4421,7 @@ touchGestures({
   menu: (x, y) => quick.open(x, y),
   penBusy: penInContact,
   blockSinglePan: () => penInContact() || penJustWrote(),
-  enabled: (e) => !!doc && !touchPdfSelect?.isDragging() && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link, .pdf-touch-sel-handle, .zh-select-bar"),
+  enabled: (e) => !!doc && !touchPdfSelect?.isDragging() && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link, .pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar"),
 });
 const openTouchCalibration = setupTouchCalibration({
   dialog: $("touchSetupDialog"), pad: $("touchSetupPad"), result: $("touchSetupResult"),
@@ -5470,6 +5477,15 @@ document.addEventListener("keydown", (e) => {
     if (selection.item && !typingIn(e.target)) {
       e.preventDefault();
       selection.clear();
+      return;
+    }
+    const openFloat = e.target?.closest?.("dialog.float-dialog.floating[open]:not(.in-tray)")
+      || [...document.querySelectorAll("dialog.float-dialog.floating[open]:not(.in-tray)")]
+        .sort((a, b) => (parseFloat(getComputedStyle(a).zIndex) || 0) - (parseFloat(getComputedStyle(b).zIndex) || 0))
+        .at(-1);
+    if (openFloat) {
+      e.preventDefault();
+      if (openFloat.dispatchEvent(new Event("cancel", { cancelable: true }))) openFloat.close();
       return;
     }
     endResizeDrag();
@@ -7117,7 +7133,86 @@ async function openChosen(file, entry = null) {
   return true;
 }
 const library = new Library();
-const groups = groupStore({ store: library.store });
+const rawGroups = groupStore({ store: library.store });
+const transientFolders = new Map();
+const groups = {
+  ...rawGroups,
+  async openFolder(chosen, { skipRecent = false } = {}) {
+    if (skipRecent || chosen?.skipRecent) {
+      const id = `transient-folder:${chosen.folder || chosen.name}`;
+      const group = {
+        id,
+        name: chosen.name,
+        folder: chosen.folder || '',
+        transient: true,
+        skipRecent: true,
+        starred: [],
+        members: (chosen.files || []).map((f) => ({
+          ...(f.path ? localMember(f.path, f.name) : { key: `browser-folder:${id}:${f.name}`, name: f.name, source: 'browser-folder', file: f.file || null, handle: f.handle || null, folderName: chosen.name }),
+          inFolder: true,
+          skipRecent: true,
+          ...(f.modified ? { modified: f.modified } : {}),
+          ...(f.size ? { size: f.size } : {}),
+        })),
+      };
+      transientFolders.set(id, group);
+      return group;
+    }
+    if (chosen?.browserFiles) {
+      const id = `browser-folder:${chosen.name}:${Date.now().toString(36)}`;
+      const group = {
+        id,
+        name: chosen.name,
+        folder: '',
+        transient: true,
+        skipRecent: false,
+        starred: [],
+        members: chosen.browserFiles.map((f) => ({
+          key: `browser-folder:${id}:${f.name}`,
+          name: f.name,
+          source: 'browser-folder',
+          file: f.file || null,
+          handle: f.handle || null,
+          folderName: chosen.name,
+          inFolder: true,
+          skipRecent: false,
+        })),
+      };
+      transientFolders.set(id, group);
+      return group;
+    }
+    return rawGroups.openFolder(chosen);
+  },
+  async of(member) {
+    if (member?.key) {
+      for (const g of transientFolders.values()) {
+        if (g.members?.some((m) => m.key === member.key)) return g;
+        if (g.folder && member.path && (member.path.startsWith(g.folder.endsWith('/') ? g.folder : g.folder + '/') || member.path.replace(/\/[^/]*$/, '') === g.folder)) return g;
+      }
+    }
+    return rawGroups.of(member);
+  },
+  async members(group, opts) {
+    if (group?.transient) {
+      const on = new Set(group.starred || []);
+      const list = group.members || [];
+      return [...list.filter((m) => on.has(m.key)).map((m) => ({ ...m, starred: true })), ...list.filter((m) => !on.has(m.key))];
+    }
+    return rawGroups.members(group, opts);
+  },
+  async star(group, key, on) {
+    if (group?.transient) {
+      group.starred = (group.starred || []).filter((k) => k !== key);
+      if (on) group.starred.push(key);
+      return;
+    }
+    return rawGroups.star(group, key, on);
+  },
+  async touch(group) {
+    if (group?.transient) return;
+    return rawGroups.touch(group);
+  },
+};
 addedStore = addedAudio({ store: library.store });
 let addedList = addedStore.list, clockTimer = 0;
 addedStore.onchange = (list) => {
@@ -8301,8 +8396,15 @@ async function openLocal() {
     status(error.message, true);
   }
 }
-async function openedLocal(path, name, file) {
+async function openedLocal(path, name, file, { skipRecent = false } = {}) {
   notePath = path;
+  if (skipRecent) {
+    noteEntryKey = "";
+    activeCoverKeyOverride = "";
+    setDocMember({ ...localMember(path, name), skipRecent: true });
+    sendInbox?.publish();
+    return;
+  }
   const entry = await library.rememberLocal(path, name, file.size);
   noteEntryKey = entry.key;
   activeCoverKeyOverride = entry.key;
@@ -8342,7 +8444,7 @@ async function saveFromArchive(bytes, name) {
   await download(bytes, name, "application/octet-stream");
   status(`${name} downloaded.`);
 }
-async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) {
+async function openArchiveFile(file, { path = "", origin = "", key = "", skipRecent = false } = {}) {
   if (!file) return false;
   const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
   const format = archiveFormat(file.name, head);
@@ -8350,10 +8452,12 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
   if (format === "7z" || format === "rar") { status(unsupportedMessage(format), true); return true; }
   status(`Reading ${file.name}…`);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!key && path) key = (await library.rememberLocal(path, file.name, file.size).catch(() => null))?.key || "";
-  else if (!key && origin) key = (await library.rememberImported(file, { origin }).catch(() => null))?.key || "";
-  else if (key) await library.touch(key).catch(() => {});
-  if (home?.visible) home.renderRecent();
+  if (!skipRecent) {
+    if (!key && path) key = (await library.rememberLocal(path, file.name, file.size).catch(() => null))?.key || "";
+    else if (!key && origin) key = (await library.rememberImported(file, { origin }).catch(() => null))?.key || "";
+    else if (key) await library.touch(key).catch(() => {});
+    if (home?.visible) home.renderRecent();
+  }
   if (format === "zip") {
     const listing = await readArchive(bytes, { name: file.name, verify: false }).catch(() => null);
     if (listing && looksLikeGoodnotes(listing.entries)) {
@@ -8361,8 +8465,8 @@ async function openArchiveFile(file, { path = "", origin = "", key = "" } = {}) 
       if (busy() || !canReplace()) return true;
       notePath = noteEntryKey = "";
       await load(notebook);
-      if (path) await openedLocal(path, file.name, notebook);
-      else if (key) {
+      if (path) await openedLocal(path, file.name, notebook, { skipRecent });
+      else if (key && !skipRecent) {
         noteEntryKey = key; activeCoverKeyOverride = key; rememberDocument(key);
         await setDocMember({ key, name: file.name, source: "imported" });
         void Promise.resolve(home.rememberCover(key, notebook)).then(() => ensureDocumentCover({ skipExisting: true }));
@@ -8521,15 +8625,37 @@ async function openMember(member) {
   if (member.source === "web") return openWeb(member);
   if (member.source === "archive") return openArchiveMember(member);
   if (busy()) return;
+  if (member.source === "browser-folder") {
+    const file = member.file || (await member.handle?.getFile?.());
+    if (!file) throw Error(`${member.name} could not be read from the folder.`);
+    if (await openMediaFile(file)) return;
+    if (await openArchiveFile(file, { skipRecent: Boolean(member.skipRecent) })) return;
+    if (!canReplace()) return;
+    notePath = noteEntryKey = "";
+    await load(file);
+    if (member.skipRecent) {
+      activeCoverKeyOverride = "";
+      await setDocMember(member);
+      return;
+    }
+    const entry = await library.rememberImported(file, { origin: `Folder: ${member.folderName || "Folder"}` }).catch(() => null);
+    if (entry?.key) {
+      noteEntryKey = entry.key;
+      activeCoverKeyOverride = entry.key;
+      rememberDocument(entry.key);
+    }
+    await setDocMember(member);
+    return;
+  }
   if (member.source === "local") {
     const bytes = await window.notecompleteFiles?.readRecent(member.path);
     if (!bytes) throw Error(`${member.name} is no longer in its folder.`);
     const file = new File([bytes], member.name);
     if (await openMediaFile(file, { path: member.path })) return;
-    if (await openArchiveFile(file, { path: member.path })) return;
+    if (await openArchiveFile(file, { path: member.path, skipRecent: Boolean(member.skipRecent) })) return;
     if (!canReplace()) return;
     await load(file);
-    return openedLocal(member.path, member.name, file);
+    return openedLocal(member.path, member.name, file, { skipRecent: Boolean(member.skipRecent) });
   }
   const entry = await library.store.get("entries", member.key).catch(() => null);
   const file = entry && await library.open(entry);
@@ -8537,19 +8663,108 @@ async function openMember(member) {
   if (await openMediaFile(file)) return;
   await openFromLibrary(file, entry);
 }
-if (window.notecompleteFiles?.openFolder) {
-  $("openFolder").hidden = $("addDocuments").hidden = $("emptyOpenFolder").hidden = false;
-  $("emptyOpenFolder").onclick = () => $("openFolder").click();
-  $("openFolder").onclick = async () => {
-    try {
-      const chosen = await window.notecompleteFiles.openFolder();
+const FOLDER_SKIP_RECENT_KEY = "notecomplete-folder-skip-recent";
+let folderSkipRecent = false;
+try { folderSkipRecent = localStorage.getItem(FOLDER_SKIP_RECENT_KEY) === "1"; } catch {}
+if ($("openFolderSkipRecent")) {
+  $("openFolderSkipRecent").checked = folderSkipRecent;
+  $("openFolderSkipRecent").onchange = () => {
+    folderSkipRecent = $("openFolderSkipRecent").checked;
+    try { localStorage.setItem(FOLDER_SKIP_RECENT_KEY, folderSkipRecent ? "1" : "0"); } catch {}
+  };
+}
+let pendingFolderInputSkipRecent = false;
+async function walkDirectoryHandle(dirHandle, prefix = "", depth = 0, out = []) {
+  if (depth > 6 || out.length >= 500) return out;
+  for await (const [name, handle] of dirHandle.entries()) {
+    if (out.length >= 500 || name.startsWith(".")) continue;
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (handle.kind === "directory") {
+      await walkDirectoryHandle(handle, rel, depth + 1, out);
+    } else if (handle.kind === "file") {
+      out.push({ name: rel, handle });
+    }
+  }
+  return out;
+}
+async function openBrowserFolderList(name, browserFiles, { skipRecent = false } = {}) {
+  if (!browserFiles.length) return status(`${name} has no files.`, true);
+  const group = await groups.openFolder({ name, browserFiles, files: browserFiles, skipRecent }, { skipRecent });
+  const members = await groups.members(group);
+  const firstDoc = members.find((m) => !isMp3Name(m.name) && !isMp4Name(m.name)) || members[0];
+  if (firstDoc) await openMember(firstDoc);
+  if (skipRecent) status(`Browsing ${name} (not added to Recent).`);
+}
+async function openFolderFlow({ skipRecent = false } = {}) {
+  try {
+    closeMenus();
+    if ($("exportDialog")?.open) $("exportDialog").close();
+    if (window.notecompleteFiles?.openFolder) {
+      const chosen = await window.notecompleteFiles.openFolder({ skipRecent });
       if (!chosen) return;
-      await groups.openFolder(chosen);
+      const group = await groups.openFolder(chosen, { skipRecent });
       if (!chosen.files.length) return status(`${chosen.name} has no notes, PDFs, HTML, text, media or images.`, true);
       const firstDoc = chosen.files.find((f) => !isMp3Name(f.name) && !isMp4Name(f.name)) || chosen.files[0];
-      await openMember(localMember(firstDoc.path, firstDoc.name));
-    } catch (error) { status(error.message, true); }
+      const member = skipRecent
+        ? { ...localMember(firstDoc.path, firstDoc.name), skipRecent: true }
+        : localMember(firstDoc.path, firstDoc.name);
+      await openMember(member);
+      if (skipRecent && group?.transient) status(`Browsing ${chosen.name} (not added to Recent).`);
+      return;
+    }
+    if (typeof window.showDirectoryPicker === "function") {
+      const dirHandle = await window.showDirectoryPicker({ mode: "read" });
+      const browserFiles = await walkDirectoryHandle(dirHandle);
+      await openBrowserFolderList(dirHandle.name || "Folder", browserFiles, { skipRecent });
+      return;
+    }
+    const input = $("folderInput");
+    if (input) {
+      pendingFolderInputSkipRecent = skipRecent;
+      input.value = "";
+      input.click();
+      return;
+    }
+    status("Folder picking is not supported in this browser.", true);
+  } catch (error) {
+    if (error?.name === "AbortError") return;
+    status(error.message, true);
+  }
+}
+if ($("folderInput")) {
+  $("folderInput").onchange = async (e) => {
+    const files = [...(e.target.files || [])].filter((f) => !(f.name || "").startsWith("."));
+    if (!files.length) return;
+    const firstRel = files[0].webkitRelativePath || files[0].name;
+    const folderName = firstRel.includes("/") ? firstRel.split("/")[0] : "Folder";
+    const browserFiles = files.map((file) => {
+      const rel = file.webkitRelativePath || file.name;
+      const name = rel.startsWith(`${folderName}/`) ? rel.slice(folderName.length + 1) : rel;
+      return { name, file, size: file.size, modified: file.lastModified };
+    });
+    try {
+      await openBrowserFolderList(folderName, browserFiles, { skipRecent: pendingFolderInputSkipRecent });
+    } catch (error) {
+      status(error.message, true);
+    }
   };
+}
+if ($("openFolder")) {
+  $("openFolder").hidden = false;
+  $("openFolder").onclick = () => openFolderFlow({ skipRecent: folderSkipRecent });
+}
+if ($("emptyOpenFolder")) {
+  $("emptyOpenFolder").hidden = false;
+  $("emptyOpenFolder").onclick = () => openFolderFlow({ skipRecent: folderSkipRecent });
+}
+if ($("fileOpenFolder")) {
+  $("fileOpenFolder").onclick = () => openFolderFlow({ skipRecent: false });
+}
+if ($("fileBrowseFolderNoRecent")) {
+  $("fileBrowseFolderNoRecent").onclick = () => openFolderFlow({ skipRecent: true });
+}
+if (window.notecompleteFiles?.openFolder) {
+  $("addDocuments").hidden = false;
   $("addDocuments").onclick = () => groupList.pick().catch((error) => status(error.message, true));
 }
 if (window.notecompleteFiles?.showInFolder && $("showInFolder")) {
@@ -9453,6 +9668,15 @@ function resizeFrame(p) {
   frame.className = "page-resize-frame";
   const label = document.createElement("div");
   label.className = "page-resize-label";
+  const wrBtn = document.createElement("button");
+  wrBtn.type = "button";
+  wrBtn.className = "page-resize-wr";
+  wrBtn.textContent = "Writing room…";
+  wrBtn.title = "Margins, Crop & Whitespace gaps";
+  wrBtn.onclick = () => {
+    endResizeDrag();
+    $("writingRoom")?.click();
+  };
   const done = document.createElement("button");
   done.type = "button";
   done.textContent = "Done";
@@ -9470,7 +9694,7 @@ function resizeFrame(p) {
     frame.style.height = `${(size[1] / p.size[1]) * 100}%`;
     text.textContent = `${mm(size[0])} × ${mm(size[1])} mm`;
   };
-  label.append(text, done, cancel);
+  label.append(text, wrBtn, done, cancel);
   frame.append(label);
   for (const edge of ["e", "s", "se"]) {
     const handle = document.createElement("div");
@@ -9591,6 +9815,7 @@ async function saveWritingRoom() {
 
 async function loadWritingRoom(fp) {
   writingRoom.clear();
+  readingViews?.reset();
   wrUndoTimeline.length = 0;
   wrRedoTimeline.length = 0;
   const key = writingRoomKey(fp);
@@ -9609,6 +9834,7 @@ function applyWritingRoomToPanel(p) {
   const render = p.render;
   if (!t || isIdentityTransform(t)) {
     p.el.classList.remove("wr-active");
+    delete p.el.dataset.wrScale;
     p.el.style.aspectRatio = p.size.join("/");
     render?.querySelector(":scope > .wr-slices")?.remove();
     const rawRaster = render?.querySelector(rasterSelector);
@@ -9634,6 +9860,7 @@ function applyWritingRoomToPanel(p) {
   const [dw, dh] = transformedPageSize(t);
   const [cx, cy, cw, ch] = t.crop || [0, 0, p.size[0], p.size[1]];
   p.el.classList.add("wr-active");
+  p.el.dataset.wrScale = effectiveScaleMode(t);
   p.el.style.aspectRatio = `${dw}/${dh}`;
 
   if (render) {
@@ -9976,6 +10203,7 @@ function syncWritingRoomDialog() {
       return row;
     }));
   }
+  if ($("wrScaleMode")) $("wrScaleMode").value = t.scaleMode || "auto";
   $("wrUndo").disabled = !writingRoom.canUndo();
 }
 
@@ -10022,7 +10250,8 @@ if ($("wrMarginsApplyPage")) {
     if (!p) return;
     const slot = panelSlot(p);
     const cur = writingRoom.get(slot, p.size);
-    const next = normalizeTransform({ ...cur, margins: readMarginInputs() }, p.size);
+    const scaleMode = $("wrScaleMode")?.value || cur.scaleMode || "auto";
+    const next = normalizeTransform({ ...cur, margins: readMarginInputs(), scaleMode }, p.size);
     commitWritingRoom(() => writingRoom.set(slot, next), `Margins updated on page ${page + 1}.`);
     $("wrStatus").textContent = `Margins applied to page ${page + 1}.`;
   };
@@ -10034,10 +10263,29 @@ if ($("wrMarginsApplyAll")) {
     const entries = panels.map((p) => {
       const slot = panelSlot(p);
       const cur = writingRoom.get(slot, p.size);
-      return { slot, transform: normalizeTransform({ ...cur, margins }, p.size) };
+      const scaleMode = $("wrScaleMode")?.value || cur.scaleMode || "auto";
+      return { slot, transform: normalizeTransform({ ...cur, margins, scaleMode }, p.size) };
     });
     commitWritingRoom(() => writingRoom.setBatch(entries), `Margins updated on all ${panels.length} pages.`);
     $("wrStatus").textContent = `Margins applied to all ${panels.length} pages.`;
+  };
+}
+if ($("wrScaleMode")) {
+  $("wrScaleMode").onchange = () => {
+    const p = panels[page];
+    if (!p) return;
+    const slot = panelSlot(p);
+    const cur = writingRoom.get(slot, p.size);
+    const scaleMode = $("wrScaleMode").value;
+    const next = normalizeTransform({ ...cur, scaleMode }, p.size);
+    if (!isIdentityTransform(next)) {
+      commitWritingRoom(() => writingRoom.set(slot, next), `Writing room scale set to ${scaleMode}.`);
+    }
+    $("wrStatus").textContent = scaleMode === "expand"
+      ? "Scale: Expand sheet (keeps content 1:1)."
+      : scaleMode === "fit"
+        ? "Scale: Fit to view."
+        : "Scale: Auto (expands for margins/gaps, fits for crop).";
   };
 }
 if ($("wrCropApply")) {
@@ -10057,8 +10305,9 @@ if ($("wrCropApply")) {
     }
     const slot = panelSlot(p);
     const cur = writingRoom.get(slot, p.size);
+    const scaleMode = $("wrScaleMode")?.value || cur.scaleMode || "auto";
     const crop = top === 0 && right === 0 && bottom === 0 && left === 0 ? null : [left, top, cw, ch];
-    const next = normalizeTransform({ ...cur, crop }, p.size);
+    const next = normalizeTransform({ ...cur, crop, scaleMode }, p.size);
     commitWritingRoom(() => writingRoom.set(slot, next), `Crop updated on page ${page + 1}.`);
     $("wrStatus").textContent = `Crop applied to page ${page + 1}.`;
   };
@@ -10504,6 +10753,7 @@ const find = findController({
   currentPage: () => page,
   isBusy: () => Boolean(gesture || pinch || editing),
   pageTransform,
+  onTextLayerReady: (p, payload) => readingViews?.onTextLayerReady(p, payload),
 });
 const scratch = scratchpad({
   store: library.store,
@@ -10755,6 +11005,20 @@ const pdfActionHost = {
     status(`Flashcard added to “${deck.title}” (${deck.cards.length} cards).`);
   },
 };
+const readingViews = createReadingViews({
+  library,
+  panels: () => panels,
+  pagesEl: () => $("pages"),
+  documentInfo: () => ({ pages: doc?.pages || 0 }),
+  getPageWords: (i) => find.pageWords(i),
+  pdfActionHost,
+  status,
+  onLayoutChange: () => {
+    pageBottomsCache = null;
+    resize();
+  },
+});
+if ($("readingViewsOpen")) $("readingViewsOpen").onclick = () => { closeMenus(); readingViews.openDialog(); };
 let zhSelectionApi = null;
 touchPdfSelect = createTouchPdfSelection({
   onChange(sel) {
@@ -10907,7 +11171,17 @@ $("studySolveExam").onclick = () => { closeMenus(); examMaker.open({ preselectOp
 if ($("studyCheatsheet")) $("studyCheatsheet").onclick = () => { closeMenus(); cheatsheetMaker.open({ preselectOpen: !!doc || studyText() }); };
 if ($("studyExpandAi")) $("studyExpandAi").onclick = () => { closeMenus(); expandMaker.open({ mode: panels.some((p) => (p.view?.tapes || []).length > 0) ? "exam" : undefined }); };
 quizWindow = floatingWindow($("quizPanel"), { screen: screenArea, key: "notecomplete-quiz-window", head: $("quizPanel").querySelector(".quiz-panel-head"), close: $("quizPanelClose"), label: "Quiz", compact: { cls: "minimized", button: $("quizMinimize") }, minWidth: 300, minHeight: 200 });
-for (const [id, x, key, label, w, h] of [["scratchDialog", "scratchX", "scratch", "Scratchpad", 380, 240], ["allQuizzesDialog", "allQuizzesX", "saved", "Saved resources", 520, 320], ["shortcutsDialog", "shortcutsX", "shortcuts", "Shortcuts", 320, 220], ["hoverToolsDialog", "hoverToolsX", "hover-tools", "Pen hover", 340, 220], ["zipWindow", "zipX", "zip", "Archive", 420, 260]]) {
+for (const [id, x, key, label, w, h] of [
+  ["scratchDialog", "scratchX", "scratch", "Scratchpad", 380, 240],
+  ["allQuizzesDialog", "allQuizzesX", "saved", "Saved resources", 520, 320],
+  ["shortcutsDialog", "shortcutsX", "shortcuts", "Shortcuts", 320, 220],
+  ["hoverToolsDialog", "hoverToolsX", "hover-tools", "Pen hover", 340, 220],
+  ["zipWindow", "zipX", "zip", "Archive", 420, 260],
+  ["writingRoomDialog", "writingRoomX", "writing-room", "Writing room", 380, 260],
+  ["readingViewsDialog", "readingViewsX", "reading-views", "Reading views", 360, 240],
+  ["resizeDialog", "resizeX", "page-size", "Page size", 360, 220],
+  ["ocrDialog", "ocrX", "ocr", "Recognize text", 380, 260],
+]) {
   const dlg = $(id);
   $(x).onclick = () => dlg.close();
   floatingWindow(dlg, { screen: screenArea, key: `notecomplete-${key}-window`, head: dlg.querySelector(".float-head"), close: $(x), label, compact: { cls: "minimized" }, minWidth: w, minHeight: h, scroll: true });

@@ -501,3 +501,60 @@ test('long package titles expand the tab and incoming arrows meet the expanded e
   assert.deepEqual(connectorPath(model, { from: 'q', to: 'p' }).at(-1), [160, 150]);
   assert.match(renderUml(model).svg, /M0 168V150H2\d\d/);
 });
+
+test('first-render arrowheads align with incoming segments for diamonds, rounded boxes, pills, and interior waypoints', () => {
+  const dec = makeElement('flowDecision', [120, 40], { id: 'd1', name: 'Valid?' });
+  const card = makeElement('flowCard', [340, 150], { id: 'c1', name: 'Process', props: { body: 'Line 1\nLine 2\nLine 3' } });
+  const pill = makeElement('flowTerminal', [340, 20], { id: 't1', name: 'Done' });
+  // Stale waypoint sitting inside the target card (simulating pre-layout / stale anchor)
+  const e1 = makeConnector('edge', 'd1', 'c1', { id: 'conn1', waypoints: [[360, 185]] });
+  // Bidirectional parallel edges between diamond and pill
+  const e2 = makeConnector('edge', 'd1', 't1', { id: 'conn2' });
+  const e3 = makeConnector('edge', 't1', 'd1', { id: 'conn3' });
+  const model = { type: 'uml', version: 1, diagram: 'flowchart', elements: [dec, card, pill], connectors: [e1, e2, e3] };
+
+  const pts1 = connectorPath(model, e1);
+  assert.equal(pts1.length, 2, 'stale interior waypoint is stripped so path goes cleanly from diamond to card');
+  const dx1 = pts1[1][0] - pts1[0][0], dy1 = pts1[1][1] - pts1[0][1];
+  const l1 = Math.hypot(dx1, dy1);
+  const ux1 = dx1 / l1, uy1 = dy1 / l1;
+
+  // Render on the very first call and verify the filled arrowhead triangle points along (ux1, uy1)
+  const { svg } = renderUml(model, { ids: true });
+  const connBlock = svg.match(/data-uml-id="conn1"[^>]*>([\s\S]*?)<\/g>/)?.[1] || '';
+  const arrowPath = connBlock.match(/<path d="M([\d.-]+) ([\d.-]+)L([\d.-]+) ([\d.-]+)L([\d.-]+) ([\d.-]+)Z"/) || [];
+  assert.ok(arrowPath.length === 7, 'filled arrowhead path rendered');
+  const [, ax, ay, tx, ty, bx, by] = arrowPath.map(Number);
+  const baseX = (ax + bx) / 2, baseY = (ay + by) / 2;
+  const adx = tx - baseX, ady = ty - baseY, al = Math.hypot(adx, ady) || 1;
+  const dot = (adx / al) * ux1 + (ady / al) * uy1;
+  assert.ok(dot > 0.999, `arrowhead axis aligns with edge vector on first render (cos=${dot})`);
+
+  // Parallel edges between diamond and pill should be parallel and land on the pill's rounded boundary
+  const pts2 = connectorPath(model, e2);
+  const pts3 = connectorPath(model, e3);
+  const v2 = [pts2[1][0] - pts2[0][0], pts2[1][1] - pts2[0][1]];
+  const v3 = [pts3[0][0] - pts3[1][0], pts3[0][1] - pts3[1][1]];
+  const cosPar = (v2[0] * v3[0] + v2[1] * v3[1]) / (Math.hypot(...v2) * Math.hypot(...v3));
+  assert.ok(cosPar > 0.999, `parallel connectors between diamond and pill stay parallel (cos=${cosPar})`);
+});
+
+test('flowchart and diagram shape aliases render differentiated shapes instead of collapsing to plain squares', () => {
+  const model = {
+    type: 'uml',
+    diagram: 'flowchart',
+    elements: [
+      { id: 'n1', type: 'diamond', name: 'Check?', bounds: [20, 20, 120, 64] },
+      { id: 'n2', type: 'stadium', name: 'Start', bounds: [200, 20, 140, 44] },
+      { id: 'n3', type: 'rounded', name: 'Action', bounds: [200, 100, 140, 48] },
+      { id: 'n4', type: 'circle', name: 'S0', bounds: [20, 120, 48, 48] },
+    ],
+    connectors: [{ id: 'c1', type: 'edge', from: 'n2', to: 'n1' }],
+  };
+  const { svg } = renderUml(model, { ids: true });
+  const part = (id) => svg.match(new RegExp(`data-uml-id="${id}"[^>]*>([\\s\\S]*?)<\\/g>`))?.[1] || '';
+  assert.match(part('n1'), /<path d="M[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+Z"/, 'diamond renders as 4-point diamond path');
+  assert.match(part('n2'), /<rect[^>]+rx="22"/, 'stadium renders as pill with rx=h/2');
+  assert.match(part('n3'), /<rect[^>]+rx="16"/, 'rounded renders as rounded rectangle');
+  assert.match(part('n4'), /<ellipse /, 'circle renders as ellipse');
+});

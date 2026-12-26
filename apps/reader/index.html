@@ -49,6 +49,8 @@
         <div class="menu-content" role="menu">
           <button data-proxy="homeButton" data-icon="home">Home</button>
           <button id="open" data-icon="open" disabled>Open…<kbd>Ctrl O</kbd></button>
+          <button id="fileOpenFolder" data-icon="folder" data-palette="Open folder…" title="Open a folder of notes and documents as a browsable sidebar group">Open folder…</button>
+          <button id="fileBrowseFolderNoRecent" data-icon="folder" data-palette="Browse folder (don't add to Recent)…" title="Browse a folder of notes and documents without adding the folder or its files to Recent">Browse folder (no Recent)…</button>
           <button id="showInFolder" data-icon="folder" hidden disabled data-palette="Show in folder" title="Open the folder containing the current file on your computer">Show in folder</button>
           <button id="reloadFromDisk" data-icon="restart" hidden disabled data-palette="Reload from disk" title="Reload the current document from disk to pick up external changes">Reload from disk<kbd>Ctrl R</kbd></button>
           <hr />
@@ -117,6 +119,7 @@
             </div>
             <button id="viewMarkdownRate" type="button" data-icon="clock" data-palette="Markdown preview update rate…" aria-haspopup="menu" hidden>Markdown preview rate…</button>
             <button id="viewSpread" data-icon="spread" role="menuitemcheckbox" aria-checked="false" data-palette="Side-by-side pages" title="Show two pages side by side">Side-by-side pages</button>
+            <button id="readingViewsOpen" data-icon="pages" data-palette="Reading views… (continuous, headers, slide builds, code actions, text repair)" title="Continuous stream, suppress repeated headers/footers, group slide builds, pin long code actions, and repaired text layer">Reading views…</button>
             <button id="viewFullscreen" data-icon="fit" role="menuitemcheckbox" aria-checked="false" data-palette="View: full screen (F11)" title="Toggle full screen">Full screen<kbd>F11</kbd></button>
             <hr />
             <button id="themeLight" data-icon="sun" role="menuitemradio" aria-checked="false" data-palette="Theme: light" title="Always use the light theme">Light theme</button>
@@ -269,7 +272,8 @@
               <section aria-labelledby="exportOpenHead">
                 <h3 id="exportOpenHead">Local &amp; web</h3>
                 <button id="hubOpen" type="button" class="export-item" data-icon="open"><b>Open…</b><small>A note, PDF, HTML page, text file or image (Ctrl O)</small></button>
-                <button id="openFolder" hidden class="export-item" data-icon="folder"><b>Open folder…</b><small>Notes in a folder, as a group beside the document</small></button>
+                <button id="openFolder" class="export-item" data-icon="folder"><b>Open folder…</b><small>Notes in a folder, as a group beside the document</small></button>
+                <label class="export-check folder-skip-recent-opt" title="When checked, opening a folder lets you browse its files without adding the folder or its files to Recent"><input id="openFolderSkipRecent" type="checkbox" /> Don’t add opened folder to Recent</label>
                 <button id="addDocuments" hidden disabled class="export-item" data-icon="plus"><b>Add documents…</b><small>Add files to the open document’s group</small></button>
                 <button id="openLink" class="export-item" data-icon="link"><b>Open link…</b><small>A web page, such as a Notion page, like a document</small></button>
               </section>
@@ -408,7 +412,7 @@
         type="file"
         accept=".ncstudy,.noteful,.nfedit,.goodnotes,.ntb,.rnote,.sdocx,.notepart,.notecomplete,.notecomp,.tar,.zip,.tgz,.gz,.7z,.rar,application/zip,application/gzip,application/x-tar,.html,.htm,.txt,.md,.markdown,.rst,.adoc,.asciidoc,.org,.rmd,.qmd,.r,.rdata,.rda,.rds,.csv,.tsv,.docx,.docm,.dotx,.doc,.rtf,.odt,.fodt,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.pptx,.pptm,.ppt,.odp,.epub,.vpp,.ipynb,.log,.json,.yaml,.yml,.xml,.sh,.py,.c,.h,.cpp,.java,.js,.ts,.sql,.tex,.puml,.plantuml,.pu,.iuml,.wsd,text/*,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.jfif,.apng,.ico,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.weba,.mp4,.m4v,.webm,.mkv,.mov,.avi,.ogv,audio/*,video/*,application/pdf,text/html,text/plain,text/markdown,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif"
         hidden
-      /><input
+      /><input id="folderInput" type="file" webkitdirectory multiple hidden /><input
         id="imageFile"
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,image/svg+xml,.heic,.heif,.svg"
@@ -444,7 +448,7 @@
               <button id="homeMenuTakeNotesAi" type="button" class="filter-option" role="menuitem" data-icon="batchNotes"><span>Take notes with AI…</span></button>
               <hr role="separator" />
               <button id="emptyOpenFile" type="button" class="filter-option" role="menuitem" data-icon="open"><span>Open file…</span><kbd>Ctrl O</kbd></button>
-              <button id="emptyOpenFolder" type="button" class="filter-option" role="menuitem" data-icon="folder" hidden><span>Open folder…</span></button>
+              <button id="emptyOpenFolder" type="button" class="filter-option" role="menuitem" data-icon="folder"><span>Open folder…</span></button>
             </div>
           </div>
         </div>
@@ -1838,8 +1842,8 @@
   <label class="color-label" title="Custom color"><input type="color" id="textColor" value="#1f2328" aria-label="Custom color" /></label>
 </div>
 
-<dialog id="resizeDialog" class="ocr-dialog" aria-labelledby="resizeTitle">
-  <h2 id="resizeTitle">Page size</h2>
+<dialog id="resizeDialog" class="ocr-dialog float-dialog floating" data-window aria-labelledby="resizeTitle">
+  <div class="float-head"><h2 id="resizeTitle">Page size</h2><button id="resizeX" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div>
   <p id="resizeCurrent" class="muted"></p>
   <label class="ocr-languages">New size<select id="resizePreset" data-native></select></label>
   <div id="resizeCustom" class="insert-custom" hidden><label>Width <input id="resizeWidth" type="number" min="10" max="5000" step="1" /> mm</label><label>Height <input id="resizeHeight" type="number" min="10" max="5000" step="1" /> mm</label></div>
@@ -1848,12 +1852,10 @@
   <div class="ocr-actions"><button id="resizeDragInstead" type="button">Drag the borders instead</button><button id="resizeCancel" type="button">Cancel</button><button id="resizeAll" type="button" title="Give every page this size (space added and Original follow each page's own size); one undo restores them">Resize all pages</button><button id="resizeConfirm" type="button" class="primary">Resize this page</button></div>
 </dialog>
 
-<dialog id="writingRoomDialog" class="ocr-dialog wr-dialog" aria-labelledby="writingRoomTitle">
+<dialog id="writingRoomDialog" class="ocr-dialog wr-dialog float-dialog floating" data-window aria-labelledby="writingRoomTitle">
+  <div class="float-head"><h2 id="writingRoomTitle">Writing room</h2><button id="writingRoomX" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div>
   <div class="wr-head">
-    <div>
-      <h2 id="writingRoomTitle">Writing room</h2>
-      <p id="wrPageInfo" class="muted wr-sub">Reversible margins, crop box, and vertical whitespace gaps.</p>
-    </div>
+    <p id="wrPageInfo" class="muted wr-sub">Reversible margins, crop box, and vertical whitespace gaps.</p>
     <div class="wr-tabs" role="tablist" aria-label="Writing room sections">
       <button id="wrTabMargins" type="button" class="wr-tab" role="tab" data-wr-tab="margins" aria-selected="true" aria-controls="wrPanelMargins">Margins</button>
       <button id="wrTabCrop" type="button" class="wr-tab" role="tab" data-wr-tab="crop" aria-selected="false" aria-controls="wrPanelCrop">Crop</button>
@@ -1907,11 +1909,53 @@
       <div id="wrGapList" class="wr-gap-list" aria-live="polite"></div>
     </div>
   </div>
+  <div class="wr-scale-row">
+    <label for="wrScaleMode">Scale</label>
+    <select id="wrScaleMode" data-native aria-label="Writing room scale mode">
+      <option value="auto">Auto (expand margins, fit crop)</option>
+      <option value="expand">Expand sheet (1:1 content)</option>
+      <option value="fit">Fit to view</option>
+    </select>
+  </div>
   <p id="wrStatus" class="muted wr-status" role="status" aria-live="polite"></p>
   <div class="ocr-actions wr-footer">
     <button id="wrUndo" type="button">Undo</button>
     <button id="wrResetPage" type="button">Reset page</button>
     <button id="wrDone" type="button" class="primary">Done</button>
+  </div>
+</dialog>
+
+<dialog id="readingViewsDialog" class="ocr-dialog rv-dialog float-dialog floating" data-window aria-labelledby="readingViewsTitle">
+  <div class="float-head"><h2 id="readingViewsTitle">Reading views</h2><button id="readingViewsX" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div>
+  <div class="rv-head">
+    <p class="muted rv-sub">Reversible reading overlays. Original files and source bytes are never modified.</p>
+  </div>
+  <div class="rv-options">
+    <label class="rv-option">
+      <input id="rvContinuous" type="checkbox" />
+      <span><strong>Continuous stream</strong><small class="muted">Join pages into a seamless vertical reading stream.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvSuppressHeaders" type="checkbox" />
+      <span><strong>Suppress repeated headers &amp; footers</strong><small class="muted">Visually clip repeated running headers and page numbers while keeping unique titles.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvGroupSlideBuilds" type="checkbox" />
+      <span><strong>Group slide builds</strong><small class="muted">Collapse cumulative slide build steps under an expand control; keeps distinct slides separate.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvPinCodeActions" type="checkbox" />
+      <span><strong>Pin long code actions</strong><small class="muted">Keep Copy, Explain, and Edit copy pinned inside long code regions.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvRepairedTextLayer" type="checkbox" />
+      <span><strong>Repaired text layer</strong><small class="muted">Reviewable two-column order, hyphenation, and spacing repair preserving links and equations.</small></span>
+    </label>
+  </div>
+  <p id="rvStatus" class="muted rv-status" role="status" aria-live="polite"></p>
+  <div class="ocr-actions rv-footer">
+    <button id="rvReset" type="button">Reset</button>
+    <button id="rvDone" type="button" class="primary">Done</button>
   </div>
 </dialog>
 
@@ -2076,8 +2120,8 @@
   <div class="ocr-actions"><button id="deckImport" type="button">Import deck…</button><span class="spacer"></span><button id="deckPickerClose" type="button">Close</button></div>
 </dialog>
 
-<dialog id="ocrDialog" class="ocr-dialog" aria-labelledby="ocrTitle">
-  <h2 id="ocrTitle">Recognize text</h2>
+<dialog id="ocrDialog" class="ocr-dialog float-dialog floating" data-window aria-labelledby="ocrTitle">
+  <div class="float-head"><h2 id="ocrTitle">Recognize text</h2><button id="ocrX" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div>
   <p>Finds handwriting and text in scanned pages so Find can search it and you can select it. It runs on this device in the background (progress and Stop are in the bar); results are kept with this note.</p>
   <fieldset class="ocr-scope">
     <legend>Pages</legend>

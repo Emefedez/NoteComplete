@@ -1,5 +1,6 @@
 import { escapeHtml } from '../kit/svg.js';
 import { presetPreview } from './preview.js';
+import { normalizeParams, paramsToValues, substituteParams } from '../../prefab-params.js';
 
 export const PRESET_LABELS = {
   normal: 'Normal distribution',
@@ -34,7 +35,14 @@ export function normalize(raw = {}) {
   const preset = PRESET_LABELS[raw.preset] ? raw.preset : 'normal';
   const width = Math.round(clamp(raw.width, 200, 1200, 480));
   const height = Math.round(clamp(raw.height, 140, 900, 300));
-  const params = raw.params && typeof raw.params === 'object' ? { ...raw.params } : {};
+  const paramDefs = Array.isArray(raw.paramDefs)
+    ? normalizeParams(raw.paramDefs)
+    : Array.isArray(raw.params)
+      ? normalizeParams(raw.params)
+      : [];
+  const params = raw.params && typeof raw.params === 'object' && !Array.isArray(raw.params)
+    ? { ...raw.params }
+    : {};
   const cache = raw.cache && typeof raw.cache === 'object' && typeof raw.cache.svg === 'string'
     ? {
         svg: raw.cache.svg,
@@ -49,6 +57,7 @@ export function normalize(raw = {}) {
     preset,
     title: String(raw.title ?? '').slice(0, 120),
     params,
+    ...(paramDefs.length ? { paramDefs } : {}),
     rCode: typeof raw.rCode === 'string' ? raw.rCode.slice(0, 20000) : '',
     width,
     height,
@@ -73,8 +82,12 @@ export function formatRTitle(title, width = 480) {
 
 export function buildPresetRCode(rawSpec) {
   const s = normalize(rawSpec);
-  if (s.preset === 'custom') return s.rCode || 'plot(1:10, main = "Custom R Plot")';
-  const p = s.params;
+  const interactiveValues = s.paramDefs?.length ? paramsToValues(s.paramDefs) : null;
+  if (s.preset === 'custom') {
+    const base = s.rCode || 'plot(1:10, main = "Custom R Plot")';
+    return interactiveValues ? substituteParams(base, interactiveValues, 'r') : base;
+  }
+  const p = interactiveValues ? { ...s.params, ...interactiveValues } : s.params;
   const col = safeColor(p.color, '#245dc4');
   const tf = formatRTitle(s.title || PRESET_LABELS[s.preset], s.width);
   const title = tf.text;

@@ -1,4 +1,8 @@
 
+import { ensureFloatingDialog } from './floating.js';
+
+export { ensureFloatingDialog };
+
 const TABS = ['tabStrip', 'tabCount', 'tabMenu'];
 const FULL = '.chart-dialog, .uml-dialog';
 const BAR = 'commandBar';
@@ -10,7 +14,7 @@ export function isTouchKeyboardHost(nav = globalThis.navigator) {
   );
 }
 
-export function installModalDialogs({ doc = globalThis.document } = {}) {
+export function installModalDialogs({ doc = globalThis.document, floating = true, floatingOptions = null } = {}) {
   const win = doc?.defaultView;
   const proto = win?.HTMLDialogElement?.prototype;
   if (!proto || proto.showModal.ncModal) return null;
@@ -92,11 +96,18 @@ export function installModalDialogs({ doc = globalThis.document } = {}) {
   }
 
   proto.showModal = function showModal() {
-    if (this.dataset.modal === 'native') {
+    if (this.dataset?.modal === 'native') {
       syncVisualViewport();
       return nativeShow.call(this);
     }
-    if (this.dataset.window !== undefined) {
+    if (floating && this.dataset?.window === undefined) {
+      const extra = typeof floatingOptions === 'function' ? floatingOptions(this) : floatingOptions;
+      ensureFloatingDialog(this, { doc, ...(extra || {}) });
+    }
+    if (this.dataset?.window !== undefined) {
+      if (doc.body && this.parentElement && this.parentElement !== doc.body && typeof doc.body.append === 'function') {
+        doc.body.append(this);
+      }
       syncVisualViewport();
       if (!this.open) this.show();
       return;
@@ -128,12 +139,27 @@ export function installModalDialogs({ doc = globalThis.document } = {}) {
   };
 
   doc.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing) return;
     const top = stack[stack.length - 1];
-    if (e.key !== 'Escape' || !top || e.isComposing) return;
+    if (top) {
+      setTimeout(() => {
+        if (e.defaultPrevented || stack[stack.length - 1] !== top || !top.open) return;
+        const cancel = new win.Event('cancel', { cancelable: true });
+        if (top.dispatchEvent(cancel)) top.close();
+      }, 0);
+      return;
+    }
+    const openFloat = e.target?.closest?.('dialog[data-window][open]:not(.in-tray)')
+      || (typeof doc.querySelectorAll === 'function'
+        ? [...doc.querySelectorAll('dialog[data-window][open]:not(.in-tray)')]
+          .sort((a, b) => (parseFloat(win.getComputedStyle?.(a)?.zIndex) || 0) - (parseFloat(win.getComputedStyle?.(b)?.zIndex) || 0))
+          .at(-1)
+        : null);
+    if (!openFloat) return;
     setTimeout(() => {
-      if (e.defaultPrevented || stack[stack.length - 1] !== top || !top.open) return;
+      if (e.defaultPrevented || !openFloat.open) return;
       const cancel = new win.Event('cancel', { cancelable: true });
-      if (top.dispatchEvent(cancel)) top.close();
+      if (openFloat.dispatchEvent(cancel)) openFloat.close();
     }, 0);
   }, true);
   doc.addEventListener('focusin', (e) => {

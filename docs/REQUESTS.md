@@ -116,3 +116,19 @@
 - [!] 2.2.7 — Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation (static template, 8/8 tests)
 
 - [!] 2.2.8 — Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop (bedrock: 13.0x detectContentBounds, 5.2x detectWhitespaceGaps, 14.7x mapStrokePoints)
+
+- [!] 2.2.9 — Reading Views: continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/spacing/hyphenation repair (bedrock: 5.47x bands+builds & 5.47x 2-col repair+code)
+
+- [!] 2.2.10 — Extended Print Styles: 6 built-in presets, Markdown section-level style overrides, PDF export style preservation, and validated defineTheme/importStyle/exportStyle JSON themes (29/29 tests passing)
+
+- [!] 2.2.11 — UX overhaul: Writing Room Auto/Expand/Fit scaling + border-drag resize bar button, compact single-line Study dropdown selection bar (240ms delay), movable floatingWindow controls for Writing Room/Reading Views/Page Size/OCR/Chinese Compose & Draw, and full CHANGELOG.md sync (53/53 targeted tests passing)
+
+- [!] 2.2.12 — Typst (.typ) syntax highlighting in the split editor, source view, and Markdown fenced code blocks (typ / typst) (21/21 tests passing)
+
+- [!] 2.2.13 — App-wide uniform movable floatingWindow upgrade for all static and dynamic dialogs (Expand with AI, settings, export, study, etc.) plus File -> Open folder and Browse folder (no Recent) (48/48 tests passing)
+
+- [!] 2.2.14 — Prefab animation toggle + v2 PNG iTXt/SVG interpreter metadata + migration tool + static .noteful/PDF export fidelity, prefab dark mode, cleaner Markdown Open-in-editor pill, UML arrowhead angle fix, and Markdown diagram box-shape parity (69/69 tests passing)
+
+- [!] 2.2.15 — GitHub Flavored Markdown alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] + aliases) with inline icons, light/dark styling, and PDF print rules (alerts + rich-text + print tests passing)
+
+- [!] 2.2.16 — Interactive prefab parameters (sliders & fields for Graph, Chart, Live-Math, and R prefabs with Suggest-from-code & static export) and fix inline math pipes inside Markdown tables (49+ prefab-params & rich-text tests passing)

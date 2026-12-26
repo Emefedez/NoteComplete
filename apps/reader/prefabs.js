@@ -5,6 +5,145 @@ import { icon } from './icons.js';
 import { jsonErrorAt, codeBox } from './json-code.js';
 import { CODE_DIAGRAMS, savedUmlView, saveUmlView, askUmlView, setAskUmlView } from './uml.js';
 import { toPlantUml } from './uml-plantuml.js';
+import {
+  DEFAULT_ANIMATION_OPTIONS,
+  wrapPrefabPayload,
+  unwrapPrefabPayload,
+  embedPrefabMetaInSvg,
+  embedPrefabMetaInPng,
+  isPrefabAnimated,
+  stripAnimationForStaticExport,
+  inspectMigrationPlan,
+  migrateDocumentPrefabs,
+} from './prefab-meta.js';
+import {
+  normalizeParams,
+  extractSpecParams,
+  applyParamValuesToSpec,
+  substituteParams,
+  detectParamCandidates,
+  createParamRunner,
+  mountPrefabParamControls,
+  buildParamEditorSection,
+} from './prefab-params.js';
+
+export {
+  wrapPrefabPayload,
+  unwrapPrefabPayload,
+  embedPrefabMetaInSvg,
+  embedPrefabMetaInPng,
+  isPrefabAnimated,
+  stripAnimationForStaticExport,
+  inspectMigrationPlan,
+  migrateDocumentPrefabs,
+  normalizeParams,
+  extractSpecParams,
+  applyParamValuesToSpec,
+  substituteParams,
+  detectParamCandidates,
+  createParamRunner,
+  mountPrefabParamControls,
+};
+
+function ensurePrefabUiStyles() {
+  if (typeof document === 'undefined' || !document.head) return;
+  if (document.querySelector('style[data-nc-prefab-ui-css]')) return;
+  const style = document.createElement('style');
+  style.dataset.ncPrefabUiCss = '1';
+  style.textContent = `
+.prefab-anim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.prefab-anim-hint {
+  font-size: 11.5px;
+  color: var(--muted, #57606a);
+}
+.nc-prefab-figure.nc-prefab-dark-adaptive > svg,
+.nc-prefab-figure.nc-prefab-dark-adaptive > img {
+  transition: filter 120ms ease;
+}
+:root[data-theme="dark"] .prefab-preview > svg,
+:root[data-theme="dark"] .nc-prefab-figure.nc-prefab-dark-adaptive > svg,
+:root[data-theme="dark"] .nc-prefab-figure.nc-prefab-dark-adaptive > img {
+  filter: invert(0.92) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .prefab-preview > svg,
+  :root:not([data-theme="light"]) .nc-prefab-figure.nc-prefab-dark-adaptive > svg,
+  :root:not([data-theme="light"]) .nc-prefab-figure.nc-prefab-dark-adaptive > img {
+    filter: invert(0.92) hue-rotate(180deg);
+  }
+}
+:root[data-theme="dark"] .nc-prefab-figure.nc-prefab-no-invert > svg,
+:root[data-theme="dark"] .nc-prefab-figure.nc-prefab-no-invert > img {
+  filter: none;
+}
+@media print {
+  .prefab-preview > svg,
+  .nc-prefab-figure > svg,
+  .nc-prefab-figure > img {
+    filter: none !important;
+  }
+}
+.nc-prefab-migration-dialog {
+  max-width: 540px;
+  width: min(94vw, 540px);
+}
+.nc-prefab-mig-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.nc-prefab-mig-stat {
+  border: 1px solid var(--line, #d0d7de);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface, transparent);
+}
+.nc-prefab-mig-stat strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.2;
+}
+.nc-prefab-mig-stat span {
+  font-size: 11.5px;
+  color: var(--muted, #57606a);
+}
+.nc-prefab-mig-list {
+  max-height: 190px;
+  overflow: auto;
+  border: 1px solid var(--line, #d0d7de);
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin: 8px 0;
+  font-size: 12.5px;
+}
+.nc-prefab-mig-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line, #d0d7de) 50%, transparent);
+}
+.nc-prefab-mig-row:last-child { border-bottom: 0; }
+.nc-prefab-mig-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #d0d7de);
+}
+`;
+  document.head.append(style);
+}
+
+const prefersReducedMotion = () => {
+  try { return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
+};
 
 export const PREFABS = [];
 export const PREFAB_GROUPS = [];
@@ -37,11 +176,29 @@ function focusPrefabSearch(search, dialog) {
   dialog?.focus({ preventScroll: true });
 }
 
-export const prefabName = (spec) => nameOf(spec);
+export const prefabName = (spec) => {
+  const unwrapped = unwrapPrefabPayload(spec);
+  return nameOf(unwrapped?.spec || spec);
+};
 
-export const prefabSvg = (spec) => renderSpec(spec);
-export const prefabMissingReason = (spec) => missingPackMessage(spec);
-export const prefabPrepare = async (spec) => (await moduleOf(spec)?.code.prepare?.(spec)) || spec;
+export const prefabSvg = (spec) => {
+  const unwrapped = unwrapPrefabPayload(spec);
+  const inner = unwrapped?.spec || spec;
+  const out = renderSpec(inner);
+  if (!out?.svg) return out;
+  try {
+    const wrapped = wrapPrefabPayload(spec && typeof spec === 'object' ? spec : inner);
+    const withMeta = embedPrefabMetaInSvg(out.svg, wrapped);
+    return withMeta ? { ...out, svg: withMeta } : out;
+  } catch {
+    return out;
+  }
+};
+export const prefabMissingReason = (spec) => missingPackMessage(unwrapPrefabPayload(spec)?.spec || spec);
+export const prefabPrepare = async (spec) => {
+  const inner = unwrapPrefabPayload(spec)?.spec || spec;
+  return (await moduleOf(inner)?.code.prepare?.(inner)) || inner;
+};
 
 const make = (tag, props = {}, ...children) => {
   const el = Object.assign(document.createElement(tag), props);
@@ -60,12 +217,14 @@ function shell(title, actionLabel) {
   return { dialog, body, error, cancel, apply };
 }
 const previewOf = (svgText) => {
-  const box = make('div', { className: 'prefab-preview' });
+  ensurePrefabUiStyles();
+  const box = make('div', { className: 'prefab-preview nc-prefab-figure nc-prefab-dark-adaptive' });
   box.innerHTML = svgText;
   return box;
 };
 
-export function choosePrefab({ only = null, markdownTables = false } = {}) {
+export function choosePrefab({ only = null, markdownTables = false, migrationHost = null } = {}) {
+  ensurePrefabUiStyles();
   const offered = (c) => !only || only(c);
   return new Promise((resolve) => {
     const dialog = make('dialog', { className: 'ocr-dialog prefab-dialog prefab-picker' });
@@ -119,9 +278,13 @@ export function choosePrefab({ only = null, markdownTables = false } = {}) {
     const apply = make('button', { type: 'button', className: 'primary', textContent: 'Insert' });
     const modulesBtn = make('button', { type: 'button', className: 'prefab-modules-open', title: 'Prefab packs and modules: install, remove, or use a folder of your own' }, icon('settings'), ' Packs & modules…');
     modulesBtn.onclick = () => import('./prefab-modules-ui.js').then((m) => m.openModulesDialog({ status: (text) => { hint.textContent = text; } }));
+    const migrateBtn = migrationHost
+      ? make('button', { type: 'button', className: 'prefab-migrate-open', title: 'Inspect and upgrade legacy prefabs in this document to self-describing v2 metadata' }, icon('restart'), ' Migrate prefabs…')
+      : null;
+    if (migrateBtn) migrateBtn.onclick = () => openPrefabMigrationDialog(migrationHost);
     const filter = make('div', { className: 'prefab-filter' }, search, eyeBtn, pills);
     const split = make('div', { className: 'prefab-split' }, grid, make('section', { className: 'prefab-side' }, big, name, hint, packBar, packProgress, editorChip));
-    const actions = make('div', { className: 'ocr-actions' }, importBtn, importInput, modulesBtn, make('span', { className: 'prefab-step-spacer' }), cancel, apply);
+    const actions = make('div', { className: 'ocr-actions' }, importBtn, importInput, modulesBtn, ...(migrateBtn ? [migrateBtn] : []), make('span', { className: 'prefab-step-spacer' }), cancel, apply);
     const step = make('div', { className: 'prefab-step', hidden: true });
     dialog.append(
       make('div', { className: 'exam-dlg-head' }, make('h2', {}, icon('graph'), ' Insert prefab'), close),
@@ -460,36 +623,123 @@ export function askReinstallPack(pack) {
 export { jsonErrorAt } from './json-code.js';
 
 export function editPrefab({ spec, editing = false } = {}) {
+  ensurePrefabUiStyles();
   return new Promise((resolve) => {
-    const { dialog, body, error, cancel, apply } = shell(editing ? `Edit ${prefabName(spec).toLowerCase()}` : `Insert ${prefabName(spec).toLowerCase()}`, editing ? 'Apply' : 'Insert');
-    const { title = '', blank = false, ...data } = spec || {};
+    const unwrapped = unwrapPrefabPayload(spec);
+    const baseSpec = unwrapped?.spec || spec || {};
+    const initialAnim = unwrapped?.animation || { ...DEFAULT_ANIMATION_OPTIONS };
+    const { dialog, body, error, cancel, apply } = shell(editing ? `Edit ${prefabName(baseSpec).toLowerCase()}` : `Insert ${prefabName(baseSpec).toLowerCase()}`, editing ? 'Apply' : 'Insert');
+    const { title = '', blank = false, animation: _ignoredAnim, animated: _ignoredAnimated, ...data } = baseSpec;
     const titleInput = make('input', { type: 'text', value: title, placeholder: 'Title (optional)' });
     titleInput.setAttribute('aria-label', 'Title');
     const blankInput = make('input', { type: 'checkbox', checked: Boolean(blank) });
+    const animatedInput = make('input', { type: 'checkbox', className: 'prefab-animated-toggle', checked: Boolean(initialAnim.enabled) });
+    const reduced = prefersReducedMotion();
+    const animHint = make('span', {
+      className: 'prefab-anim-hint',
+      textContent: reduced
+        ? 'Reduced motion is active on this device — renders statically here and in .noteful/PDF exports.'
+        : 'Off by default for legacy compatibility; .noteful & PDF exports always keep a crisp static frame.',
+    });
     const text = make('textarea', { className: 'prefab-data', spellcheck: false, rows: 12, value: JSON.stringify(data, null, 2) });
     text.setAttribute('aria-label', 'Data (JSON)');
     text.wrap = 'off';
     const code = codeBox(text);
     const preview = make('div', { className: 'compound-preview-box' });
+    const previewParamsHost = make('div', { className: 'nc-prefab-preview-params' });
+    let previewParamStrip = null;
+
+    function sourceForParamSuggestion() {
+      try {
+        const parsed = JSON.parse(text.value || '{}');
+        if (typeof parsed.rCode === 'string' && parsed.rCode.trim()) return parsed.rCode;
+        if (Array.isArray(parsed.lines)) return parsed.lines.join('\n');
+        if (Array.isArray(parsed.functions)) {
+          return parsed.functions.map((f) => (typeof f === 'string' ? f : f?.expr || '')).filter(Boolean).join('\n');
+        }
+        return text.value || '';
+      } catch {
+        return text.value || '';
+      }
+    }
+
+    const suggestLang = baseSpec.type === 'r_figure' ? 'r' : baseSpec.type === 'live-math' ? 'live-math' : 'auto';
+    const paramEditor = buildParamEditorSection(document, {
+      params: extractSpecParams(baseSpec),
+      getSource: sourceForParamSuggestion,
+      lang: suggestLang,
+      onChange: (nextParams) => {
+        try {
+          const parsed = JSON.parse(text.value || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (nextParams.length) parsed.params = nextParams;
+            else delete parsed.params;
+            text.value = JSON.stringify(parsed, null, 2);
+            refresh();
+          }
+        } catch { /* wait until JSON is valid */ }
+      },
+    });
+    const paramsDetails = make('details', { className: 'prefab-help', open: extractSpecParams(baseSpec).length > 0 },
+      make('summary', { textContent: 'Parameters (sliders & fields)' }),
+      paramEditor?.el || '');
+
     body.append(
       make('label', { className: 'prefab-title' }, 'Title ', titleInput),
       make('label', {}, blankInput, ' Empty, for students to fill in'),
+      make('div', { className: 'prefab-anim-row' }, make('label', {}, animatedInput, ' Animated'), animHint),
+      paramsDetails,
       make('details', { className: 'prefab-help', open: !editing }, make('summary', { textContent: 'Data' }),
         make('p', { textContent: 'Change the values, labels and ranges below; the preview follows. Lists: bins (histogram, bar chart), processes with segments run, ready or blocked (process states), rows with intervals (CPU timeline), nodes and edges (tree), functions, points and areas (exam plot).' }),
         code.box),
-      preview);
+      preview,
+      previewParamsHost);
     let value = null;
+    const paramRunner = createParamRunner({
+      delayMs: 30,
+      render: (nextValues) => {
+        if (!value) return null;
+        const liveSpec = applyParamValuesToSpec(value, nextValues);
+        const out = prefabSvg(liveSpec);
+        if (!out) return null;
+        const box = previewOf(out.svg);
+        box.dataset.ncPrefabAnimated = String(isPrefabAnimated(liveSpec, { reducedMotion: reduced }));
+        preview.replaceChildren(box);
+        return liveSpec;
+      },
+    });
     function read() {
       const parsed = JSON.parse(text.value || '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('The data must be one JSON object, in braces.');
-      return { ...parsed, type: parsed.type || data.type, title: titleInput.value.trim(), blank: blankInput.checked };
+      const next = { ...parsed, type: parsed.type || data.type, title: titleInput.value.trim(), blank: blankInput.checked };
+      if (animatedInput.checked || initialAnim.enabled || baseSpec.animation !== undefined) {
+        next.animation = { ...initialAnim, enabled: animatedInput.checked };
+      }
+      return next;
     }
     function refresh() {
       try {
         value = read();
         const out = prefabSvg(value);
         if (!out) throw Error('Nothing to draw: check the lists in the data.');
-        preview.replaceChildren(previewOf(out.svg));
+        const box = previewOf(out.svg);
+        box.dataset.ncPrefabAnimated = String(isPrefabAnimated(value, { reducedMotion: reduced }));
+        preview.replaceChildren(box);
+        if (previewParamStrip) { previewParamStrip.destroy(); previewParamStrip = null; }
+        previewParamsHost.replaceChildren();
+        if (extractSpecParams(value).length > 0) {
+          previewParamStrip = mountPrefabParamControls(previewParamsHost, value, {
+            onChange: (nextValues) => { paramRunner.schedule(nextValues); },
+            onKeep: (nextValues) => {
+              const updated = applyParamValuesToSpec(value, nextValues);
+              const { title: _t, blank: _b, animation: _a, animated: _an, ...rest } = updated;
+              text.value = JSON.stringify(rest, null, 2);
+              paramEditor?.setParams(extractSpecParams(updated));
+              refresh();
+            },
+            onReset: (nextValues) => { paramRunner.schedule(nextValues); },
+          });
+        }
         error.textContent = '';
         apply.disabled = false;
       } catch (e) {
@@ -503,14 +753,124 @@ export function editPrefab({ spec, editing = false } = {}) {
       }
       code.mark(null);
     }
-    for (const el of [titleInput, blankInput, text]) el.addEventListener('input', refresh);
+    for (const el of [titleInput, blankInput, animatedInput, text]) el.addEventListener('input', refresh);
+    animatedInput.addEventListener('change', refresh);
     refresh();
-    const finish = (result) => { dialog.close(); dialog.remove(); resolve(result); };
+    const finish = (result) => {
+      paramRunner.cancel();
+      previewParamStrip?.destroy();
+      dialog.close();
+      dialog.remove();
+      resolve(result);
+    };
     cancel.onclick = () => finish(null);
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     apply.onclick = () => { if (!apply.disabled) finish(value); };
     dialog.showModal();
     titleInput.focus();
+  });
+}
+
+export function openPrefabMigrationDialog(host = {}) {
+  ensurePrefabUiStyles();
+  return new Promise((resolve) => {
+    const readItems = () => {
+      if (typeof host?.getItems === 'function') return host.getItems() || [];
+      return Array.isArray(host?.items) ? host.items : [];
+    };
+    const initialItems = readItems();
+    const initialPlan = inspectMigrationPlan(initialItems);
+    const { dialog, body, error, cancel, apply } = shell('Migrate prefabs to v2', initialPlan.legacyCount ? `Upgrade ${initialPlan.legacyCount} prefab${initialPlan.legacyCount === 1 ? '' : 's'}` : 'Up to date');
+    dialog.classList.add('nc-prefab-migration-dialog');
+    cancel.textContent = 'Close';
+
+    const stats = make('div', { className: 'nc-prefab-mig-stats' });
+    const listBox = make('div', { className: 'nc-prefab-mig-list' });
+    const keepStaticInput = make('input', { type: 'checkbox', checked: true });
+    const keepStaticRow = make('label', { className: 'prefab-anim-row' }, keepStaticInput, ' Keep animations off for upgraded legacy prefabs');
+    const summaryText = make('p', { className: 'muted' });
+    const rollbackBtn = make('button', { type: 'button', textContent: 'Rollback', hidden: true });
+    apply.before(rollbackBtn);
+
+    let lastResult = null;
+    let preSnapshot = null;
+
+    function renderPlan(items) {
+      const plan = inspectMigrationPlan(items);
+      stats.replaceChildren(
+        make('div', { className: 'nc-prefab-mig-stat' }, make('strong', { textContent: String(plan.legacyCount) }), make('span', { textContent: 'Legacy (v1)' })),
+        make('div', { className: 'nc-prefab-mig-stat' }, make('strong', { textContent: String(plan.currentCount) }), make('span', { textContent: 'Current (v2)' })),
+        make('div', { className: 'nc-prefab-mig-stat' }, make('strong', { textContent: String(plan.unsupportedCount) }), make('span', { textContent: 'Skipped / other' })),
+      );
+      if (!plan.total) {
+        summaryText.textContent = 'No prefabs found in this document.';
+        listBox.hidden = true;
+      } else if (plan.legacyCount === 0) {
+        summaryText.textContent = `All ${plan.currentCount} recognized prefab${plan.currentCount === 1 ? '' : 's'} already include self-describing v2 metadata.`;
+        listBox.hidden = true;
+      } else {
+        summaryText.textContent = `Upgrading embeds self-describing v2 interpreter metadata in SVG/PNG payloads without changing the static graphic.`;
+        listBox.hidden = false;
+        listBox.replaceChildren(...plan.items.filter((it) => it.status === 'legacy').map((it) =>
+          make('div', { className: 'nc-prefab-mig-row' },
+            make('span', { textContent: `${it.kind}${it.page != null ? ` · page ${Number(it.page) + 1}` : ''}${it.id ? ` (${it.id})` : ''}` }),
+            make('span', { className: 'nc-prefab-mig-badge', textContent: it.animated ? 'v1 · animated' : 'v1 · static' }),
+          )));
+      }
+      apply.disabled = plan.legacyCount === 0;
+      apply.textContent = plan.legacyCount ? `Upgrade ${plan.legacyCount} prefab${plan.legacyCount === 1 ? '' : 's'}` : 'Up to date';
+    }
+
+    body.append(summaryText, stats, listBox, keepStaticRow);
+    renderPlan(initialItems);
+
+    const finish = (res) => { dialog.close(); dialog.remove(); resolve(res); };
+    cancel.onclick = () => finish(lastResult);
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(lastResult); });
+
+    apply.onclick = async () => {
+      try {
+        error.textContent = '';
+        const items = readItems();
+        preSnapshot = items;
+        const result = migrateDocumentPrefabs(items, {
+          defaultAnimated: !keepStaticInput.checked,
+          preserveBackup: true,
+        });
+        await host?.applyItems?.(result.items, result);
+        lastResult = result;
+        rollbackBtn.hidden = result.migratedCount === 0 || !result.backups.length;
+        renderPlan(result.items);
+        const msg = `Upgraded ${result.migratedCount} prefab${result.migratedCount === 1 ? '' : 's'} to v2.`;
+        error.textContent = msg;
+        host?.onStatus?.(msg);
+      } catch (e) {
+        error.textContent = e?.message || 'Migration failed.';
+      }
+    };
+
+    rollbackBtn.onclick = async () => {
+      if (!lastResult?.backups?.length || !preSnapshot) return;
+      try {
+        const restored = preSnapshot.slice();
+        for (const b of lastResult.backups) {
+          if (b.index >= 0 && b.index < restored.length) restored[b.index] = b.snapshot;
+        }
+        await host?.applyItems?.(restored, { rolledBack: true, restoredCount: lastResult.backups.length });
+        const restoredCount = lastResult.backups.length;
+        lastResult = { migratedCount: 0, skippedCount: restored.length, items: restored, backups: [], rolledBack: true };
+        rollbackBtn.hidden = true;
+        renderPlan(restored);
+        const msg = `Rolled back ${restoredCount} prefab${restoredCount === 1 ? '' : 's'} to pre-migration state.`;
+        error.textContent = msg;
+        host?.onStatus?.(msg);
+      } catch (e) {
+        error.textContent = e?.message || 'Rollback failed.';
+      }
+    };
+
+    dialog.showModal();
+    (apply.disabled ? cancel : apply).focus();
   });
 }
 
@@ -528,7 +888,8 @@ export async function prefabPng(spec, size, scale = 2) {
   const targetW = Math.max(1, Math.round(rawW * clamp));
   const targetH = Math.max(1, Math.round(rawH * clamp));
   const img = new Image();
-  let svg = out.svg;
+  // Always strip animations before rasterizing so .noteful and PDF exports get a crisp static frame.
+  let svg = stripAnimationForStaticExport(out.svg);
   const rootMatch = svg.match(/<svg\b[^>]*>/);
   if (rootMatch) {
     let root = rootMatch[0];
@@ -572,6 +933,24 @@ export async function prefabPng(spec, size, scale = 2) {
       context.fillRect(0, 0, canvas.width, canvas.height);
     }
     context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const pngWithMetaBase64 = (pngDataUrl) => {
+      const rawB64 = pngDataUrl.split(',')[1];
+      if (!rawB64 || !spec || typeof spec !== 'object') return rawB64;
+      try {
+        const bin = atob(rawB64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const embedded = embedPrefabMetaInPng(bytes, wrapPrefabPayload(spec));
+        if (!embedded) return rawB64;
+        let outBin = '';
+        for (let i = 0; i < embedded.length; i += 0x8000) {
+          outBin += String.fromCharCode(...embedded.subarray(i, i + 0x8000));
+        }
+        return btoa(outBin);
+      } catch {
+        return rawB64;
+      }
+    };
     let webp = canvas.toDataURL('image/webp', 0.88);
     if (webp.startsWith('data:image/webp;base64,') && webp.length > 550_000) {
       webp = canvas.toDataURL('image/webp', 0.72);
@@ -581,11 +960,11 @@ export async function prefabPng(spec, size, scale = 2) {
       if (!png.startsWith('data:image/png;base64,') || webp.length < png.length * 0.9) {
         return { base64: webp.split(',')[1], mime: 'image/webp' };
       }
-      return { base64: png.split(',')[1], mime: 'image/png' };
+      return { base64: pngWithMetaBase64(png), mime: 'image/png' };
     }
     const url = canvas.toDataURL('image/png');
     if (!url.startsWith('data:image/png;base64,')) throw Error('This prefab is too large for this device.');
-    return { base64: url.split(',')[1], mime: 'image/png' };
+    return { base64: pngWithMetaBase64(url), mime: 'image/png' };
   } finally {
     canvas.width = canvas.height = 0;
   }
