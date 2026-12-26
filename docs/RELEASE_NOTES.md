@@ -1,3 +1,7 @@
+## What's new in 2.2.24
+
+- Add Repeat loop & Play-in-doc looping animation toggles for Algorithm/Tree & Chinese Stroke Order prefabs, live viewport-aware looping playback in Markdown preview, and lazy WebR (WebAssembly) in-browser R execution backup for Web & Mobile
+
 ## What's new in 2.2.23
 
 - Add diagonal fill-viewport toggle button to every floating window header (fills workspace between global menu and bottom controls) and increase default workspace dialog sizes for Process states, Charts, R Math, and Prefab picker

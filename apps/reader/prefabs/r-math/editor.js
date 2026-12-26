@@ -265,25 +265,40 @@ export function open(root, { spec, editing, host }) {
 
   async function runInR() {
     if (running) return;
-    if (!window.notecompleteRBridge) {
-      shell.say('Live R execution requires NoteComplete Desktop (cached SVGs still display offline).', true);
-      return;
-    }
+    const hasNativeBridge = Boolean(window.notecompleteRBridge);
     if (model.preset === 'custom' && !trustedCustom) {
-      const ok = window.confirm('Run this imported custom R snippet locally on your machine?\n\nReview the R code in the panel before continuing.');
+      const target = hasNativeBridge ? 'locally on your machine' : 'in-browser via WebR (WebAssembly backup)';
+      const ok = window.confirm(`Run this imported custom R snippet ${target}?\n\nReview the R code in the panel before continuing.`);
       if (!ok) return;
       trustedCustom = true;
     }
     running = true;
-    shell.say('Running R…');
+    shell.say(hasNativeBridge ? 'Running R…' : 'Loading WebR (in-browser R backup)…');
     try {
       const rCode = effectiveCode();
-      const res = await window.notecompleteRBridge.evalFigure({
-        rCode,
-        width: model.width,
-        height: model.height,
-        bg: '#ffffff',
-      });
+      const t0 = performance.now();
+      let res;
+      if (hasNativeBridge) {
+        res = await window.notecompleteRBridge.evalFigure({
+          rCode,
+          width: model.width,
+          height: model.height,
+          bg: '#ffffff',
+        });
+      } else {
+        const { evalFigureWithWebR } = await import('./webr-fallback.js');
+        res = await evalFigureWithWebR({
+          rCode,
+          width: model.width,
+          height: model.height,
+          bg: '#ffffff',
+          onStatus: (msg) => shell.say(msg),
+        });
+        if (res) {
+          res.backend = 'WebR (in-browser)';
+          res.elapsedMs = Math.round(performance.now() - t0);
+        }
+      }
       if (!res?.ok || !res.svg) throw new Error(res?.error || 'R returned no SVG.');
       change({
         rCode,
@@ -291,7 +306,7 @@ export function open(root, { spec, editing, host }) {
           svg: res.svg,
           stdout: res.stdout || '',
           generatedAt: new Date().toISOString(),
-          rVersion: res.rVersion || '',
+          rVersion: res.rVersion || (hasNativeBridge ? '' : 'WebR'),
         },
       }, true);
       shell.say(`Rendered via ${res.backend || 'R'} in ${res.elapsedMs ?? 0} ms${res.stdout ? ` · ${res.stdout.split('\n')[0]}` : ''}`);

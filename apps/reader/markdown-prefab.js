@@ -124,6 +124,84 @@ export async function reconcileMarkdownDiagramUri(uri, alt = '') {
   return renderedPrefabDataUri(spec, svg);
 }
 
+async function mountAnimatedPrefabPlayer(doc, img, wrap, spec, renderedPrefabDataUri) {
+  const { ensureModuleLoaded } = await import('./prefab-registry.js');
+  await ensureModuleLoaded(spec).catch(() => {});
+  let totalSteps = 0;
+  let startStep = 0;
+  if (spec.type === 'algorithm') {
+    const { traceFor } = await import('./prefabs/algorithms/render.js').catch(() => ({}));
+    const steps = traceFor?.(spec)?.trace?.steps;
+    totalSteps = Array.isArray(steps) ? steps.length : 0;
+    startStep = 0;
+  } else if (spec.type === 'hanzi') {
+    const data = spec.data || {};
+    for (const ch of [...String(spec.text || '')]) totalSteps += (data[ch]?.strokes?.length || 0);
+    startStep = 1;
+  }
+  if (totalSteps <= 1) return;
+
+  const frames = new Map();
+  let cur = startStep;
+  let playing = true;
+  let inView = true;
+  let timer = 0;
+  const delayMs = spec.type === 'hanzi' ? 550 : 850;
+  const maxStep = spec.type === 'hanzi' ? totalSteps : totalSteps - 1;
+
+  const badge = doc.createElement('button');
+  badge.type = 'button';
+  badge.className = 'nc-prefab-anim-pill';
+  badge.style.cssText = 'position:absolute;left:8px;bottom:8px;z-index:4;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--line,#dce0e5);background:var(--menu,#fff);color:var(--ink,#242830);font-size:11px;cursor:pointer;opacity:0.88;box-shadow:0 2px 6px #0002;';
+  const syncBadge = () => {
+    badge.textContent = playing ? `⏸ ${cur}/${maxStep}` : `▶ ${cur}/${maxStep}`;
+    badge.title = playing ? 'Pause looping animation' : 'Resume looping animation';
+  };
+  badge.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playing = !playing;
+    syncBadge();
+    if (playing) schedule();
+    else { clearTimeout(timer); timer = 0; }
+  };
+  if (wrap) wrap.append(badge);
+
+  const showStep = async (stepIndex) => {
+    if (!img.isConnected) return false;
+    let uri = frames.get(stepIndex);
+    if (!uri) {
+      uri = await renderedPrefabDataUri({ ...spec, step: stepIndex }).catch(() => null);
+      if (uri) frames.set(stepIndex, uri);
+    }
+    if (uri && img.isConnected) img.setAttribute('src', uri);
+    syncBadge();
+    return img.isConnected;
+  };
+
+  const schedule = () => {
+    clearTimeout(timer);
+    if (!playing || !inView || !img.isConnected || doc.hidden) return;
+    timer = setTimeout(async () => {
+      cur = cur >= maxStep ? startStep : cur + 1;
+      const alive = await showStep(cur);
+      if (alive && playing && inView) schedule();
+    }, delayMs);
+  };
+
+  if (typeof IntersectionObserver === 'function') {
+    const io = new IntersectionObserver((entries) => {
+      inView = entries.some((en) => en.isIntersecting);
+      if (!img.isConnected) { io.disconnect(); clearTimeout(timer); return; }
+      if (inView && playing) schedule();
+      else { clearTimeout(timer); timer = 0; }
+    }, { threshold: 0.1 });
+    io.observe(img);
+  }
+  syncBadge();
+  schedule();
+}
+
 export async function enhanceMarkdownPrefabPreview(previewContainer, { onSpecCommit = null } = {}) {
   if (!previewContainer?.querySelectorAll) return;
   const doc = previewContainer.ownerDocument || globalThis.document;
@@ -159,6 +237,11 @@ export async function enhanceMarkdownPrefabPreview(previewContainer, { onSpecCom
       const fresh = await reconcileMarkdownDiagramUri(src, alt).catch(() => src);
       if (fresh && fresh !== src) img.setAttribute('src', fresh);
       if (img.dataset) img.dataset.ncReconciled = img.getAttribute('src') || fresh || src;
+    }
+
+    if (animated && (spec.type === 'algorithm' || spec.type === 'hanzi') && img.dataset?.ncAnimMounted !== '1') {
+      if (img.dataset) img.dataset.ncAnimMounted = '1';
+      mountAnimatedPrefabPlayer(doc, img, wrap, spec, renderedPrefabDataUri).catch(() => {});
     }
 
     const interactiveParams = extractSpecParams(spec);

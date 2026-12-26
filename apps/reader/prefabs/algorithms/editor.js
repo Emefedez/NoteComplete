@@ -34,7 +34,20 @@ export function open(root, { spec, editing, host }) {
   const isJava = () => model.algorithm === 'java';
   const algo = () => algorithmById(model.algorithm) || { id: 'java', name: 'Your Java code', hint: '', fields: [], presets: [], source: model.source || '' };
 
-  const finish = () => { stop(); host.done({ ...model, step: index }); };
+  let repeatOn = remembered('repeat', '0') === '1';
+  let playInDoc = Boolean(model.animated || model.animation?.enabled);
+  const finish = () => {
+    stop();
+    const out = { ...model, step: index };
+    if (playInDoc) {
+      out.animated = true;
+      out.animation = { enabled: true, loop: true, reducedMotionFallback: 'static' };
+    } else {
+      delete out.animated;
+      delete out.animation;
+    }
+    host.done(out);
+  };
   const shell = editorShell(root, {
     id: 'algorithms',
     title: name(model),
@@ -75,10 +88,23 @@ export function open(root, { spec, editing, host }) {
   const playIcon = (name, title) => { playBtn.replaceChildren(icon(name)); playBtn.title = title; playBtn.setAttribute('aria-label', title); };
   const speedSel = selectInput(SPEEDS, String(speed), (v) => { speed = Number(v) || 1; keep('speed', String(speed)); if (timer) { stop(); play(); } });
   speedSel.title = 'Speed';
+  const repeatBtn = button('restart', 'Repeat animation', { iconOnly: true });
+  const syncRepeat = () => {
+    repeatBtn.setAttribute('aria-pressed', String(repeatOn));
+    repeatBtn.title = repeatOn ? 'Repeat loop: on' : 'Repeat loop: off';
+    repeatBtn.setAttribute('aria-label', repeatBtn.title);
+    repeatBtn.style.background = repeatOn ? 'var(--k-soft, var(--accent-soft, #eaf0fc))' : '';
+    repeatBtn.style.color = repeatOn ? 'var(--k-accent, var(--accent, #245dc4))' : '';
+    repeatBtn.style.borderColor = repeatOn ? 'var(--k-accent, var(--accent, #245dc4))' : '';
+  };
+  syncRepeat();
+  repeatBtn.onclick = () => { repeatOn = !repeatOn; keep('repeat', repeatOn ? '1' : '0'); syncRepeat(); };
+  const docAnimBox = checkInput('Play in doc', playInDoc, (v) => { playInDoc = v; });
+  docAnimBox.title = 'Keep looping this animation in Markdown documents (PDF & Noteful exports still use the static step)';
   const pageBtn = button('check', 'Show this step on the page');
   pageBtn.classList.add('alg-page');
   pageBtn.onclick = finish;
-  const controls = make('div', { className: 'alg-controls' }, firstBtn, prevBtn, playBtn, nextBtn, lastBtn, count, make('label', { className: 'alg-speed' }, make('span', { textContent: 'Speed' }), speedSel), make('span', { className: 'pk-spacer' }), pageBtn);
+  const controls = make('div', { className: 'alg-controls' }, firstBtn, prevBtn, playBtn, nextBtn, lastBtn, repeatBtn, count, make('label', { className: 'alg-speed' }, make('span', { textContent: 'Speed' }), speedSel), make('span', { className: 'pk-spacer' }), docAnimBox, pageBtn);
   shell.canvas.append(stage, caption, timeline, controls);
 
   firstBtn.onclick = () => { stop(); go(0); };
@@ -245,7 +271,13 @@ export function open(root, { spec, editing, host }) {
     if (index >= run.trace.steps.length - 1) { index = 0; paintStep(false); }
     playIcon('pause', 'Pause (Space)');
     const tick = () => {
-      if (index >= run.trace.steps.length - 1) return stop();
+      if (index >= run.trace.steps.length - 1) {
+        if (!repeatOn || run.trace.steps.length <= 1) return stop();
+        index = 0;
+        paintStep(false);
+        timer = setTimeout(tick, Math.max(450, BASE_MS / speed));
+        return;
+      }
       go(index + 1);
       timer = setTimeout(tick, BASE_MS / speed);
     };

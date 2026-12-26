@@ -86,8 +86,22 @@ export function open(root, { spec, editing, host }) {
     player?.set({ still, size: size() });
   };
   const dictBar = make('div', { className: 'hz-dict-bar' });
+  let playInDoc = Boolean(model.animated || model.animation?.enabled);
+  const docAnimBox = checkInput('Play in doc', playInDoc, (v) => { playInDoc = v; });
+  docAnimBox.title = 'Keep looping this stroke animation in Markdown documents (PDF & Noteful exports still use the static frame)';
   const pageBtn = button('check', 'Show this step on the page');
-  pageBtn.onclick = () => finish(player.index >= player.steps ? null : player.index);
+  pageBtn.onclick = () => {
+    const out = { ...model };
+    if (playInDoc) {
+      out.animated = true;
+      out.animation = { enabled: true, loop: true, reducedMotionFallback: 'static' };
+    } else {
+      delete out.animated;
+      delete out.animation;
+    }
+    model = out;
+    finish(player.index >= player.steps ? null : player.index);
+  };
   const practiseBtn = button('draw', 'Practise');
   const dictsBtn = button('import', 'Dictionaries', { title: 'Download more HSK dictionaries or import a local dictionary (CC-CEDICT, JSON, TSV/CSV)' });
   dictsBtn.onclick = async () => {
@@ -97,7 +111,7 @@ export function open(root, { spec, editing, host }) {
     } catch (e) { shell.say(e.message, true); }
   };
   const ybWrap = make('span', { className: 'hz-yb-wrap' });
-  const actions = make('div', { className: 'hz-actions' }, practiseBtn, sheetToggleBtn, stillBtn, dictsBtn, ybWrap, make('span', { className: 'pk-spacer' }), pageBtn);
+  const actions = make('div', { className: 'hz-actions' }, practiseBtn, sheetToggleBtn, stillBtn, dictsBtn, ybWrap, make('span', { className: 'pk-spacer' }), docAnimBox, pageBtn);
   shell.canvas.append(stage, sheetPreview, dictBar, actions);
   let player = null, drill = null, charIme = null, charInputEl = null, compareBase = '';
   const size = () => {
