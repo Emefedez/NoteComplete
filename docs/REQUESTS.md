@@ -120,3 +120,5 @@
 - [!] 2.2.9 — Reading Views: continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/spacing/hyphenation repair (bedrock: 5.47x bands+builds & 5.47x 2-col repair+code)
 
 - [!] 2.2.10 — Extended Print Styles: 6 built-in presets, Markdown section-level style overrides, PDF export style preservation, and validated defineTheme/importStyle/exportStyle JSON themes (29/29 tests passing)
+
+- [!] 2.2.11 — UX overhaul: Writing Room Auto/Expand/Fit scaling + border-drag resize bar button, compact single-line Study dropdown selection bar (240ms delay), movable floatingWindow controls for Writing Room/Reading Views/Page Size/OCR/Chinese Compose & Draw, and full CHANGELOG.md sync (53/53 targeted tests passing)

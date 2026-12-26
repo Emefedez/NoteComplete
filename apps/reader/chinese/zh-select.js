@@ -10,6 +10,7 @@ import {
 } from './translate.js';
 
 let host = {};
+export const SELECTION_BAR_DELAY_MS = 240;
 const MAX = 2000;
 const PASSAGE = '#textBody, #textEditor, #notesRender, #notesEditor, .text-layer';
 const STUDY_ACTIONS = [
@@ -81,9 +82,18 @@ export function shouldKeepBarOnPointerDown(target) {
 }
 
 let bar = null, barFor = '', barNear = null, fromSelection = false, copyFeedbackTimer = 0;
+function closeStudyMenus(root = bar) {
+  if (!root?.querySelectorAll) return;
+  for (const menu of root.querySelectorAll('.zh-select-study-menu')) {
+    menu.hidden = true;
+    menu.style.display = 'none';
+    menu.previousElementSibling?.setAttribute?.('aria-expanded', 'false');
+  }
+}
 function hideBar() {
   clearTimeout(copyFeedbackTimer);
   copyFeedbackTimer = 0;
+  closeStudyMenus();
   if (bar) bar.hidden = true;
   barFor = '';
   barNear = null;
@@ -193,13 +203,112 @@ function markButton(iconName, label, prefix, apply) {
   control.append(button, palette);
   return control;
 }
-function buildRow(tag, controls) {
+function buildStudyDropdown(items) {
+  const validItems = items.filter(Boolean);
+  if (!validItems.length) return null;
+  const wrap = el('div', 'zh-select-study-wrap');
+  Object.assign(wrap.style, { position: 'relative', display: 'inline-flex' });
+
+  const toggle = el('button', 'sel-bar-btn zh-select-study-toggle', 'Study ▾');
+  toggle.type = 'button';
+  toggle.title = 'Study actions';
+  toggle.setAttribute('aria-label', 'Study actions');
+  toggle.setAttribute('aria-haspopup', 'menu');
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.addEventListener('pointerdown', (e) => e.preventDefault());
+
+  const menu = el('div', 'zh-select-study-menu');
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  Object.assign(menu.style, {
+    position: 'absolute',
+    top: 'calc(100% + 4px)',
+    right: '0',
+    display: 'none',
+    flexDirection: 'column',
+    gap: '2px',
+    minWidth: '132px',
+    padding: '4px',
+    background: 'var(--menu)',
+    border: '1px solid var(--line)',
+    borderRadius: 'var(--radius-box)',
+    boxShadow: 'var(--shadow-pop)',
+    zIndex: '4',
+  });
+
+  const setOpen = (open) => {
+    if (open && bar?.querySelectorAll) {
+      for (const other of bar.querySelectorAll('.zh-select-study-menu, .pdf-action-overflow, .sel-bar-palette')) {
+        if (other === menu) continue;
+        other.hidden = true;
+        if (other.classList?.contains('zh-select-study-menu')) other.style.display = 'none';
+        other.previousElementSibling?.setAttribute?.('aria-expanded', 'false');
+      }
+    }
+    menu.hidden = !open;
+    menu.style.display = open ? 'flex' : 'none';
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      menu.style.top = 'calc(100% + 4px)';
+      menu.style.bottom = 'auto';
+      if (typeof menu.getBoundingClientRect === 'function' && typeof innerHeight === 'number') {
+        if (menu.getBoundingClientRect().bottom > innerHeight - 4) {
+          menu.style.top = 'auto';
+          menu.style.bottom = 'calc(100% + 4px)';
+        }
+      }
+    }
+  };
+
+  for (const { label, title, iconName, run } of validItems) {
+    const item = el('button', 'sel-bar-btn zh-select-study-item');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.title = title;
+    item.setAttribute('aria-label', title);
+    item.style.justifyContent = 'flex-start';
+    item.style.width = '100%';
+    if (iconName) {
+      const svg = icon(iconName);
+      if (svg) item.append(svg);
+    }
+    item.append(el('span', '', label));
+    item.addEventListener('pointerdown', (e) => e.preventDefault());
+    item.onclick = (e) => {
+      e.stopPropagation();
+      const t = barFor;
+      hideBar();
+      run(t);
+    };
+    menu.append(item);
+  }
+
+  toggle.onclick = (e) => {
+    e.stopPropagation();
+    setOpen(menu.hidden);
+  };
+  toggle.onkeydown = (e) => {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(true);
+    menu.firstElementChild?.focus?.();
+  };
+  wrap.onfocusout = (e) => {
+    if (!wrap.contains?.(e.relatedTarget)) setOpen(false);
+  };
+
+  wrap.append(toggle, menu);
+  return wrap;
+}
+function buildRow(tag, controls, { showTag = true } = {}) {
   const items = controls.filter(Boolean);
   if (!items.length) return null;
   const row = el('div', 'sel-bar-row');
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', tag);
-  row.append(el('span', 'sel-bar-tag', tag), ...items);
+  if (showTag && tag) row.append(el('span', 'sel-bar-tag', tag));
+  row.append(...items);
   return row;
 }
 export function showBar(text, rect, near = null, selection = false, replace = null, insideMath = false, mathText = '', replaceFormula = null, question = text, extra = null) {
@@ -215,6 +324,22 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   const isPdfText = Boolean(isTouchSel || near?.closest?.('.text-layer'));
   const inPassage = Boolean(isPdfText || near?.closest?.(PASSAGE));
   const rows = [];
+  const studyControl = (selection && inPassage) ? buildStudyDropdown([
+    !isZh && {
+      label: 'Translate',
+      title: 'Translate selection',
+      iconName: 'translate',
+      run: (t) => openTranslation(t, { near, replace }),
+    },
+    ...passageActions(near, host.draftSelection).map(({ label, title, run }) => ({
+      label,
+      title,
+      run: async (t) => {
+        try { await run(t); }
+        catch (error) { host.status?.(error.message, true); }
+      },
+    })),
+  ]) : null;
 
   if (selection && isPdfText) {
     const copyBtn = el('button', 'sel-bar-btn sel-bar-copy');
@@ -222,7 +347,9 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     copyBtn.title = 'Copy selected text';
     copyBtn.setAttribute('aria-label', 'Copy selected text');
     const copyLabel = el('span', '', 'Copy');
-    copyBtn.append(icon('copy'), copyLabel);
+    const copySvg = icon('copy');
+    if (copySvg) copyBtn.append(copySvg);
+    copyBtn.append(copyLabel);
     copyBtn.addEventListener('pointerdown', (e) => e.preventDefault());
     copyBtn.onclick = async (e) => {
       e.stopPropagation();
@@ -244,13 +371,15 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
       b.type = 'button';
       b.title = 'Select all text on this page';
       b.setAttribute('aria-label', 'Select all text on this page');
-      b.append(icon('text'), el('span', '', 'Select all'));
+      const textSvg = icon('text');
+      if (textSvg) b.append(textSvg);
+      b.append(el('span', '', 'Select all'));
       b.addEventListener('pointerdown', (e) => e.preventDefault());
       b.onclick = (e) => { e.stopPropagation(); extra.selectAll(); };
       return b;
     })() : null;
 
-    rows.push(buildRow('Text', [copyBtn, selectAllBtn]));
+    rows.push(buildRow('Text', [copyBtn, selectAllBtn, studyControl]));
   }
 
   if (isEditable) {
@@ -311,14 +440,9 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
   if (selection && inPassage) {
     const extraRow = host.selectionActionRow?.(text, { near, replace, hideBar });
     if (extraRow) rows.push(extraRow);
-    const actions = passageActions(near, host.draftSelection);
-    rows.push(buildRow('Study', [
-      !isZh && iconButton('translate', 'Translate selection', t => openTranslation(t, { near, replace })),
-      ...actions.map(({ label, title, run }) => textButton(label, title, async t => {
-        try { await run(t); }
-        catch (error) { host.status?.(error.message, true); }
-      })),
-    ]));
+    if (!isPdfText && studyControl) {
+      rows.push(buildRow('Study', [studyControl], { showTag: false }));
+    }
   }
 
   const validRows = rows.filter(Boolean);
@@ -331,6 +455,9 @@ export function showBar(text, rect, near = null, selection = false, replace = nu
     bar = el('div', 'grab-menu zh-select-bar');
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', 'Selection actions');
+    bar.addEventListener('pointerdown', (e) => {
+      if (!e.target?.closest?.('.zh-select-study-wrap')) closeStudyMenus(bar);
+    });
     document.body.append(bar);
   }
   const wrap = el('div', 'sel-bar-rows');
@@ -459,11 +586,16 @@ export function installZhSelection(h = {}) {
   };
   const check = () => {
     clearTimeout(timer);
-    timer = setTimeout(syncNow, 30);
+    const delay = bar && !bar.hidden ? 30 : SELECTION_BAR_DELAY_MS;
+    timer = setTimeout(syncNow, delay);
   };
   document.addEventListener('pointerup', (e) => { pointer = [e.clientX, e.clientY]; if (!e.target.closest?.('.zh-select-bar')) check(); }, true);
   document.addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a')) { pointer = null; check(); } }, true);
-  document.addEventListener('pointerdown', (e) => { if (bar && !bar.hidden && !shouldKeepBarOnPointerDown(e.target)) hideBar(); }, true);
+  document.addEventListener('pointerdown', (e) => {
+    if (shouldKeepBarOnPointerDown(e.target)) return;
+    clearTimeout(timer);
+    if (bar && !bar.hidden) hideBar();
+  }, true);
   document.addEventListener('selectionchange', () => {
     const node = document.getSelection()?.anchorNode;
     const anchor = node?.parentElement;
@@ -472,9 +604,10 @@ export function installZhSelection(h = {}) {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && bar && !bar.hidden) {
-      const openPop = bar.querySelector('.pdf-action-overflow:not([hidden]), .sel-bar-palette:not([hidden])');
+      const openPop = bar.querySelector('.zh-select-study-menu:not([hidden]), .pdf-action-overflow:not([hidden]), .sel-bar-palette:not([hidden])');
       if (openPop) {
         openPop.hidden = true;
+        if (openPop.classList?.contains('zh-select-study-menu')) openPop.style.display = 'none';
         const opener = openPop.previousElementSibling;
         opener?.setAttribute?.('aria-expanded', 'false');
         opener?.focus?.();

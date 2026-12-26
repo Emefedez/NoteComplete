@@ -3157,6 +3157,8 @@ body.touch-pointer .text-layer tspan { pointer-events: none !important; }
 .page-resize-handle.se { right: -11px; bottom: -11px; width: 18px; height: 18px; border-radius: 50%; cursor: nwse-resize; }
 .page-resize-label { position: absolute; right: 16px; top: 8px; display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: auto; box-shadow: 0 2px 8px #0003; }
 .page-resize-label button { min-height: 22px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--accent); font-weight: 600; }
+.page-resize-label .page-resize-wr { background: #fff2; color: #fff; font-weight: 500; border: 1px solid #fff4; }
+.page-resize-label .page-resize-wr:hover { background: #fff3; }
 .page-resize-label .page-resize-cancel { min-width: 22px; padding: 0; background: transparent; color: #fff; font-size: 16px; line-height: 1; }
 @media (hover: hover) and (pointer: fine) {
   .page-resize-label .page-resize-cancel:hover { background: #fff3; }
@@ -5993,6 +5995,12 @@ body.kb-open .select-menu {
 .nc-modal ~ :is(.quick-menu, .context-menu) { z-index: 2000; }
 
 .float-dialog.floating { position: fixed; inset: 0; margin: auto; z-index: var(--z-float, 27); padding: 0; width: min(520px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); box-shadow: var(--shadow-pop); }
+#writingRoomDialog.float-dialog.floating,
+#readingViewsDialog.float-dialog.floating,
+#resizeDialog.float-dialog.floating,
+#ocrDialog.float-dialog.floating,
+.zh-components.float-dialog.floating,
+.zh-handwrite.float-dialog.floating { height: auto; }
 .float-dialog.floating[open] { display: flex; flex-direction: column; overflow: hidden; }
 #allQuizzesDialog.float-dialog.floating { width: min(1100px, calc(100vw - 24px)); }
 .float-dialog.has-body > .panel-body { padding: 10px 14px 14px; gap: 10px; }
@@ -9025,6 +9033,25 @@ button.fuzzy-toggle[aria-pressed="true"] {
 }
 .wr-gap-row:hover {
   background: var(--bg);
+}
+.wr-scale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.wr-scale-row label {
+  color: var(--muted);
+  font-weight: 500;
+}
+.wr-scale-row select {
+  flex: 1;
+  max-width: 280px;
+  font-size: 12px;
 }
 .wr-status {
   min-height: 18px;

@@ -88,6 +88,8 @@ import {
   identityTransform,
   normalizeTransform,
   isIdentityTransform,
+  effectiveScaleMode,
+  pageWidthMultiplier,
   transformedPageSize,
   sourceToDisplayPoint,
   displayToSourcePoint,
@@ -2049,8 +2051,9 @@ function resize() {
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
   const reraster = [];
   for (const p of panels) {
-    const dSize = displaySizeFor(p);
-    p.el.style.width = (fit ? fitWidth : dSize[0] * zoom) + "px";
+    const t = pageTransform(p);
+    const baseWidth = fit ? fitWidth : p.size[0] * zoom;
+    p.el.style.width = (baseWidth * pageWidthMultiplier(t)) + "px";
     if (p.liveCanvas && gesture?.panel !== p) releaseLiveCanvas(p);
   }
   // Free alignment adds half a window of panning room on each side.
@@ -2066,7 +2069,7 @@ function resize() {
   for (const p of panels) {
     if (!zoomRaster) break;
     if (!p.view?.pdf_background || !(p.rasterWidth > 0) || p.loading) continue;
-    const width = rasterWidthFor(Math.round(fit ? fitWidth : p.size[0] * zoom), viewportWidth);
+    const width = rasterWidthFor(Math.round((fit ? fitWidth : p.size[0] * zoom) * pageWidthMultiplier(pageTransform(p))), viewportWidth);
     if (Math.abs(width - p.rasterWidth) / p.rasterWidth > 0.12) {
       if (!p.near && Math.abs(p.index - page) > 1 && gesture?.panel !== p) unmountPage(p);
       else reraster.push(p);
@@ -2290,7 +2293,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       keepHeld(p, shows, true);
       if (lagLog.on) lagLog.mark(`page ${p.index + 1}: ${inkItems} items, ${render.querySelectorAll("image").length} pictures, ${Math.round(result.svg.length / 1024)} KB`);
       showHeic(render, result.svg);
-      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .resize-frame")) p.el.append(resizeFrame(p));
+      if (resizeMode?.page === p.index && !p.el.querySelector(":scope > .page-resize-frame")) p.el.append(resizeFrame(p));
       textBox.restoreOnRender(p, shows, typing);
       pdfEdit.fontsFor(p);
       if (result.texts?.length) typesetMath(render, result.texts);
@@ -5474,6 +5477,15 @@ document.addEventListener("keydown", (e) => {
     if (selection.item && !typingIn(e.target)) {
       e.preventDefault();
       selection.clear();
+      return;
+    }
+    const openFloat = e.target?.closest?.("dialog.float-dialog.floating[open]:not(.in-tray)")
+      || [...document.querySelectorAll("dialog.float-dialog.floating[open]:not(.in-tray)")]
+        .sort((a, b) => (parseFloat(getComputedStyle(a).zIndex) || 0) - (parseFloat(getComputedStyle(b).zIndex) || 0))
+        .at(-1);
+    if (openFloat) {
+      e.preventDefault();
+      openFloat.close();
       return;
     }
     endResizeDrag();
@@ -9457,6 +9469,15 @@ function resizeFrame(p) {
   frame.className = "page-resize-frame";
   const label = document.createElement("div");
   label.className = "page-resize-label";
+  const wrBtn = document.createElement("button");
+  wrBtn.type = "button";
+  wrBtn.className = "page-resize-wr";
+  wrBtn.textContent = "Writing room…";
+  wrBtn.title = "Margins, Crop & Whitespace gaps";
+  wrBtn.onclick = () => {
+    endResizeDrag();
+    $("writingRoom")?.click();
+  };
   const done = document.createElement("button");
   done.type = "button";
   done.textContent = "Done";
@@ -9474,7 +9495,7 @@ function resizeFrame(p) {
     frame.style.height = `${(size[1] / p.size[1]) * 100}%`;
     text.textContent = `${mm(size[0])} × ${mm(size[1])} mm`;
   };
-  label.append(text, done, cancel);
+  label.append(text, wrBtn, done, cancel);
   frame.append(label);
   for (const edge of ["e", "s", "se"]) {
     const handle = document.createElement("div");
@@ -9614,6 +9635,7 @@ function applyWritingRoomToPanel(p) {
   const render = p.render;
   if (!t || isIdentityTransform(t)) {
     p.el.classList.remove("wr-active");
+    delete p.el.dataset.wrScale;
     p.el.style.aspectRatio = p.size.join("/");
     render?.querySelector(":scope > .wr-slices")?.remove();
     const rawRaster = render?.querySelector(rasterSelector);
@@ -9639,6 +9661,7 @@ function applyWritingRoomToPanel(p) {
   const [dw, dh] = transformedPageSize(t);
   const [cx, cy, cw, ch] = t.crop || [0, 0, p.size[0], p.size[1]];
   p.el.classList.add("wr-active");
+  p.el.dataset.wrScale = effectiveScaleMode(t);
   p.el.style.aspectRatio = `${dw}/${dh}`;
 
   if (render) {
@@ -9981,6 +10004,7 @@ function syncWritingRoomDialog() {
       return row;
     }));
   }
+  if ($("wrScaleMode")) $("wrScaleMode").value = t.scaleMode || "auto";
   $("wrUndo").disabled = !writingRoom.canUndo();
 }
 
@@ -10027,7 +10051,8 @@ if ($("wrMarginsApplyPage")) {
     if (!p) return;
     const slot = panelSlot(p);
     const cur = writingRoom.get(slot, p.size);
-    const next = normalizeTransform({ ...cur, margins: readMarginInputs() }, p.size);
+    const scaleMode = $("wrScaleMode")?.value || cur.scaleMode || "auto";
+    const next = normalizeTransform({ ...cur, margins: readMarginInputs(), scaleMode }, p.size);
     commitWritingRoom(() => writingRoom.set(slot, next), `Margins updated on page ${page + 1}.`);
     $("wrStatus").textContent = `Margins applied to page ${page + 1}.`;
   };
@@ -10039,10 +10064,29 @@ if ($("wrMarginsApplyAll")) {
     const entries = panels.map((p) => {
       const slot = panelSlot(p);
       const cur = writingRoom.get(slot, p.size);
-      return { slot, transform: normalizeTransform({ ...cur, margins }, p.size) };
+      const scaleMode = $("wrScaleMode")?.value || cur.scaleMode || "auto";
+      return { slot, transform: normalizeTransform({ ...cur, margins, scaleMode }, p.size) };
     });
     commitWritingRoom(() => writingRoom.setBatch(entries), `Margins updated on all ${panels.length} pages.`);
     $("wrStatus").textContent = `Margins applied to all ${panels.length} pages.`;
+  };
+}
+if ($("wrScaleMode")) {
+  $("wrScaleMode").onchange = () => {
+    const p = panels[page];
+    if (!p) return;
+    const slot = panelSlot(p);
+    const cur = writingRoom.get(slot, p.size);
+    const scaleMode = $("wrScaleMode").value;
+    const next = normalizeTransform({ ...cur, scaleMode }, p.size);
+    if (!isIdentityTransform(next)) {
+      commitWritingRoom(() => writingRoom.set(slot, next), `Writing room scale set to ${scaleMode}.`);
+    }
+    $("wrStatus").textContent = scaleMode === "expand"
+      ? "Scale: Expand sheet (keeps content 1:1)."
+      : scaleMode === "fit"
+        ? "Scale: Fit to view."
+        : "Scale: Auto (expands for margins/gaps, fits for crop).";
   };
 }
 if ($("wrCropApply")) {
@@ -10062,8 +10106,9 @@ if ($("wrCropApply")) {
     }
     const slot = panelSlot(p);
     const cur = writingRoom.get(slot, p.size);
+    const scaleMode = $("wrScaleMode")?.value || cur.scaleMode || "auto";
     const crop = top === 0 && right === 0 && bottom === 0 && left === 0 ? null : [left, top, cw, ch];
-    const next = normalizeTransform({ ...cur, crop }, p.size);
+    const next = normalizeTransform({ ...cur, crop, scaleMode }, p.size);
     commitWritingRoom(() => writingRoom.set(slot, next), `Crop updated on page ${page + 1}.`);
     $("wrStatus").textContent = `Crop applied to page ${page + 1}.`;
   };
@@ -10927,7 +10972,17 @@ $("studySolveExam").onclick = () => { closeMenus(); examMaker.open({ preselectOp
 if ($("studyCheatsheet")) $("studyCheatsheet").onclick = () => { closeMenus(); cheatsheetMaker.open({ preselectOpen: !!doc || studyText() }); };
 if ($("studyExpandAi")) $("studyExpandAi").onclick = () => { closeMenus(); expandMaker.open({ mode: panels.some((p) => (p.view?.tapes || []).length > 0) ? "exam" : undefined }); };
 quizWindow = floatingWindow($("quizPanel"), { screen: screenArea, key: "notecomplete-quiz-window", head: $("quizPanel").querySelector(".quiz-panel-head"), close: $("quizPanelClose"), label: "Quiz", compact: { cls: "minimized", button: $("quizMinimize") }, minWidth: 300, minHeight: 200 });
-for (const [id, x, key, label, w, h] of [["scratchDialog", "scratchX", "scratch", "Scratchpad", 380, 240], ["allQuizzesDialog", "allQuizzesX", "saved", "Saved resources", 520, 320], ["shortcutsDialog", "shortcutsX", "shortcuts", "Shortcuts", 320, 220], ["hoverToolsDialog", "hoverToolsX", "hover-tools", "Pen hover", 340, 220], ["zipWindow", "zipX", "zip", "Archive", 420, 260]]) {
+for (const [id, x, key, label, w, h] of [
+  ["scratchDialog", "scratchX", "scratch", "Scratchpad", 380, 240],
+  ["allQuizzesDialog", "allQuizzesX", "saved", "Saved resources", 520, 320],
+  ["shortcutsDialog", "shortcutsX", "shortcuts", "Shortcuts", 320, 220],
+  ["hoverToolsDialog", "hoverToolsX", "hover-tools", "Pen hover", 340, 220],
+  ["zipWindow", "zipX", "zip", "Archive", 420, 260],
+  ["writingRoomDialog", "writingRoomX", "writing-room", "Writing room", 380, 260],
+  ["readingViewsDialog", "readingViewsX", "reading-views", "Reading views", 360, 240],
+  ["resizeDialog", "resizeX", "page-size", "Page size", 360, 220],
+  ["ocrDialog", "ocrX", "ocr", "Recognize text", 380, 260],
+]) {
   const dlg = $(id);
   $(x).onclick = () => dlg.close();
   floatingWindow(dlg, { screen: screenArea, key: `notecomplete-${key}-window`, head: dlg.querySelector(".float-head"), close: $(x), label, compact: { cls: "minimized" }, minWidth: w, minHeight: h, scroll: true });
