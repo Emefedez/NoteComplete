@@ -3026,6 +3026,86 @@ body.home-list .note-more { top: 50%; transform: translateY(-50%); }
 .sheet { -webkit-touch-callout: none; }
 body.touch-pointer .sheet, body.touch-pointer .text-layer { -webkit-user-select: none; user-select: none; }
 body.touch-pointer .text-layer tspan { pointer-events: none !important; }
+.pdf-touch-sel {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pdf-touch-sel-bands {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdf-touch-sel-band {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.pdf-touch-sel-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: auto !important;
+  touch-action: none;
+  cursor: grab;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.pdf-touch-sel-handle.start {
+  transform: translate(-65%, -4px);
+}
+.pdf-touch-sel-handle.end {
+  transform: translate(-35%, -4px);
+}
+.pdf-touch-sel-handle:active,
+.pdf-touch-sel-handle.dragging {
+  cursor: grabbing;
+}
+.pdf-touch-sel-drop {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin-top: 5px;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
+  transition: transform 90ms ease;
+}
+.pdf-touch-sel-handle.start .pdf-touch-sel-drop {
+  border-radius: 50% 0 50% 50%;
+}
+.pdf-touch-sel-handle.end .pdf-touch-sel-drop {
+  border-radius: 0 50% 50% 50%;
+}
+.pdf-touch-sel-handle:active .pdf-touch-sel-drop,
+.pdf-touch-sel-handle.dragging .pdf-touch-sel-drop {
+  transform: scale(1.18);
+}
+.pdf-touch-sel-handle:focus-visible {
+  outline: none;
+}
+.pdf-touch-sel-handle:focus-visible .pdf-touch-sel-drop {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-touch-sel-drop {
+    transition: none;
+  }
+}
 .text-layer .ink-link rect { fill: transparent; }
 .sheet:is([data-tool="pan"], [data-tool="select"]) .text-layer .ink-link { pointer-events: auto; cursor: pointer; }
 .text-layer .ink-link:hover rect, .text-layer .ink-link:focus-visible rect { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -6386,12 +6466,21 @@ rt.zh-t1 { color: #e53935; } rt.zh-t2 { color: #ef8a00; } rt.zh-t3 { color: #2e9
   justify-content: flex-start;
   width: 100%;
 }
+.zh-select-bar .sel-bar-copy.copied {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
 @media (pointer: coarse) {
+  .zh-select-bar .sel-bar-btn,
+  .zh-select-bar .sel-bar-icon,
   .zh-select-bar .pdf-action-btn,
   .zh-select-bar .pdf-action-more,
   .zh-select-bar .pdf-action-item {
     height: 34px;
     min-height: 34px;
+  }
+  .zh-select-bar .sel-bar-icon {
+    width: 34px;
   }
 }
 

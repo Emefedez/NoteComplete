@@ -6,6 +6,7 @@ import { liveCanvasLayout, liveCanvasCovers, liveCanvasContainsPoint, drawPressu
 import { batterySaver } from "./battery-saver.js";
 import { textLines, selectedText } from "./text-layer.js";
 import { readingOrder, nearestWord, bandsFor, bandLine, distanceTo } from "./text-highlight.js";
+import { createTouchPdfSelection } from "./pdf-touch-select.js";
 import { momentum, VelocityTracker } from "./momentum.js";
 import { fractionalScroller } from "./smooth-scroll.js";
 import { sendIn } from "./send-in.js";
@@ -149,6 +150,7 @@ import { installMotion, motion, motionScales } from "./motion.js";
 import { parsePageExpr, formatPageExpr, selectionRangeForPageExpr } from "./page-expr.js";
 const $ = (id) => document.getElementById(id),
   ns = "http://www.w3.org/2000/svg";
+let touchPdfSelect = null;
 function hideBootSplash() {
   const el = $("bootSplash");
   if (!el || el.dataset.hiding) return;
@@ -921,6 +923,7 @@ function reset({ opening = false, keepSession = false } = {}) {
     $("htmlNotes").setAttribute("aria-expanded", "false");
   }
   selection.clear();
+  touchPdfSelect?.clear();
   cancelGesture();
   clearPinch();
   zoom = "fit";
@@ -1324,7 +1327,7 @@ function buildPages(sizes, { deferThumbnails = false, position = null } = {}) {
     placeholder(p);
     fragment.append(el);
     el.onpointerdown = (e) => {
-      if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame")) return;
+      if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame, .pdf-touch-sel-handle")) return;
       if (palmPointer(e) || (e.pointerType === "touch" && (penInContact() || penJustWrote()))) return;
       p.audioTap = tool === "pan" && e.button === 0 ? [e.clientX, e.clientY] : null;
       const last = lastPress;
@@ -2445,6 +2448,7 @@ function setPage(index, { scrolling = false } = {}) {
     return;
   }
   panels[page]?.el.classList.remove("active");
+  if (!scrolling) touchPdfSelect?.clear();
   page = index;
   const p = panels[page];
   p.el.classList.add("active");
@@ -3057,7 +3061,7 @@ const notePen = (e) => {
   if (e.type === "pointerdown") {
     const touchy = e.pointerType !== "mouse";
     document.body.classList.toggle("touch-pointer", touchy);
-    if (touchy && e.target.closest?.(".sheet")) window.getSelection()?.removeAllRanges();
+    if (touchy && e.target.closest?.(".sheet") && !e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar")) window.getSelection()?.removeAllRanges();
   }
   if (e.type === "pointermove" && e.pointerType === "mouse" && (e.movementX || e.movementY) && document.body.classList.contains("touch-pointer")) {
     document.body.classList.remove("touch-pointer");
@@ -3116,6 +3120,7 @@ function pointerDown(e, p) {
     }
   }
   if (!doc || editing || !p.view || e.button !== 0) return;
+  if (e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar") || touchPdfSelect?.isDragging()) return;
   if (e.target.closest?.(".ink-link") && (tool === "pan" || tool === "select")) return;
   setPage(p.index);
   const sharedPan = collab?.touchPans(e);
@@ -3995,6 +4000,7 @@ function selectTool(name, { fromMenu = false } = {}) {
   endResizeDrag();
   optionsOpen = fromMenu && tool !== "select" ? false : toolSettingsAuto;
   if (tool !== "select") selection.clear();
+  if (tool !== "pan") touchPdfSelect?.clear();
   if (tool !== "grab") {
     if (tool === "select" && prevGrab) {
       selectGrab(prevGrab);
@@ -4322,7 +4328,7 @@ const PENCIL_DRAWS = new Set(["draw", "highlight", "erase", "shape", "tape", "gr
 $("viewport").addEventListener("touchstart", (e) => {
   if (!doc || ![...e.changedTouches].some((t) => t.touchType === "stylus")) return;
   if (!PENCIL_DRAWS.has(tool) && !document.body.classList.contains("tablet-mode")) return;
-  if (e.target.closest?.(".text-editor, .text-format, .ink-link")) return;
+  if (e.target.closest?.(".text-editor, .text-format, .ink-link, .pdf-touch-sel-handle, .zh-select-bar")) return;
   e.preventDefault();
   const typing = document.activeElement;
   if (typing && typing !== document.body && typing.matches?.("input, textarea, select, [contenteditable]") && !typing.closest(".text-editor")) typing.blur();
@@ -4341,7 +4347,7 @@ touchGestures({
   menu: (x, y) => quick.open(x, y),
   penBusy: penInContact,
   blockSinglePan: () => penInContact() || penJustWrote(),
-  enabled: (e) => !!doc && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link"),
+  enabled: (e) => !!doc && !touchPdfSelect?.isDragging() && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link, .pdf-touch-sel-handle, .zh-select-bar"),
 });
 const openTouchCalibration = setupTouchCalibration({
   dialog: $("touchSetupDialog"), pad: $("touchSetupPad"), result: $("touchSetupResult"),
@@ -8818,11 +8824,12 @@ for (const menu of document.querySelectorAll("details.bar-menu")) {
 }
 $("gotoPage").onclick = () => palette.open("page ");
 document.addEventListener("copy", (event) => {
-  const text = selectedText(window.getSelection());
+  const text = selectedText(window.getSelection()) || touchPdfSelect?.getSelection()?.text || "";
   if (!text) return;
   event.preventDefault();
   event.clipboardData.setData("text/plain", text);
-  status(`Copied ${text.split(/\s+/).length} words.`);
+  const count = text.trim().split(/\s+/).filter(Boolean).length;
+  status(`Copied ${count} ${count === 1 ? "word" : "words"}.`);
 });
 function grabRect(g) {
   const [a, b] = [g.start, g.points.at(-1)];
@@ -9660,6 +9667,11 @@ const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
   restackItem,
   selection,
   setTapeMode,
+  startTouchPdfSelect: async (p, x, y) => {
+    if (!p?.el) return false;
+    if (!p.textLayer && p.view) await find.selectable(p, { immediate: true });
+    return touchPdfSelect.startAt(p, x, y);
+  },
   status,
   tapeOpen,
   textBox,
@@ -9990,10 +10002,18 @@ const pdfActionHost = {
     status(`Flashcard added to “${deck.title}” (${deck.cards.length} cards).`);
   },
 };
-installZhSelection({
+let zhSelectionApi = null;
+touchPdfSelect = createTouchPdfSelection({
+  onChange(sel) {
+    if (sel) zhSelectionApi?.update?.();
+    else zhSelectionApi?.hide?.();
+  },
+});
+zhSelectionApi = installZhSelection({
   howToAnswer, pageText: (sel) => selectedText(sel), openTracePrefab, status,
   draftSelection: draftSelectionPrompt,
   selectionActionRow: (text, opts) => buildPdfActionRow(text, pdfActionHost, opts),
+  customSelection: () => touchPdfSelect.getSelection(),
 });
 const openGeneratedFile = async (file, entry) => {
   if (entry) return openFromLibrary(file, entry);

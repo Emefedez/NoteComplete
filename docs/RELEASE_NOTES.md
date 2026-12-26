@@ -1,3 +1,7 @@
+## What's new in 2.2.3
+
+- Mobile & touch PDF text selection parity with draggable handles, Copy/Select-all toolbar actions, and actionable PDF selections (fixes #138)
+
 ## What's new in 2.2.2
 
 - Typst split editor (`.typ`): open and edit Typst documents with live compiled SVG page preview (preserving sibling images/assets), clickable compiler error and font-warning diagnostics, bidirectional source ↔ preview jump, and 1-click PDF export.
