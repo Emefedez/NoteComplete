@@ -76,6 +76,52 @@ export const ELEMENTS = {
   note: { label: 'Note', shape: 'note', size: [160, 70], fields: {}, longName: true, vp: { element: 'NOTE' }, xmi: { type: 'uml:Comment' } },
 };
 
+const ELEMENT_TYPE_ALIASES = {
+  diamond: 'flowDecision',
+  rhombus: 'flowDecision',
+  flowdecision: 'flowDecision',
+  decisionnode: 'decision',
+  stadium: 'flowTerminal',
+  pill: 'flowTerminal',
+  terminal: 'flowTerminal',
+  start: 'flowTerminal',
+  end: 'flowTerminal',
+  startend: 'flowTerminal',
+  flowterminal: 'flowTerminal',
+  rounded: 'boxNode',
+  round: 'boxNode',
+  roundedbox: 'boxNode',
+  roundedrect: 'boxNode',
+  boxnode: 'boxNode',
+  card: 'flowCard',
+  step: 'flowCard',
+  stepcard: 'flowCard',
+  flowcard: 'flowCard',
+  process: 'flowCard',
+  circle: 'node',
+  oval: 'node',
+  usecase: 'useCase',
+  activityfinal: 'activityFinal',
+  flowfinal: 'flowFinal',
+  objectnode: 'objectNode',
+  compositestate: 'compositeState',
+  actorlifeline: 'actorLifeline',
+};
+
+export function resolveElementType(type, diagram = null) {
+  if (typeof type !== 'string') return type;
+  if (ELEMENTS[type]) return type;
+  const key = type.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const mapped = ELEMENT_TYPE_ALIASES[key];
+  if (!mapped) return type;
+  if (mapped === 'flowDecision' && diagram && diagram !== 'flowchart') return 'decision';
+  return mapped;
+}
+
+function elementDef(e, diagram = null) {
+  return ELEMENTS[resolveElementType(e?.type, diagram)] || null;
+}
+
 export const UML_VIEWS = { visual: { label: 'Visual', icon: 'uml' }, code: { label: 'PlantUML', icon: 'code' }, split: { label: 'Both', icon: 'split' } };
 export const UML_VIEW_KEY = 'notecomplete.uml.view';
 export const CODE_DIAGRAMS = new Set(['class', 'package', 'useCase']);
@@ -507,7 +553,7 @@ function recolor(svg, color, { fill = true } = {}) {
   return out;
 }
 function fitRaw(e) {
-  const def = ELEMENTS[e.type];
+  const def = elementDef(e);
   const [x, y, w0, h0] = e.bounds;
   let w = w0, h = h0;
   if (def?.shape === 'compartments') {
@@ -556,43 +602,119 @@ function folderTabWidth(e, width, scale = 1) {
   return Math.min(width, Math.max(50, title) * scale);
 }
 
-function clip(e, b, toward) {
-  const [x, y, w, h] = b, cx = x + w / 2, cy = y + h / 2;
-  let dx = toward[0] - cx, dy = toward[1] - cy;
-  if (!dx && !dy) return [cx, cy];
-  const shape = ELEMENTS[e?.type]?.shape;
+function shapeCornerRadius(shape, w, h) {
+  if (shape === 'pill') return Math.min(w / 2, h / 2);
+  if (shape === 'rounded') return Math.min(16, w / 2, h / 2);
+  if (shape === 'card') return Math.min(10, w / 2, h / 2);
+  if (shape === 'state') return Math.min(12, w / 2, h / 2);
+  if (shape === 'composite') return Math.min(14, w / 2, h / 2);
+  return 0;
+}
+
+function pointInsideShape(e, b, pt, margin = 1.5) {
+  const [x, y, w, h] = b;
+  const cx = x + w / 2, cy = y + h / 2;
+  const hw = w / 2 + margin, hh = h / 2 + margin;
+  const dx = pt[0] - cx, dy = pt[1] - cy;
+  const shape = elementDef(e)?.shape;
   if (shape === 'node' || shape === 'ellipse' || shape === 'dot' || shape === 'bullseye' || shape === 'flowFinal' || shape === 'history') {
-    const t = 1 / Math.sqrt((dx * dx) / ((w / 2) ** 2) + (dy * dy) / ((h / 2) ** 2));
+    return (dx * dx) / (hw * hw || 1) + (dy * dy) / (hh * hh || 1) <= 1;
+  }
+  if (shape === 'diamond' || shape === 'flowDiamond') {
+    return Math.abs(dx) / (hw || 1) + Math.abs(dy) / (hh || 1) <= 1;
+  }
+  return Math.abs(dx) <= hw && Math.abs(dy) <= hh;
+}
+
+function rayCircleHit(ox, oy, dx, dy, cx, cy, r) {
+  const fx = ox - cx, fy = oy - cy;
+  const a = dx * dx + dy * dy;
+  if (!a) return null;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return null;
+  const s = Math.sqrt(disc);
+  const t1 = (-b + s) / (2 * a);
+  const t2 = (-b - s) / (2 * a);
+  const pos = [t1, t2].filter((t) => t >= 0);
+  if (!pos.length) return null;
+  return Math.max(...pos);
+}
+
+function clip(e, b, toward, origin = null) {
+  const [x, y, w, h] = b, cx = x + w / 2, cy = y + h / 2;
+  const ox = origin ? origin[0] : cx, oy = origin ? origin[1] : cy;
+  let dx = toward[0] - ox, dy = toward[1] - oy;
+  if (!dx && !dy) return [ox, oy];
+  const shape = elementDef(e)?.shape;
+  if (shape === 'node' || shape === 'ellipse' || shape === 'dot' || shape === 'bullseye' || shape === 'flowFinal' || shape === 'history') {
+    const rx = Math.max(1e-6, w / 2), ry = Math.max(1e-6, h / 2);
+    const fx = (ox - cx) / rx, fy = (oy - cy) / ry;
+    const ux = dx / rx, uy = dy / ry;
+    const a = ux * ux + uy * uy;
+    const bb = 2 * (fx * ux + fy * uy);
+    const cc = fx * fx + fy * fy - 1;
+    const disc = bb * bb - 4 * a * cc;
+    if (disc >= 0 && a > 0) {
+      const t = (-bb + Math.sqrt(disc)) / (2 * a);
+      if (t >= 0) return [ox + dx * t, oy + dy * t];
+    }
+    const t = 1 / Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
     return [cx + dx * t, cy + dy * t];
   }
   if (shape === 'diamond' || shape === 'flowDiamond') {
-    const t = 1 / (Math.abs(dx) / (w / 2) + Math.abs(dy) / (h / 2));
+    const hw = Math.max(1e-6, w / 2), hh = Math.max(1e-6, h / 2);
+    if (!origin) {
+      const t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
+      return [cx + dx * t, cy + dy * t];
+    }
+    const verts = [[cx, y], [x + w, cy], [cx, y + h], [x, cy]];
+    let bestT = -1;
+    for (let i = 0; i < 4; i++) {
+      const [x1, y1] = verts[i], [x2, y2] = verts[(i + 1) % 4];
+      const sx = x2 - x1, sy = y2 - y1;
+      const denom = dx * sy - dy * sx;
+      if (Math.abs(denom) < 1e-9) continue;
+      const t = ((x1 - ox) * sy - (y1 - oy) * sx) / denom;
+      const u = ((x1 - ox) * dy - (y1 - oy) * dx) / denom;
+      if (t >= 0 && u >= -1e-6 && u <= 1 + 1e-6 && t > bestT) bestT = t;
+    }
+    if (bestT >= 0) return [ox + dx * bestT, oy + dy * bestT];
+    const t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
     return [cx + dx * t, cy + dy * t];
   }
   // Project parallel branches onto the long edge of a fork or join.
   if (shape === 'bar') {
-    if (w > h && Math.abs(dx) <= w / 2 && Math.abs(dy) > h / 2) return [toward[0], cy + Math.sign(dy) * h / 2];
-    if (h > w && Math.abs(dy) <= h / 2 && Math.abs(dx) > w / 2) return [cx + Math.sign(dx) * w / 2, toward[1]];
+    if (w > h && Math.abs(toward[0] - cx) <= w / 2 && Math.abs(toward[1] - cy) > h / 2) return [toward[0], cy + Math.sign(toward[1] - cy) * h / 2];
+    if (h > w && Math.abs(toward[1] - cy) <= h / 2 && Math.abs(toward[0] - cx) > w / 2) return [cx + Math.sign(toward[0] - cx) * w / 2, toward[1]];
   }
+  const tx = dx > 0 ? (x + w - ox) / dx : dx < 0 ? (x - ox) / dx : Infinity;
+  const ty = dy > 0 ? (y + h - oy) / dy : dy < 0 ? (y - oy) / dy : Infinity;
+  const tBox = Math.min(tx, ty);
+  const px = ox + dx * tBox, py = oy + dy * tBox;
   if (shape === 'folder') {
     const k = textScale(e);
     const th = 18 * k;
     const tw = folderTabWidth(e, w, k);
-    const t = Math.min(Math.abs((w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
-    const px = cx + dx * t, py = cy + dy * t;
     if (dy < 0 && Math.abs(py - y) < 0.5 && px > x + tw) {
-      const tb = (y + th - cy) / dy;
-      const bx = cx + dx * tb;
+      const tb = (y + th - oy) / dy;
+      const bx = ox + dx * tb;
       if (bx >= x + tw && bx <= x + w) return [bx, y + th];
     }
     return [px, py];
   }
-  if (shape === 'stickman') {
-    const t = Math.min(Math.abs((w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
-    return [cx + dx * t, cy + dy * t];
+  const r = shapeCornerRadius(shape, w, h);
+  if (r > 0) {
+    const innerX = w / 2 - r, innerY = h / 2 - r;
+    if (Math.abs(px - cx) > innerX + 0.01 && Math.abs(py - cy) > innerY + 0.01) {
+      const ccx = cx + Math.sign(px - cx) * innerX;
+      const ccy = cy + Math.sign(py - cy) * innerY;
+      const tArc = rayCircleHit(ox, oy, dx, dy, ccx, ccy, r);
+      if (tArc != null && tArc <= tBox + 1e-6) return [ox + dx * tArc, oy + dy * tArc];
+    }
   }
-  const t = Math.min(Math.abs((w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
-  return [cx + dx * t, cy + dy * t];
+  return [px, py];
 }
 
 const SHAPES = {
@@ -851,22 +973,38 @@ export function connectorPath(model, c, fitted = null) {
     return [[ax, y], [bx, y]];
   }
   const mid = (r) => [r[0] + r[2] / 2, r[1] + r[3] / 2];
-  const way = c.waypoints || [];
-  if (A.id === B.id && !way.length) {
+  const rawWay = Array.isArray(c.waypoints) ? c.waypoints : [];
+  if (A.id === B.id && !rawWay.length) {
     const [x, y, w] = a;
     return [[x + w * 0.7, y], [x + w * 0.7, y - 30], [x + w + 30, y - 30], [x + w + 30, y + 20], [x + w, y + 20]];
   }
+  // Drop leading waypoints inside/on A and trailing waypoints inside/on B so
+  // clipping always approaches each shape boundary from the outside along the true segment.
+  let lo = 0, hi = rawWay.length;
+  while (lo < hi && pointInsideShape(A, a, rawWay[lo], 1.5)) lo++;
+  while (hi > lo && pointInsideShape(B, b, rawWay[hi - 1], 1.5)) hi--;
+  const way = rawWay.slice(lo, hi);
+
   const first = way[0] || mid(b), last = way[way.length - 1] || mid(a);
-  if (!way.length && model.connectors.some((q) => q !== c && !q.waypoints?.length && ((q.from === c.to && q.to === c.from) || (q.from === c.from && q.to === c.to)))) {
+  if (!way.length && !rawWay.length && model.connectors.some((q) => q !== c && !q.waypoints?.length && ((q.from === c.to && q.to === c.from) || (q.from === c.from && q.to === c.to)))) {
     const [ax, ay] = mid(a), [bx, by] = mid(b), l = Math.hypot(bx - ax, by - ay) || 1;
     const ox = (-(by - ay) / l) * 7, oy = ((bx - ax) / l) * 7;
-    const p = clip(A, a, [bx + ox, by + oy]), q = clip(B, b, [ax + ox, ay + oy]);
-    return [[p[0] + ox, p[1] + oy], [q[0] + ox, q[1] + oy]];
+    const p = clip(A, a, [bx + ox, by + oy], [ax + ox, ay + oy]);
+    const q = clip(B, b, [ax + ox, ay + oy], [bx + ox, by + oy]);
+    return [p, q];
   }
   const start = clip(A, a, first), end = clip(B, b, last);
-  if (!way.length && ELEMENTS[A.type]?.shape === 'bar') return [start, clip(B, b, start)];
-  if (!way.length && ELEMENTS[B.type]?.shape === 'bar') return [clip(A, a, end), end];
-  return [start, ...way, end];
+  if (!way.length && elementDef(A)?.shape === 'bar') return [start, clip(B, b, start)];
+  if (!way.length && elementDef(B)?.shape === 'bar') return [clip(A, a, end), end];
+  const pts = [start];
+  for (const w of way) {
+    if (Math.hypot(w[0] - pts[pts.length - 1][0], w[1] - pts[pts.length - 1][1]) >= 1.5) pts.push(w);
+  }
+  while (pts.length > 1 && Math.hypot(end[0] - pts[pts.length - 1][0], end[1] - pts[pts.length - 1][1]) < 1.5) {
+    pts.pop();
+  }
+  pts.push(end);
+  return pts;
 }
 
 export function routeAround(model, c) {
@@ -959,16 +1097,18 @@ export function routeAround(model, c) {
 }
 
 export function renderUml(input, { ids = false, selected = [], margin = 16, badge = null } = {}) {
-  const model = input?.elements && input?.connectors && input.version ? input : normalizeModel(input);
+  const needsNormalize = !input?.elements || !input?.connectors || !input.version
+    || input.elements.some((e) => !Array.isArray(e?.bounds) || e.bounds.length !== 4 || !e.bounds.every(Number.isFinite));
+  const model = needsNormalize ? normalizeModel(input) : input;
   const fitted = new Map(model.elements.map((e) => [e.id, fitBounds(e)]));
   const sel = new Set(selected);
   const depth = (e) => { let d = 0, p = e.parent; const seen = new Set(); while (p && !seen.has(p)) { seen.add(p); d++; p = model.elements.find((q) => q.id === p)?.parent; } return d; };
-  const order = [...model.elements].sort((a, b) => (ELEMENTS[b.type]?.container ? 1 : 0) - (ELEMENTS[a.type]?.container ? 1 : 0) || depth(a) - depth(b));
+  const order = [...model.elements].sort((a, b) => (elementDef(b, model.diagram)?.container ? 1 : 0) - (elementDef(a, model.diagram)?.container ? 1 : 0) || depth(a) - depth(b));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
   let body = '', labels = '';
   for (const e of order) {
-    const def = ELEMENTS[e.type] || { shape: 'box' };
+    const def = elementDef(e, model.diagram) || { shape: 'box' };
     const b = fitted.get(e.id);
     const draw = SHAPES[def.shape] || SHAPES.box;
     const attr = ids ? ` data-uml-id="${esc(e.id)}" data-uml-kind="element"` : '';
@@ -987,11 +1127,25 @@ export function renderUml(input, { ids = false, selected = [], margin = 16, badg
     const draw = pts.map((p) => [...p]);
     const unit = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
     const heads = headsOf(c), endMark = heads.end, fromMark = heads.start;
-    const [eu, ev] = unit(draw[draw.length - 2], draw[draw.length - 1]);
-    const [su, sv] = unit(draw[1], draw[0]);
+    let endPrevIdx = draw.length - 2;
+    while (endPrevIdx > 0 && Math.hypot(draw[draw.length - 1][0] - draw[endPrevIdx][0], draw[draw.length - 1][1] - draw[endPrevIdx][1]) < 1e-3) endPrevIdx--;
+    let startNextIdx = 1;
+    while (startNextIdx < draw.length - 1 && Math.hypot(draw[startNextIdx][0] - draw[0][0], draw[startNextIdx][1] - draw[0][1]) < 1e-3) startNextIdx++;
+    const [eu, ev] = unit(draw[endPrevIdx], draw[draw.length - 1]);
+    const [su, sv] = unit(draw[startNextIdx], draw[0]);
     const tip = [...draw[draw.length - 1]], tail = [...draw[0]];
-    if (BACK[endMark]) { draw[draw.length - 1][0] -= eu * BACK[endMark]; draw[draw.length - 1][1] -= ev * BACK[endMark]; }
-    if (BACK[fromMark]) { draw[0][0] -= su * BACK[fromMark]; draw[0][1] -= sv * BACK[fromMark]; }
+    const endSegLen = Math.hypot(tip[0] - draw[endPrevIdx][0], tip[1] - draw[endPrevIdx][1]);
+    const startSegLen = Math.hypot(draw[startNextIdx][0] - tail[0], draw[startNextIdx][1] - tail[1]);
+    if (BACK[endMark] && endSegLen > 1e-3) {
+      const pull = Math.min(BACK[endMark], endSegLen * 0.85);
+      draw[draw.length - 1][0] -= eu * pull;
+      draw[draw.length - 1][1] -= ev * pull;
+    }
+    if (BACK[fromMark] && startSegLen > 1e-3) {
+      const pull = Math.min(BACK[fromMark], startSegLen * 0.85);
+      draw[0][0] -= su * pull;
+      draw[0][1] -= sv * pull;
+    }
     const attr = ids ? ` data-uml-id="${esc(c.id)}" data-uml-kind="connector"` : '';
     const d = draw.map((p, i) => `${i ? 'L' : 'M'}${n(p[0])} ${n(p[1])}`).join('');
     const tone = itemColor(c), k = textScale(c);

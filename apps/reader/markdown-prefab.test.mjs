@@ -117,3 +117,58 @@ test('imported PNG/SVG picture lines get pills without touching the Markdown tex
   assert.equal(lines[1].dataset.picture, 'map');
   assert.equal(lines[0].textContent, png);
 });
+
+test('Markdown diagram box-shape parity: flowchart diamonds, rounded boxes, and pills never collapse to plain squares', async () => {
+  const { reconcileMarkdownDiagramUri } = await import('./markdown-prefab.js');
+  const { renderedPrefabDataUri } = await import('./chinese/zh-menu.js');
+  const spec = {
+    type: 'uml',
+    diagram: 'flowchart',
+    elements: [
+      { id: 's', type: 'flowTerminal', name: 'Start', bounds: [20, 20, 140, 44] },
+      { id: 'd', type: 'flowDecision', name: 'Ready?', bounds: [200, 20, 130, 72] },
+      { id: 'a', type: 'flowCard', name: 'Run', props: { body: 'Step 1' }, bounds: [370, 20, 180, 74] },
+    ],
+    connectors: [
+      { id: 'c1', type: 'edge', from: 's', to: 'd' },
+      { id: 'c2', type: 'edge', from: 'd', to: 'a' },
+    ],
+  };
+
+  // 1. Direct Markdown insertion preserves differentiated shapes
+  const md = (await prefabMarkdown({ spec })).trim();
+  const [, , uri] = md.match(PREFAB_LINE);
+  const svg = decodeURIComponent(uri.slice(uri.indexOf(',') + 1));
+  assert.match(svg, /<path d="M[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+Z"/, 'diamond rendered as 4-point path');
+  assert.match(svg, /<rect[^>]+rx="22"/, 'terminal rendered as pill');
+  assert.match(svg, /<rect[^>]+rx="10"/, 'step card rendered as rounded rect');
+
+  // 2. Stale square-only SVG embedded in Markdown reconciles back to differentiated shapes on load
+  const staleSquareSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="10" y="10" width="50" height="50"/><rect x="80" y="10" width="50" height="50"/></svg>';
+  const staleUri = renderedPrefabDataUri(spec, staleSquareSvg);
+  const reconciledUri = await reconcileMarkdownDiagramUri(staleUri, 'Flowchart');
+  const reconciledSvg = decodeURIComponent(reconciledUri.slice(reconciledUri.indexOf(',') + 1));
+  assert.match(reconciledSvg, /<path d="M[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+Z"/, 'reconciled SVG restores diamond shape');
+  assert.match(reconciledSvg, /<rect[^>]+rx="22"/, 'reconciled SVG restores pill shape');
+  assert.ok(reconciledSvg.includes('data-nc-prefab-meta="2"'), 'reconciled SVG embeds v2 metadata');
+});
+
+test('markdownForOffice strips animations from animated prefab SVGs before static rasterization', async () => {
+  const { embedPrefabMetaInSvg, wrapPrefabPayload, extractPrefabMetaFromDataUri } = await import('./prefab-meta.js');
+  const payload = wrapPrefabPayload({ type: 'uml', diagram: 'flowchart' }, { animated: true });
+  const animatedSvg = embedPrefabMetaInSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60"><style>@keyframes k{from{opacity:0}to{opacity:1}}.b{animation:k 1s infinite}</style><rect class="b" width="120" height="60" fill="#fff"><animate attributeName="opacity" values="0;1" dur="1s"/></rect></svg>',
+    payload
+  );
+  const animatedUri = `data:image/svg+xml;utf8,${encodeURIComponent(animatedSvg)}`;
+  const md = `![Animated](${animatedUri})`;
+  const seen = [];
+  await markdownForOffice(md, async (u) => {
+    seen.push(u);
+    return 'data:image/png;base64,BBBB';
+  });
+  assert.equal(seen.length, 1);
+  const rasterInputSvg = decodeURIComponent(seen[0].slice(seen[0].indexOf(',') + 1));
+  assert.ok(!/<animate\b|@keyframes|animation\s*:/i.test(rasterInputSvg), 'animations stripped before rasterization');
+  assert.deepEqual(extractPrefabMetaFromDataUri(seen[0]), payload, 'v2 metadata preserved in static export');
+});
