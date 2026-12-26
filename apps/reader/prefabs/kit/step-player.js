@@ -6,9 +6,10 @@ const remembered = (key, fallback) => { try { return localStorage.getItem(key) ?
 const keep = (key, value) => { try { localStorage.setItem(key, value); } catch {   } };
 const typing = (t) => t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable=""], [contenteditable="true"]');
 
-export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n) => `${at} / ${n}`, duration = () => 700, gap = 220, key = 'steps', onChange = null, onStop = null, nextStep = null, keys = true } = {}) {
+export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n) => `${at} / ${n}`, duration = () => 700, gap = 220, key = 'steps', onChange = null, onStop = null, nextStep = null, keys = true, showRepeat = true } = {}) {
   loadKitStyles();
   let n = steps, at = Math.max(0, Math.min(n, start)), raf = 0, timer = 0, playing = false, repeating = false;
+  let loopOn = remembered(`pk-repeat:${key}`, '0') === '1';
   let speed = Number(remembered(`pk-speed:${key}`, '1')) || 1;
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
@@ -21,10 +22,28 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
   const playBtn = button('play', 'Play (Space)', { iconOnly: true, primary: true });
   const nextBtn = button('chevronRight', 'Step forward (→)', { iconOnly: true });
   const lastBtn = button('flagEnd', 'Last step (End)', { iconOnly: true });
+  const repeatBtn = showRepeat ? button('restart', 'Repeat animation', { iconOnly: true }) : null;
+  if (repeatBtn) {
+    repeatBtn.classList.add('pk-step-repeat');
+    const syncRepeat = () => {
+      repeatBtn.setAttribute('aria-pressed', String(loopOn));
+      repeatBtn.title = loopOn ? 'Repeat animation: on' : 'Repeat animation: off';
+      repeatBtn.setAttribute('aria-label', repeatBtn.title);
+      repeatBtn.style.background = loopOn ? 'var(--k-soft, var(--accent-soft, #eaf0fc))' : '';
+      repeatBtn.style.color = loopOn ? 'var(--k-accent, var(--accent, #245dc4))' : '';
+      repeatBtn.style.borderColor = loopOn ? 'var(--k-accent, var(--accent, #245dc4))' : '';
+    };
+    syncRepeat();
+    repeatBtn.onclick = () => {
+      loopOn = !loopOn;
+      keep(`pk-repeat:${key}`, loopOn ? '1' : '0');
+      syncRepeat();
+    };
+  }
   const speedSel = selectInput(SPEEDS, String(speed), (v) => { speed = Number(v) || 1; keep(`pk-speed:${key}`, String(speed)); });
   speedSel.title = 'Speed';
   speedSel.setAttribute('aria-label', 'Speed');
-  const controls = make('div', { className: 'pk-step-controls' }, firstBtn, prevBtn, playBtn, nextBtn, lastBtn, count, speedSel);
+  const controls = make('div', { className: 'pk-step-controls' }, firstBtn, prevBtn, playBtn, nextBtn, lastBtn, ...(repeatBtn ? [repeatBtn] : []), count, speedSel);
   const el = make('div', { className: 'pk-step-player', tabIndex: keys ? 0 : -1 }, captionEl, timeline, controls);
   host.append(el);
 
@@ -55,9 +74,10 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
     draw?.(i, 0);
     raf = requestAnimationFrame(frame);
   }
+  const defaultNext = (cur) => (cur < n ? cur : (loopOn && n > 0 ? { start: 0, wait: 650 } : null));
   function advance() {
     if (!playing) return;
-    const planNext = nextStep ? nextStep(at, { repeating }) : (at < n ? at : null);
+    const planNext = nextStep ? nextStep(at, { repeating }) : defaultNext(at);
     if (planNext == null) {
       playing = false; repeating = false; onStop?.(false); playIcon();
       return;
@@ -66,7 +86,7 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
       const wait = Math.max(0, Number(planNext.wait ?? 520)) / speed;
       timer = setTimeout(() => {
         if (!playing) return;
-        const recheck = nextStep ? nextStep(at, { repeating: true, recheck: true }) : null;
+        const recheck = nextStep ? nextStep(at, { repeating: true, recheck: true }) : defaultNext(at);
         if (recheck == null) { playing = false; repeating = false; onStop?.(false); playIcon(); return; }
         const startIdx = typeof recheck === 'object' ? recheck.start : recheck;
         repeating = true;
@@ -79,7 +99,7 @@ export function stepPlayer(host, { steps = 0, start = 0, draw, caption = (at, n)
     if (planNext !== at) { at = planNext; paint(); onChange?.(at); }
     animate(() => {
       if (!playing) return;
-      const after = nextStep ? nextStep(at, { repeating }) : (at < n ? at : null);
+      const after = nextStep ? nextStep(at, { repeating }) : defaultNext(at);
       if (after == null) { playing = false; repeating = false; onStop?.(false); playIcon(); return; }
       if (typeof after === 'object') { advance(); return; }
       timer = setTimeout(advance, (reduced.matches ? Math.max(gap, duration(after)) : gap) / speed);

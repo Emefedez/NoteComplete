@@ -157,6 +157,40 @@ onModules(refreshCards);
 const RECENT_KEY = 'notecomplete-prefab-recent';
 export const PREFAB_GROUP_ORDER_KEY = 'notecomplete-prefab-group-order';
 export const PREFAB_GROUP_COLLAPSED_KEY = 'notecomplete-prefab-group-collapsed';
+export const PREFAB_CARD_ORDER_KEY = 'notecomplete-prefab-card-order';
+
+export function loadPrefabCardOrder(storage = globalThis.localStorage) {
+  try {
+    const parsed = JSON.parse(storage?.getItem?.(PREFAB_CARD_ORDER_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string' && id) : [];
+  } catch { return []; }
+}
+
+export function savePrefabCardOrder(order, storage = globalThis.localStorage) {
+  const clean = Array.isArray(order) ? [...new Set(order.filter((id) => typeof id === 'string' && id))] : [];
+  try { storage?.setItem?.(PREFAB_CARD_ORDER_KEY, JSON.stringify(clean)); } catch {   }
+  return clean;
+}
+
+export function orderPrefabCards(cardsList, savedOrder = []) {
+  const list = Array.isArray(cardsList) ? [...cardsList] : [];
+  if (!savedOrder?.length) return list;
+  const rank = new Map(savedOrder.map((id, i) => [id, i]));
+  return list
+    .map((card, idx) => ({ card, idx, r: rank.has(card.id) ? rank.get(card.id) : savedOrder.length + idx }))
+    .sort((a, b) => a.r - b.r)
+    .map((x) => x.card);
+}
+
+export function reorderPrefabCards(cardsList, fromId, toId) {
+  const ids = (cardsList || []).map((c) => c.id);
+  const from = ids.indexOf(fromId);
+  const to = ids.indexOf(toId);
+  if (from < 0 || to < 0 || from === to) return ids;
+  const [moved] = ids.splice(from, 1);
+  ids.splice(to, 0, moved);
+  return ids;
+}
 
 export function loadPrefabGroupOrder(storage = globalThis.localStorage) {
   try {
@@ -315,8 +349,10 @@ export function choosePrefab({ only = null, markdownTables = false, migrationHos
 
     let groupOrder = loadPrefabGroupOrder();
     let collapsedGroups = loadPrefabGroupCollapsed();
+    let cardOrder = loadPrefabCardOrder();
     let draggingGroup = null;
-    const visibleCards = () => cards({ all: !hiding }).filter((c) => !c.off && offered(c));
+    let draggingCard = null;
+    const visibleCards = () => orderPrefabCards(cards({ all: !hiding }).filter((c) => !c.off && offered(c)), cardOrder);
     const visibleGroups = () => orderPrefabGroups(groups({ all: !hiding }), groupOrder);
     function buildPills() {
       const gs = visibleGroups();
@@ -612,6 +648,27 @@ export function choosePrefab({ only = null, markdownTables = false, migrationHos
         c.setAttribute('role', 'option');
         c.onpointerenter = (e) => { if (e.pointerType === 'mouse') show(p); };
         c.onfocus = () => show(p);
+        c.draggable = true;
+        c.ondragstart = (e) => {
+          draggingCard = p.id;
+          c.classList.add('dragging');
+          try { e.dataTransfer?.setData('text/plain', `card:${p.id}`); } catch {   }
+        };
+        c.ondragover = (e) => {
+          if (!draggingCard || draggingCard === p.id) return;
+          e.preventDefault();
+          c.classList.add('drag-over');
+        };
+        c.ondragleave = () => c.classList.remove('drag-over');
+        c.ondrop = (e) => {
+          e.preventDefault();
+          c.classList.remove('drag-over');
+          if (!draggingCard || draggingCard === p.id) return;
+          cardOrder = savePrefabCardOrder(reorderPrefabCards(all, draggingCard, p.id));
+          draggingCard = null;
+          list();
+        };
+        c.ondragend = () => { draggingCard = null; c.classList.remove('dragging', 'drag-over'); };
         return c;
       };
       const out = [];

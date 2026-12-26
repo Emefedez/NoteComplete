@@ -110,11 +110,12 @@ function ensureEditorStyles(doc = globalThis.document) {
 }
 .nc-r-color-chip.active { border-color: var(--k-ink, #242830); transform: scale(1.08); }
 .nc-r-code-wrap {
-  border: 1px solid var(--k-line, #dce0e5); border-radius: 7px; overflow: hidden;
-  background: var(--k-surface, #fff); min-height: 150px;
+  border: 1px solid var(--k-line, #dce0e5); border-radius: 7px; overflow: auto;
+  background: var(--k-surface, #fff); height: 210px; min-height: 120px; max-height: 70vh;
+  resize: vertical;
 }
 .nc-r-code-wrap .code-editor {
-  min-height: 150px; max-height: 320px; font-size: 12px; line-height: 1.45;
+  height: 100%; min-height: 118px; max-height: none; font-size: 12px; line-height: 1.45;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .nc-r-code-wrap .code-editor-input, .nc-r-code-wrap .code-editor-back {
@@ -745,9 +746,19 @@ export function open(root, { spec, editing, host }) {
       );
       bodyNodes.push(plotAndLabelsCard, buildDataCard(), buildAppearanceCard());
     } else if (activeTab === 'params') {
+      const suggestSource = () => {
+        const lines = [];
+        if (model.preset !== 'custom' && model.params) {
+          for (const [k, v] of Object.entries(model.params)) {
+            if (typeof v === 'number' && Number.isFinite(v)) lines.push(`${k} <- ${v}`);
+          }
+        }
+        lines.push(effectiveCode());
+        return lines.join('\n');
+      };
       const paramEditor = buildParamEditorSection(document, {
         params: extractSpecParams(model),
-        getSource: () => effectiveCode(),
+        getSource: suggestSource,
         lang: 'r',
         onChange: (nextParamDefs) => {
           change({ paramDefs: nextParamDefs }, false);

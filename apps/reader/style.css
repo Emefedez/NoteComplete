@@ -1002,6 +1002,7 @@ body.guest-readonly #toolbar [data-tool]:not([data-tool="pan"]), body.guest-read
 ) {
   contain: layout style;
   content-visibility: visible;
+  overflow: visible;
 }
 .sheet.moving-items { z-index: 5; }
 .sheet.moving-items .render > svg { overflow: visible; pointer-events: none; }
@@ -3165,11 +3166,16 @@ body.touch-pointer .text-layer tspan { pointer-events: none !important; }
 .model-other { box-sizing: border-box; width: 100%; }
 .chat-head strong { white-space: nowrap; }
 
-.page-resize-frame { position: absolute; left: 0; top: 0; z-index: 7; box-sizing: border-box; border: 2px dashed var(--accent); pointer-events: none; }
-.page-resize-handle { position: absolute; pointer-events: auto; background: var(--accent); border: 2px solid var(--surface); border-radius: 6px; box-shadow: 0 1px 4px #0004; }
+.page-resize-frame { position: absolute; left: 0; top: 0; z-index: 12; box-sizing: border-box; border: 2px dashed var(--accent); pointer-events: none; }
+.page-resize-handle { position: absolute; pointer-events: auto; background: var(--accent); border: 2px solid var(--surface); border-radius: 6px; box-shadow: 0 1px 4px #0004; touch-action: none; }
 .page-resize-handle.e { right: -9px; top: 50%; width: 12px; height: 56px; margin-top: -28px; cursor: ew-resize; }
+.page-resize-handle.w { left: -9px; top: 50%; width: 12px; height: 56px; margin-top: -28px; cursor: ew-resize; }
 .page-resize-handle.s { bottom: -9px; left: 50%; width: 56px; height: 12px; margin-left: -28px; cursor: ns-resize; }
+.page-resize-handle.n { top: -9px; left: 50%; width: 56px; height: 12px; margin-left: -28px; cursor: ns-resize; }
 .page-resize-handle.se { right: -11px; bottom: -11px; width: 18px; height: 18px; border-radius: 50%; cursor: nwse-resize; }
+.page-resize-handle.nw { left: -11px; top: -11px; width: 18px; height: 18px; border-radius: 50%; cursor: nwse-resize; }
+.page-resize-handle.ne { right: -11px; top: -11px; width: 18px; height: 18px; border-radius: 50%; cursor: nesw-resize; }
+.page-resize-handle.sw { left: -11px; bottom: -11px; width: 18px; height: 18px; border-radius: 50%; cursor: nesw-resize; }
 .page-resize-label { position: absolute; right: 16px; top: 8px; display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: auto; box-shadow: 0 2px 8px #0003; }
 .page-resize-label button { min-height: 22px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--accent); font-weight: 600; }
 .page-resize-label .page-resize-wr { background: #fff2; color: #fff; font-weight: 500; border: 1px solid #fff4; }
@@ -5737,6 +5743,16 @@ body.pages-dark #penHover { filter: var(--page-filter, contrast(100%)) invert(0.
 .prefab-card strong { font-size: 13px; }
 .prefab-card span { font-size: 11.5px; color: var(--muted); }
 .prefab-preview { display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 4px; overflow: hidden; }
+:root[data-theme="dark"] .prefab-preview.nc-prefab-dark-adaptive,
+:root[data-theme="dark"] .prefab-editor-picture,
+body.dark .prefab-preview.nc-prefab-dark-adaptive,
+body.dark .prefab-editor-picture { background: #14171c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .prefab-preview.nc-prefab-dark-adaptive,
+  :root:not([data-theme="light"]) .prefab-editor-picture { background: #14171c; }
+}
+.prefab-card.drag-over { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.prefab-card.dragging { opacity: 0.45; }
 .prefab-card .prefab-preview { height: 78px; }
 .prefab-preview svg { max-width: 100%; max-height: 100%; width: auto; height: auto; }
 .compound-preview-box .prefab-preview svg { max-height: 300px; }
@@ -6033,16 +6049,23 @@ body.kb-open .select-menu {
 .nc-modal ~ :is(.quick-menu, .context-menu) { z-index: 2000; }
 
 :where(.float-dialog.floating.auto-float-dialog) { width: min(560px, calc(100vw - 24px)); }
-.float-dialog.floating { position: fixed; inset: 0; margin: auto; z-index: var(--z-float, 27); padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); box-shadow: var(--shadow-pop); }
+.float-dialog.floating { position: fixed; inset: 0; margin: auto; z-index: var(--z-float, 27); padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: calc(var(--radius-box, 10px) + 2px); box-shadow: var(--shadow-pop); }
 .float-dialog.floating:not(.auto-float-dialog) { width: min(520px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); }
-.float-dialog.floating.auto-float-dialog { height: auto; }
+.float-dialog.floating.auto-float-dialog { height: fit-content; }
+.chart-dialog.float-dialog.floating { width: min(1040px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 24px)); }
+.chart-dialog.float-dialog.floating > .panel-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.chart-dialog.float-dialog.floating .chart-host { flex: 1 1 auto; min-height: 0; height: 100%; }
+.prefab-picker.float-dialog.floating { width: min(920px, calc(100vw - 24px)); height: fit-content; }
+.pk-dialog.float-dialog.floating { width: min(1060px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 56px)); }
+.pk-dialog.float-dialog.floating > .panel-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.print-dialog.float-dialog.floating { width: min(1060px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 24px)); }
 .float-dialog.floating.auto-float-dialog.has-body > .panel-body { padding: 14px 18px 16px; gap: 10px; }
 #writingRoomDialog.float-dialog.floating,
 #readingViewsDialog.float-dialog.floating,
 #resizeDialog.float-dialog.floating,
 #ocrDialog.float-dialog.floating,
 .zh-components.float-dialog.floating,
-.zh-handwrite.float-dialog.floating { height: auto; }
+.zh-handwrite.float-dialog.floating { height: fit-content; }
 .float-dialog.floating[open] { display: flex; flex-direction: column; overflow: hidden; }
 #allQuizzesDialog.float-dialog.floating { width: min(1100px, calc(100vw - 24px)); }
 .float-dialog.has-body > .panel-body { padding: 10px 14px 14px; gap: 10px; }

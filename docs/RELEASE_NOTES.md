@@ -1,3 +1,7 @@
+## What's new in 2.2.21
+
+- Fix compact floating dialog heights (fit-content) & rounded corners + comfortable workspace defaults, restore all-8-edges page resize handles (top/left expand margins), fix zoom-skewed panel-resize/collapse-tab bars & CPU timeline/chart cursor alignment, dark prefab preview backgrounds, drag-and-drop prefab card reordering, vertically resizable R code box + preset parameter suggestions, and Repeat toggle in stepPlayer
+
 ## What's new in 2.2.20
 
 - Fix multi-choice .ncstudy quiz checkbox alignment (uniform 16px CSS checkboxes instead of mismatched emoji/square) and add collapsible dropdown arrows + drag/up-down reordering to the Insert Prefab category list

@@ -3,6 +3,11 @@ const read = (key) => { try { return Number(localStorage.getItem(STORE + key)) |
 const write = (key, width) => { try { if (width) localStorage.setItem(STORE + key, String(Math.round(width))); else localStorage.removeItem(STORE + key); } catch {   } };
 
 export const clampWidth = (width, min, max) => Math.round(Math.min(max, Math.max(min, width)));
+function uiZoom() {
+  if (typeof document === 'undefined') return 1;
+  const z = parseFloat(document.documentElement?.style?.zoom);
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
 
 export function resizablePanels(grid, panels) {
   if (getComputedStyle(grid).position === 'static') grid.style.position = 'relative';
@@ -24,13 +29,13 @@ export function resizablePanels(grid, panels) {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
       grip.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX, width: panel.getBoundingClientRect().width };
+      drag = { x: e.clientX, width: panel.offsetWidth || (panel.getBoundingClientRect().width / uiZoom()) };
       grip.classList.add('dragging');
       document.body.classList.add('panel-resizing');
     });
     grip.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const dx = (e.clientX - drag.x) * (side === 'left' ? 1 : -1);
+      const dx = ((e.clientX - drag.x) / uiZoom()) * (side === 'left' ? 1 : -1);
       grid.style.setProperty(variable, `${clampWidth(drag.width + dx, min, max)}px`);
       place();
     });
@@ -39,7 +44,7 @@ export function resizablePanels(grid, panels) {
       drag = null;
       grip.classList.remove('dragging');
       document.body.classList.remove('panel-resizing');
-      write(key, panel.getBoundingClientRect().width);
+      write(key, panel.offsetWidth || (panel.getBoundingClientRect().width / uiZoom()));
     };
     grip.addEventListener('pointerup', end);
     grip.addEventListener('pointercancel', end);
@@ -52,14 +57,19 @@ export function resizablePanels(grid, panels) {
     grips.push({ grip, panel, side });
   }
   function place() {
-    const box = grid.getBoundingClientRect();
+    const gw = grid.offsetWidth, gh = grid.offsetHeight;
     for (const { grip, panel, side } of grips) {
-      const r = panel.getBoundingClientRect();
-      const shown = r.width > 0 && r.height > 0 && Math.abs(r.top - box.top) < 2 && r.height >= box.height - 2;
+      const pw = panel.offsetWidth, ph = panel.offsetHeight;
+      const shown = pw > 0 && ph > 0 && Math.abs(panel.offsetTop) < 2 && ph >= gh - 2;
       grip.hidden = !shown;
       if (!shown) continue;
-      const edge = (side === 'left' ? r.right : r.left) - box.left;
-      grip.style.left = `${edge - 3}px`;
+      if (side === 'left') {
+        grip.style.right = 'auto';
+        grip.style.left = `${Math.max(0, panel.offsetLeft + pw - 3)}px`;
+      } else {
+        grip.style.left = 'auto';
+        grip.style.right = `${Math.max(0, gw - panel.offsetLeft - 3)}px`;
+      }
     }
   }
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => place()) : null;

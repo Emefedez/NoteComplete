@@ -166,21 +166,12 @@ export function mountUmlEditor(root, initial, { onApply = null, onCancel = null,
   try { taOpen = localStorage.getItem(TA_KEY) === '1'; } catch {   }
   function rightSideOpen() { return panelOpen || notesOpen || taOpen; }
   function placeCollapseTabs() {
-    const box = main.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    if (paletteCollapsed) {
-      leftTab.style.left = '0px';
-    } else {
-      const r = palette.getBoundingClientRect();
-      leftTab.style.left = `${Math.max(0, r.right - box.left)}px`;
-    }
-    const rightEl = taOpen ? taPane : notesOpen ? notes.pane : panelOpen ? panel : null;
-    if (rightEl) {
-      const r = rightEl.getBoundingClientRect();
-      rightTab.style.left = `${Math.max(0, r.left - box.left - 18)}px`;
-    } else {
-      rightTab.style.left = `${Math.max(0, box.width - 18)}px`;
-    }
+    if (!main.offsetWidth || !main.offsetHeight) return;
+    leftTab.style.right = 'auto';
+    leftTab.style.left = paletteCollapsed ? '0px' : `${Math.max(0, palette.offsetWidth)}px`;
+    const rightWidth = (taOpen ? taPane.offsetWidth : 0) + (notesOpen ? notes.pane.offsetWidth : 0) + (panelOpen ? panel.offsetWidth : 0);
+    rightTab.style.left = 'auto';
+    rightTab.style.right = rightWidth > 0 ? `${rightWidth}px` : '0px';
   }
   function syncCollapseTabs() {
     main.classList.toggle('palette-collapsed', paletteCollapsed);

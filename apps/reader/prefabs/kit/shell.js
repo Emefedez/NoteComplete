@@ -53,14 +53,13 @@ export function editorShell(root, { id = 'module', title = '', applyLabel = 'Ins
     const tab = make('button', { type: 'button', className: 'panel-collapse-tab' });
     tab.dataset.side = side;
     const place = () => {
-      const box = main.getBoundingClientRect();
-      if (!box.width || !box.height) return;
-      if (open) {
-        const r = targetEl.getBoundingClientRect();
-        if (side === 'left') tab.style.left = `${Math.max(0, r.right - box.left)}px`;
-        else tab.style.left = `${Math.max(0, r.left - box.left - 18)}px`;
+      if (!main.offsetWidth || !main.offsetHeight) return;
+      if (side === 'left') {
+        tab.style.right = 'auto';
+        tab.style.left = open ? `${Math.max(0, targetEl.offsetWidth)}px` : '0px';
       } else {
-        tab.style.left = side === 'left' ? '0px' : `${Math.max(0, box.width - 18)}px`;
+        tab.style.left = 'auto';
+        tab.style.right = open ? `${Math.max(0, targetEl.offsetWidth)}px` : '0px';
       }
     };
     const sync = () => {

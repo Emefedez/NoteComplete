@@ -9715,17 +9715,29 @@ function resizeFrame(p) {
   cancel.setAttribute("aria-label", "Cancel resizing");
   cancel.onclick = () => cancelResizeDrag();
   const text = document.createElement("span");
-  const show = (size) => {
+  const show = (size, offset = [0, 0]) => {
+    frame.style.left = `${(offset[0] / p.size[0]) * 100}%`;
+    frame.style.top = `${(offset[1] / p.size[1]) * 100}%`;
     frame.style.width = `${(size[0] / p.size[0]) * 100}%`;
     frame.style.height = `${(size[1] / p.size[1]) * 100}%`;
     text.textContent = `${mm(size[0])} × ${mm(size[1])} mm`;
   };
   label.append(text, wrBtn, done, cancel);
   frame.append(label);
-  for (const edge of ["e", "s", "se"]) {
+  const HANDLE_TITLES = {
+    n: "Drag top edge to expand top margin",
+    s: "Drag bottom edge to change height",
+    e: "Drag right edge to change width",
+    w: "Drag left edge to expand left margin",
+    nw: "Drag top-left corner to expand top & left margins",
+    ne: "Drag top-right corner to resize top & right",
+    sw: "Drag bottom-left corner to resize bottom & left",
+    se: "Drag bottom-right corner to change size",
+  };
+  for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
     const handle = document.createElement("div");
     handle.className = `page-resize-handle ${edge}`;
-    handle.title = { e: "Drag to change the width", s: "Drag to change the height", se: "Drag to change the size" }[edge];
+    handle.title = HANDLE_TITLES[edge];
     handle.onpointerdown = (e) => {
       if (e.button !== 0 || !doc || busy()) return;
       e.preventDefault();
@@ -9733,21 +9745,50 @@ function resizeFrame(p) {
       handle.setPointerCapture(e.pointerId);
       const rect = p.el.getBoundingClientRect(), scale = rect.width / p.size[0];
       let size = [...p.size];
+      let offset = [0, 0];
+      let extraLeft = 0, extraTop = 0;
       handle.onpointermove = (m) => {
+        const dx = edge.includes("e") ? (m.clientX - rect.right) / scale : 0;
+        const dy = edge.includes("s") ? (m.clientY - rect.bottom) / scale : 0;
+        extraLeft = edge.includes("w") ? Math.max(0, (rect.left - m.clientX) / scale) : 0;
+        extraTop = edge.includes("n") ? Math.max(0, (rect.top - m.clientY) / scale) : 0;
         size = [
-          edge.includes("e") ? Math.max(50, (m.clientX - rect.left) / scale) : p.size[0],
-          edge.includes("s") ? Math.max(50, (m.clientY - rect.top) / scale) : p.size[1],
+          Math.max(50, p.size[0] + dx + extraLeft),
+          Math.max(50, p.size[1] + dy + extraTop),
         ];
-        show(size);
+        offset = [-extraLeft, -extraTop];
+        show(size, offset);
       };
       handle.onpointerup = handle.onpointercancel = (u) => {
         handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
-        const next = size.map((v) => Math.round(v));
-        if (u.type === "pointerup" && next.some((v, i) => Math.abs(v - p.size[i]) >= 1)) {
-          if (resizeMode) resizeMode.steps++;
-          action("resizePage", { page: p.index, size: next, focus: p.index });
+        if (u.type !== "pointerup") { show(p.size); return; }
+        const addLeft = Math.round(extraLeft);
+        const addTop = Math.round(extraTop);
+        if (addLeft >= 1 || addTop >= 1) {
+          const cur = wrStore.get(p.slot, p.size);
+          const nextWr = normalizeTransform({
+            ...cur,
+            margins: {
+              ...cur.margins,
+              left: (cur.margins?.left || 0) + addLeft,
+              top: (cur.margins?.top || 0) + addTop,
+            },
+          }, p.size);
+          wrStore.set(p.slot, nextWr);
+          saveWritingRoom();
+          applyWritingRoomToPanel(p);
+          resize();
         }
-        else show(p.size);
+        const rightBottomSize = [
+          Math.round(Math.max(50, size[0] - extraLeft)),
+          Math.round(Math.max(50, size[1] - extraTop)),
+        ];
+        if ((edge.includes("e") || edge.includes("s")) && rightBottomSize.some((v, i) => Math.abs(v - p.size[i]) >= 1)) {
+          if (resizeMode) resizeMode.steps++;
+          action("resizePage", { page: p.index, size: rightBottomSize, focus: p.index });
+        } else {
+          show(p.size);
+        }
       };
     };
     frame.append(handle);

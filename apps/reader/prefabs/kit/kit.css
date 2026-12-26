@@ -17,7 +17,7 @@
 .pk-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--k-line); }
 .pk-title { margin: 0 6px; font-size: 13px; }
 .pk-spacer { flex: 1; }
-.pk-main { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; position: relative; }
+.pk-main { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; position: relative; overflow: hidden; }
 .pk-main.with-palette { grid-template-columns: var(--pk-left, 140px) minmax(0, 1fr); }
 .pk-main.with-panel { grid-template-columns: minmax(0, 1fr) var(--pk-right, 280px); }
 .pk-main.with-palette.with-panel { grid-template-columns: var(--pk-left, 140px) minmax(0, 1fr) var(--pk-right, 280px); }

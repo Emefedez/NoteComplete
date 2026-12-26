@@ -762,9 +762,16 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     s.addEventListener('pointermove', (e) => { if (!e.buttons) showStamp(cellAt(e)); });
     s.addEventListener('pointerleave', () => showStamp(null));
   }
+  function svgCoords(e) {
+    const svg = canvas.firstChild;
+    const r = svg.getBoundingClientRect();
+    const vb = svg.viewBox?.baseVal;
+    const sx = vb?.width && r.width ? vb.width / r.width : 1;
+    const sy = vb?.height && r.height ? vb.height / r.height : 1;
+    return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
+  }
   function cellAt(e) {
-    const r = canvas.firstChild.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const { x, y } = svgCoords(e);
     const row = Math.floor((y - geo.top) / geo.rh), cell = Math.floor((x - geo.left) / geo.cw);
     return { row, cell, x };
   }
@@ -911,8 +918,8 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
   function barDown(e) {
     if (e.button !== 0) return;
     const list = mode === 'answer' ? ans : bars;
-    const r = canvas.firstChild.getBoundingClientRect();
-    const i = Math.floor((e.clientX - r.left - geo.left) / geo.slot);
+    const { x } = svgCoords(e);
+    const i = Math.floor((x - geo.left) / geo.slot);
     if (i < 0 || i >= list.length) return;
     e.preventDefault();
     snapshot();
@@ -920,7 +927,7 @@ export function mountChartEditor(root, initial, { mode: startMode = 'author', on
     const { top, ph, snap } = geo, yMax = geo.yMax;
     try { canvas.setPointerCapture(e.pointerId); } catch {   }
     const set = (ev) => {
-      const y = ev.clientY - canvas.firstChild.getBoundingClientRect().top;
+      const { y } = svgCoords(ev);
       const v = Math.max(0, Math.min(yMax, ((top + ph - y) / ph) * yMax));
       list[i].value = Math.round(v / snap) * snap;
       list[i].value = Math.round(list[i].value * 1e6) / 1e6;
