@@ -114,3 +114,5 @@
 - [!] 2.2.6 — Toggleable lightweight Fast Search OCR (low-DPI, single-pass, idle-yielding, activity-pausing) in Find bar and OCR dialog (bedrock: 8.84x downscaleGrayscale, 15.2x blank-page skip)
 
 - [!] 2.2.7 — Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation (static template, 8/8 tests)
+
+- [!] 2.2.8 — Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop (bedrock: 13.0x detectContentBounds, 5.2x detectWhitespaceGaps, 14.7x mapStrokePoints)

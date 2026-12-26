@@ -7,6 +7,7 @@ import { loadDictionary, releaseDictionaries, correctWords, isWord as isLexiconW
 import { textLayer } from './text-layer.js';
 import { transcriptText } from './ai-context.js';
 import { joinWordsSmart } from './grab-ocr.js';
+import { isIdentityTransform, transformedPageSize, sourceToDisplayRect, mapTextWords } from './page-transforms.js';
 
 const $ = id => document.getElementById(id);
 const ns = 'http://www.w3.org/2000/svg';
@@ -52,6 +53,7 @@ export function findController({
   call, library, backgrounds, panels, jump, audio, status, pageCanvas, documentInfo, jobs,
   currentPage = () => 0, isBusy = () => false, fastRecognize = readPageFast,
   fastOcrStorage = globalThis.localStorage, fastOcrOptions = {},
+  pageTransform = () => null,
 }) {
   let index = new SearchIndex(), fingerprint = '', stored = emptyStore();
   let building = null, generation = 0, hits = [], current = -1, debounce = 0, ocrRun = null, loading = null;
@@ -340,11 +342,17 @@ export function findController({
   }
   function paint(p) {
     if (!p?.el || !p.render) return;
+    const t = pageTransform(p);
+    const active = t && !isIdentityTransform(t);
+    const viewSize = active ? transformedPageSize(t) : p.size;
     const rects = [];
     if (!$('findBar').hidden && hits.length) {
       hits.forEach((hit, i) => {
         if (hit.page !== p.index) return;
-        for (const [x, y, w, h] of hit.boxes) {
+        for (const rawBox of hit.boxes) {
+          const mapped = active ? sourceToDisplayRect(t, rawBox) : rawBox;
+          if (!mapped) continue;
+          const [x, y, w, h] = mapped;
           const rect = document.createElementNS(ns, 'rect');
           const pad = Math.max(2, h * 0.12);
           for (const [k, v] of Object.entries({ x: x - pad, y: y - pad, width: w + pad * 2, height: h + pad * 2, rx: pad }))
@@ -362,11 +370,11 @@ export function findController({
     if (!layer || !layer.isConnected) {
       layer = document.createElementNS(ns, 'svg');
       layer.classList.add('find-layer');
-      layer.setAttribute('viewBox', `0 0 ${p.size.join(' ')}`);
       layer.setAttribute('aria-hidden', 'true');
       p.el.append(layer);
       p.findLayer = layer;
     }
+    layer.setAttribute('viewBox', `0 0 ${viewSize.join(' ')}`);
     layer.replaceChildren(...rects);
   }
   const written = (view) => [...(view.ink_text || []), ...(view.recognized_text || [])].map((w) => ({ text: w.text, box: w.bounds, link: w.link }));
@@ -390,7 +398,11 @@ export function findController({
     if (token !== generation || p.view !== view || !p.el || !p.near) return;
     const ocrEntry = stored.ocr[slot];
     const recognized = ocrEntry ? ocrEntryWords(ocrEntry) : written(view);
-    const pdf = stored.pdf[slot], key = [view.size.join(), ocrEntry ? '' : JSON.stringify(recognized)].join('|');
+    const pdf = stored.pdf[slot];
+    const t = pageTransform(p);
+    const active = t && !isIdentityTransform(t);
+    const transformSig = active ? JSON.stringify(t) : '';
+    const key = [view.size.join(), ocrEntry ? '' : JSON.stringify(recognized), transformSig].join('|');
     if (!pdf?.length && !recognized.length) {
       if (p.textLayer) { p.textLayer.remove(); p.textLayer = null; }
       return;
@@ -401,7 +413,10 @@ export function findController({
       return;
     }
     layer?.remove();
-    p.textLayer = Object.assign(textLayer(view.size, { pdf, ocr: recognized.length ? recognized : undefined }), { pdf, ocr: ocrEntry, key });
+    const displaySize = active ? transformedPageSize(t) : view.size;
+    const pdfWords = active && pdf ? mapTextWords(t, pdf) : pdf;
+    const ocrWords = recognized.length ? (active ? mapTextWords(t, recognized) : recognized) : undefined;
+    p.textLayer = Object.assign(textLayer(displaySize, { pdf: pdfWords, ocr: ocrWords }), { pdf, ocr: ocrEntry, key });
     p.el.append(p.textLayer);
   }
   function go(i) {
@@ -410,7 +425,10 @@ export function findController({
     const hit = hits[current];
     render();
     for (const p of panels()) paint(p);
-    jump(hit.page, hit.boxes[0]);
+    const targetPanel = panels().find(p => p.index === hit.page);
+    const t = targetPanel ? pageTransform(targetPanel) : null;
+    const jumpBox = hit.boxes[0] && t && !isIdentityTransform(t) ? (sourceToDisplayRect(t, hit.boxes[0]) || hit.boxes[0]) : hit.boxes[0];
+    jump(hit.page, jumpBox);
     if (hit.source === 'audio') audio.seekRecording(hit.recordingId, hit.time);
     $('findResults').querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }

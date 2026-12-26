@@ -1,3 +1,7 @@
+## What's new in 2.2.8
+
+- Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop
+
 ## What's new in 2.2.7
 
 - Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation

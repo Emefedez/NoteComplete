@@ -84,6 +84,22 @@ import { decorateIcons, icon } from "./icons.js";
 import { qualitySettings } from "./quality.js";
 import { PdfBackgrounds, backgroundPlacement, openPdf, copyCanvas } from "./pdf-background.js";
 import { PRESETS, SPACE, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
+import {
+  identityTransform,
+  normalizeTransform,
+  isIdentityTransform,
+  transformedPageSize,
+  sourceToDisplayPoint,
+  displayToSourcePoint,
+  pdfSlices,
+  mapEraserHits,
+  detectWhitespaceGaps,
+  snapSplitY,
+  computeSmartCrop,
+  computeBatchSmartCrop,
+  renderTransformedCanvas,
+  createTransformStore,
+} from "./page-transforms.js";
 import { CANVAS_START_UNITS, NEW_DOC_PRESETS, PAPER_TEMPLATES, PAPER_COLORS, findPaperColor, computePaperSize, buildPaperPdf, staffPaperPreview, isStaffTemplate } from "./paper-template.js";
 import { handwritingConverter } from "./convert.js";
 import { examController } from "./exam.js";
@@ -98,6 +114,11 @@ import { addedAudio, AUDIO_TYPES, clock } from "./recorder.js";
 import { audioTimestamp, markdownAudioFollow, parseAudioTimestamp } from "./markdown-audio.js";
 import { TranscriptController } from "./transcript.js";
 import { AudioProcessing } from "./audio-processing.js";
+
+const writingRoom = createTransformStore();
+const wrUndoTimeline = [];
+const wrRedoTimeline = [];
+let splitPreview = null;
 import { connectEngine } from "./engine-start.js";
 import { applyDrawPatch, placeDrawnItem } from "./draw-patch.js";
 import { tapeStripes, stripeTapes } from "./tape-stripes.js";
@@ -918,6 +939,10 @@ function reset({ opening = false, keepSession = false } = {}) {
   if (!reloadingDocument) chat.resetDocument();
   instructionArchive = null;
   resizeMode = null;
+  endSplitPreview();
+  writingRoom.clear();
+  wrUndoTimeline.length = 0;
+  wrRedoTimeline.length = 0;
   if (notes?.visible) {
     notes.close();
     $("notesToggle").setAttribute("aria-expanded", "false");
@@ -1171,6 +1196,7 @@ async function load(file, preparedDocument = null, position = null) {
     $("pageNumber").dataset.max = String(result.pages);
     documentControls();
     buildPages(result.page_sizes, { deferThumbnails: true, position });
+    await loadWritingRoom(find.fingerprint);
     updateTools(result);
     layerPanel(result.layers);
     try { await renderPage(panels[page], result); }
@@ -1279,6 +1305,7 @@ function blankPageEntries(index, { scroll = false } = {}) {
       { label: "Page size…", icon: "fit", run: onThisPage(() => $("resizePage").click()) },
       { label: "Resize by dragging the borders", short: "Drag borders", icon: "maximize", run: onThisPage(startResizeDrag) },
     ] },
+    resizable && { label: "Writing room…", icon: "crop", run: onThisPage(() => $("writingRoom").click()) },
     !$("changePageBg")?.disabled && { label: "Change page background…", icon: "pdfBg", run: onThisPage(() => $("changePageBg").click()) },
   ].filter(Boolean);
 }
@@ -2019,7 +2046,8 @@ function resize() {
   const fitWidth = spreadFitWidth(space, colGap, spread, panels.length);
   const reraster = [];
   for (const p of panels) {
-    p.el.style.width = (fit ? fitWidth : p.size[0] * zoom) + "px";
+    const dSize = displaySizeFor(p);
+    p.el.style.width = (fit ? fitWidth : dSize[0] * zoom) + "px";
     if (p.liveCanvas && gesture?.panel !== p) releaseLiveCanvas(p);
   }
   // Free alignment adds half a window of panning room on each side.
@@ -2281,6 +2309,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       }
       if (p.ink.length) syncInk();
       if (tool === "select" || result.shapes?.length) shapeHandles(p);
+      if (pageTransform(p)) applyWritingRoomToPanel(p);
     }
 
     p.el.querySelector(":scope > .page-error")?.remove();
@@ -2355,6 +2384,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
     p.rasterWidth = displayWidth;
     p.rasterPixels = rasterPixels(next);
     watchPageRaster(p, next, pdfKey, raster);
+    if (pageTransform(p)) applyWritingRoomToPanel(p);
     schedulePageBackup(p);
     updatePagePreview(p);
   } catch (e) {
@@ -2407,8 +2437,8 @@ function syncPageNumberDisplay({ force = false } = {}) {
 }
 function updateTools(result, { light = false } = {}) {
   if (!light) refreshSelects();
-  $("undo").disabled = !doc.can_undo;
-  $("redo").disabled = !doc.can_redo;
+  $("undo").disabled = !(doc.can_undo || writingRoom.canUndo());
+  $("redo").disabled = !(doc.can_redo || writingRoom.canRedo());
   if (!light) {
     syncPageNumberDisplay();
     $("pageLabel").textContent = `of ${doc.pages}`;
@@ -2841,6 +2871,10 @@ async function action(op, args = {}, hold = null) {
   }
 }
 function edited(op, args, result) {
+  if (op !== "undo" && op !== "redo") {
+    wrUndoTimeline.push("doc");
+    wrRedoTimeline.length = 0;
+  }
   const prevDoc = doc;
   if (collab?.role !== "tablet") dirty = changed = true;
   revision++;
@@ -3036,16 +3070,32 @@ function cancelGesture() {
   }
 }
 const kept = (el) => el.classList.contains("pending-ink") || el.classList.contains("remote-ink");
-function point(e, p, r = p.el.getBoundingClientRect()) {
+function displayPoint(e, p, r = p.el.getBoundingClientRect()) {
+  const [dw, dh] = displaySizeFor(p);
   return [
-    Math.max(
-      0,
-      Math.min(p.size[0], ((e.clientX - r.left) / r.width) * p.size[0]),
-    ),
-    Math.max(
-      0,
-      Math.min(p.size[1], ((e.clientY - r.top) / r.height) * p.size[1]),
-    ),
+    ((e.clientX - r.left) / r.width) * dw,
+    ((e.clientY - r.top) / r.height) * dh,
+  ];
+}
+function point(e, p, r = p.el.getBoundingClientRect()) {
+  const t = pageTransform(p);
+  if (!t) {
+    return [
+      Math.max(
+        0,
+        Math.min(p.size[0], ((e.clientX - r.left) / r.width) * p.size[0]),
+      ),
+      Math.max(
+        0,
+        Math.min(p.size[1], ((e.clientY - r.top) / r.height) * p.size[1]),
+      ),
+    ];
+  }
+  const [dx, dy] = displayPoint(e, p, r);
+  const sp = displayToSourcePoint(t, [dx, dy]);
+  return [
+    Math.max(0, Math.min(p.size[0], sp.x)),
+    Math.max(0, Math.min(p.size[1], sp.y)),
   ];
 }
 const PEN_ACTIVE_MS = 10 * 60_000, TOUCH_PAN_SLOP = 8, PEN_TOUCH_GUARD_MS = 60;
@@ -3283,6 +3333,7 @@ function pointerDown(e, p) {
     straight: tool === "tape" || (tool === "highlight" && $("highlightMode").value === "straight"),
     panel: p,
     points: [start],
+    displayPoints: tool === "erase" && pageTransform(p) ? [displayPoint(e, p)] : null,
     start,
     width,
     color,
@@ -3605,6 +3656,7 @@ function appendPoint(e) {
         g.points.length < 8192
       ) {
         g.points.push(p);
+        if (g.displayPoints) g.displayPoints.push(displayPoint(sample, g.panel, box));
         g.pressures.push(sample.pressure);
         if (g.extent) grow(g.extent, p);
       }
@@ -3885,9 +3937,17 @@ function pointerUp(e) {
     else insertCompound(g.panel, g.kind, box);
     return;
   }
-  if (g.tool === "erase")
-    action("erase", { page: g.panel.index, points: g.points, radius: eraserRadius() });
-  else {
+  if (g.tool === "erase") {
+    const t = pageTransform(g.panel);
+    if (t && g.displayPoints?.length) {
+      const segments = mapEraserHits(t, g.displayPoints, eraserRadius());
+      for (const seg of segments) {
+        action("erase", { page: g.panel.index, points: seg.points, radius: seg.radius });
+      }
+    } else {
+      action("erase", { page: g.panel.index, points: g.points, radius: eraserRadius() });
+    }
+  } else {
     const rgba = [1, 3, 5].map(
       (i) => parseInt(g.color.slice(i, i + 2), 16) / 255,
     );
@@ -5160,10 +5220,22 @@ document.addEventListener("keyup", (e) => {
 }, true);
 $("undo").onclick = () => {
   cancelGesture();
+  if (wrUndoTimeline.at(-1) === "wr" && writingRoom.canUndo()) {
+    undoWritingRoom();
+    return;
+  }
+  if (wrUndoTimeline.at(-1) === "doc") wrUndoTimeline.pop();
+  wrRedoTimeline.push("doc");
   action("undo");
 };
 $("redo").onclick = () => {
   cancelGesture();
+  if (wrRedoTimeline.at(-1) === "wr" && writingRoom.canRedo()) {
+    redoWritingRoom();
+    return;
+  }
+  if (wrRedoTimeline.at(-1) === "doc") wrRedoTimeline.pop();
+  wrUndoTimeline.push("doc");
   action("redo");
 };
 const autosaveCall = (op, args = {}) => (op === "save" ? syncProjectStudy().then(() => call(op, args)) : call(op, args));
@@ -8763,7 +8835,7 @@ function documentControls() {
   if ($("textIntoNote")) $("textIntoNote").hidden = !(textView.hasDocument && textView.diagram);
   if ($("textOpenRStudio")) $("textOpenRStudio").hidden = !(textView.hasDocument && isRScriptName(docMember?.name || textView.key || textView.name));
   officeButton();
-  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "zhPage", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "resizeDrag", "changePageBg", "pagesChangeBg", "navPageBg", "tapeReveal", "tapeCover", "tapeNote"])
+  for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "zhPage", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "writingRoom", "resizeDrag", "changePageBg", "pagesChangeBg", "navPageBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
@@ -9490,6 +9562,564 @@ $("resizeAll").onclick = async () => {
   if (!pages.length) return status("Every page already has that size.");
   action("resizePages", { pages, focus: page });
 };
+
+function panelSlot(p) {
+  return p?.view?.slot ?? p?.slot ?? p?.index ?? 0;
+}
+
+function pageTransform(p) {
+  if (!p) return null;
+  const slot = panelSlot(p);
+  if (!writingRoom.has(slot)) return null;
+  return writingRoom.get(slot, p.size);
+}
+
+function displaySizeFor(p) {
+  const t = pageTransform(p);
+  return t ? transformedPageSize(t) : p.size;
+}
+
+function writingRoomKey(fp = find?.fingerprint) {
+  return fp ? `writing-room:${fp}` : "";
+}
+
+async function saveWritingRoom() {
+  const key = writingRoomKey();
+  if (!key) return;
+  await library.store.set("settings", key, writingRoom.serialize()).catch(() => {});
+}
+
+async function loadWritingRoom(fp) {
+  writingRoom.clear();
+  wrUndoTimeline.length = 0;
+  wrRedoTimeline.length = 0;
+  const key = writingRoomKey(fp);
+  if (!key) return;
+  const saved = await library.store.get("settings", key).catch(() => null);
+  if (saved) writingRoom.deserialize(saved);
+  for (const p of panels) {
+    if (pageTransform(p)) applyWritingRoomToPanel(p);
+  }
+  if (writingRoom.changedSlots().length) resize();
+}
+
+function applyWritingRoomToPanel(p) {
+  if (!p?.el) return;
+  const t = pageTransform(p);
+  const render = p.render;
+  if (!t || isIdentityTransform(t)) {
+    p.el.classList.remove("wr-active");
+    p.el.style.aspectRatio = p.size.join("/");
+    render?.querySelector(":scope > .wr-slices")?.remove();
+    const rawRaster = render?.querySelector(rasterSelector);
+    if (rawRaster) rawRaster.style.display = "";
+    const svg = render?.querySelector(":scope > svg");
+    if (svg) {
+      svg.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
+      svg.style.clipPath = "";
+      for (const item of svg.querySelectorAll("[data-wr-shift]")) {
+        const orig = item.dataset.wrOrigTransform || "";
+        if (orig) item.setAttribute("transform", orig);
+        else item.removeAttribute("transform");
+        delete item.dataset.wrShift;
+        delete item.dataset.wrOrigTransform;
+      }
+    }
+    p.overlay?.setAttribute("viewBox", `0 0 ${p.size.join(" ")}`);
+    find.paint(p);
+    if (p.view && p.near) find.selectable(p, { immediate: true });
+    return;
+  }
+
+  const [dw, dh] = transformedPageSize(t);
+  const [cx, cy, cw, ch] = t.crop || [0, 0, p.size[0], p.size[1]];
+  p.el.classList.add("wr-active");
+  p.el.style.aspectRatio = `${dw}/${dh}`;
+
+  if (render) {
+    render.querySelector(":scope > .wr-slices")?.remove();
+    const rawRaster = render.querySelector(rasterSelector);
+    const bg = p.view?.pdf_background;
+    const slicesHost = document.createElement("div");
+    slicesHost.className = "wr-slices";
+
+    if (rawRaster && bg) {
+      rawRaster.style.display = "none";
+      const place = backgroundPlacement(bg, p.size);
+      const slices = pdfSlices(t, place);
+      for (const { srcRect, dstRect } of slices) {
+        const sliceEl = document.createElement("div");
+        sliceEl.className = "wr-slice";
+        Object.assign(sliceEl.style, {
+          left: `${(dstRect[0] / dw) * 100}%`,
+          top: `${(dstRect[1] / dh) * 100}%`,
+          width: `${(dstRect[2] / dw) * 100}%`,
+          height: `${(dstRect[3] / dh) * 100}%`,
+        });
+        let media;
+        if (rawRaster.localName === "img") {
+          media = document.createElement("img");
+          media.src = rawRaster.getAttribute("src") || "";
+          media.alt = "";
+          media.draggable = false;
+        } else {
+          media = copyCanvas(rawRaster);
+        }
+        Object.assign(media.style, {
+          left: `${((place.x - srcRect[0]) / srcRect[2]) * 100}%`,
+          top: `${((place.y - srcRect[1]) / srcRect[3]) * 100}%`,
+          width: `${(place.width / srcRect[2]) * 100}%`,
+          height: `${(place.height / srcRect[3]) * 100}%`,
+        });
+        sliceEl.append(media);
+        slicesHost.append(sliceEl);
+      }
+    }
+
+    // Subtle visual bands for inserted vertical whitespace gaps.
+    const activeGapList = t.gaps.filter((g) => g.height > 0 && g.sourceY >= cy && g.sourceY <= cy + ch);
+    let accGap = 0;
+    for (const g of activeGapList) {
+      const topY = t.margins.top + (g.sourceY - cy) + accGap;
+      const band = document.createElement("div");
+      band.className = "wr-gap-band";
+      Object.assign(band.style, {
+        top: `${(topY / dh) * 100}%`,
+        height: `${(g.height / dh) * 100}%`,
+      });
+      slicesHost.append(band);
+      accGap += g.height;
+    }
+
+    render.prepend(slicesHost);
+
+    const svg = render.querySelector(":scope > svg");
+    const vb = `${cx - t.margins.left} ${cy - t.margins.top} ${dw} ${dh}`;
+    if (svg) {
+      svg.setAttribute("viewBox", vb);
+      if (t.crop) {
+        const topPct = (t.margins.top / dh) * 100;
+        const rightPct = (t.margins.right / dw) * 100;
+        const bottomPct = (t.margins.bottom / dh) * 100;
+        const leftPct = (t.margins.left / dw) * 100;
+        svg.style.clipPath = `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}%)`;
+      } else {
+        svg.style.clipPath = "";
+      }
+      // Shift ink items below inserted vertical gaps so ink aligns with sliced PDF.
+      for (const item of svg.querySelectorAll("[data-item]")) {
+        if (item.dataset.wrShift !== undefined) {
+          const orig = item.dataset.wrOrigTransform || "";
+          if (orig) item.setAttribute("transform", orig);
+          else item.removeAttribute("transform");
+          delete item.dataset.wrShift;
+          delete item.dataset.wrOrigTransform;
+        }
+        if (!activeGapList.length) continue;
+        try {
+          const bbox = item.getBBox?.();
+          if (!bbox) continue;
+          const midY = bbox.y + bbox.height / 2;
+          let shift = 0;
+          for (const g of activeGapList) {
+            if (g.sourceY <= midY) shift += g.height;
+          }
+          if (shift > 0) {
+            const orig = item.getAttribute("transform") || "";
+            item.dataset.wrOrigTransform = orig;
+            item.dataset.wrShift = String(shift);
+            item.setAttribute("transform", orig ? `translate(0 ${shift}) ${orig}` : `translate(0 ${shift})`);
+          }
+        } catch {
+          // Non-rendered SVG nodes may throw in getBBox; ignore safely.
+        }
+      }
+    }
+    p.overlay?.setAttribute("viewBox", vb);
+  }
+
+  find.paint(p);
+  if (p.view && p.near) find.selectable(p, { immediate: true });
+}
+
+function refreshWritingRoomPanels(targetPanels = panels) {
+  for (const p of targetPanels) applyWritingRoomToPanel(p);
+  resize();
+  if (doc) updateTools(null, { light: true });
+  if ($("writingRoomDialog")?.open) syncWritingRoomDialog();
+}
+
+function commitWritingRoom(mutator, message) {
+  mutator();
+  wrUndoTimeline.push("wr");
+  wrRedoTimeline.length = 0;
+  saveWritingRoom();
+  refreshWritingRoomPanels();
+  if (message) status(message);
+}
+
+function undoWritingRoom() {
+  if (!writingRoom.undo()) return false;
+  if (wrUndoTimeline.at(-1) === "wr") wrUndoTimeline.pop();
+  wrRedoTimeline.push("wr");
+  saveWritingRoom();
+  refreshWritingRoomPanels();
+  status("Writing room change undone.");
+  return true;
+}
+
+function redoWritingRoom() {
+  if (!writingRoom.redo()) return false;
+  if (wrRedoTimeline.at(-1) === "wr") wrRedoTimeline.pop();
+  wrUndoTimeline.push("wr");
+  saveWritingRoom();
+  refreshWritingRoomPanels();
+  status("Writing room change redone.");
+  return true;
+}
+
+function endSplitPreview() {
+  if (!splitPreview) return;
+  splitPreview.overlay?.remove();
+  document.removeEventListener("keydown", splitPreview.onKey, true);
+  splitPreview = null;
+}
+
+async function startSplitPreview(p, gapHeightUnits) {
+  if (!p?.el || !p.view) return;
+  endSplitPreview();
+  const slot = panelSlot(p);
+  const current = writingRoom.get(slot, p.size);
+  let bands = [];
+  try {
+    const rendered = await pageCanvas(p.index, 600);
+    if (rendered?.canvas) {
+      const ctx = rendered.canvas.getContext("2d");
+      const img = ctx.getImageData(0, 0, rendered.canvas.width, rendered.canvas.height);
+      bands = detectWhitespaceGaps(img.data, img.width, img.height, { sourceHeight: p.size[1] });
+      rendered.canvas.width = rendered.canvas.height = 0;
+    }
+  } catch {
+    bands = [];
+  }
+
+  const overlay = document.createElement("div");
+  overlay.className = "wr-split-overlay";
+  overlay.setAttribute("role", "application");
+  overlay.setAttribute("aria-label", "Click on the page to insert a vertical whitespace gap. Press Escape to cancel.");
+  const guide = document.createElement("div");
+  guide.className = "wr-split-guide";
+  const tag = document.createElement("span");
+  tag.className = "wr-split-tag";
+  tag.textContent = "Move to choose split · Click to insert gap · Esc to cancel";
+  guide.append(tag);
+  overlay.append(guide);
+  p.el.append(overlay);
+
+  let latestSourceY = p.size[1] / 2;
+  const updateGuide = (clientY) => {
+    const r = p.el.getBoundingClientRect();
+    const [dw, dh] = displaySizeFor(p);
+    const dy = Math.max(0, Math.min(dh, ((clientY - r.top) / r.height) * dh));
+    const sp = displayToSourcePoint(current, [dw / 2, dy]);
+    const snapped = snapSplitY(sp.y, bands, 36);
+    latestSourceY = Math.max(0, Math.min(p.size[1], snapped.y));
+    const [, displayY] = sourceToDisplayPoint(current, [0, latestSourceY]);
+    guide.style.top = `${(displayY / dh) * 100}%`;
+    guide.classList.toggle("snapped", snapped.snapped);
+    tag.textContent = snapped.snapped
+      ? `Snapped to whitespace (${Math.round(unitsToMm(latestSourceY))} mm) · Click to insert +${Math.round(unitsToMm(gapHeightUnits))} mm gap`
+      : `Split at ${Math.round(unitsToMm(latestSourceY))} mm · Click to insert +${Math.round(unitsToMm(gapHeightUnits))} mm gap`;
+  };
+
+  overlay.onpointermove = (e) => updateGuide(e.clientY);
+  overlay.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    updateGuide(e.clientY);
+    const splitY = latestSourceY;
+    endSplitPreview();
+    const next = normalizeTransform({
+      ...current,
+      gaps: [...current.gaps, { id: `gap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sourceY: splitY, height: gapHeightUnits }],
+    }, p.size);
+    commitWritingRoom(() => writingRoom.set(slot, next), `Inserted ${Math.round(unitsToMm(gapHeightUnits))} mm vertical gap on page ${p.index + 1}.`);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      endSplitPreview();
+      status("Split at whitespace cancelled.");
+    }
+  };
+  document.addEventListener("keydown", onKey, true);
+  splitPreview = { overlay, onKey };
+  status("Move across the page to preview whitespace snap, click to insert gap, or press Esc to cancel.");
+}
+
+function collectInkBoundsFromView(view) {
+  const boxes = [];
+  for (const t of view.texts || []) if (Array.isArray(t.bounds) && t.bounds.length === 4) boxes.push(t.bounds);
+  for (const s of view.shapes || []) if (Array.isArray(s.bounds) && s.bounds.length === 4) boxes.push(s.bounds);
+  for (const w of view.ink_text || []) if (Array.isArray(w.bounds) && w.bounds.length === 4) boxes.push(w.bounds);
+  for (const tp of view.tapes || []) if (Array.isArray(tp.bounds) && tp.bounds.length === 4) boxes.push(tp.bounds);
+  if (typeof view.svg === "string" && view.svg.includes("data-item=")) {
+    const holder = document.createElement("div");
+    holder.style.cssText = "position:fixed;left:-99999px;top:-99999px;visibility:hidden;pointer-events:none";
+    holder.innerHTML = view.svg;
+    document.body.append(holder);
+    try {
+      for (const el of holder.querySelectorAll("[data-item]")) {
+        try {
+          const b = el.getBBox?.();
+          if (b && b.width > 0 && b.height > 0) boxes.push([b.x, b.y, b.width, b.height]);
+        } catch {}
+      }
+    } finally {
+      holder.remove();
+    }
+  }
+  return boxes;
+}
+
+async function runSmartCrop(indices) {
+  if (!doc || !indices.length) return;
+  const statusEl = $("wrStatus");
+  if (statusEl) statusEl.textContent = indices.length > 1 ? `Analyzing ${indices.length} pages for smart crop…` : "Analyzing page for smart crop…";
+  const pageData = [];
+  for (const idx of indices) {
+    const view = await call("view", { page: idx });
+    const slot = view.slot ?? idx;
+    const inkBounds = collectInkBoundsFromView(view);
+    let rgba = null;
+    let width = 0;
+    let height = 0;
+    try {
+      // Render source page (temporarily bypassing active transform via source wrapper)
+      const srcWrapper = { view: async () => view, backgrounds };
+      const rendered = await pageCanvas(idx, 500, {}, srcWrapper);
+      if (rendered?.canvas) {
+        width = rendered.canvas.width;
+        height = rendered.canvas.height;
+        rgba = rendered.canvas.getContext("2d").getImageData(0, 0, width, height).data;
+        rendered.canvas.width = rendered.canvas.height = 0;
+      }
+    } catch {}
+    pageData.push({ slot, rgba, width, height, inkBounds, sourceSize: view.size });
+  }
+
+  const results = indices.length === 1
+    ? [{ slot: pageData[0].slot, crop: computeSmartCrop(pageData[0].rgba, pageData[0].width, pageData[0].height, pageData[0].inkBounds, pageData[0].sourceSize) }]
+    : computeBatchSmartCrop(pageData, { uniform: false });
+
+  const entries = results.map((res, i) => {
+    const srcSize = pageData[i].sourceSize;
+    const cur = writingRoom.get(res.slot, srcSize);
+    return { slot: res.slot, transform: normalizeTransform({ ...cur, crop: res.crop }, srcSize) };
+  });
+
+  commitWritingRoom(
+    () => writingRoom.setBatch(entries),
+    indices.length === 1
+      ? `Smart crop applied to page ${indices[0] + 1} (marginal ink preserved).`
+      : `Smart crop applied to ${indices.length} pages (marginal ink preserved).`,
+  );
+  if (statusEl) statusEl.textContent = indices.length === 1 ? "Smart crop applied (marginal ink preserved)." : `Smart crop applied to ${indices.length} pages.`;
+}
+
+function setWritingRoomTab(tab) {
+  for (const btn of document.querySelectorAll("#writingRoomDialog [data-wr-tab]")) {
+    const active = btn.dataset.wrTab === tab;
+    btn.setAttribute("aria-selected", String(active));
+  }
+  for (const panel of document.querySelectorAll("#writingRoomDialog [data-wr-panel]")) {
+    panel.hidden = panel.dataset.wrPanel !== tab;
+  }
+}
+
+function syncWritingRoomDialog() {
+  const p = panels[page];
+  if (!p) return;
+  const slot = panelSlot(p);
+  const t = writingRoom.get(slot, p.size);
+  const [sw, sh] = p.size;
+  const [dw, dh] = transformedPageSize(t);
+  $("wrPageInfo").textContent = `Page ${page + 1}: ${mm(sw)} × ${mm(sh)} mm → ${mm(dw)} × ${mm(dh)} mm`;
+  $("wrMarginTop").value = Math.round(unitsToMm(t.margins.top));
+  $("wrMarginRight").value = Math.round(unitsToMm(t.margins.right));
+  $("wrMarginBottom").value = Math.round(unitsToMm(t.margins.bottom));
+  $("wrMarginLeft").value = Math.round(unitsToMm(t.margins.left));
+
+  const [cx, cy, cw, ch] = t.crop || [0, 0, sw, sh];
+  $("wrCropTop").value = Math.round(unitsToMm(cy));
+  $("wrCropLeft").value = Math.round(unitsToMm(cx));
+  $("wrCropRight").value = Math.round(unitsToMm(Math.max(0, sw - (cx + cw))));
+  $("wrCropBottom").value = Math.round(unitsToMm(Math.max(0, sh - (cy + ch))));
+
+  const list = $("wrGapList");
+  if (!t.gaps.length) {
+    list.innerHTML = `<div class="wr-gap-empty">No vertical gaps on this page yet.</div>`;
+  } else {
+    list.replaceChildren(...t.gaps.map((g, idx) => {
+      const row = document.createElement("div");
+      row.className = "wr-gap-row";
+      const label = document.createElement("span");
+      label.textContent = `Gap ${idx + 1}: at ${Math.round(unitsToMm(g.sourceY))} mm (+${Math.round(unitsToMm(g.height))} mm)`;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.onclick = () => {
+        const next = normalizeTransform({ ...t, gaps: t.gaps.filter((x) => x.id !== g.id) }, p.size);
+        commitWritingRoom(() => writingRoom.set(slot, next), "Removed vertical gap.");
+      };
+      row.append(label, remove);
+      return row;
+    }));
+  }
+  $("wrUndo").disabled = !writingRoom.canUndo();
+}
+
+if ($("writingRoom")) {
+  $("writingRoom").onclick = () => {
+    const p = panels[page];
+    if (!doc || !p) return;
+    endSplitPreview();
+    $("wrStatus").textContent = "";
+    syncWritingRoomDialog();
+    $("writingRoomDialog").showModal();
+  };
+}
+for (const tabBtn of document.querySelectorAll("#writingRoomDialog [data-wr-tab]")) {
+  tabBtn.onclick = () => setWritingRoomTab(tabBtn.dataset.wrTab);
+}
+for (const presetBtn of document.querySelectorAll("#writingRoomDialog [data-wr-margin-preset]")) {
+  presetBtn.onclick = () => {
+    const preset = presetBtn.dataset.wrMarginPreset;
+    const map = {
+      cornell: { top: 0, right: 65, bottom: 0, left: 0 },
+      "wide-bottom": { top: 0, right: 0, bottom: 80, left: 0 },
+      balanced: { top: 20, right: 25, bottom: 25, left: 25 },
+      reset: { top: 0, right: 0, bottom: 0, left: 0 },
+    }[preset];
+    if (!map) return;
+    $("wrMarginTop").value = map.top;
+    $("wrMarginRight").value = map.right;
+    $("wrMarginBottom").value = map.bottom;
+    $("wrMarginLeft").value = map.left;
+  };
+}
+function readMarginInputs() {
+  return {
+    top: mmToUnits(Math.max(0, Number($("wrMarginTop").value) || 0)),
+    right: mmToUnits(Math.max(0, Number($("wrMarginRight").value) || 0)),
+    bottom: mmToUnits(Math.max(0, Number($("wrMarginBottom").value) || 0)),
+    left: mmToUnits(Math.max(0, Number($("wrMarginLeft").value) || 0)),
+  };
+}
+if ($("wrMarginsApplyPage")) {
+  $("wrMarginsApplyPage").onclick = () => {
+    const p = panels[page];
+    if (!p) return;
+    const slot = panelSlot(p);
+    const cur = writingRoom.get(slot, p.size);
+    const next = normalizeTransform({ ...cur, margins: readMarginInputs() }, p.size);
+    commitWritingRoom(() => writingRoom.set(slot, next), `Margins updated on page ${page + 1}.`);
+    $("wrStatus").textContent = `Margins applied to page ${page + 1}.`;
+  };
+}
+if ($("wrMarginsApplyAll")) {
+  $("wrMarginsApplyAll").onclick = () => {
+    if (!panels.length) return;
+    const margins = readMarginInputs();
+    const entries = panels.map((p) => {
+      const slot = panelSlot(p);
+      const cur = writingRoom.get(slot, p.size);
+      return { slot, transform: normalizeTransform({ ...cur, margins }, p.size) };
+    });
+    commitWritingRoom(() => writingRoom.setBatch(entries), `Margins updated on all ${panels.length} pages.`);
+    $("wrStatus").textContent = `Margins applied to all ${panels.length} pages.`;
+  };
+}
+if ($("wrCropApply")) {
+  $("wrCropApply").onclick = () => {
+    const p = panels[page];
+    if (!p) return;
+    const [sw, sh] = p.size;
+    const top = mmToUnits(Math.max(0, Number($("wrCropTop").value) || 0));
+    const right = mmToUnits(Math.max(0, Number($("wrCropRight").value) || 0));
+    const bottom = mmToUnits(Math.max(0, Number($("wrCropBottom").value) || 0));
+    const left = mmToUnits(Math.max(0, Number($("wrCropLeft").value) || 0));
+    const cw = sw - left - right;
+    const ch = sh - top - bottom;
+    if (cw < 20 || ch < 20) {
+      $("wrStatus").textContent = "Crop box is too small — reduce crop insets.";
+      return;
+    }
+    const slot = panelSlot(p);
+    const cur = writingRoom.get(slot, p.size);
+    const crop = top === 0 && right === 0 && bottom === 0 && left === 0 ? null : [left, top, cw, ch];
+    const next = normalizeTransform({ ...cur, crop }, p.size);
+    commitWritingRoom(() => writingRoom.set(slot, next), `Crop updated on page ${page + 1}.`);
+    $("wrStatus").textContent = `Crop applied to page ${page + 1}.`;
+  };
+}
+if ($("wrCropReset")) {
+  $("wrCropReset").onclick = () => {
+    const p = panels[page];
+    if (!p) return;
+    const slot = panelSlot(p);
+    const cur = writingRoom.get(slot, p.size);
+    const next = normalizeTransform({ ...cur, crop: null }, p.size);
+    commitWritingRoom(() => writingRoom.set(slot, next), `Crop reset on page ${page + 1}.`);
+    $("wrStatus").textContent = "Crop reset.";
+  };
+}
+if ($("wrSmartCropPage")) {
+  $("wrSmartCropPage").onclick = () => runSmartCrop([page]);
+}
+if ($("wrSmartCropAll")) {
+  $("wrSmartCropAll").onclick = () => {
+    if (!doc) return;
+    runSmartCrop(Array.from({ length: doc.pages }, (_, i) => i));
+  };
+}
+if ($("wrStartSplit")) {
+  $("wrStartSplit").onclick = () => {
+    const p = panels[page];
+    if (!p) return;
+    const gapMm = Math.max(5, Math.min(300, Number($("wrGapHeight").value) || 40));
+    $("writingRoomDialog").close();
+    startSplitPreview(p, mmToUnits(gapMm));
+  };
+}
+if ($("wrGapsReset")) {
+  $("wrGapsReset").onclick = () => {
+    const p = panels[page];
+    if (!p) return;
+    const slot = panelSlot(p);
+    const cur = writingRoom.get(slot, p.size);
+    const next = normalizeTransform({ ...cur, gaps: [] }, p.size);
+    commitWritingRoom(() => writingRoom.set(slot, next), `Vertical gaps cleared on page ${page + 1}.`);
+    $("wrStatus").textContent = "Vertical gaps cleared.";
+  };
+}
+if ($("wrUndo")) {
+  $("wrUndo").onclick = () => {
+    if (undoWritingRoom()) $("wrStatus").textContent = "Undid last writing room change.";
+  };
+}
+if ($("wrResetPage")) {
+  $("wrResetPage").onclick = () => {
+    const p = panels[page];
+    if (!p) return;
+    const slot = panelSlot(p);
+    commitWritingRoom(() => writingRoom.reset(slot), `Writing room reset on page ${page + 1}.`);
+    $("wrStatus").textContent = `Page ${page + 1} restored to original.`;
+  };
+}
+if ($("wrDone")) {
+  $("wrDone").onclick = () => $("writingRoomDialog").close();
+}
 const { openPageBackground, appendPdf, openDocumentImport } = pageDialogs({
   $,
   action,
@@ -9848,6 +10478,13 @@ async function pageCanvas(index, width = 2200, { liftTape = false, inkOnly = fal
     context.fillStyle = "#fff";
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
+    const slot = view.slot ?? index;
+    const t = !source && writingRoom.has(slot) ? writingRoom.get(slot, view.size) : null;
+    if (t && !isIdentityTransform(t)) {
+      const transformed = renderTransformedCanvas(canvas, t);
+      canvas.width = canvas.height = 0;
+      return { canvas: transformed.canvas, scale: transformed.scale };
+    }
     return { canvas, scale };
   } finally {
     URL.revokeObjectURL(url);
@@ -9866,6 +10503,7 @@ const find = findController({
   jobs: () => jobs,
   currentPage: () => page,
   isBusy: () => Boolean(gesture || pinch || editing),
+  pageTransform,
 });
 const scratch = scratchpad({
   store: library.store,

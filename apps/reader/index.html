@@ -187,6 +187,7 @@
           <button id="insertHandwritten" data-icon="draw" disabled data-palette="Insert handwritten pages from Markdown…" title="Write Markdown as real handwriting ink on new pages">Insert handwritten pages…</button>
           <hr />
           <button id="resizePage" data-icon="fit" disabled>Page size…</button>
+          <button id="writingRoom" data-icon="crop" disabled data-palette="Writing room… (reversible margins, crop &amp; gaps)" title="Expandable margins, reversible crop boxes, smart crop and vertical whitespace gaps">Writing room…</button>
           <button id="resizeDrag" data-icon="maximize" disabled>Resize by dragging the borders</button>
           <hr />
           <button id="changePageBg" data-icon="pdfBg" disabled>Change page background…</button>
@@ -1845,6 +1846,73 @@
   <label id="resizeFitRow" class="ocr-skip"><input id="resizeFit" type="checkbox" /> Scale the PDF to fill the new size (otherwise it keeps its size and place)</label>
   <p class="muted">Writing and drawings stay where they are on the page. Undo restores the previous size.</p>
   <div class="ocr-actions"><button id="resizeDragInstead" type="button">Drag the borders instead</button><button id="resizeCancel" type="button">Cancel</button><button id="resizeAll" type="button" title="Give every page this size (space added and Original follow each page's own size); one undo restores them">Resize all pages</button><button id="resizeConfirm" type="button" class="primary">Resize this page</button></div>
+</dialog>
+
+<dialog id="writingRoomDialog" class="ocr-dialog wr-dialog" aria-labelledby="writingRoomTitle">
+  <div class="wr-head">
+    <div>
+      <h2 id="writingRoomTitle">Writing room</h2>
+      <p id="wrPageInfo" class="muted wr-sub">Reversible margins, crop box, and vertical whitespace gaps.</p>
+    </div>
+    <div class="wr-tabs" role="tablist" aria-label="Writing room sections">
+      <button id="wrTabMargins" type="button" class="wr-tab" role="tab" data-wr-tab="margins" aria-selected="true" aria-controls="wrPanelMargins">Margins</button>
+      <button id="wrTabCrop" type="button" class="wr-tab" role="tab" data-wr-tab="crop" aria-selected="false" aria-controls="wrPanelCrop">Crop</button>
+      <button id="wrTabGaps" type="button" class="wr-tab" role="tab" data-wr-tab="gaps" aria-selected="false" aria-controls="wrPanelGaps">Gaps</button>
+    </div>
+  </div>
+  <div class="wr-panels">
+    <div id="wrPanelMargins" class="wr-panel" role="tabpanel" aria-labelledby="wrTabMargins" data-wr-panel="margins">
+      <div class="wr-grid">
+        <label>Top (mm)<input id="wrMarginTop" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Right (mm)<input id="wrMarginRight" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Bottom (mm)<input id="wrMarginBottom" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Left (mm)<input id="wrMarginLeft" type="number" min="0" max="500" step="1" value="0" /></label>
+      </div>
+      <div class="wr-presets" role="group" aria-label="Margin presets">
+        <button type="button" data-wr-margin-preset="cornell">Cornell +Right</button>
+        <button type="button" data-wr-margin-preset="wide-bottom">Wide +Bottom</button>
+        <button type="button" data-wr-margin-preset="balanced">Balanced</button>
+        <button type="button" data-wr-margin-preset="reset">Reset</button>
+      </div>
+      <div class="wr-row-actions">
+        <button id="wrMarginsApplyPage" type="button" class="primary">Apply to page</button>
+        <button id="wrMarginsApplyAll" type="button">Apply to all</button>
+      </div>
+    </div>
+    <div id="wrPanelCrop" class="wr-panel" role="tabpanel" aria-labelledby="wrTabCrop" data-wr-panel="crop" hidden>
+      <div class="wr-grid">
+        <label>Top (mm)<input id="wrCropTop" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Right (mm)<input id="wrCropRight" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Bottom (mm)<input id="wrCropBottom" type="number" min="0" max="500" step="1" value="0" /></label>
+        <label>Left (mm)<input id="wrCropLeft" type="number" min="0" max="500" step="1" value="0" /></label>
+      </div>
+      <div class="wr-smart-box">
+        <div class="wr-smart-label"><strong>Smart Crop</strong> <span class="muted">(Preserves marginal ink)</span></div>
+        <div class="wr-row-actions">
+          <button id="wrSmartCropPage" type="button">This page</button>
+          <button id="wrSmartCropAll" type="button">All pages</button>
+          <button id="wrCropReset" type="button">Reset crop</button>
+        </div>
+      </div>
+      <div class="wr-row-actions">
+        <button id="wrCropApply" type="button" class="primary">Apply crop</button>
+      </div>
+    </div>
+    <div id="wrPanelGaps" class="wr-panel" role="tabpanel" aria-labelledby="wrTabGaps" data-wr-panel="gaps" hidden>
+      <div class="wr-gap-controls">
+        <label>Gap height (mm)<input id="wrGapHeight" type="number" min="5" max="300" step="5" value="40" /></label>
+        <button id="wrStartSplit" type="button" class="primary">Split at whitespace…</button>
+        <button id="wrGapsReset" type="button">Reset gaps</button>
+      </div>
+      <div id="wrGapList" class="wr-gap-list" aria-live="polite"></div>
+    </div>
+  </div>
+  <p id="wrStatus" class="muted wr-status" role="status" aria-live="polite"></p>
+  <div class="ocr-actions wr-footer">
+    <button id="wrUndo" type="button">Undo</button>
+    <button id="wrResetPage" type="button">Reset page</button>
+    <button id="wrDone" type="button" class="primary">Done</button>
+  </div>
 </dialog>
 
 <dialog id="pageBgDialog" class="ocr-dialog" aria-labelledby="pageBgTitle">
