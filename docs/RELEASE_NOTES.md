@@ -1,3 +1,7 @@
+## What's new in 2.2.18
+
+- Wave 3 Navigation & Reading Anchors: colored edge bookmarks, O(1) virtualized minimap, hold/keyboard link preview with pinned comparison, Focus lens & Pencil spotlight with exact viewport restore, and revisioned multi-device reading anchors
+
 ## What's new in 2.2.17
 
 - Strip embedded prefab JSON/base64/data-URI noise from file content search (preserving readable prefab titles) and support Fast Search OCR entries in cross-file search
