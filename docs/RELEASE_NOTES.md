@@ -1,3 +1,7 @@
+## What's new in 2.2.17
+
+- Strip embedded prefab JSON/base64/data-URI noise from file content search (preserving readable prefab titles) and support Fast Search OCR entries in cross-file search
+
 ## What's new in 2.2.16
 
 - Interactive prefab parameters (sliders & fields for Graph, Chart, Live-Math, and R prefabs with Suggest-from-code & static export) and fix inline math pipes inside Markdown tables

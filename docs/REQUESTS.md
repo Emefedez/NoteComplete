@@ -132,3 +132,5 @@
 - [!] 2.2.15 — GitHub Flavored Markdown alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] + aliases) with inline icons, light/dark styling, and PDF print rules (alerts + rich-text + print tests passing)
 
 - [!] 2.2.16 — Interactive prefab parameters (sliders & fields for Graph, Chart, Live-Math, and R prefabs with Suggest-from-code & static export) and fix inline math pipes inside Markdown tables (49+ prefab-params & rich-text tests passing)
+
+- [!] 2.2.17 — Strip embedded prefab JSON/base64/data-URI noise from file content search (preserving readable prefab titles) and support Fast Search OCR entries in cross-file search (29/29 search tests passing)
