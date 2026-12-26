@@ -148,3 +148,5 @@
 - [!] 2.2.23 — Add diagonal fill-viewport toggle button to every floating window header (fills workspace between global menu and bottom controls) and increase default workspace dialog sizes for Process states, Charts, R Math, and Prefab picker (all floating & ui tests passing)
 
 - [!] 2.2.24 — Add Repeat loop & Play-in-doc looping animation toggles for Algorithm/Tree & Chinese Stroke Order prefabs, live viewport-aware looping playback in Markdown preview, and lazy WebR (WebAssembly) in-browser R execution backup for Web & Mobile (all prefab, algorithm, hanzi & R tests passing)
+
+- [!] 2.2.25 — Move floating window fill-viewport icon to the left of other window controls and publish updated installers (verified live GitHub Pages web app + floating tests)

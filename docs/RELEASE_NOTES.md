@@ -1,3 +1,7 @@
+## What's new in 2.2.25
+
+- Move floating window fill-viewport icon to the left of other window controls and publish updated installers
+
 ## What's new in 2.2.24
 
 - Add Repeat loop & Play-in-doc looping animation toggles for Algorithm/Tree & Chinese Stroke Order prefabs, live viewport-aware looping playback in Markdown preview, and lazy WebR (WebAssembly) in-browser R execution backup for Web & Mobile
