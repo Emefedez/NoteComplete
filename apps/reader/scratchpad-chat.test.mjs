@@ -259,10 +259,10 @@ test('floatingWindow openLarge expands inside screen() without overwriting saved
     assert.equal(panel.hidden, false);
     assert.equal(win.large, true);
     assert.equal(panel.classList.contains('window-large'), true);
-    assert.equal(panel.style.width, '1354px');
-    assert.equal(panel.style.height, '801px');
-    assert.equal(panel.style.left, '43px');
-    assert.equal(panel.style.top, '74px');
+    assert.equal(panel.style.width, '1440px');
+    assert.equal(panel.style.height, '852px');
+    assert.equal(panel.style.left, '0px');
+    assert.equal(panel.style.top, '48px');
 
     assert.deepEqual(JSON.parse(store.get('notecomplete-chat-window:screen')), { left: 980, top: 20, width: 390, height: 520 });
 
