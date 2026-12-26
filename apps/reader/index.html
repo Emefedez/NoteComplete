@@ -117,6 +117,7 @@
             </div>
             <button id="viewMarkdownRate" type="button" data-icon="clock" data-palette="Markdown preview update rate…" aria-haspopup="menu" hidden>Markdown preview rate…</button>
             <button id="viewSpread" data-icon="spread" role="menuitemcheckbox" aria-checked="false" data-palette="Side-by-side pages" title="Show two pages side by side">Side-by-side pages</button>
+            <button id="readingViewsOpen" data-icon="pages" data-palette="Reading views… (continuous, headers, slide builds, code actions, text repair)" title="Continuous stream, suppress repeated headers/footers, group slide builds, pin long code actions, and repaired text layer">Reading views…</button>
             <button id="viewFullscreen" data-icon="fit" role="menuitemcheckbox" aria-checked="false" data-palette="View: full screen (F11)" title="Toggle full screen">Full screen<kbd>F11</kbd></button>
             <hr />
             <button id="themeLight" data-icon="sun" role="menuitemradio" aria-checked="false" data-palette="Theme: light" title="Always use the light theme">Light theme</button>
@@ -1912,6 +1913,40 @@
     <button id="wrUndo" type="button">Undo</button>
     <button id="wrResetPage" type="button">Reset page</button>
     <button id="wrDone" type="button" class="primary">Done</button>
+  </div>
+</dialog>
+
+<dialog id="readingViewsDialog" class="ocr-dialog rv-dialog" aria-labelledby="readingViewsTitle">
+  <div class="rv-head">
+    <h2 id="readingViewsTitle">Reading views</h2>
+    <p class="muted rv-sub">Reversible reading overlays. Original files and source bytes are never modified.</p>
+  </div>
+  <div class="rv-options">
+    <label class="rv-option">
+      <input id="rvContinuous" type="checkbox" />
+      <span><strong>Continuous stream</strong><small class="muted">Join pages into a seamless vertical reading stream.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvSuppressHeaders" type="checkbox" />
+      <span><strong>Suppress repeated headers &amp; footers</strong><small class="muted">Visually clip repeated running headers and page numbers while keeping unique titles.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvGroupSlideBuilds" type="checkbox" />
+      <span><strong>Group slide builds</strong><small class="muted">Collapse cumulative slide build steps under an expand control; keeps distinct slides separate.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvPinCodeActions" type="checkbox" />
+      <span><strong>Pin long code actions</strong><small class="muted">Keep Copy, Explain, and Edit copy pinned inside long code regions.</small></span>
+    </label>
+    <label class="rv-option">
+      <input id="rvRepairedTextLayer" type="checkbox" />
+      <span><strong>Repaired text layer</strong><small class="muted">Reviewable two-column order, hyphenation, and spacing repair preserving links and equations.</small></span>
+    </label>
+  </div>
+  <p id="rvStatus" class="muted rv-status" role="status" aria-live="polite"></p>
+  <div class="ocr-actions rv-footer">
+    <button id="rvReset" type="button">Reset</button>
+    <button id="rvDone" type="button" class="primary">Done</button>
   </div>
 </dialog>
 

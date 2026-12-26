@@ -116,3 +116,5 @@
 - [!] 2.2.7 — Compact 10-stave musical staff paper template (Staff Compact) with SVG preview and vector PDF generation (static template, 8/8 tests)
 
 - [!] 2.2.8 — Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop (bedrock: 13.0x detectContentBounds, 5.2x detectWhitespaceGaps, 14.7x mapStrokePoints)
+
+- [!] 2.2.9 — Reading Views: continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/spacing/hyphenation repair (bedrock: 5.47x bands+builds & 5.47x 2-col repair+code)

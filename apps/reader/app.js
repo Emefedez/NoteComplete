@@ -151,6 +151,7 @@ import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan
 import { extractPinyinTokens } from "./chinese/pinyin-grab.js";
 import { installZhSelection, openTranslation, showBar as showZhBar } from "./chinese/zh-select.js";
 import { buildPdfActionRow } from "./pdf-actions.js";
+import { createReadingViews } from "./reading-views.js";
 import { embedChineseFont } from "./chinese/fonts.js";
 import { pageDialogs } from "./page-dialogs.js";
 import { studyImport } from "./study-import.js";
@@ -941,6 +942,7 @@ function reset({ opening = false, keepSession = false } = {}) {
   resizeMode = null;
   endSplitPreview();
   writingRoom.clear();
+  readingViews?.reset();
   wrUndoTimeline.length = 0;
   wrRedoTimeline.length = 0;
   if (notes?.visible) {
@@ -1197,6 +1199,7 @@ async function load(file, preparedDocument = null, position = null) {
     documentControls();
     buildPages(result.page_sizes, { deferThumbnails: true, position });
     await loadWritingRoom(find.fingerprint);
+    await readingViews.load(find.fingerprint);
     updateTools(result);
     layerPanel(result.layers);
     try { await renderPage(panels[page], result); }
@@ -1357,7 +1360,7 @@ function buildPages(sizes, { deferThumbnails = false, position = null } = {}) {
     placeholder(p);
     fragment.append(el);
     el.onpointerdown = (e) => {
-      if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame, .pdf-touch-sel-handle")) return;
+      if (e.target.closest(".text-editor, .text-discard, .text-format, .page-resize-frame, .pdf-touch-sel-handle, .rv-code-actions, .rv-build-pill, .rv-review-bar")) return;
       if (palmPointer(e) || (e.pointerType === "touch" && (penInContact() || penJustWrote()))) return;
       p.audioTap = tool === "pan" && e.button === 0 ? [e.clientX, e.clientY] : null;
       const last = lastPress;
@@ -2310,6 +2313,7 @@ async function renderPage(p, provided, { preload = false, inViewport = false } =
       if (p.ink.length) syncInk();
       if (tool === "select" || result.shapes?.length) shapeHandles(p);
       if (pageTransform(p)) applyWritingRoomToPanel(p);
+      readingViews.applyToPanel(p);
     }
 
     p.el.querySelector(":scope > .page-error")?.remove();
@@ -2566,7 +2570,7 @@ let barCompactTimer = 0;
 let pageBottomsCache = null, pageBottomsKey = "";
 function getPageBottoms() {
   const vp = $("viewport");
-  const key = `${panels.length}:${spread}:${zoom}:${vp.clientWidth}`;
+  const key = `${panels.length}:${spread}:${zoom}:${vp.clientWidth}:${readingViews?.layoutKey?.() || ""}`;
   if (pageBottomsCache && pageBottomsKey === key) return pageBottomsCache;
   const bottoms = new Float64Array(panels.length);
   for (let i = 0; i < panels.length; i++) {
@@ -3115,7 +3119,7 @@ const notePen = (e) => {
   if (e.type === "pointerdown") {
     const touchy = e.pointerType !== "mouse";
     document.body.classList.toggle("touch-pointer", touchy);
-    if (touchy && e.target.closest?.(".sheet") && !e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar")) window.getSelection()?.removeAllRanges();
+    if (touchy && e.target.closest?.(".sheet") && !e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar")) window.getSelection()?.removeAllRanges();
   }
   if (e.type === "pointermove" && e.pointerType === "mouse" && (e.movementX || e.movementY) && document.body.classList.contains("touch-pointer")) {
     document.body.classList.remove("touch-pointer");
@@ -3174,7 +3178,7 @@ function pointerDown(e, p) {
     }
   }
   if (!doc || editing || !p.view || e.button !== 0) return;
-  if (e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar") || touchPdfSelect?.isDragging()) return;
+  if (e.target.closest?.(".pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar") || touchPdfSelect?.isDragging()) return;
   if (e.target.closest?.(".ink-link") && (tool === "pan" || tool === "select")) return;
   setPage(p.index);
   const sharedPan = collab?.touchPans(e);
@@ -4395,7 +4399,7 @@ const PENCIL_DRAWS = new Set(["draw", "highlight", "erase", "shape", "tape", "gr
 $("viewport").addEventListener("touchstart", (e) => {
   if (!doc || ![...e.changedTouches].some((t) => t.touchType === "stylus")) return;
   if (!PENCIL_DRAWS.has(tool) && !document.body.classList.contains("tablet-mode")) return;
-  if (e.target.closest?.(".text-editor, .text-format, .ink-link, .pdf-touch-sel-handle, .zh-select-bar")) return;
+  if (e.target.closest?.(".text-editor, .text-format, .ink-link, .pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar")) return;
   e.preventDefault();
   const typing = document.activeElement;
   if (typing && typing !== document.body && typing.matches?.("input, textarea, select, [contenteditable]") && !typing.closest(".text-editor")) typing.blur();
@@ -4414,7 +4418,7 @@ touchGestures({
   menu: (x, y) => quick.open(x, y),
   penBusy: penInContact,
   blockSinglePan: () => penInContact() || penJustWrote(),
-  enabled: (e) => !!doc && !touchPdfSelect?.isDragging() && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link, .pdf-touch-sel-handle, .zh-select-bar"),
+  enabled: (e) => !!doc && !touchPdfSelect?.isDragging() && !e.target?.closest?.(".text-editor, .text-format, input, button, .ink-link, .pdf-touch-sel-handle, .zh-select-bar, .rv-code-actions, .rv-build-pill, .rv-review-bar"),
 });
 const openTouchCalibration = setupTouchCalibration({
   dialog: $("touchSetupDialog"), pad: $("touchSetupPad"), result: $("touchSetupResult"),
@@ -9591,6 +9595,7 @@ async function saveWritingRoom() {
 
 async function loadWritingRoom(fp) {
   writingRoom.clear();
+  readingViews?.reset();
   wrUndoTimeline.length = 0;
   wrRedoTimeline.length = 0;
   const key = writingRoomKey(fp);
@@ -10504,6 +10509,7 @@ const find = findController({
   currentPage: () => page,
   isBusy: () => Boolean(gesture || pinch || editing),
   pageTransform,
+  onTextLayerReady: (p, payload) => readingViews?.onTextLayerReady(p, payload),
 });
 const scratch = scratchpad({
   store: library.store,
@@ -10755,6 +10761,20 @@ const pdfActionHost = {
     status(`Flashcard added to “${deck.title}” (${deck.cards.length} cards).`);
   },
 };
+const readingViews = createReadingViews({
+  library,
+  panels: () => panels,
+  pagesEl: () => $("pages"),
+  documentInfo: () => ({ pages: doc?.pages || 0 }),
+  getPageWords: (i) => find.pageWords(i),
+  pdfActionHost,
+  status,
+  onLayoutChange: () => {
+    pageBottomsCache = null;
+    resize();
+  },
+});
+if ($("readingViewsOpen")) $("readingViewsOpen").onclick = () => { closeMenus(); readingViews.openDialog(); };
 let zhSelectionApi = null;
 touchPdfSelect = createTouchPdfSelection({
   onChange(sel) {

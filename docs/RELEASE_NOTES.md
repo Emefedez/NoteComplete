@@ -1,3 +1,7 @@
+## What's new in 2.2.9
+
+- Reading Views: continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/spacing/hyphenation repair
+
 ## What's new in 2.2.8
 
 - Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop

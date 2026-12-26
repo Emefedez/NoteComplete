@@ -9099,3 +9099,172 @@ button.fuzzy-toggle[aria-pressed="true"] {
   box-shadow: 0 1px 4px #0003;
   white-space: nowrap;
 }
+
+/* Reading views: continuous stream, header/footer suppression, slide builds, sticky code actions & repaired text layer */
+#pages.rv-continuous {
+  gap: 0 !important;
+}
+#pages.rv-continuous > .sheet {
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.sheet.rv-clip-bands > .render,
+.sheet.rv-clip-bands > .overlay,
+.sheet.rv-clip-bands > .text-layer {
+  clip-path: inset(var(--rv-clip-top, 0%) 0 var(--rv-clip-bottom, 0%) 0);
+}
+.sheet.rv-build-collapsed {
+  display: none !important;
+}
+.rv-build-pill {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px #0002;
+  backdrop-filter: blur(8px);
+}
+.rv-build-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.rv-code-region {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: 4px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.rv-code-actions {
+  position: sticky;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  float: right;
+  margin: 4px 6px 0 0;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 2px 8px #0002;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+}
+.rv-code-btn {
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rv-code-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.text-layer.rv-raw-hidden {
+  display: none !important;
+}
+.text-layer.rv-repaired-layer {
+  z-index: 3;
+}
+.rv-review-bar {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  color: var(--ink);
+  font-size: 11.5px;
+  box-shadow: 0 2px 8px #0002;
+  backdrop-filter: blur(8px);
+}
+.rv-review-summary {
+  color: var(--muted);
+}
+.rv-review-btn {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rv-review-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#readingViewsDialog,
+.rv-dialog {
+  width: min(460px, calc(100vw - 24px));
+}
+.rv-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.rv-head h2 {
+  margin: 0;
+}
+.rv-sub {
+  margin: 0 !important;
+  font-size: 12px !important;
+}
+.rv-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rv-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+}
+.rv-option input[type="checkbox"] {
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+.rv-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.rv-option small {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.rv-status {
+  min-height: 18px;
+  margin: 10px 0 6px !important;
+  font-size: 12px !important;
+}
+.rv-footer {
+  margin-top: 4px;
+}
