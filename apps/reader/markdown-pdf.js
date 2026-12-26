@@ -279,7 +279,10 @@ export async function markdownPdfHtml({ printStyle = 0, fitImages = false, title
   }
   const css = `${await fullPrintCss()}${reducedColor ? `\n${REDUCED_COLOR_PRINT_CSS}` : ''}`;
   // Keep preview-only styling in its own element so printing the preview can drop it.
-  const style = `<style id="nc-print-style" data-mask="${Number.isInteger(printStyle) ? printStyle : 0}" data-reduced="${!!reducedColor}">${printStyleCss(printStyle, reducedColor)}</style>`;
+  const styleMask = Number.isInteger(printStyle) ? printStyle : (Number.isInteger(printStyle?.mask) ? printStyle.mask : 0);
+  const styleName = typeof printStyle === 'string' ? printStyle : (typeof printStyle?.base === 'string' ? printStyle.base : '');
+  const styleAttr = styleName ? ` data-style="${escapeHtml(styleName)}"` : '';
+  const style = `<style id="nc-print-style" data-mask="${styleMask}"${styleAttr} data-reduced="${!!reducedColor}">${printStyleCss(printStyle, reducedColor)}</style>`;
   const previewStyle = previewCss ? `<style id="nc-preview-only">${PRINT_PREVIEW_CSS}</style>` : '';
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || 'Document')}</title>${sourceMeta}<style>${css}\n${pageStyles}</style>${style}${previewStyle}</head><body data-paginate="off"><div class="exam-flow">${heading}${holder.innerHTML}</div><div class="exam-pages"></div></body></html>`;
 }
@@ -313,10 +316,31 @@ export async function printStyledHtml(html, { bridge = globalThis.notecompleteFi
   return printViaIframe(html, doc);
 }
 
+const UNSAFE_STYLE_RE = /@import|url\s*\(|expression\s*\(|<\/style/i;
+
+export function extractPrintStyleCss(html) {
+  const match = String(html ?? '').match(/<style\b[^>]*\bid="nc-print-style"[^>]*>([\s\S]*?)<\/style>/i);
+  if (!match) return { reduced: false, css: '' };
+  const openTag = match[0].slice(0, match[0].indexOf('>') + 1);
+  const reduced = /\bdata-reduced="true"/i.test(openTag);
+  const rawBody = match[1] || '';
+  if (rawBody.trim() && !UNSAFE_STYLE_RE.test(rawBody)) {
+    return { reduced, css: rawBody };
+  }
+  const maskMatch = openTag.match(/\bdata-mask="(\d+)"/i);
+  const styleMatch = openTag.match(/\bdata-style="([^"]+)"/i);
+  if (styleMatch?.[1]) {
+    return { reduced, css: printStyleCss(styleMatch[1], reduced) };
+  }
+  if (maskMatch) {
+    return { reduced, css: printStyleCss(Number(maskMatch[1]), reduced) };
+  }
+  return { reduced, css: '' };
+}
+
 export async function renderMarkdownPdf(html, title, { bridge = globalThis.notecompleteFiles, call, css = null, keepSource = true } = {}) {
-  const style = html.match(/<style id="nc-print-style" data-mask="(\d+)" data-reduced="(true|false)">/);
-  const reduced = style?.[2] === 'true';
-  const extra = (reduced ? REDUCED_COLOR_PRINT_CSS : '') + (style ? printStyleCss(Number(style[1]), reduced) : '');
+  const { reduced, css: styleCss } = extractPrintStyleCss(html);
+  const extra = (reduced ? `\n${REDUCED_COLOR_PRINT_CSS}` : '') + (styleCss ? `\n${styleCss}` : '');
   const { pdf } = await renderExamPdfAndTapes(html, { title, bridge, call, css: (css || await fullPrintCss()) + extra });
   const meta = keepSource && html?.match?.(/<meta name="notecomplete:markdown" content="([^"]*)"/);
   if (!meta?.[1] || !call) return pdf;

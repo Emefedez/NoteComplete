@@ -1,3 +1,7 @@
+## What's new in 2.2.10
+
+- Extended Print Styles: 6 built-in presets, Markdown section-level style overrides, PDF export style preservation, and validated defineTheme/importStyle/exportStyle JSON themes
+
 ## What's new in 2.2.9
 
 - Reading Views: continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/spacing/hyphenation repair

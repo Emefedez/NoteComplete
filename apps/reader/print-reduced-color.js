@@ -34,14 +34,44 @@ export const REDUCED_COLOR_PRINT_CSS = `
   }
 `;
 
+const SECTION_STYLE_COMMENT_RE = /<!--\s*(?:nc-)?style\s*:\s*([a-zA-Z0-9][a-zA-Z0-9 _.-]{0,63}?)\s*-->/i;
+const DOC_STYLE_COMMENT_RE = /<!--\s*(?:nc-)?doc-style\s*:\s*([a-zA-Z0-9][a-zA-Z0-9 _.-]{0,63}?)\s*-->/i;
+const DOC_STYLE_ONLY_LINE_RE = /^\s*<!--\s*(?:nc-)?doc-style\s*:\s*[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,63}?\s*-->\s*$/i;
+
+function toggleFence(line, fence) {
+  const m = line.match(/^\s*(`{3,}|~{3,})/);
+  if (!m) return fence;
+  const marker = m[1][0];
+  if (!fence) return marker;
+  return fence === marker ? '' : fence;
+}
+
+// Parse optional document-level style directive (<!-- doc-style: ... -->) in the preamble before the first heading.
+export function parseDocumentStyleHint(text) {
+  const src = String(text ?? '');
+  if (!src.trim()) return null;
+  const lines = src.split(/\r?\n/);
+  let fence = '';
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    fence = toggleFence(line, fence);
+    if (fence) continue;
+    if (/^(#{1,4})\s+(.+?)\s*$/.test(line)) break;
+    const dm = line.match(DOC_STYLE_COMMENT_RE);
+    if (dm) return dm[1].trim();
+  }
+  return null;
+}
+
 // Split Markdown text into selectable sections (preamble + each heading section) with 1-based line numbers.
+// Also parses optional section-level style hints (<!-- style: ... --> or <!-- nc-style: ... -->) outside fenced code blocks.
 export function splitMarkdownSections(text) {
   const src = String(text ?? '');
   if (!src.trim()) return [];
   const lines = src.split(/\r?\n/);
   const sections = [];
   let current = null;
-  let inFence = false;
+  let fence = '';
 
   const pushCurrent = (endLine) => {
     if (!current) return;
@@ -52,18 +82,24 @@ export function splitMarkdownSections(text) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*```/.test(line)) inFence = !inFence;
+    const nextFence = toggleFence(line, fence);
+    const inFence = Boolean(fence || nextFence);
+    fence = nextFence;
     const hm = !inFence && line.match(/^(#{1,4})\s+(.+?)\s*$/);
     if (hm) {
       pushCurrent(i);
+      const headingStyle = hm[2].match(SECTION_STYLE_COMMENT_RE);
+      const rawTitle = headingStyle ? hm[2].replace(SECTION_STYLE_COMMENT_RE, '') : hm[2];
       current = {
         index: sections.length,
         level: hm[1].length,
-        title: hm[2].replace(/[*`~]/g, '').replace(/==\{[^}]*\}|==/g, '').trim(),
+        title: rawTitle.replace(/[*`~]/g, '').replace(/==\{[^}]*\}|==/g, '').trim(),
         startLine: i + 1,
         endLine: i + 1,
       };
+      if (headingStyle) current.styleHint = headingStyle[1].trim();
     } else if (!current && line.trim()) {
+      if (!inFence && DOC_STYLE_ONLY_LINE_RE.test(line)) continue;
       current = {
         index: sections.length,
         level: 0,
@@ -71,6 +107,13 @@ export function splitMarkdownSections(text) {
         startLine: i + 1,
         endLine: i + 1,
       };
+      if (!inFence) {
+        const sm = line.match(SECTION_STYLE_COMMENT_RE);
+        if (sm) current.styleHint = sm[1].trim();
+      }
+    } else if (current && !inFence && !current.styleHint) {
+      const sm = line.match(SECTION_STYLE_COMMENT_RE);
+      if (sm) current.styleHint = sm[1].trim();
     }
   }
   pushCurrent(lines.length);
