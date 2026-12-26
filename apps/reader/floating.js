@@ -141,6 +141,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
         large = false;
         beforeLarge = null;
         el.classList.remove('window-large');
+        expandIcon?.();
       }
       const keep = { left: c.left, top: c.top, width: c.width, height: isCompact() ? saved()?.height ?? c.height : c.height };
       try { localStorage.setItem(key, JSON.stringify(keep)); } catch {   }
@@ -152,7 +153,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     if (!visible()) return;
     if (large) {
       if (!el.classList.contains('screen-window')) el.classList.add('screen-window');
-      apply(largeRect(area(), { min }), false);
+      apply(largeRect(area(), { ratio: 1, min }), false);
       return;
     }
     const s = saved();
@@ -206,9 +207,41 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     size.setAttribute('aria-label', size.title);
     size.classList.add('icon-button', 'window-size');
   };
+  const expandBtn = doc.createElement('button');
+  expandBtn.type = 'button';
+  expandBtn.className = `icon-button window-expand ${buttonClass}`.trim();
+  const makeDiagonalIcon = (inward) => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(ns, 'svg') : doc.createElement('svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.6');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const p = typeof doc.createElementNS === 'function' ? doc.createElementNS(ns, 'path') : doc.createElement('path');
+    p.setAttribute('d', inward
+      ? 'M9.5 6.5L13.5 2.5M9.5 3.5V6.5H12.5M6.5 9.5L2.5 13.5M6.5 12.5V9.5H3.5'
+      : 'M9.5 2.5H13.5V6.5M13.5 2.5L9 7M6.5 13.5H2.5V9.5M2.5 13.5L7 9');
+    svg.append(p);
+    return svg;
+  };
+  const expandIcon = () => {
+    expandBtn.replaceChildren(makeDiagonalIcon(large));
+    const t = large ? 'Restore window size' : 'Fill viewport';
+    expandBtn.title = t;
+    expandBtn.setAttribute('aria-label', t);
+    expandBtn.setAttribute('aria-pressed', String(large));
+  };
+  expandBtn.onclick = () => setLarge(!large);
   close.before(away);
   if (size) away.after(size);
+  (size || away).after(expandBtn);
   sizeIcon();
+  expandIcon();
 
   function putAway() {
     el.classList.add('in-tray');
@@ -306,6 +339,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   function restoreFromLarge() {
     large = false;
     el.classList.remove('window-large');
+    expandIcon();
     const restore = saved() || beforeLarge;
     beforeLarge = null;
     if (restore) apply(restore);
@@ -321,7 +355,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     if (next === large) {
       if (next && visible()) {
         if (!el.classList.contains('screen-window')) el.classList.add('screen-window');
-        apply(largeRect(area(), { min }), false);
+        apply(largeRect(area(), { ratio: 1, min }), false);
         raise(el);
       }
       return;
@@ -330,6 +364,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
       if (!beforeLarge) beforeLarge = saved() || (el.classList.contains('screen-window') && visible() ? current() : null);
       large = true;
       el.classList.add('window-large');
+      expandIcon();
       if (compact && el.classList.contains(compact.cls)) {
         el.classList.remove(compact.cls);
         sizeIcon();
@@ -338,7 +373,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
       if (trayed.delete(el)) renderTray();
       if (visible()) {
         if (!el.classList.contains('screen-window')) el.classList.add('screen-window');
-        apply(largeRect(area(), { min }), false);
+        apply(largeRect(area(), { ratio: 1, min }), false);
         raise(el);
       }
       return;

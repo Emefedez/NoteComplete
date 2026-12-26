@@ -1,3 +1,7 @@
+## What's new in 2.2.23
+
+- Add diagonal fill-viewport toggle button to every floating window header (fills workspace between global menu and bottom controls) and increase default workspace dialog sizes for Process states, Charts, R Math, and Prefab picker
+
 ## What's new in 2.2.22
 
 - Fix oversized header SVG icon in Insert Prefab floating dialog, stop inset:0 from stretching compact floating dialogs like Page size, and include centered default floating dialog spawn in installers

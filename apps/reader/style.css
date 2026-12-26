@@ -6052,11 +6052,11 @@ body.kb-open .select-menu {
 .float-dialog.floating { position: fixed; top: 0; left: 0; right: auto; bottom: auto; margin: 0; z-index: var(--z-float, 27); padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: calc(var(--radius-box, 10px) + 2px); box-shadow: var(--shadow-pop); }
 .float-dialog.floating:not(.auto-float-dialog) { width: min(520px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); }
 .float-dialog.floating.auto-float-dialog { height: fit-content; }
-.chart-dialog.float-dialog.floating { width: min(1040px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 24px)); }
+.chart-dialog.float-dialog.floating { width: min(1220px, calc(100vw - 36px)); height: min(860px, calc(100dvh - 64px)); }
 .chart-dialog.float-dialog.floating > .panel-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .chart-dialog.float-dialog.floating .chart-host { flex: 1 1 auto; min-height: 0; height: 100%; }
-.prefab-picker.float-dialog.floating { width: min(920px, calc(100vw - 24px)); height: fit-content; }
-.pk-dialog.float-dialog.floating { width: min(1060px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 56px)); }
+.prefab-picker.float-dialog.floating { width: min(1040px, calc(100vw - 36px)); height: fit-content; }
+.pk-dialog.float-dialog.floating { width: min(1220px, calc(100vw - 36px)); height: min(860px, calc(100dvh - 64px)); }
 .pk-dialog.float-dialog.floating > .panel-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .print-dialog.float-dialog.floating { width: min(1060px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 24px)); }
 .float-dialog.floating.auto-float-dialog.has-body > .panel-body { padding: 14px 18px 16px; gap: 10px; }
