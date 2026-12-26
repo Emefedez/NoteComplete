@@ -8846,6 +8846,7 @@ function showGrabMenu(p, rect, el) {
   const toggle = $("grabZh");
   toggle.setAttribute("aria-expanded", "false");
   toggle.classList.remove("has-chinese");
+  $("grabCopy")?.setAttribute("aria-expanded", "false");
   target.placePicker = (preferUp = false) => {
     target.preferUp = preferUp;
     const above = menu.offsetTop, below = work.clientHeight - above - menu.offsetHeight;
@@ -8868,15 +8869,18 @@ function showGrabMenu(p, rect, el) {
   target.observer = new ResizeObserver(position);
   target.observer.observe(work);
   target.observer.observe(menu);
-  target.words = find.wordsIn(p.index, rect).catch(() => "");
+  target.wordsDetails = typeof find.wordsInDetails === "function"
+    ? find.wordsInDetails(p.index, rect).catch(() => ({ text: "", source: "" }))
+    : find.wordsIn(p.index, rect).then(text => ({ text, source: text ? "PDF text" : "" })).catch(() => ({ text: "", source: "" }));
+  target.words = target.wordsDetails.then(d => d.text);
   target.words.then(text => {
-    if (grabbed !== target || target.picker || menu.hidden) return;
+    if (grabbed !== target || target.picker || target.copyPanel || menu.hidden) return;
     if (hasHan(text) || extractPinyinTokens(text).isPinyin) {
       target.text = text;
       openChinesePicker(target, text);
     } else if (p.view?.pdf_background && (!text.trim() || chinesePages.has(p) || $("zhModeToggle")?.getAttribute("aria-pressed") === "true")) {
       target.timer = setTimeout(() => {
-        if (grabbed === target && !menu.hidden && !target.picker) openChinesePicker(target);
+        if (grabbed === target && !menu.hidden && !target.picker && !target.copyPanel) openChinesePicker(target);
       }, 450);
     }
   });
@@ -8885,8 +8889,12 @@ function clearGrab() {
   grabbed?.observer?.disconnect();
   clearTimeout(grabbed?.timer);
   grabbed?.picker?.remove();
+  grabbed?.copyController?.destroy?.();
+  grabbed?.copyPanel?.remove();
   grabbed?.el.remove();
   grabbed = null;
+  $("grabCopy")?.setAttribute("aria-expanded", "false");
+  $("grabZh")?.setAttribute("aria-expanded", "false");
   $("grabMenu").hidden = true;
 }
 async function grabCanvas({ page: index, rect: [x, y, w, h] }, screenshot = false) {
@@ -8913,6 +8921,13 @@ $("grabCopyImage").onclick = async () => {
     try {
       blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(Error("Could not encode the screenshot.")), "image/png"));
     } finally { canvas.width = canvas.height = 0; }
+    if (typeof target.text !== "string" && target.words) {
+      const fromWords = await Promise.race([
+        target.words.catch(() => ""),
+        new Promise(resolve => setTimeout(() => resolve(""), 250)),
+      ]);
+      if (typeof fromWords === "string" && fromWords.trim()) target.text = fromWords;
+    }
     const text = typeof target.text === "string" ? target.text : "";
     if (window.notecompleteClipboard?.writePng) {
       await window.notecompleteClipboard.writePng(new Uint8Array(await blob.arrayBuffer()), text);
@@ -9062,15 +9077,97 @@ for (const [id, to] of [["grabFront", "front"], ["grabBack", "back"]]) $(id).onc
   if (!ids.length) return status("Nothing that can be moved there.", true);
   await action("restack", { page, ids, to });
 };
-$("grabCopy").onclick = async () => {
+function getGrabOcrLangs() {
+  try {
+    const saved = localStorage.getItem("notecomplete-ocr-languages");
+    if (saved && saved.trim()) return saved.split(",").map(s => s.trim()).filter(Boolean).join("+");
+  } catch {}
+  return "eng";
+}
+async function openGrabCopyPanel(target) {
+  const token = epoch;
+  const root = document.createElement("section");
+  root.id = "grabCopyPanel";
+  root.className = "grab-ocr-panel";
+  root.setAttribute("aria-label", "Copy or edit grabbed text");
+  target.copyPanel = root;
+  $("grabMenu").append(root);
+  const alive = () => token === epoch && root.isConnected && grabbed === target;
+  const closePanel = () => {
+    if (grabbed === target && target.copyPanel) target.copyPanel.hidden = true;
+    $("grabCopy")?.setAttribute("aria-expanded", "false");
+    $("grabCopy")?.focus?.();
+  };
+  let initialText = typeof target.text === "string" ? target.text : "";
+  let source = target.textSource || (initialText.trim() ? "Extracted" : "");
+  if (!initialText.trim() && target.wordsDetails) {
+    const details = await target.wordsDetails.catch(() => ({ text: "", source: "" }));
+    if (!alive()) return;
+    if (details?.text?.trim()) {
+      initialText = details.text;
+      source = details.source || "PDF text";
+      target.text = initialText;
+      target.textSource = source;
+    }
+  }
+  try {
+    const { buildGrabCopyPanel } = await import("./grab-ocr.js");
+    if (!alive()) return;
+    target.copyController = buildGrabCopyPanel(root, {
+      initialText,
+      source: source || "Region OCR",
+      autoScan: !initialText.trim(),
+      alive,
+      close: closePanel,
+      onChange: value => {
+        target.text = value;
+      },
+      onStatus: (msg, isError) => status(msg, isError),
+      scanRegion: async onProgress => {
+        const { recognizeGrabRegion } = await import("./ocr.js");
+        if (!alive()) return { text: "", confidence: 0, source: "Region OCR" };
+        const canvas = await grabCanvas(target, false);
+        try {
+          const result = await recognizeGrabRegion(canvas, {
+            langs: getGrabOcrLangs(),
+            onProgress,
+            alive,
+          });
+          if (alive() && result.text.trim()) {
+            target.text = result.text;
+            target.textSource = "Region OCR";
+          }
+          return { ...result, source: "Region OCR" };
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
+      },
+    });
+    target.copyController.focus();
+  } catch (err) {
+    if (alive()) {
+      closePanel();
+      status(err?.message || "Could not open text workbench.", true);
+    }
+  }
+}
+$("grabCopy").onclick = event => {
   if (!grabbed) return;
-  const target = grabbed;
-  const text = target.text || await target.words;
-  if (target !== grabbed) return;
-  if (!text) return status("No text there yet. Run Pages → Recognize text (OCR) on this page to copy handwriting.", true);
-  try { await navigator.clipboard.writeText(text); status(`Copied ${text.split(/\s+/).length} words.`); }
-  catch { status("The clipboard is not available here.", true); }
-  clearGrab();
+  clearTimeout(grabbed.timer);
+  const expanded = $("grabCopy").getAttribute("aria-expanded") !== "true" ||
+    (event.shiftKey && !$("grabMenu").classList.contains("zh-up"));
+  if (expanded) {
+    if (grabbed.picker) grabbed.picker.hidden = true;
+    $("grabZh").setAttribute("aria-expanded", "false");
+    grabbed.placePicker(event.shiftKey);
+  }
+  $("grabCopy").setAttribute("aria-expanded", String(expanded));
+  if (grabbed.copyPanel) {
+    grabbed.copyPanel.hidden = !expanded;
+    if (expanded) grabbed.copyController?.focus?.();
+  } else if (expanded) {
+    openGrabCopyPanel(grabbed);
+  }
 };
 $("grabAttach").onclick = async () => {
   if (!grabbed) return;
@@ -9110,6 +9207,10 @@ $("grabZh").onclick = event => {
   clearTimeout(grabbed.timer);
   const expanded = $("grabZh").getAttribute("aria-expanded") !== "true" ||
     (event.shiftKey && !$("grabMenu").classList.contains("zh-up"));
+  if (expanded) {
+    if (grabbed.copyPanel) grabbed.copyPanel.hidden = true;
+    $("grabCopy").setAttribute("aria-expanded", "false");
+  }
   grabbed.placePicker(expanded && event.shiftKey);
   $("grabZh").setAttribute("aria-expanded", String(expanded));
   if (grabbed.picker) grabbed.picker.hidden = !expanded;

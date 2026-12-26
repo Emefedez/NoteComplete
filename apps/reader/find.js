@@ -5,6 +5,7 @@ import { ocrWorker, recognizePage, lineWords, voteWords, ocrPasses, readPagePass
 import { loadDictionary, releaseDictionaries, correctWords, isWord as isLexiconWord, DICTIONARY_LANGUAGES } from './ocr-dictionary.js';
 import { textLayer } from './text-layer.js';
 import { transcriptText } from './ai-context.js';
+import { joinWordsSmart } from './grab-ocr.js';
 
 const $ = id => document.getElementById(id);
 const ns = 'http://www.w3.org/2000/svg';
@@ -713,7 +714,7 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       .flatMap(u => u.words.filter(w => Array.isArray(w.box)).map(w => ({ text: w.text, box: w.box })));
     return { size: view.size, words };
   }
-  async function wordsIn(page, [rx, ry, rw, rh]) {
+  async function wordsInDetails(page, [rx, ry, rw, rh]) {
     await build();
     const picked = [];
     for (const unit of index.units) {
@@ -721,21 +722,23 @@ export function findController({ call, library, backgrounds, panels, jump, audio
       for (const w of unit.words) {
         const [x, y, bw, bh] = w.box || [];
         const cx = x + bw / 2, cy = y + bh / 2;
-        if (w.box && cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) picked.push({ text: w.text, x, y: cy, h: bh, source: unit.source });
+        if (w.box && cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) {
+          picked.push({ text: w.text, box: [x, y, bw, bh], x, y: cy, h: bh, source: unit.source });
+        }
       }
     }
     const sources = new Set(picked.map(w => w.source));
     const use = sources.has('pdf') ? picked.filter(w => w.source !== 'ocr' || !picked.some(p => p.source === 'pdf' && Math.abs(p.y - w.y) < w.h)) : picked;
-    use.sort((a, b) => (Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.6 ? a.x - b.x : a.y - b.y));
-    let out = '', last = null;
-    for (const w of use) {
-      out += !last ? w.text : Math.abs(w.y - last.y) < Math.min(w.h, last.h) * 0.6 ? ` ${w.text}` : `\n${w.text}`;
-      last = w;
-    }
-    return out;
+    const text = joinWordsSmart(use);
+    const usedSources = new Set(use.map(w => w.source));
+    const source = !text ? '' : usedSources.has('pdf') ? 'PDF text' : usedSources.has('text') ? 'Note text' : usedSources.has('ocr') ? 'Page OCR' : 'Text';
+    return { text, source };
+  }
+  async function wordsIn(page, rect) {
+    return (await wordsInDetails(page, rect)).text;
   }
   return {
-    reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn, trim, hibernate,
+    reset, open, close, paint, selectable, openOcr, restructure, pageText, pageWords, wordsIn, wordsInDetails, trim, hibernate,
     recognizedText() {
       const out = {};
       for (const [slot, words] of Object.entries(stored.ocr || {}))

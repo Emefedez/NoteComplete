@@ -1,3 +1,5 @@
+import { preprocessGrabCrop, joinWordsSmart } from './grab-ocr.js';
+
 let engine;
 export const OCR_LANGUAGES = { spa: 'Español', eng: 'English', fra: 'Français', deu: 'Deutsch', ita: 'Italiano', por: 'Português', cat: 'Català', chi_sim: '中文（简体）', chi_tra: '中文（繁體）' };
 
@@ -225,4 +227,118 @@ export async function readPagePasses(page, set, { pageCanvas, read, readLines, w
     finally { ink.canvas.width = ink.canvas.height = 0; }
   }
   return readings;
+}
+
+let grabWorkerCache = null;
+let grabWorkerIdle = 0;
+
+function normalizeOcrLangs(langs) {
+  const raw = Array.isArray(langs) ? langs.join('+') : String(langs || 'eng');
+  const parts = raw.split(/[+,;\s]+/).map(s => s.trim()).filter(Boolean);
+  return parts.length ? [...new Set(parts)].join('+') : 'eng';
+}
+
+async function acquireGrabWorker(langSpec, onProgress) {
+  clearTimeout(grabWorkerIdle);
+  if (grabWorkerCache && grabWorkerCache.langSpec === langSpec) {
+    return grabWorkerCache.promise;
+  }
+  if (grabWorkerCache) {
+    const stale = grabWorkerCache.promise;
+    grabWorkerCache = null;
+    stale.then(w => w?.terminate?.()).catch(() => {});
+  }
+  const promise = ocrWorker(langSpec, onProgress).catch(err => {
+    if (grabWorkerCache?.promise === promise) grabWorkerCache = null;
+    throw err;
+  });
+  grabWorkerCache = { langSpec, promise };
+  return promise;
+}
+
+function scheduleGrabWorkerIdle() {
+  clearTimeout(grabWorkerIdle);
+  grabWorkerIdle = setTimeout(() => {
+    const cached = grabWorkerCache;
+    grabWorkerCache = null;
+    cached?.promise?.then(w => w?.terminate?.()).catch(() => {});
+  }, 60000);
+}
+
+function buildPreprocessedCanvas(canvas) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.getImageData(0, 0, w, h);
+  const prep = preprocessGrabCrop(img.data, w, h);
+  const scale = prep.upscale || 1;
+  const pad = prep.padding || 24;
+
+  const src = document.createElement('canvas');
+  src.width = w;
+  src.height = h;
+  const sctx = src.getContext('2d');
+  const outImg = typeof ImageData === 'function'
+    ? new ImageData(prep.data, w, h)
+    : Object.assign(sctx.createImageData(w, h), { data: prep.data });
+  sctx.putImageData(outImg, 0, 0);
+
+  const scaledW = Math.round(w * scale);
+  const scaledH = Math.round(h * scale);
+  const padded = document.createElement('canvas');
+  padded.width = scaledW + pad * 2;
+  padded.height = scaledH + pad * 2;
+  const pctx = padded.getContext('2d');
+  pctx.fillStyle = 'white';
+  pctx.fillRect(0, 0, padded.width, padded.height);
+  pctx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in pctx) pctx.imageSmoothingQuality = 'high';
+  pctx.drawImage(src, 0, 0, w, h, pad, pad, scaledW, scaledH);
+  src.width = src.height = 0;
+
+  return { padded, scale, pad };
+}
+
+/**
+ * Run preprocessed on-demand OCR on a grabbed region canvas with white padding,
+ * optional upscaling, PSM 6 primary pass, and automatic PSM 11 fallback if empty.
+ */
+export async function recognizeGrabRegion(canvas, {
+  langs = 'eng',
+  onProgress = () => {},
+  alive = () => true,
+  worker: injectedWorker = null,
+} = {}) {
+  if (!canvas || !canvas.width || !canvas.height) {
+    return { text: '', words: [], confidence: 0 };
+  }
+  const { padded, scale } = buildPreprocessedCanvas(canvas);
+  const langSpec = normalizeOcrLangs(langs);
+  try {
+    const worker = injectedWorker || await acquireGrabWorker(langSpec, onProgress);
+    if (!alive()) return { text: '', words: [], confidence: 0 };
+
+    await segmentation(worker, '6');
+    let result = await worker.recognize(padded, {}, { text: true, blocks: true });
+    if (!alive()) return { text: '', words: [], confidence: 0 };
+
+    let words = ocrWords(result?.data, scale, 20);
+    let rawText = (result?.data?.text || '').trim();
+
+    if (!words.length && !rawText && alive()) {
+      await segmentation(worker, '11');
+      result = await worker.recognize(padded, {}, { text: true, blocks: true });
+      if (!alive()) return { text: '', words: [], confidence: 0 };
+      words = ocrWords(result?.data, scale, 20);
+      rawText = (result?.data?.text || '').trim();
+    }
+
+    const text = words.length ? joinWordsSmart(words) : rawText;
+    const confidence = words.length
+      ? Math.round(words.reduce((sum, item) => sum + item.confidence, 0) / words.length)
+      : Math.round(Number(result?.data?.confidence) || 0);
+    return { text, words, confidence };
+  } finally {
+    padded.width = padded.height = 0;
+    if (!injectedWorker) scheduleGrabWorkerIdle();
+  }
 }

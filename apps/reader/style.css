@@ -8566,12 +8566,142 @@ dialog.ios-signer-dialog .ocr-actions {
 }
 .grab-menu.zh-up .zh-grab::after { transform: translateY(2px) rotate(225deg); }
 .grab-menu .zh-grab:is(.has-chinese, [aria-expanded=true]) { color: var(--accent); background: var(--accent-soft); }
-.grab-menu .zh-pick {
+.grab-menu #grabCopy[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
+.grab-menu .zh-pick,
+.grab-menu .grab-ocr-panel {
   position: absolute; inset-inline: -1px; top: calc(100% + 6px); max-height: var(--zh-room);
   overflow: auto; overscroll-behavior: contain; background: var(--menu); border: 1px solid var(--line);
   border-radius: var(--radius-box); box-shadow: var(--shadow-pop);
 }
-.grab-menu.zh-up .zh-pick { top: auto; bottom: calc(100% + 6px); }
+.grab-menu.zh-up .zh-pick,
+.grab-menu.zh-up .grab-ocr-panel { top: auto; bottom: calc(100% + 6px); }
+.grab-ocr-panel {
+  box-sizing: border-box;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  z-index: 2;
+}
+.grab-ocr-panel[hidden] { display: none; }
+.grab-ocr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.grab-ocr-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.grab-ocr-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.grab-ocr-stats {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.grab-menu.grab-icons .grab-ocr-close,
+.grab-ocr-close {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.grab-ocr-close:hover { background: var(--chrome); color: var(--ink); }
+.grab-ocr-status {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.grab-ocr-status.is-error { color: var(--danger, #c62828); }
+.grab-ocr-textarea {
+  width: 100%;
+  min-height: 76px;
+  max-height: min(32vh, 220px);
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: 13.5px/1.45 var(--font, system-ui, sans-serif);
+  user-select: text;
+}
+.grab-ocr-textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.grab-ocr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.grab-menu.grab-icons .grab-ocr-btn,
+.grab-ocr-btn {
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.grab-ocr-btn:hover:not(:disabled) { background: var(--chrome); }
+.grab-ocr-btn:disabled { opacity: 0.5; cursor: default; }
+.grab-menu.grab-icons .grab-ocr-btn.primary,
+.grab-ocr-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.grab-menu.grab-icons .grab-ocr-btn.primary:hover:not(:disabled),
+.grab-ocr-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.grab-ocr-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .grab-menu.grab-icons .grab-ocr-btn,
+  .grab-ocr-btn { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+  .grab-menu.grab-icons .grab-ocr-close,
+  .grab-ocr-close { width: 34px; height: 34px; min-width: 34px; }
+}
 .zh-pick { box-sizing: border-box; padding: 10px; font-size: 13px; }
 .zh-pick-grid { margin: 6px 0; max-height: 32vh; overflow: auto; user-select: none; }
 .zh-pick-actions { display: flex; gap: 4px; flex-wrap: wrap; }
