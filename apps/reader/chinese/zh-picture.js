@@ -65,16 +65,60 @@ export async function snapshotAt(root, x, y) {
 }
 
 const IDLE_MS = 90_000;
+
+export function ocrLanguagesFor(script) {
+  const base = script === 'traditional' ? 'chi_tra' : 'chi_sim';
+  return [`${base}+eng`, base];
+}
+
+export function extractOcrLines(data) {
+  const out = [];
+  const push = (line) => {
+    const text = String(line?.text ?? '').trim();
+    if (!text) return;
+    const bbox = line?.bbox && typeof line.bbox.x0 === 'number'
+      ? { x0: line.bbox.x0, y0: line.bbox.y0, x1: line.bbox.x1, y1: line.bbox.y1 }
+      : null;
+    out.push({ text, bbox, ...(typeof line?.confidence === 'number' ? { confidence: line.confidence } : {}) });
+  };
+  if (Array.isArray(data?.blocks) && data.blocks.length) {
+    for (const block of data.blocks)
+      for (const paragraph of block.paragraphs || [])
+        for (const line of paragraph.lines || []) push(line);
+  } else if (Array.isArray(data?.lines) && data.lines.length) {
+    for (const line of data.lines) push(line);
+  }
+  return out;
+}
+
+export async function openOcrWorker(script, createWorker) {
+  const langs = ocrLanguagesFor(script);
+  let lastError = null;
+  for (const lang of langs) {
+    try {
+      const worker = await createWorker(lang);
+      await worker.setParameters?.({ tessedit_pageseg_mode: '6' });
+      return { worker, lang };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 let engine = null, idle = 0;
 async function reader(script) {
-  const lang = script === 'traditional' ? 'chi_tra' : 'chi_sim';
+  const key = script === 'traditional' ? 'traditional' : 'simplified';
   clearTimeout(idle);
-  if (engine?.lang !== lang) {
+  if (engine?.key !== key) {
     const old = engine;
     engine = null;
     (await old?.worker.catch(() => null))?.terminate();
     const { ocrWorker } = await import('../ocr.js');
-    engine = { lang, worker: ocrWorker(lang).then(async (w) => { await w.setParameters({ tessedit_pageseg_mode: '6' }); return w; }) };
+    engine = {
+      key,
+      worker: openOcrWorker(key, ocrWorker).then(({ worker }) => worker),
+    };
     engine.worker.catch(() => { engine = null; });
   }
   const mine = engine;
@@ -92,16 +136,18 @@ export async function readPictureAt(root, x, y, { script = 'simplified' } = {}) 
 
 // Serialize crops so rapid grabs never hold several full-page renders in memory.
 let queue = Promise.resolve();
-export function recognizeRegion(capture, script, mode, alive) {
+export function recognizeRegion(capture, script, mode, alive, { getWorker = reader } = {}) {
   const job = queue.then(async () => {
-    if (!alive()) return '';
-    const worker = await reader(script);
-    if (!alive()) return '';
+    if (!alive()) return { text: '', lines: [] };
+    const worker = await getWorker(script);
+    if (!alive()) return { text: '', lines: [] };
     const canvas = await capture();
     try {
-      if (!alive()) return '';
-      const { data } = await worker.recognize(canvas, { tessedit_pageseg_mode: mode }, { text: true });
-      return data.text || '';
+      if (!alive()) return { text: '', lines: [] };
+      const { data } = await worker.recognize(canvas, { tessedit_pageseg_mode: mode }, { text: true, blocks: true });
+      const text = data?.text || '';
+      const lines = extractOcrLines(data);
+      return { text, lines };
     } finally { canvas.width = canvas.height = 0; }
   });
   queue = job.catch(() => {});

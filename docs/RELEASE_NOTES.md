@@ -1,3 +1,7 @@
+## What's new in 2.2.4
+
+- Grabbing Pinyin and detecting associated Hanzi/Kanji styled text with multi-script OCR, spatial pairing, candidate pills, and ruby/HTML copy
+
 ## What's new in 2.2.3
 
 - Mobile & touch PDF text selection parity with draggable handles, Copy/Select-all toolbar actions, and actionable PDF selections (fixes #138)

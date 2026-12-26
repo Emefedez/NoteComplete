@@ -127,6 +127,7 @@ import { installModalDialogs, isTouchKeyboardHost } from "./modal-dialogs.js";
 import { chineseField, imeMenuOpen, openSettings as openZhSettings } from "./chinese/ime.js";
 import { configureRuby, noteOpened as zhNoteOpened, rubySvg, rubyForExport, wireRubyControls } from "./chinese/ruby.js";
 import { configureZh, installZhContext, pageZhLongPress, pageZhSelection, hasHan, svgHit, lookUp as zhLookUp, lookUpTyped } from "./chinese/zh-menu.js";
+import { extractPinyinTokens } from "./chinese/pinyin-grab.js";
 import { installZhSelection, openTranslation, showBar as showZhBar } from "./chinese/zh-select.js";
 import { buildPdfActionRow } from "./pdf-actions.js";
 import { embedChineseFont } from "./chinese/fonts.js";
@@ -8870,7 +8871,7 @@ function showGrabMenu(p, rect, el) {
   target.words = find.wordsIn(p.index, rect).catch(() => "");
   target.words.then(text => {
     if (grabbed !== target || target.picker || menu.hidden) return;
-    if (hasHan(text)) {
+    if (hasHan(text) || extractPinyinTokens(text).isPinyin) {
       target.text = text;
       openChinesePicker(target, text);
     } else if (p.view?.pdf_background && (!text.trim() || chinesePages.has(p) || $("zhModeToggle")?.getAttribute("aria-pressed") === "true")) {

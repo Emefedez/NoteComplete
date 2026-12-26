@@ -8583,6 +8583,28 @@ dialog.ios-signer-dialog .ocr-actions {
 }
 .zh-pick-grid small { font-size: 12px; min-height: 15px; }
 .zh-pick-grid button[aria-pressed=true] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.zh-pick-pinyin {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 8px; margin: 4px 0 6px;
+  border-radius: 8px; background: var(--chrome); border: 1px solid var(--line);
+}
+.zh-pick-pinyin .zh-pick-pinyin-label {
+  font-size: 11.5px; color: var(--muted); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+}
+.zh-pick-pinyin .zh-pick-pinyin-label strong {
+  color: var(--ink); font-size: 12.5px; font-weight: 600;
+}
+.zh-pick-candidates { display: flex; flex-wrap: wrap; gap: 4px; }
+.zh-pick .zh-pick-candidates button, .grab-menu.grab-icons .zh-pick-candidates button {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  width: auto; height: auto; min-height: 28px; padding: 3px 8px;
+  font-size: 15px; line-height: 1.25; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--menu); color: var(--ink);
+}
+.zh-pick .zh-pick-candidates button[aria-pressed="true"],
+.grab-menu.grab-icons .zh-pick-candidates button[aria-pressed="true"] {
+  background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+}
 .zh-pick .zh-pick-actions { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
 .zh-action svg { width: 18px; height: 18px; }
 .zh-pick-actions .zh-action, .ocr-actions .zh-action, .zh-part-row .zh-action { width: 32px; height: 32px; padding: 0; }

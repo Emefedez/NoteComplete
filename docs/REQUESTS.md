@@ -106,3 +106,5 @@
 - [!] 2.2.2 — Typst split editor (`.typ`) with live SVG preview, sibling asset support, clickable diagnostics (including font warnings), bidirectional source ↔ preview sync, 1-click stdout PDF export, and Bedrock 2× optimization (2.38× sync pipeline, 5.91× preview match, superseded compile cancellation). 45/45 focused desktop & reader tests passed, including live compile of `/home/m1-max/Documents/CV/main.typ`.
 
 - [!] 2.2.3 — Mobile & touch PDF text selection parity with draggable handles, Copy/Select-all toolbar actions, and actionable PDF selections (fixes #138) (bedrock: 155x controller drag, 230x selection hot path)
+
+- [!] 2.2.4 — Grabbing Pinyin and detecting associated Hanzi/Kanji styled text with multi-script OCR, spatial pairing, candidate pills, and ruby/HTML copy (bedrock: 16.6x pinyin-grab pipeline)
