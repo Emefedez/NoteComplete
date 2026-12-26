@@ -37,18 +37,42 @@ export async function keepNoteContent(library, entry, change, file = null) {
   return { fingerprint, data };
 }
 
-const filled = (value) => (Array.isArray(value) ? value.length > 0 : Boolean(value && (value.text || value.typed || value.ink)));
+export function stripPrefabNoiseForSearch(text) {
+  let out = String(text || '');
+  // Replace Markdown embedded prefabs with only their human-readable title (never JSON/base64/SVG noise).
+  out = out.replace(/!\[notecomplete-prefab:([^\n]*?)\]\([^)\n]*\)/g, (_m, rawJson) => {
+    try {
+      const parsed = JSON.parse(rawJson.replace(/\\u005b/gi, '[').replace(/\\u005d/gi, ']'));
+      const title = parsed?.title || parsed?.spec?.title || '';
+      return typeof title === 'string' ? ` ${title} ` : ' ';
+    } catch {
+      return ' ';
+    }
+  });
+  // Strip any remaining inline data: URIs (base64 PNG/JPEG/SVG/etc.) in Markdown or HTML attributes.
+  out = out.replace(/!\[([^\]]*)\]\(data:[^)\s]+\)/gi, (_m, alt) => (alt && !alt.startsWith('notecomplete-prefab:') ? ` ${alt} ` : ' '));
+  out = out.replace(/data:(?:image|audio|video|font|application)\/[a-z0-9.+-]+(?:;[^)\s"'<>]*)?,[A-Za-z0-9+/=%._-]+/gi, ' ');
+  // Strip raw prefab metadata comments/blocks.
+  out = out.replace(/<!--\s*notecomplete-prefab[\s\S]*?-->/gi, ' ');
+  return out;
+}
+
+const ocrWordsOf = (entry) => (Array.isArray(entry) ? entry : Array.isArray(entry?.words) ? entry.words : []);
+const filled = (value) => (Array.isArray(value) ? value.length > 0 : Boolean(value && (value.text || value.typed || value.ink || (Array.isArray(value.words) && value.words.length > 0))));
 export const hasContent = (data) => Boolean(data && (Object.keys(data.pages || {}).length || ['pdf', 'ocr', 'text', 'audio'].some((f) => Object.values(data[f] || {}).some(filled))));
 
 export function contentIndex(data) {
   const index = new SearchIndex();
   const pageOf = (slot) => Number(data.pages?.[slot] ?? slot) || 0;
-  const split = (text) => String(text || '').split(/\s+/).filter(Boolean).map((t) => ({ text: t }));
+  const split = (text) => stripPrefabNoiseForSearch(text).split(/\s+/).filter(Boolean).map((t) => ({ text: t }));
   for (const [slot, words] of Object.entries(data.pdf || {})) if (words?.length) index.add({ page: pageOf(slot), source: 'pdf', words });
-  for (const [slot, words] of Object.entries(data.ocr || {})) if (words?.length) index.add({ page: pageOf(slot), source: 'ocr', words });
+  for (const [slot, raw] of Object.entries(data.ocr || {})) {
+    const words = ocrWordsOf(raw);
+    if (words.length) index.add({ page: pageOf(slot), source: 'ocr', words });
+  }
   for (const [slot, { typed, ink } = {}] of Object.entries(data.text || {})) {
     if (typed) index.add({ page: pageOf(slot), source: 'text', words: split(typed) });
-    if (ink && !data.ocr?.[slot]?.length) index.add({ page: pageOf(slot), source: 'ocr', words: split(ink) });
+    if (ink && !ocrWordsOf(data.ocr?.[slot]).length) index.add({ page: pageOf(slot), source: 'ocr', words: split(ink) });
   }
   for (const [id, { label, text } = {}] of Object.entries(data.audio || {})) {
     const words = split(text);
@@ -66,7 +90,7 @@ export function contentSearcher(library) {
       const file = await library.open(entry).catch(() => null);
       if (!file || file.size > TEXT_LIMIT) return null;
       const index = new SearchIndex();
-      const lines = (await file.text()).split(/\n/);
+      const lines = stripPrefabNoiseForSearch(await file.text()).split(/\n/);
       for (let i = 0; i < lines.length; i += 40) index.add({ page: i / 40, source: 'text', words: lines.slice(i, i + 40).join(' ').split(/\s+/).filter(Boolean).map((t) => ({ text: t })) });
       indexes.set(`text:${entry.key}:${version(entry)}`, index);
       return index;

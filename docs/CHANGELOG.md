@@ -4,6 +4,38 @@ Every version's changes before the latest one, newest first. The latest release'
 in [RELEASE_NOTES.md](RELEASE_NOTES.md), which is the text of the GitHub release: when a new
 version comes out, move that file's version section here and write the new one in its place.
 
+## 2.2.16
+
+- Interactive prefab parameters (sliders & fields for Graph, Chart, Live-Math, and R prefabs with Suggest-from-code & static export) and fix inline math pipes inside Markdown tables
+
+## 2.2.15
+
+- GitHub Flavored Markdown alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] + aliases) with inline icons, light/dark styling, and PDF print rules
+
+## 2.2.14
+
+- Prefab animation toggle + v2 PNG iTXt/SVG interpreter metadata + migration tool + static .noteful/PDF export fidelity, prefab dark mode, cleaner Markdown Open-in-editor pill, UML arrowhead angle fix, and Markdown diagram box-shape parity
+
+## 2.2.13
+
+- App-wide uniform movable floatingWindow upgrade for all static and dynamic dialogs (Expand with AI, settings, export, study, etc.) plus File -> Open folder and Browse folder (no Recent)
+
+## 2.2.12
+
+- Typst (.typ) syntax highlighting in the split editor, source view, and Markdown fenced code blocks (typ / typst)
+
+## 2.2.11
+
+- UX overhaul: Writing Room Auto/Expand/Fit scaling + border-drag resize bar button, compact single-line Study dropdown selection bar (240ms delay), movable floatingWindow controls for Writing Room/Reading Views/Page Size/OCR/Chinese Compose & Draw, and full CHANGELOG.md sync
+
+## 2.2.10
+
+- Extended Print Styles: 6 built-in presets, Markdown section-level style overrides, PDF export style preservation, and validated defineTheme/importStyle/exportStyle JSON themes
+
+## 2.2.9
+
+- Reading Views: continuous stream, repeated header/footer suppression, cumulative slide-build grouping, pinned long-code actions, and reviewable reading-order/spacing/hyphenation repair
+
 ## 2.2.8
 
 - Writing Room reversible page margins, crop boxes, split-at-whitespace vertical gaps, and marginal-ink-preserving batch smart crop
@@ -599,91 +631,6 @@ version comes out, move that file's version section here and write the new one i
 - **Split preview and Find.** Preview refreshes keep the scroll position across table updates. Searching and mapping selections are faster in long documents, and wide tables fade where columns continue offscreen.
 - **Math calculator.** The calculator and LaTeX adapter share superscript parsing, including mixed forms such as `x⁽13)`.
 - **Markdown audio and images.** Timestamps at the end of recordings highlight correctly. Repeated local pictures share a file read, and late image loads stay scoped to the document that requested them.
-
-## 2.0.73
-
-- **ODT equations in Markdown.** Reopening an OpenDocument restores inline and display formulas, reusing original LaTeX where available.
-- **ODT text formatting.** Markdown exports and reimports highlight, underline, and text colors. Prefab descriptions supply a readable image caption in Markdown.
-- **Markdown preview controls.** Choose the refresh rate in View or the Markdown step of Setup. Turbo preview uses a dedicated worker.
-- **Selection formatting.** Hover over Highlight, Underline, or Text colour for the same presets as the Markdown toolbar. The math reference window can be dragged by its title.
-
-## 2.0.72
-
-- **Branch updates.** The updater shows Git download progress, reports connection failures, and stops stalled requests. The existing AppImage stays available until the replacement is fully prepared.
-
-## 2.0.71
-
-- **Editable OpenDocument export.** Markdown exports as flowing text with headings, lists, and tables. LaTeX formulas become editable equations at text size, and multilingual text keeps its original characters.
-- **Faster ODT export.** The exporter measures just the equations and skips syntax highlighting and pinyin decoration used by the on-screen preview.
-
-## 2.0.70
-
-- **Markdown editing and split preview.** Typing defers whole-document formatting and preview work until a pause. The preview keeps the reader's scroll position when it updates.
-- **Audio in Markdown.** Record or import audio, insert clickable timestamps while recording or playing, and follow the active timestamp during playback. Recordings are kept in the local NoteComplete library.
-- **Muse Code.** Connect NoteComplete's MCP server and skills through setup, or select Muse in the desktop AI picker.
-- **Pages panel.** The desktop sidebar expands and collapses, and the compact drawer slides over the page. Both respect reduced motion.
-- **PDF export.** The disclosure opens consistently and shows the formats and options the current document supports. Styled PDF export uses the document's title and saves the PDF directly.
-
-## 2.0.69
-
-- **Highlights behave in the editor and preview.** Colors no longer fall back to yellow while typing (spans are repainted after the deferred pass), `=={_pink} hueco…==` with a space after the tag renders in both preview and editor like the core's ink dialect, and the preview's caret mirror waits for a map built from exactly the text it renders.
-- **Highlight menu:** hovering Normal highlight or Underline opens its palette; Underline and Text colour sit side by side, each with its own colors on hover.
-
-## 2.0.68
-
-- **CI unblocked again.** `cargo fmt --check` had drifted in `page_pdf.rs`, which failed the Portable core workflow; formatting applied.
-
-## 2.0.67
-
-- **Stable Markdown mirrors and highlight colors while typing.** The preview's caret mirror is only drawn from a map built for the current text (no jump back to an earlier spot), and TinyMDE keeps the dirty-line flags that arrive while its formatting pass is deferred, so `=={.red}…==` and `=={_blue}…==` keep their own colors instead of flashing yellow when a new highlight is inserted.
-
-## 2.0.66
-
-- **Export dropdowns tidied.** The PDF menu offers Pages plus an **Accompanying .md** checkbox to save the Markdown and notes beside the PDF in one run; its items use the same SVG icons and layout as the rest of the Export dialog. The image formats expand into three compact buttons in one row (JPEG, WebP, PNG), icon and name only.
-
-## 2.0.65
-
-- **Click-to-jump works after tables and formulas.** The source↔preview aligner was advancing the wrong stream when characters existed on only one side, so one table was enough to break every later mapping. It now skips the side whose match is nearer, and undo restores the editor fully (formatting runs synchronously only inside `setContent`, which undo/redo use).
-
-## 2.0.64
-
-- **Installer releases are unblocked.** The desktop PDF test still expected the old oversized `data:` URL; it now checks the temporary print file (and its removal) used since 2.0.53. The release workflow had been failing on that test since 2.0.50.
-
-## 2.0.63
-
-- **Deleting in a long Markdown note is fast too.** The deferred formatting pass now covers Backspace/Delete as well as typing; the caret is saved and restored across the deferred re-render, so editing stays quick without jumping to the start of the line.
-
-## 2.0.62
-
-- **Backspace is coherent again in the rich Markdown editor.** The deferred formatting pass now applies only to plain typing; deletions, Enter, paste and IME keep it synchronous, so the caret stays where you are writing (verified backspacing inside bold/highlighted words). Long notes still type fast.
-
-## 2.0.61
-
-- **The rich Markdown editor is fast on long notes** — TinyMDE's whole-document formatting pass is deferred until typing pauses, so a 300 KB / 940-line note types at ~5 ms per key instead of ~180 ms. The plain-editor fallback and its toggle are gone; syntax colours return as soon as you stop writing.
-
-## 2.0.60
-
-- **Writing long Markdown notes is fast again.** TinyMDE re-parsed and reformatted every source line on each keystroke (~180 ms per key on a 300 KB note). That pass now waits until typing pauses, so the rich editor types in ~3 ms per key even with 940 lines; colours come back as soon as you stop. Off-screen editor lines no longer take part in layout.
-
-## 2.0.59
-
-- **A spinner for slow parses.** Find's first indexing pass and rendering a big Markdown note now show a small spinner in the command bar if they take more than three seconds, and it disappears when the work is done. Quick parses stay completely quiet.
-
-## 2.0.58
-
-- **iPhone photos in exported PDFs.** HEIC pictures from iPad notes are decoded for PDF export, thumbnails and recognition too, not just on screen; offscreen renders use an embedded JPEG because an SVG drawn as an image cannot fetch a blob: URL.
-- **HTML pages that use Tailwind look right.** The pinned Tailwind Play CDN script is vendored and inlined into pages that ask for it, so the offline HTML viewer renders them fully (e.g. the SOI Studio study page).
-- **New → Hyperlink…** keeps a website in Recent and opens it in the included browser. The browser's toolbar has a Clear cache for this site button; the persistent web session keeps each site's cache and sign-ins until then.
-- **Live Markdown mirroring, without the lag.** The preview's blinking caret is restored after a redraw, the mirrored selection is painted on each change, and `=={*tag}…==` underlines map to the right characters. Layout-reading mirror work is coalesced into one frame and a big note's preview is rebuilt only after typing settles, so writing on the left no longer feels sticky.
-- **Hide a table in the preview.** Each table's bar now has a ▾ arrow to collapse it (with a "rows hidden" note) and ▴ to show it again, separate from Put on page.
-- **More Recent notes.** Every note is listed now, with page numbers and ‹ › arrows under the cards instead of a fixed 24.
-
-## 2.0.57
-
-- **One Select button for Recent.** Batch transcribe and Batch OCR are now one plain **Select** mode: tick any notes, PDFs, Markdown and other files, then **Export…** (notes, PDFs, text and files together, each in the formats that fit it), **Transcribe…** or **Recognize…** (OCR) in one run. The old two buttons are gone.
-- **Global search hits open their files again.** Clicking a match in the "Search everywhere" bar now opens the note or cloud file; the old handler looked for a child button the cards do not have.
-
-Detailed change history: [CHANGELOG.md](https://github.com/Emefedez/NoteComplete/blob/main/docs/CHANGELOG.md). Preview installers for Android, Linux (AppImage), macOS and Windows; `SHA256SUMS.txt` has the checksums. Not signed or notarized; see `docs/BUILDS.md`.
 
 ## 2.0.73
 

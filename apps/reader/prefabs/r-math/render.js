@@ -1,6 +1,8 @@
 import { escapeHtml } from '../kit/svg.js';
-import { presetPreview } from './preview.js';
+import { presetPreview, COLOR_PALETTES, DEFAULT_GROUP_COLORS, safeColor, resolveBoxplotGroups } from './preview.js';
 import { normalizeParams, paramsToValues, substituteParams } from '../../prefab-params.js';
+
+export { COLOR_PALETTES, DEFAULT_GROUP_COLORS, safeColor, resolveBoxplotGroups };
 
 export const PRESET_LABELS = {
   normal: 'Normal distribution',
@@ -17,8 +19,6 @@ const clamp = (v, lo, hi, d) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
 };
-
-const safeColor = (c, fallback = '#245dc4') => (/^#[0-9a-fA-F]{6}$/.test(String(c || '').trim()) ? String(c).trim() : fallback);
 
 function parseNumList(raw, fallback) {
   const nums = String(raw ?? '')
@@ -89,6 +89,7 @@ export function buildPresetRCode(rawSpec) {
   }
   const p = interactiveValues ? { ...s.params, ...interactiveValues } : s.params;
   const col = safeColor(p.color, '#245dc4');
+  const showGrid = p.grid !== false;
   const tf = formatRTitle(s.title || PRESET_LABELS[s.preset], s.width);
   const title = tf.text;
   const topMar = Math.min(4.8, 2.0 + tf.lines * 0.9);
@@ -112,8 +113,8 @@ export function buildPresetRCode(rawSpec) {
       basePar,
       `x <- seq(${lo}, ${hi}, length.out = 400)`,
       `y <- dnorm(x, mean = ${mean}, sd = ${sd})`,
-      `plot(x, y, type = "l", lwd = 2.2, col = ${rStr(col)}, main = ${rStr(title)}, xlab = "x", ylab = "Density", bty = "l")`,
-      'grid(col = "#e5e7eb", lty = 1)',
+      `plot(x, y, type = "l", lwd = 2.2, col = ${rStr(col)}, main = ${rStr(title)}, xlab = ${rStr(p.xlab || 'x')}, ylab = ${rStr(p.ylab || 'Density')}, bty = "l")`,
+      showGrid ? 'grid(col = "#e5e7eb", lty = 1)' : '',
       shadeCode,
       `lines(x, y, lwd = 2.2, col = ${rStr(col)})`,
       region !== 'none' ? `legend("topright", legend = sprintf("P = %.4f", prob), bty = "n", text.col = ${rStr(col)})` : '',
@@ -137,8 +138,8 @@ export function buildPresetRCode(rawSpec) {
       basePar,
       `x <- seq(-5, 5, length.out = 400)`,
       `y <- dt(x, df = ${df})`,
-      `plot(x, y, type = "l", lwd = 2.2, col = ${rStr(col)}, main = ${rStr(title)}, xlab = "t", ylab = "Density", bty = "l")`,
-      'grid(col = "#e5e7eb", lty = 1)',
+      `plot(x, y, type = "l", lwd = 2.2, col = ${rStr(col)}, main = ${rStr(title)}, xlab = ${rStr(p.xlab || 't')}, ylab = ${rStr(p.ylab || 'Density')}, bty = "l")`,
+      showGrid ? 'grid(col = "#e5e7eb", lty = 1)' : '',
       shade,
       `lines(x, y, lwd = 2.2, col = ${rStr(col)})`,
       shade ? `legend("topright", legend = sprintf("P = %.4f", prob), bty = "n", text.col = ${rStr(col)})` : '',
@@ -155,12 +156,13 @@ export function buildPresetRCode(rawSpec) {
       : region === 'lower'
         ? `sx <- seq(0, ${from}, length.out = 200); polygon(c(0, sx, ${from}), c(0, dchisq(sx, ${df}), 0), col = adjustcolor(${rStr(col)}, alpha.f = 0.22), border = NA); prob <- pchisq(${from}, ${df})`
         : '';
+    const xlabExpr = p.xlab ? rStr(p.xlab) : 'expression(chi^2)';
     return [
       basePar,
       `x <- seq(0.01, ${hi}, length.out = 400)`,
       `y <- dchisq(x, df = ${df})`,
-      `plot(x, y, type = "l", lwd = 2.2, col = ${rStr(col)}, main = ${rStr(title)}, xlab = expression(chi^2), ylab = "Density", bty = "l")`,
-      'grid(col = "#e5e7eb", lty = 1)',
+      `plot(x, y, type = "l", lwd = 2.2, col = ${rStr(col)}, main = ${rStr(title)}, xlab = ${xlabExpr}, ylab = ${rStr(p.ylab || 'Density')}, bty = "l")`,
+      showGrid ? 'grid(col = "#e5e7eb", lty = 1)' : '',
       shade,
       `lines(x, y, lwd = 2.2, col = ${rStr(col)})`,
       shade ? `legend("topright", legend = sprintf("P = %.4f", prob), bty = "n", text.col = ${rStr(col)})` : '',
@@ -174,38 +176,58 @@ export function buildPresetRCode(rawSpec) {
       basePar,
       `k <- 0:${size}`,
       `pmf <- dbinom(k, size = ${size}, prob = ${prob})`,
-      `barplot(pmf, names.arg = k, col = adjustcolor(${rStr(col)}, alpha.f = 0.78), border = ${rStr(col)}, main = ${rStr(title)}, xlab = "k (Successes)", ylab = "P(X = k)")`,
-      'grid(nx = NA, ny = NULL, col = "#e5e7eb", lty = 1)',
+      `barplot(pmf, names.arg = k, col = adjustcolor(${rStr(col)}, alpha.f = 0.78), border = ${rStr(col)}, main = ${rStr(title)}, xlab = ${rStr(p.xlab || 'k (Successes)')}, ylab = ${rStr(p.ylab || 'P(X = k)')})`,
+      showGrid ? 'grid(nx = NA, ny = NULL, col = "#e5e7eb", lty = 1)' : '',
       `cat(sprintf("Mean = %.4f, SD = %.4f\\n", ${size} * ${prob}, sqrt(${size} * ${prob} * (1 - ${prob}))))`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
 
   if (s.preset === 'histogram') {
     const vals = parseNumList(p.values, [12, 15, 14, 18, 19, 21, 17, 16, 22, 24]);
     const bins = Math.round(clamp(p.bins, 2, 60, 7));
     const density = p.density !== false;
+    const ylabArg = p.ylab ? `, ylab = ${rStr(p.ylab)}` : '';
     return [
       basePar,
       `v <- c(${vals.join(', ')})`,
-      `hist(v, breaks = ${bins}, probability = ${density ? 'TRUE' : 'FALSE'}, col = adjustcolor(${rStr(col)}, alpha.f = 0.28), border = ${rStr(col)}, main = ${rStr(title)}, xlab = ${rStr(p.xlab || 'Value')})`,
+      `hist(v, breaks = ${bins}, probability = ${density ? 'TRUE' : 'FALSE'}, col = adjustcolor(${rStr(col)}, alpha.f = 0.28), border = ${rStr(col)}, main = ${rStr(title)}, xlab = ${rStr(p.xlab || 'Value')}${ylabArg})`,
+      showGrid ? 'grid(nx = NA, ny = NULL, col = "#e5e7eb", lty = 1)' : '',
       density ? `lines(density(v), lwd = 2.2, col = ${rStr(col)})` : '',
       'cat(sprintf("n = %d, mean = %.4f, sd = %.4f, median = %.4f\\n", length(v), mean(v), sd(v), median(v)))',
     ].filter(Boolean).join('\n');
   }
 
   if (s.preset === 'boxplot') {
-    const a = parseNumList(p.groupA, [14, 16, 15, 19, 18, 17, 21]);
-    const b = parseNumList(p.groupB, [19, 22, 24, 21, 25, 23, 27]);
-    const la = String(p.labelA || 'Group A');
-    const lb = String(p.labelB || 'Group B');
+    const groups = resolveBoxplotGroups(p);
+    const horizontal = Boolean(p.horizontal);
+    const notch = Boolean(p.notch);
+    const showMean = Boolean(p.showMean);
+    const xlab = String(p.xlab || '').trim();
+    const ylab = String(p.ylab || 'Value').trim() || 'Value';
+    const listEntries = groups.map((g) => `  ${rStr(g.name)} = c(${g.values.join(', ')})`).join(',\n');
+    const colVec = `c(${groups.map((g) => rStr(g.color)).join(', ')})`;
+    const opts = [
+      'col = adjustcolor(box_cols, alpha.f = 0.35)',
+      'border = box_cols',
+      `main = ${rStr(title)}`,
+      horizontal
+        ? `xlab = ${rStr(ylab)}${xlab ? `, ylab = ${rStr(xlab)}` : ''}`
+        : `${xlab ? `xlab = ${rStr(xlab)}, ` : ''}ylab = ${rStr(ylab)}`,
+      horizontal ? 'horizontal = TRUE, las = 1' : '',
+      notch ? 'notch = TRUE' : '',
+    ].filter(Boolean).join(', ');
+    const summaryLine = groups.length === 2 && groups[0].values.length >= 2 && groups[1].values.length >= 2
+      ? 'print(t.test(groups[[1]], groups[[2]]))'
+      : 'cat(paste(sprintf("%s: n=%d, median=%.2f, mean=%.2f", names(groups), lengths(groups), sapply(groups, median), sapply(groups, mean)), collapse = "\\n"), "\\n")';
     return [
       basePar,
-      `a <- c(${a.join(', ')})`,
-      `b <- c(${b.join(', ')})`,
-      `boxplot(list(${rStr(la)} = a, ${rStr(lb)} = b), col = c(adjustcolor(${rStr(col)}, alpha.f = 0.35), adjustcolor("#1d7a4a", alpha.f = 0.35)), border = c(${rStr(col)}, "#1d7a4a"), main = ${rStr(title)}, ylab = ${rStr(p.ylab || 'Value')})`,
-      'grid(nx = NA, ny = NULL, col = "#e5e7eb", lty = 1)',
-      'print(t.test(a, b))',
-    ].join('\n');
+      `groups <- list(\n${listEntries}\n)`,
+      `box_cols <- ${colVec}`,
+      `boxplot(groups, ${opts})`,
+      showGrid ? (horizontal ? 'grid(nx = NULL, ny = NA, col = "#e5e7eb", lty = 1)' : 'grid(nx = NA, ny = NULL, col = "#e5e7eb", lty = 1)') : '',
+      showMean ? (horizontal ? 'points(sapply(groups, mean), seq_along(groups), pch = 18, cex = 1.3, col = box_cols)' : 'points(seq_along(groups), sapply(groups, mean), pch = 18, cex = 1.3, col = box_cols)') : '',
+      summaryLine,
+    ].filter(Boolean).join('\n');
   }
 
   const xs = parseNumList(p.x, [1, 2, 3, 4, 5, 6, 7, 8]);
@@ -217,7 +239,7 @@ export function buildPresetRCode(rawSpec) {
     `x <- c(${xs.slice(0, n).join(', ')})`,
     `y <- c(${ys.slice(0, n).join(', ')})`,
     `plot(x, y, pch = 19, col = ${rStr(col)}, main = ${rStr(title)}, xlab = ${rStr(p.xlab || 'x')}, ylab = ${rStr(p.ylab || 'y')}, bty = "l")`,
-    'grid(col = "#e5e7eb", lty = 1)',
+    showGrid ? 'grid(col = "#e5e7eb", lty = 1)' : '',
     fit ? 'm <- lm(y ~ x)\nabline(m, col = "#b83228", lwd = 2)\ns <- summary(m)\nlegend("topleft", legend = sprintf("y = %.3f + %.3fx  (R² = %.3f)", coef(m)[1], coef(m)[2], s$r.squared), bty = "n", text.col = "#b83228")\ncat(sprintf("Intercept = %.4f, Slope = %.4f, R^2 = %.4f\\n", coef(m)[1], coef(m)[2], s$r.squared))' : '',
   ].filter(Boolean).join('\n');
 }

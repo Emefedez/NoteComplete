@@ -132,3 +132,9 @@
 - [!] 2.2.15 — GitHub Flavored Markdown alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] + aliases) with inline icons, light/dark styling, and PDF print rules (alerts + rich-text + print tests passing)
 
 - [!] 2.2.16 — Interactive prefab parameters (sliders & fields for Graph, Chart, Live-Math, and R prefabs with Suggest-from-code & static export) and fix inline math pipes inside Markdown tables (49+ prefab-params & rich-text tests passing)
+
+- [!] 2.2.17 — Strip embedded prefab JSON/base64/data-URI noise from file content search (preserving readable prefab titles) and support Fast Search OCR entries in cross-file search (29/29 search tests passing)
+
+- [!] 2.2.18 — Wave 3 Navigation & Reading Anchors: colored edge bookmarks, O(1) virtualized minimap, hold/keyboard link preview with pinned comparison, Focus lens & Pencil spotlight with exact viewport restore, and revisioned multi-device reading anchors (34/34 tests passing)
+
+- [!] 2.2.19 — R Plot & Boxplot Comparison UI overhaul (arbitrary N groups with per-group color pickers, R Commander Studio-inspired Setup/Sliders/R Code tabs, live R syntax highlighting), README update, and centered <p><code> Markdown badge rendering fix (r-preview + rich-text tests passing)

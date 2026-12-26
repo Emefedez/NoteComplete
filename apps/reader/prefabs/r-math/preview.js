@@ -1,6 +1,38 @@
 import { escapeHtml } from '../kit/svg.js';
 import { paramsToValues, substituteParams } from '../../prefab-params.js';
 
+export const COLOR_PALETTES = {
+  classic: {
+    label: 'Classic',
+    colors: ['#245dc4', '#1d7a4a', '#d97706', '#b83228', '#7c3aed', '#0891b2', '#be185d', '#4b5563'],
+  },
+  colorblind: {
+    label: 'Colorblind-safe',
+    colors: ['#0072b2', '#e69f00', '#009e73', '#d55e00', '#cc79a7', '#56b4e9', '#f0e442', '#333333'],
+  },
+  pastel: {
+    label: 'Pastel',
+    colors: ['#5b8def', '#52b788', '#f4a261', '#e76f51', '#a78bfa', '#38bdf8', '#f472b6', '#94a3b8'],
+  },
+  monochrome: {
+    label: 'Monochrome',
+    colors: ['#1e293b', '#475569', '#64748b', '#94a3b8', '#334155', '#0f172a', '#78716c', '#52525b'],
+  },
+};
+
+export const DEFAULT_GROUP_COLORS = COLOR_PALETTES.classic.colors;
+
+export function safeColor(c, fallback = '#245dc4') {
+  const s = String(c ?? '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback;
+}
+
+const DEFAULT_BOXPLOT_DATA = [
+  { name: 'Group A', values: [14, 16, 15, 19, 18, 17, 21] },
+  { name: 'Group B', values: [19, 22, 24, 21, 25, 23, 27] },
+  { name: 'Group C', values: [16, 18, 20, 17, 22, 19, 24] },
+];
+
 const clamp = (v, lo, hi, d) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
@@ -10,6 +42,55 @@ const nums = (raw, fallback) => {
   return list.length ? list : fallback;
 };
 const f = (n) => (Math.round(n * 10) / 10).toString();
+
+export function resolveBoxplotGroups(p = {}) {
+  const paletteKey = COLOR_PALETTES[p.palette] ? p.palette : 'classic';
+  const palette = COLOR_PALETTES[paletteKey].colors;
+  const extraColors = Array.isArray(p.colors) ? p.colors : [];
+  const legacyColor = safeColor(p.color, '');
+
+  const pickColor = (rawColor, index) => {
+    const direct = safeColor(rawColor, '');
+    if (direct) return direct;
+    const fromArray = safeColor(extraColors[index], '');
+    if (fromArray) return fromArray;
+    if (index === 0 && legacyColor) return legacyColor;
+    return palette[index % palette.length];
+  };
+
+  if (Array.isArray(p.groups) && p.groups.length > 0) {
+    return p.groups.slice(0, 20).map((g, i) => {
+      const item = g && typeof g === 'object' ? g : {};
+      const fallbackNums = DEFAULT_BOXPLOT_DATA[i % DEFAULT_BOXPLOT_DATA.length].values;
+      const rawValues = Array.isArray(item.values) ? item.values.join(', ') : String(item.values ?? '');
+      const parsed = nums(rawValues, fallbackNums);
+      const name = String(item.name ?? item.label ?? `Group ${i + 1}`).trim() || `Group ${i + 1}`;
+      return {
+        name,
+        rawValues,
+        values: parsed,
+        color: pickColor(item.color, i),
+      };
+    });
+  }
+
+  const rawA = p.groupA ?? '14, 16, 15, 19, 18, 17, 21';
+  const rawB = p.groupB ?? '19, 22, 24, 21, 25, 23, 27';
+  return [
+    {
+      name: String(p.labelA || 'Group A'),
+      rawValues: String(rawA),
+      values: nums(rawA, DEFAULT_BOXPLOT_DATA[0].values),
+      color: pickColor('', 0),
+    },
+    {
+      name: String(p.labelB || 'Group B'),
+      rawValues: String(rawB),
+      values: nums(rawB, DEFAULT_BOXPLOT_DATA[1].values),
+      color: pickColor('', 1),
+    },
+  ];
+}
 
 function lgamma(x) {
   const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
@@ -57,19 +138,39 @@ function bars(box, heights, col, { gap = 0.18, fill = 0.78 } = {}) {
     return `<rect x="${f(x0 + i * w + (w * gap) / 2)}" y="${f(y1 - bh)}" width="${f(w * (1 - gap))}" height="${f(bh)}" fill="${col}" fill-opacity="${fill}" stroke="${col}" stroke-width="0.8"/>`;
   }).join('');
 }
-function boxplot(box, values, cx, half, col) {
-  const [, y0, , y1] = box;
+function boxplot(box, values, cx, half, col, { horizontal = false, showMean = false } = {}) {
+  const [x0, y0, x1, y1] = box;
   return (lo, hi) => {
     const s = [...values].sort((a, b) => a - b);
     const [q1, med, q3] = [0.25, 0.5, 0.75].map((q) => quantile(s, q));
     const iqr = q3 - q1, inside = s.filter((v) => v >= q1 - 1.5 * iqr && v <= q3 + 1.5 * iqr);
-    const Y = (v) => y1 - ((v - lo) / (hi - lo || 1)) * (y1 - y0);
     const wl = Math.min(...inside), wh = Math.max(...inside);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    if (horizontal) {
+      const X = (v) => x0 + ((v - lo) / (hi - lo || 1)) * (x1 - x0);
+      const cy = cx;
+      const outliers = s.filter((v) => v < wl || v > wh).map((v) => `<circle cx="${f(X(v))}" cy="${f(cy)}" r="2.2" fill="none" stroke="${col}"/>`).join('');
+      const meanMark = showMean
+        ? `<polygon points="${f(X(mean))},${f(cy - 3.6)} ${f(X(mean) + 3.6)},${f(cy)} ${f(X(mean))},${f(cy + 3.6)} ${f(X(mean) - 3.6)},${f(cy)}" fill="${col}" stroke="#ffffff" stroke-width="0.9"/>`
+        : '';
+      return `<line x1="${f(X(wl))}" y1="${f(cy)}" x2="${f(X(q1))}" y2="${f(cy)}" stroke="${col}" stroke-dasharray="3 2"/>`
+        + `<line x1="${f(X(q3))}" y1="${f(cy)}" x2="${f(X(wh))}" y2="${f(cy)}" stroke="${col}" stroke-dasharray="3 2"/>`
+        + `<line x1="${f(X(wl))}" y1="${f(cy - half / 2)}" x2="${f(X(wl))}" y2="${f(cy + half / 2)}" stroke="${col}"/>`
+        + `<line x1="${f(X(wh))}" y1="${f(cy - half / 2)}" x2="${f(X(wh))}" y2="${f(cy + half / 2)}" stroke="${col}"/>`
+        + `<rect x="${f(X(q1))}" y="${f(cy - half)}" width="${f(Math.max(1, X(q3) - X(q1)))}" height="${f(2 * half)}" fill="${col}" fill-opacity="0.35" stroke="${col}" stroke-width="1.2"/>`
+        + `<line x1="${f(X(med))}" y1="${f(cy - half)}" x2="${f(X(med))}" y2="${f(cy + half)}" stroke="${col}" stroke-width="2.4"/>`
+        + meanMark + outliers;
+    }
+    const Y = (v) => y1 - ((v - lo) / (hi - lo || 1)) * (y1 - y0);
     const outliers = s.filter((v) => v < wl || v > wh).map((v) => `<circle cx="${f(cx)}" cy="${f(Y(v))}" r="2.2" fill="none" stroke="${col}"/>`).join('');
+    const meanMark = showMean
+      ? `<polygon points="${f(cx)},${f(Y(mean) - 3.6)} ${f(cx + 3.6)},${f(Y(mean))} ${f(cx)},${f(Y(mean) + 3.6)} ${f(cx - 3.6)},${f(Y(mean))}" fill="${col}" stroke="#ffffff" stroke-width="0.9"/>`
+      : '';
     return `<line x1="${f(cx)}" y1="${f(Y(wl))}" x2="${f(cx)}" y2="${f(Y(q1))}" stroke="${col}" stroke-dasharray="3 2"/><line x1="${f(cx)}" y1="${f(Y(q3))}" x2="${f(cx)}" y2="${f(Y(wh))}" stroke="${col}" stroke-dasharray="3 2"/>`
       + `<line x1="${f(cx - half / 2)}" y1="${f(Y(wl))}" x2="${f(cx + half / 2)}" y2="${f(Y(wl))}" stroke="${col}"/><line x1="${f(cx - half / 2)}" y1="${f(Y(wh))}" x2="${f(cx + half / 2)}" y2="${f(Y(wh))}" stroke="${col}"/>`
       + `<rect x="${f(cx - half)}" y="${f(Y(q3))}" width="${f(2 * half)}" height="${f(Math.max(1, Y(q1) - Y(q3)))}" fill="${col}" fill-opacity="0.35" stroke="${col}" stroke-width="1.2"/>`
-      + `<line x1="${f(cx - half)}" y1="${f(Y(med))}" x2="${f(cx + half)}" y2="${f(Y(med))}" stroke="${col}" stroke-width="2.4"/>${outliers}`;
+      + `<line x1="${f(cx - half)}" y1="${f(Y(med))}" x2="${f(cx + half)}" y2="${f(Y(med))}" stroke="${col}" stroke-width="2.4"/>`
+      + meanMark + outliers;
   };
 }
 
@@ -122,12 +223,52 @@ export function presetPreview(s, box, col = '#245dc4') {
     return svg + label(`n = ${vals.length}`, x1, y0 + 10, 'end');
   }
   if (s.preset === 'boxplot') {
-    const a = nums(p.groupA, [14, 16, 15, 19, 18, 17, 21]), b = nums(p.groupB, [19, 22, 24, 21, 25, 23, 27]);
-    const all = [...a, ...b], span = Math.max(...all) - Math.min(...all) || 1;
+    const groups = resolveBoxplotGroups(p);
+    const all = groups.flatMap((g) => g.values);
+    const span = Math.max(...all) - Math.min(...all) || 1;
     const lo = Math.min(...all) - span * 0.08, hi = Math.max(...all) + span * 0.08;
-    const w = x1 - x0, half = Math.min(36, w / 8);
-    return axes + boxplot(box, a, x0 + w * 0.3, half, col)(lo, hi) + boxplot(box, b, x0 + w * 0.7, half, '#1d7a4a')(lo, hi)
-      + label(String(p.labelA || 'Group A'), x0 + w * 0.3, y1 + 12) + label(String(p.labelB || 'Group B'), x0 + w * 0.7, y1 + 12);
+    const horizontal = Boolean(p.horizontal);
+    const showMean = Boolean(p.showMean);
+    const showGrid = p.grid !== false;
+    const n = groups.length;
+    let svg = '';
+    if (showGrid) {
+      for (let i = 1; i <= 3; i++) {
+        if (horizontal) {
+          const gx = x0 + ((x1 - x0) * i) / 4;
+          svg += `<line x1="${f(gx)}" y1="${y0}" x2="${f(gx)}" y2="${y1}" stroke="#eef0f3" stroke-width="1"/>`;
+        } else {
+          const gy = y0 + ((y1 - y0) * i) / 4;
+          svg += `<line x1="${x0}" y1="${f(gy)}" x2="${x1}" y2="${f(gy)}" stroke="#eef0f3" stroke-width="1"/>`;
+        }
+      }
+    }
+    svg += axes;
+    if (horizontal) {
+      const h = y1 - y0;
+      const slot = h / n;
+      const half = Math.min(22, Math.max(5, slot * 0.28));
+      for (let i = 0; i < n; i++) {
+        const g = groups[i];
+        const cy = y1 - slot * (i + 0.5);
+        svg += boxplot(box, g.values, cy, half, g.color, { horizontal: true, showMean })(lo, hi);
+        const shortName = g.name.length > 9 ? `${g.name.slice(0, 8)}…` : g.name;
+        svg += `<text x="${f(x0 - 5)}" y="${f(cy + 3.5)}" text-anchor="end" font-size="${n > 5 ? 8.5 : 9.5}" fill="#626b76">${escapeHtml(shortName)}</text>`;
+      }
+    } else {
+      const w = x1 - x0;
+      const slot = w / n;
+      const half = Math.min(34, Math.max(7, slot * 0.28));
+      const maxChars = Math.max(5, Math.floor(slot / 6.2));
+      for (let i = 0; i < n; i++) {
+        const g = groups[i];
+        const cx = x0 + slot * (i + 0.5);
+        svg += boxplot(box, g.values, cx, half, g.color, { horizontal: false, showMean })(lo, hi);
+        const shortName = g.name.length > maxChars ? `${g.name.slice(0, maxChars - 1)}…` : g.name;
+        svg += `<text x="${f(cx)}" y="${f(y1 + 12)}" text-anchor="middle" font-size="${n > 5 ? 8.5 : 10}" fill="#626b76">${escapeHtml(shortName)}</text>`;
+      }
+    }
+    return svg;
   }
   if (s.preset === 'scatter') {
     const xs = nums(p.x, [1, 2, 3, 4, 5, 6, 7, 8]), ys = nums(p.y, [2.1, 3.8, 6.2, 7.9, 10.4, 11.7, 14.2, 15.8]);

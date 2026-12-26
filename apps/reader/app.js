@@ -57,6 +57,7 @@ import { themeDialog } from "./theme-dialog.js";
 import { KOFI_URL, setupWizard, autoOpen as autoOpenSetup, isPhoneOrTablet } from "./setup-wizard.js";
 import { chooseOpener, setOpenSetupModules, setReopenWith, reopenWith, notInstalledMenu, moduleState } from "./open-with-ui.js";
 import { readPosition, savePosition, restoredScrollTop } from "./reading-position.js";
+import { createNavigationTools, restoreViewportScroll } from "./navigation-tools.js";
 import { euroOfficeMode, openOnceWith } from "./open-with.js";
 import { officeModule, setOfficeOpener } from "./office-module.js";
 import { officeViewer } from "./office-view.js";
@@ -945,6 +946,7 @@ function reset({ opening = false, keepSession = false } = {}) {
   endSplitPreview();
   writingRoom.clear();
   readingViews?.reset();
+  navigationTools?.reset();
   wrUndoTimeline.length = 0;
   wrRedoTimeline.length = 0;
   if (notes?.visible) {
@@ -1202,6 +1204,14 @@ async function load(file, preparedDocument = null, position = null) {
     buildPages(result.page_sizes, { deferThumbnails: true, position });
     await loadWritingRoom(find.fingerprint);
     await readingViews.load(find.fingerprint);
+    navigationTools?.load({
+      fingerprint: find.fingerprint || currentPositionKey(),
+      revision: String(result.revision || result.pages || "0"),
+      pages: result.pages || 0,
+      title: result.title || "",
+      path: notePath || docMember?.path || "",
+      key: docMember?.key || noteEntryKey || "",
+    });
     updateTools(result);
     layerPanel(result.layers);
     try { await renderPage(panels[page], result); }
@@ -2078,6 +2088,7 @@ function resize() {
   updateZoom();
   selection.render(panels[selection.item?.page]);
   lastScrollAt = performance.now();
+  navigationTools?.onResize();
   for (const p of reraster) renderPage(p, p.view);
   scheduleDetail(ZOOM_DETAIL_PAUSE_MS);
 }
@@ -2448,6 +2459,7 @@ function updateTools(result, { light = false } = {}) {
   $("redo").disabled = !(doc.can_redo || writingRoom.canRedo());
   if (!light) {
     syncPageNumberDisplay();
+  navigationTools?.onPageChanged(page);
     $("pageLabel").textContent = `of ${doc.pages}`;
   }
   if (result && result.visible_imported != null) {
@@ -2494,6 +2506,7 @@ function setPage(index, { scrolling = false } = {}) {
   const p = panels[page];
   p.el.classList.add("active");
   syncPageNumberDisplay();
+  navigationTools?.onPageChanged(page);
   if (scrolling) {
     clearTimeout(pageSettleTimer);
     pageSettleTimer = setTimeout(() => { pageSettleTimer = 0; finishSetPage(page); }, SCROLL_SETTLE_MS);
@@ -5396,6 +5409,10 @@ document.addEventListener("keydown", (e) => {
     void toggleFullscreen();
     return;
   }
+  if (navigationTools?.handleKeyDown(e)) {
+    e.preventDefault();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.code === "KeyB" && !typingIn(e.target)) {
     e.preventDefault();
     toggleSide(e.altKey ? "left" : "right");
@@ -7503,6 +7520,15 @@ function saveReadingPosition() {
     if (!rect?.height || !viewport.clientHeight) return;
     const pageOffset = (viewport.getBoundingClientRect().top - rect.top) / rect.height;
     savePosition(key, { page, scrollTop: viewport.scrollTop, pageOffset });
+    navigationTools?.recordReadingAnchor({
+      page,
+      zoom,
+      scrollTop: viewport.scrollTop,
+      scrollLeft: viewport.scrollLeft,
+      pageOffset,
+      viewportWidth: viewport.clientWidth,
+      viewportHeight: viewport.clientHeight,
+    });
   } else if (textView?.hasDocument) {
     const pane = $("textBody")?.parentElement;
     if (pane) savePosition(key, { textScroll: pane.scrollTop || 0 });
@@ -9816,6 +9842,7 @@ async function saveWritingRoom() {
 async function loadWritingRoom(fp) {
   writingRoom.clear();
   readingViews?.reset();
+  navigationTools?.reset();
   wrUndoTimeline.length = 0;
   wrRedoTimeline.length = 0;
   const key = writingRoomKey(fp);
@@ -11019,6 +11046,68 @@ const readingViews = createReadingViews({
   },
 });
 if ($("readingViewsOpen")) $("readingViewsOpen").onclick = () => { closeMenus(); readingViews.openDialog(); };
+const navigationTools = createNavigationTools({
+  viewport: () => $("viewport"),
+  panels: () => panels,
+  getViewportState: () => {
+    const vp = $("viewport");
+    const rect = panels[page]?.el?.getBoundingClientRect?.();
+    const vpRect = vp?.getBoundingClientRect?.();
+    const pageOffset = rect?.height && vpRect ? (vpRect.top - rect.top) / rect.height : 0;
+    return {
+      page,
+      zoom,
+      scrollTop: vp?.scrollTop || 0,
+      scrollLeft: vp?.scrollLeft || 0,
+      pageOffset,
+      viewportWidth: vp?.clientWidth || 0,
+      viewportHeight: vp?.clientHeight || 0,
+    };
+  },
+  restoreViewportState: (snap) => {
+    if (!snap || !doc) return;
+    if (snap.zoom !== undefined && snap.zoom !== zoom) setZoom(snap.zoom);
+    const vp = $("viewport");
+    const targetIdx = Math.max(0, Math.min(panels.length - 1, Number(snap.page) || 0));
+    const sheet = panels[targetIdx]?.el;
+    const rect = sheet?.getBoundingClientRect?.();
+    const vpRect = vp?.getBoundingClientRect?.();
+    const panelTop = rect && vpRect ? vp.scrollTop + rect.top - vpRect.top : 0;
+    const restored = restoreViewportScroll(snap, panelTop, rect?.height || 0, {
+      viewportWidth: vp?.clientWidth || 0,
+      viewportHeight: vp?.clientHeight || 0,
+    });
+    if (vp) {
+      vp.scrollTop = restored.scrollTop;
+      vp.scrollLeft = restored.scrollLeft;
+    }
+    setPage(targetIdx);
+  },
+  jumpToPage: (idx) => jump(idx),
+  setZoom: (z) => setZoom(z),
+  followLink: (href) => {
+    if (!href) return;
+    if (href.startsWith("notecomplete:open")) {
+      void openNotecompleteLink(href);
+      return;
+    }
+    const hash = href.match(/^#(?:page[=-]?|p)(\d+)\b/i);
+    if (hash && doc) {
+      jump(Math.max(0, Math.min(doc.pages - 1, Number(hash[1]) - 1)));
+      return;
+    }
+    if (/^https?:\/\//i.test(href)) {
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+  },
+  getPagePreviewText: (idx) => {
+    const words = find.pageWords?.(idx) || [];
+    if (!words.length) return `Page ${idx + 1}`;
+    return words.slice(0, 48).map((w) => w.text || "").join(" ").trim() || `Page ${idx + 1}`;
+  },
+  status,
+  closeMenus,
+});
 let zhSelectionApi = null;
 touchPdfSelect = createTouchPdfSelection({
   onChange(sel) {
@@ -11179,6 +11268,7 @@ for (const [id, x, key, label, w, h] of [
   ["zipWindow", "zipX", "zip", "Archive", 420, 260],
   ["writingRoomDialog", "writingRoomX", "writing-room", "Writing room", 380, 260],
   ["readingViewsDialog", "readingViewsX", "reading-views", "Reading views", 360, 240],
+  ["navPinnedComparison", "navPinnedClose", "nav-pinned", "Pinned comparison", 340, 220],
   ["resizeDialog", "resizeX", "page-size", "Page size", 360, 220],
   ["ocrDialog", "ocrX", "ocr", "Recognize text", 380, 260],
 ]) {

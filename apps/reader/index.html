@@ -120,6 +120,9 @@
             <button id="viewMarkdownRate" type="button" data-icon="clock" data-palette="Markdown preview update rate…" aria-haspopup="menu" hidden>Markdown preview rate…</button>
             <button id="viewSpread" data-icon="spread" role="menuitemcheckbox" aria-checked="false" data-palette="Side-by-side pages" title="Show two pages side by side">Side-by-side pages</button>
             <button id="readingViewsOpen" data-icon="pages" data-palette="Reading views… (continuous, headers, slide builds, code actions, text repair)" title="Continuous stream, suppress repeated headers/footers, group slide builds, pin long code actions, and repaired text layer">Reading views…</button>
+            <button id="navMinimapToggle" data-icon="pages" role="menuitemcheckbox" aria-checked="false" data-palette="Navigation: Minimap &amp; bookmarks" title="Show or hide the virtualized page minimap and colored edge bookmarks">Minimap &amp; bookmarks</button>
+            <button id="navFocusLensToggle" data-icon="search" role="menuitemcheckbox" aria-checked="false" data-palette="Navigation: Focus lens" title="Temporary focus lens: magnifies the reading area and restores your exact position and zoom on Escape">Focus lens</button>
+            <button id="navSpotlightToggle" data-icon="spark" role="menuitemcheckbox" aria-checked="false" data-palette="Navigation: Pencil spotlight" title="Pencil spotlight: radial spotlight following stylus or pointer hover; press Escape to dismiss">Pencil spotlight</button>
             <button id="viewFullscreen" data-icon="fit" role="menuitemcheckbox" aria-checked="false" data-palette="View: full screen (F11)" title="Toggle full screen">Full screen<kbd>F11</kbd></button>
             <hr />
             <button id="themeLight" data-icon="sun" role="menuitemradio" aria-checked="false" data-palette="Theme: light" title="Always use the light theme">Light theme</button>
@@ -820,7 +823,7 @@
       <footer class="home-foot">
         <span>Downloaded notes are kept in <strong id="libraryFolder">…</strong></span>
         <button id="libraryChoose" type="button" data-icon="folder" hidden>Change folder…</button>
-        <span class="supported-formats">Noteful · NoteComplete (.nfedit, .notecomp) · Goodnotes · Notability · Rnote · Samsung Notes (.sdocx) · PDF · Word · HTML · Text · Markdown · images · Your documents stay on this device.</span>
+        <span class="supported-formats">NoteComplete (.nfedit, .notecomp, .ncstudy) · Noteful · Goodnotes · Notability · Rnote · Xournal++ · MobiXournal · InkStead · Samsung Notes (.sdocx) · Apple Notes · PDF · Markdown · Typst (.typ) · LaTeX · Office / ODF · EPUB · HTML · Code &amp; R · Visual Paradigm · images · archives · audio · Your documents stay on this device.</span>
         <span id="homeVersion" class="home-version">v1.1.37</span>
       </footer>
     </section>
@@ -1396,6 +1399,55 @@
         <div id="viewport" tabindex="0" aria-label="Note pages">
           <div id="pages"></div>
         </div>
+        <aside id="navMinimapRail" class="chrome nav-minimap-rail" aria-label="Page minimap and bookmarks" hidden>
+          <div class="nav-minimap-head">
+            <button id="navBookmarkAdd" type="button" class="icon-button nav-rail-btn" data-icon="star" aria-label="Toggle bookmark on current page" title="Toggle bookmark on current page (Ctrl+Shift+B)"></button>
+            <button id="navBookmarkNext" type="button" class="icon-button nav-rail-btn" data-icon="arrowDown" aria-label="Next bookmark" title="Jump to next bookmark"></button>
+            <button id="navMinimapClose" type="button" class="icon-button nav-rail-btn" data-icon="close" aria-label="Close minimap" title="Close minimap"></button>
+          </div>
+          <div id="navBookmarkColors" class="nav-bookmark-colors" role="group" aria-label="Bookmark colors"></div>
+          <div class="nav-minimap-body">
+            <div id="navMinimapTrack" class="nav-minimap-track" aria-label="Virtualized page minimap">
+              <div id="navMinimapSpacer" class="nav-minimap-spacer">
+                <div id="navMinimapSlots" class="nav-minimap-slots"></div>
+              </div>
+            </div>
+            <div id="navMinimapTicks" class="nav-minimap-ticks" aria-label="Colored edge bookmarks"></div>
+          </div>
+        </aside>
+        <div id="navAnchorBanner" class="nav-anchor-banner" role="status" aria-live="polite" hidden>
+          <span id="navAnchorMsg" class="nav-anchor-msg"></span>
+          <div class="nav-anchor-actions">
+            <button id="navAnchorJump" type="button" class="primary">Jump</button>
+            <button id="navAnchorStay" type="button">Stay here</button>
+          </div>
+        </div>
+        <div id="navLinkPreview" class="nav-link-preview" role="dialog" aria-label="Link preview" hidden>
+          <div class="nav-link-preview-head">
+            <strong id="navLinkPreviewTitle">Link preview</strong>
+            <button id="navLinkDismiss" type="button" class="icon-button" data-icon="close" aria-label="Dismiss preview (Esc)" title="Dismiss preview (Esc)"></button>
+          </div>
+          <p id="navLinkPreviewBody" class="nav-link-preview-body muted"></p>
+          <div class="nav-link-preview-actions">
+            <button id="navLinkPin" type="button">Pin comparison</button>
+            <button id="navLinkFollow" type="button" class="primary">Follow</button>
+          </div>
+        </div>
+        <div id="navFocusLensOverlay" class="nav-focus-lens-overlay" aria-live="polite" hidden>
+          <div class="nav-ephemeral-hud">
+            <span id="navFocusLensLabel">Focus lens · 1.75×</span>
+            <button id="navFocusLensMinus" type="button" aria-label="Decrease lens zoom">−</button>
+            <button id="navFocusLensPlus" type="button" aria-label="Increase lens zoom">+</button>
+            <button id="navFocusLensDismiss" type="button" class="primary">Restore (Esc)</button>
+          </div>
+        </div>
+        <div id="navSpotlightOverlay" class="nav-spotlight-overlay" aria-live="polite" hidden>
+          <div id="navSpotlightMask" class="nav-spotlight-mask"></div>
+          <div class="nav-ephemeral-hud">
+            <span>Pencil spotlight</span>
+            <button id="navSpotlightDismiss" type="button" class="primary">Dismiss (Esc)</button>
+          </div>
+        </div>
         <aside id="notesPanel" class="chrome notes-panel" aria-label="Notes" hidden>
           <div id="notesResize" class="notes-resize" title="Drag to resize"></div>
           <div class="row notes-head">
@@ -1956,6 +2008,14 @@
   <div class="ocr-actions rv-footer">
     <button id="rvReset" type="button">Reset</button>
     <button id="rvDone" type="button" class="primary">Done</button>
+  </div>
+</dialog>
+
+<dialog id="navPinnedComparison" class="ocr-dialog nav-pinned-dialog float-dialog floating" data-window aria-labelledby="navPinnedTitle">
+  <div class="float-head"><h2 id="navPinnedTitle">Pinned comparison</h2><button id="navPinnedClose" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div>
+  <p id="navPinnedBody" class="nav-pinned-body"></p>
+  <div class="ocr-actions">
+    <button id="navPinnedJump" type="button" class="primary">Open target</button>
   </div>
 </dialog>
 
