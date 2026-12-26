@@ -155,6 +155,71 @@ refreshCards();
 onModules(refreshCards);
 
 const RECENT_KEY = 'notecomplete-prefab-recent';
+export const PREFAB_GROUP_ORDER_KEY = 'notecomplete-prefab-group-order';
+export const PREFAB_GROUP_COLLAPSED_KEY = 'notecomplete-prefab-group-collapsed';
+
+export function loadPrefabGroupOrder(storage = globalThis.localStorage) {
+  try {
+    const parsed = JSON.parse(storage?.getItem?.(PREFAB_GROUP_ORDER_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string' && id) : [];
+  } catch { return []; }
+}
+
+export function savePrefabGroupOrder(order, storage = globalThis.localStorage) {
+  const clean = Array.isArray(order) ? [...new Set(order.filter((id) => typeof id === 'string' && id))] : [];
+  try { storage?.setItem?.(PREFAB_GROUP_ORDER_KEY, JSON.stringify(clean)); } catch {   }
+  return clean;
+}
+
+export function loadPrefabGroupCollapsed(storage = globalThis.localStorage) {
+  try {
+    const parsed = JSON.parse(storage?.getItem?.(PREFAB_GROUP_COLLAPSED_KEY) || '[]');
+    return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string' && id) : []);
+  } catch { return new Set(); }
+}
+
+export function savePrefabGroupCollapsed(collapsed, storage = globalThis.localStorage) {
+  const arr = [...new Set([...(collapsed || [])].filter((id) => typeof id === 'string' && id))];
+  try { storage?.setItem?.(PREFAB_GROUP_COLLAPSED_KEY, JSON.stringify(arr)); } catch {   }
+  return new Set(arr);
+}
+
+export function orderPrefabGroups(groupsList, savedOrder = []) {
+  const list = Array.isArray(groupsList) ? [...groupsList] : [];
+  if (!savedOrder?.length) return list;
+  const rank = new Map(savedOrder.map((id, i) => [id, i]));
+  return list
+    .map((entry, idx) => ({ entry, idx, r: rank.has(entry[0]) ? rank.get(entry[0]) : savedOrder.length + idx }))
+    .sort((a, b) => a.r - b.r)
+    .map((x) => x.entry);
+}
+
+export function movePrefabGroup(groupsList, groupId, delta) {
+  const ids = (groupsList || []).map(([id]) => id);
+  const idx = ids.indexOf(groupId);
+  if (idx < 0) return ids;
+  const next = idx + (delta < 0 ? -1 : 1);
+  if (next < 0 || next >= ids.length) return ids;
+  [ids[idx], ids[next]] = [ids[next], ids[idx]];
+  return ids;
+}
+
+export function reorderPrefabGroups(groupsList, fromId, toId) {
+  const ids = (groupsList || []).map(([id]) => id);
+  const from = ids.indexOf(fromId);
+  const to = ids.indexOf(toId);
+  if (from < 0 || to < 0 || from === to) return ids;
+  const [moved] = ids.splice(from, 1);
+  ids.splice(to, 0, moved);
+  return ids;
+}
+
+export function togglePrefabGroupCollapsed(collapsedSet, groupId) {
+  const next = new Set(collapsedSet || []);
+  if (next.has(groupId)) next.delete(groupId);
+  else next.add(groupId);
+  return next;
+}
 export function recentPrefabs(limit = 5) {
   let ids = [];
   try { ids = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch {   }
@@ -248,8 +313,11 @@ export function choosePrefab({ only = null, markdownTables = false, migrationHos
     let sizes = {};
     packSizes().then((s) => { sizes = s || {}; if (dialog.isConnected && active) show(active); }).catch(() => {});
 
+    let groupOrder = loadPrefabGroupOrder();
+    let collapsedGroups = loadPrefabGroupCollapsed();
+    let draggingGroup = null;
     const visibleCards = () => cards({ all: !hiding }).filter((c) => !c.off && offered(c));
-    const visibleGroups = () => groups({ all: !hiding });
+    const visibleGroups = () => orderPrefabGroups(groups({ all: !hiding }), groupOrder);
     function buildPills() {
       const gs = visibleGroups();
       if (group && !gs.some(([id]) => id === group)) group = '';
@@ -547,11 +615,82 @@ export function choosePrefab({ only = null, markdownTables = false, migrationHos
         return c;
       };
       const out = [];
+      const searching = q.length > 0;
+      const makeSectionHead = (id, label, count, { reorderable = false, canUp = false, canDown = false } = {}) => {
+        const isCollapsed = !searching && !group && collapsedGroups.has(id);
+        const toggleBtn = make('button', {
+          type: 'button',
+          className: 'prefab-group-toggle',
+          title: isCollapsed ? `Expand ${label}` : `Collapse ${label}`,
+        },
+        make('span', { className: 'prefab-group-caret', textContent: '▾', ariaHidden: 'true' }),
+        make('span', { textContent: label }),
+        make('span', { className: 'prefab-group-count', textContent: `(${count})` }));
+        toggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+        toggleBtn.onclick = () => {
+          collapsedGroups = savePrefabGroupCollapsed(togglePrefabGroupCollapsed(collapsedGroups, id));
+          list();
+        };
+        const head = make('div', { className: 'prefab-group-head' }, toggleBtn);
+        head.dataset.group = id;
+        if (reorderable && !searching && !group) {
+          head.draggable = true;
+          head.ondragstart = (e) => {
+            draggingGroup = id;
+            try { e.dataTransfer?.setData('text/plain', id); } catch {   }
+          };
+          head.ondragover = (e) => {
+            if (!draggingGroup || draggingGroup === id) return;
+            e.preventDefault();
+            head.classList.add('drag-over');
+          };
+          head.ondragleave = () => head.classList.remove('drag-over');
+          head.ondrop = (e) => {
+            e.preventDefault();
+            head.classList.remove('drag-over');
+            if (!draggingGroup || draggingGroup === id) return;
+            groupOrder = savePrefabGroupOrder(reorderPrefabGroups(gs, draggingGroup, id));
+            draggingGroup = null;
+            buildPills();
+            list();
+          };
+          head.ondragend = () => { draggingGroup = null; head.classList.remove('drag-over'); };
+          const upBtn = make('button', { type: 'button', className: 'prefab-group-move', textContent: '↑', disabled: !canUp, title: `Move ${label} up` });
+          upBtn.setAttribute('aria-label', `Move ${label} up`);
+          upBtn.onclick = (e) => {
+            e.stopPropagation();
+            groupOrder = savePrefabGroupOrder(movePrefabGroup(gs, id, -1));
+            buildPills();
+            list();
+          };
+          const downBtn = make('button', { type: 'button', className: 'prefab-group-move', textContent: '↓', disabled: !canDown, title: `Move ${label} down` });
+          downBtn.setAttribute('aria-label', `Move ${label} down`);
+          downBtn.onclick = (e) => {
+            e.stopPropagation();
+            groupOrder = savePrefabGroupOrder(movePrefabGroup(gs, id, 1));
+            buildPills();
+            list();
+          };
+          head.append(make('div', { className: 'prefab-group-reorder' }, upBtn, downBtn));
+        }
+        return { head, isCollapsed };
+      };
       const recent = !q.length && !group ? recentPrefabs(8).filter(offered).slice(0, 4) : [];
-      if (recent.length) out.push(make('h4', { textContent: 'Recently used' }), ...recent.map(card));
-      for (const [g, label] of gs) {
-        const items = found.filter((p) => p.group === g);
-        if (items.length) out.push(make('h4', { textContent: label }), ...items.map(card));
+      if (recent.length) {
+        const { head, isCollapsed } = makeSectionHead('__recent__', 'Recently used', recent.length);
+        out.push(head);
+        if (!isCollapsed) out.push(...recent.map(card));
+      }
+      const populatedGroups = gs.map(([g, label]) => [g, label, found.filter((p) => p.group === g)]).filter(([, , items]) => items.length > 0);
+      for (let i = 0; i < populatedGroups.length; i++) {
+        const [g, label, items] = populatedGroups[i];
+        const { head, isCollapsed } = makeSectionHead(g, label, items.length, {
+          reorderable: populatedGroups.length > 1,
+          canUp: i > 0,
+          canDown: i < populatedGroups.length - 1,
+        });
+        out.push(head);
+        if (!isCollapsed) out.push(...items.map(card));
       }
       grid.replaceChildren(...out);
       const keep = active && found.find((p) => p.id === active.id);

@@ -1,3 +1,7 @@
+## What's new in 2.2.20
+
+- Fix multi-choice .ncstudy quiz checkbox alignment (uniform 16px CSS checkboxes instead of mismatched emoji/square) and add collapsible dropdown arrows + drag/up-down reordering to the Insert Prefab category list
+
 ## What's new in 2.2.19
 
 - R Plot & Boxplot Comparison UI overhaul (arbitrary N groups with per-group color pickers, R Commander Studio-inspired Setup/Sliders/R Code tabs, live R syntax highlighting), README update, and centered <p><code> Markdown badge rendering fix

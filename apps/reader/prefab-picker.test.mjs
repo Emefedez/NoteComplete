@@ -161,3 +161,40 @@ test('choosePrefab does not loop on graph/table cards and hydrates lazy algorith
     restore();
   }
 });
+
+test('prefab picker supports reordering and collapsing category sections + quiz checkboxes use fixed-width CSS', async () => {
+  const { readFileSync } = await import('node:fs');
+  const {
+    orderPrefabGroups,
+    movePrefabGroup,
+    reorderPrefabGroups,
+    togglePrefabGroupCollapsed,
+    savePrefabGroupOrder,
+    loadPrefabGroupOrder,
+    savePrefabGroupCollapsed,
+    loadPrefabGroupCollapsed,
+  } = await import('./prefabs.js');
+
+  const sample = [['tables', 'Tables'], ['diagrams', 'Diagrams'], ['notes', 'Notes'], ['r', 'Statistics & R']];
+  assert.deepEqual(orderPrefabGroups(sample, ['r', 'notes']).map(([id]) => id), ['r', 'notes', 'tables', 'diagrams']);
+  assert.deepEqual(movePrefabGroup(sample, 'notes', -1), ['tables', 'notes', 'diagrams', 'r']);
+  assert.deepEqual(movePrefabGroup(sample, 'tables', -1), ['tables', 'diagrams', 'notes', 'r']);
+  assert.deepEqual(reorderPrefabGroups(sample, 'r', 'tables'), ['r', 'tables', 'diagrams', 'notes']);
+
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  savePrefabGroupOrder(['r', 'notes'], storage);
+  assert.deepEqual(loadPrefabGroupOrder(storage), ['r', 'notes']);
+
+  let collapsed = togglePrefabGroupCollapsed(new Set(), 'notes');
+  assert.equal(collapsed.has('notes'), true);
+  savePrefabGroupCollapsed(collapsed, storage);
+  assert.equal(loadPrefabGroupCollapsed(storage).has('notes'), true);
+  collapsed = togglePrefabGroupCollapsed(collapsed, 'notes');
+  assert.equal(collapsed.has('notes'), false);
+
+  // Verify quiz multi-choice checkboxes use uniform fixed-width CSS (no mismatched ☐/☑ emoji).
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.quiz-options button\[data-multi\]::before\s*\{[\s\S]*?width:\s*16px;/);
+  assert.doesNotMatch(css, /content:\s*"[☐☑]"/);
+});
