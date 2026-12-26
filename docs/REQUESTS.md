@@ -128,3 +128,5 @@
 - [!] 2.2.13 — App-wide uniform movable floatingWindow upgrade for all static and dynamic dialogs (Expand with AI, settings, export, study, etc.) plus File -> Open folder and Browse folder (no Recent) (48/48 tests passing)
 
 - [!] 2.2.14 — Prefab animation toggle + v2 PNG iTXt/SVG interpreter metadata + migration tool + static .noteful/PDF export fidelity, prefab dark mode, cleaner Markdown Open-in-editor pill, UML arrowhead angle fix, and Markdown diagram box-shape parity (69/69 tests passing)
+
+- [!] 2.2.15 — GitHub Flavored Markdown alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] + aliases) with inline icons, light/dark styling, and PDF print rules (alerts + rich-text + print tests passing)

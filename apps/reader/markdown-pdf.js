@@ -29,6 +29,17 @@ export const MARKDOWN_PRINT_CSS = `
   th, td { border: 1px solid #aaa; padding: 4px 7px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   th code, td code { overflow-wrap: anywhere; word-break: break-word; }
   blockquote { padding-left: 10px; border-left: 3px solid #ccc; color: #555; }
+  blockquote.markdown-alert { --alert-color: #0969da; margin: .6em 0; padding: .55em .9em; border-left: 3.5px solid var(--alert-color); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--alert-color) 7%, transparent); color: #242830; break-inside: avoid; }
+  blockquote.markdown-alert.markdown-alert-note { --alert-color: #0969da; }
+  blockquote.markdown-alert.markdown-alert-tip { --alert-color: #1a7f37; }
+  blockquote.markdown-alert.markdown-alert-important { --alert-color: #8250df; }
+  blockquote.markdown-alert.markdown-alert-warning { --alert-color: #9a6700; }
+  blockquote.markdown-alert.markdown-alert-caution { --alert-color: #cf222e; }
+  blockquote.markdown-alert > :first-child { margin-top: 0; }
+  blockquote.markdown-alert > :last-child { margin-bottom: 0; }
+  blockquote.markdown-alert .markdown-alert-title { display: flex; align-items: center; gap: .45em; margin: 0 0 .35em; font-weight: 600; line-height: 1.25; color: var(--alert-color); }
+  blockquote.markdown-alert .markdown-alert-title:last-child { margin-bottom: 0; }
+  blockquote.markdown-alert .markdown-alert-icon { width: 15px; height: 15px; flex: 0 0 auto; fill: currentColor; }
   img { max-width: 100%; }
   .md-doc img { max-height: 245mm; object-fit: contain; }
   ruby rt { font-size: .6em; }

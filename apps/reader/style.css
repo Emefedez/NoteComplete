@@ -30,6 +30,11 @@
   --ok: #1d7a4a;
   --warn: #9a6200;
   --danger-soft: #fdeceb;
+  --alert-note: #0969da;
+  --alert-tip: #1a7f37;
+  --alert-important: #8250df;
+  --alert-warning: #9a6700;
+  --alert-caution: #cf222e;
   --shadow-pop: 0 8px 24px #0002;
   --shadow-dialog: 0 18px 60px #0004;
   color: var(--ink);
@@ -782,13 +787,14 @@ body.pages-dark .typst-page-svg svg { filter: invert(0.88) hue-rotate(180deg); }
 #htmlView .html-bar strong, #textView .html-bar strong, #webView .html-bar strong { margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
 .side-toggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
 #notesToggle[aria-expanded="true"], #layersToggle[aria-expanded="true"], #audioToggle[aria-expanded="true"], #findToggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
-body.pages-dark #textBody { color-scheme: dark; --ink: #e5e8ed; --muted: #a6aeb9; --accent: #91b4ff; --line: #3b4048; --surface: #24272c; --chrome: #202328; --fill: #30343b; color: var(--ink); }
+body.pages-dark #textBody { color-scheme: dark; --ink: #e5e8ed; --muted: #a6aeb9; --accent: #91b4ff; --line: #3b4048; --surface: #24272c; --chrome: #202328; --fill: #30343b; --alert-note: #4493f8; --alert-tip: #3fb950; --alert-important: #ab7df8; --alert-warning: #d29922; --alert-caution: #f85149; color: var(--ink); }
 /* The document normally inherits the app palette. Switch to light paper
    when a dark app palette is already providing dark paper. */
 :root[data-theme="dark"] body.pages-dark #textBody {
   color-scheme: light;
   --ink: #242830; --muted: #626b76; --accent: #245dc4; --accent-soft: #eaf0fc;
   --line: #dce0e5; --surface: #fff; --chrome: #f7f8fa; --fill: #eef0f3;
+  --alert-note: #0969da; --alert-tip: #1a7f37; --alert-important: #8250df; --alert-warning: #9a6700; --alert-caution: #cf222e;
 }
 .side-body .group-panel { width: 220px; flex: none; overflow: auto; padding: 12px; background: var(--chrome); border-right: 1px solid var(--line); }
 #pagesPanel .group-panel { margin-top: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
@@ -1764,6 +1770,11 @@ main.drag {
     --ok: #7fd6a3;
     --warn: #f0c060;
     --danger-soft: #432220;
+    --alert-note: #4493f8;
+    --alert-tip: #3fb950;
+    --alert-important: #ab7df8;
+    --alert-warning: #d29922;
+    --alert-caution: #f85149;
   }
   #status.error {
     color: #ffb4ae;
@@ -9304,4 +9315,46 @@ button.fuzzy-toggle[aria-pressed="true"] {
 }
 .rv-footer {
   margin-top: 4px;
+}
+
+/* GitHub Flavored Markdown Alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION]) */
+:root[data-theme="dark"],
+body.dark {
+  --alert-note: #4493f8;
+  --alert-tip: #3fb950;
+  --alert-important: #ab7df8;
+  --alert-warning: #d29922;
+  --alert-caution: #f85149;
+}
+blockquote.markdown-alert[data-alert] {
+  --alert-color: var(--alert-note, #0969da);
+  margin: 0.75em 0;
+  padding: 0.65em 1em;
+  border-left: 3.5px solid var(--alert-color);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--alert-color) 7%, transparent);
+  color: var(--ink);
+}
+blockquote.markdown-alert.markdown-alert-note { --alert-color: var(--alert-note, #0969da); }
+blockquote.markdown-alert.markdown-alert-tip { --alert-color: var(--alert-tip, #1a7f37); }
+blockquote.markdown-alert.markdown-alert-important { --alert-color: var(--alert-important, #8250df); }
+blockquote.markdown-alert.markdown-alert-warning { --alert-color: var(--alert-warning, #9a6700); }
+blockquote.markdown-alert.markdown-alert-caution { --alert-color: var(--alert-caution, #cf222e); }
+blockquote.markdown-alert > :first-child { margin-top: 0; }
+blockquote.markdown-alert > :last-child { margin-bottom: 0; }
+blockquote.markdown-alert .markdown-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0 0 0.4em;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--alert-color);
+}
+blockquote.markdown-alert .markdown-alert-title:last-child { margin-bottom: 0; }
+blockquote.markdown-alert .markdown-alert-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: currentColor;
 }
