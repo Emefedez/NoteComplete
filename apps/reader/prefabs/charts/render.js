@@ -1,5 +1,6 @@
 import { escapeHtml, evalMathExpr, sanitizeSvg } from '../kit/svg.js';
 import { displaySpec } from '../../chart-model.js';
+import { extractSpecParams, paramsToValues } from '../../prefab-params.js';
 
 const VISUAL_PALETTE = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#4f46e5'];
 const DATA_IMG_URI_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -147,6 +148,7 @@ export function normalizeVisualSpec(raw) {
         to: Math.max(Number(a.from), Number(a.to)),
         color: safeColor(a.color, '#3b82f6'),
       }));
+    const params = extractSpecParams(raw);
     return {
       type: 'plot',
       title: String(raw.title || '').trim(),
@@ -164,24 +166,37 @@ export function normalizeVisualSpec(raw) {
       functions,
       points,
       areas,
+      ...(params.length ? { params } : {}),
     };
   }
 
   if (['histogram', 'bar', 'barchart', 'freq', 'frequency'].includes(rawType)) {
+    const params = extractSpecParams(raw);
+    const paramVars = params.length ? paramsToValues(params) : null;
     const rawBins = Array.isArray(raw.bins) ? raw.bins : Array.isArray(raw.bars) ? raw.bars : Array.isArray(raw.data) ? raw.data : [];
+    const evalBinValue = (rawVal) => {
+      if (rawVal == null || rawVal === '') return null;
+      const num = Number(rawVal);
+      if (Number.isFinite(num)) return num;
+      if (paramVars && typeof rawVal === 'string') {
+        const computed = evalMathExpr(rawVal, paramVars);
+        return Number.isFinite(computed) ? computed : null;
+      }
+      return null;
+    };
     const bins = rawBins
       .map((b, idx) => {
         if (Array.isArray(b)) {
-          const v = b[1] == null || b[1] === '' ? null : Number(b[1]);
-          return { label: String(b[0] ?? idx + 1).trim(), value: Number.isFinite(v) ? v : null, color: VISUAL_PALETTE[idx % VISUAL_PALETTE.length] };
+          const v = evalBinValue(b[1]);
+          return { label: String(b[0] ?? idx + 1).trim(), value: v, color: VISUAL_PALETTE[idx % VISUAL_PALETTE.length] };
         }
         if (typeof b === 'string') return { label: b.trim(), value: null, color: VISUAL_PALETTE[idx % VISUAL_PALETTE.length] };
         if (!b || typeof b !== 'object') return null;
         const rawVal = b.value ?? b.count ?? b.freq ?? b.y;
-        const v = rawVal == null || rawVal === '' ? null : Number(rawVal);
+        const v = evalBinValue(rawVal);
         return {
           label: String(b.label ?? b.bin ?? b.name ?? idx + 1).trim(),
-          value: Number.isFinite(v) ? v : null,
+          value: v,
           color: safeColor(b.color, VISUAL_PALETTE[idx % VISUAL_PALETTE.length]),
         };
       })
@@ -205,6 +220,7 @@ export function normalizeVisualSpec(raw) {
       showValues: raw.showValues !== false,
       blank: blank || bins.every((b) => b.value == null),
       bins,
+      ...(params.length ? { params } : {}),
     };
   }
 
@@ -392,6 +408,7 @@ function arrowHeadPoly(x1, y1, x2, y2, size = 7, color = '#0f172a') {
 }
 
 function renderPlotSvg(spec, { forMcp = false } = {}) {
+  const paramVars = spec.params?.length ? paramsToValues(spec.params) : null;
   const hasLegend = !spec.blank && (spec.functions || []).some((fn) => fn.label);
   const W = 540;
   const H = hasLegend ? 288 : 270;
@@ -432,7 +449,7 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
       pts.push(`${mapX(area.from).toFixed(1)},${mapY(baseY).toFixed(1)}`);
       for (let s = 0; s <= steps; s++) {
         const xv = area.from + ((area.to - area.from) * s) / steps;
-        const yv = evalMathExpr(area.expr, { x: xv, t: xv });
+        const yv = evalMathExpr(area.expr, paramVars ? { ...paramVars, x: xv, t: xv } : { x: xv, t: xv });
         if (!Number.isFinite(yv)) continue;
         const cy = Math.max(spec.yMin, Math.min(spec.yMax, yv));
         pts.push(`${mapX(xv).toFixed(1)},${mapY(cy).toFixed(1)}`);
@@ -486,7 +503,7 @@ function renderPlotSvg(spec, { forMcp = false } = {}) {
         ? fn.points
         : Array.from({ length: 161 }, (_, i) => {
             const x = spec.xMin + ((spec.xMax - spec.xMin) * i) / 160;
-            return [x, evalMathExpr(fn.expr, { x, t: x })];
+            return [x, evalMathExpr(fn.expr, paramVars ? { ...paramVars, x, t: x } : { x, t: x })];
           });
       for (const [xv, yv] of samples) {
         if (!Number.isFinite(xv) || !Number.isFinite(yv) || yv < spec.yMin - ySpan * 0.25 || yv > spec.yMax + ySpan * 0.25) {

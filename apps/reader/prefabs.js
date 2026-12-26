@@ -16,6 +16,16 @@ import {
   inspectMigrationPlan,
   migrateDocumentPrefabs,
 } from './prefab-meta.js';
+import {
+  normalizeParams,
+  extractSpecParams,
+  applyParamValuesToSpec,
+  substituteParams,
+  detectParamCandidates,
+  createParamRunner,
+  mountPrefabParamControls,
+  buildParamEditorSection,
+} from './prefab-params.js';
 
 export {
   wrapPrefabPayload,
@@ -26,6 +36,13 @@ export {
   stripAnimationForStaticExport,
   inspectMigrationPlan,
   migrateDocumentPrefabs,
+  normalizeParams,
+  extractSpecParams,
+  applyParamValuesToSpec,
+  substituteParams,
+  detectParamCandidates,
+  createParamRunner,
+  mountPrefabParamControls,
 };
 
 function ensurePrefabUiStyles() {
@@ -629,15 +646,68 @@ export function editPrefab({ spec, editing = false } = {}) {
     text.wrap = 'off';
     const code = codeBox(text);
     const preview = make('div', { className: 'compound-preview-box' });
+    const previewParamsHost = make('div', { className: 'nc-prefab-preview-params' });
+    let previewParamStrip = null;
+
+    function sourceForParamSuggestion() {
+      try {
+        const parsed = JSON.parse(text.value || '{}');
+        if (typeof parsed.rCode === 'string' && parsed.rCode.trim()) return parsed.rCode;
+        if (Array.isArray(parsed.lines)) return parsed.lines.join('\n');
+        if (Array.isArray(parsed.functions)) {
+          return parsed.functions.map((f) => (typeof f === 'string' ? f : f?.expr || '')).filter(Boolean).join('\n');
+        }
+        return text.value || '';
+      } catch {
+        return text.value || '';
+      }
+    }
+
+    const suggestLang = baseSpec.type === 'r_figure' ? 'r' : baseSpec.type === 'live-math' ? 'live-math' : 'auto';
+    const paramEditor = buildParamEditorSection(document, {
+      params: extractSpecParams(baseSpec),
+      getSource: sourceForParamSuggestion,
+      lang: suggestLang,
+      onChange: (nextParams) => {
+        try {
+          const parsed = JSON.parse(text.value || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (nextParams.length) parsed.params = nextParams;
+            else delete parsed.params;
+            text.value = JSON.stringify(parsed, null, 2);
+            refresh();
+          }
+        } catch { /* wait until JSON is valid */ }
+      },
+    });
+    const paramsDetails = make('details', { className: 'prefab-help', open: extractSpecParams(baseSpec).length > 0 },
+      make('summary', { textContent: 'Parameters (sliders & fields)' }),
+      paramEditor?.el || '');
+
     body.append(
       make('label', { className: 'prefab-title' }, 'Title ', titleInput),
       make('label', {}, blankInput, ' Empty, for students to fill in'),
       make('div', { className: 'prefab-anim-row' }, make('label', {}, animatedInput, ' Animated'), animHint),
+      paramsDetails,
       make('details', { className: 'prefab-help', open: !editing }, make('summary', { textContent: 'Data' }),
         make('p', { textContent: 'Change the values, labels and ranges below; the preview follows. Lists: bins (histogram, bar chart), processes with segments run, ready or blocked (process states), rows with intervals (CPU timeline), nodes and edges (tree), functions, points and areas (exam plot).' }),
         code.box),
-      preview);
+      preview,
+      previewParamsHost);
     let value = null;
+    const paramRunner = createParamRunner({
+      delayMs: 30,
+      render: (nextValues) => {
+        if (!value) return null;
+        const liveSpec = applyParamValuesToSpec(value, nextValues);
+        const out = prefabSvg(liveSpec);
+        if (!out) return null;
+        const box = previewOf(out.svg);
+        box.dataset.ncPrefabAnimated = String(isPrefabAnimated(liveSpec, { reducedMotion: reduced }));
+        preview.replaceChildren(box);
+        return liveSpec;
+      },
+    });
     function read() {
       const parsed = JSON.parse(text.value || '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('The data must be one JSON object, in braces.');
@@ -655,6 +725,21 @@ export function editPrefab({ spec, editing = false } = {}) {
         const box = previewOf(out.svg);
         box.dataset.ncPrefabAnimated = String(isPrefabAnimated(value, { reducedMotion: reduced }));
         preview.replaceChildren(box);
+        if (previewParamStrip) { previewParamStrip.destroy(); previewParamStrip = null; }
+        previewParamsHost.replaceChildren();
+        if (extractSpecParams(value).length > 0) {
+          previewParamStrip = mountPrefabParamControls(previewParamsHost, value, {
+            onChange: (nextValues) => { paramRunner.schedule(nextValues); },
+            onKeep: (nextValues) => {
+              const updated = applyParamValuesToSpec(value, nextValues);
+              const { title: _t, blank: _b, animation: _a, animated: _an, ...rest } = updated;
+              text.value = JSON.stringify(rest, null, 2);
+              paramEditor?.setParams(extractSpecParams(updated));
+              refresh();
+            },
+            onReset: (nextValues) => { paramRunner.schedule(nextValues); },
+          });
+        }
         error.textContent = '';
         apply.disabled = false;
       } catch (e) {
@@ -671,7 +756,13 @@ export function editPrefab({ spec, editing = false } = {}) {
     for (const el of [titleInput, blankInput, animatedInput, text]) el.addEventListener('input', refresh);
     animatedInput.addEventListener('change', refresh);
     refresh();
-    const finish = (result) => { dialog.close(); dialog.remove(); resolve(result); };
+    const finish = (result) => {
+      paramRunner.cancel();
+      previewParamStrip?.destroy();
+      dialog.close();
+      dialog.remove();
+      resolve(result);
+    };
     cancel.onclick = () => finish(null);
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     apply.onclick = () => { if (!apply.disabled) finish(value); };

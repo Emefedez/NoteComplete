@@ -8,6 +8,12 @@ import {
   wrapPrefabPayload,
   embedPrefabMetaInSvg,
 } from './prefab-meta.js';
+import {
+  extractSpecParams,
+  applyParamValuesToSpec,
+  createParamRunner,
+  mountPrefabParamControls,
+} from './prefab-params.js';
 const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([^\n]+?)\\\)|(?<!\\)\$(?!\s)([^$\n]+?)(?<![\s\\])\$(?![$\d])/g;
 import { paths as iconPaths } from './icons.js';
 
@@ -118,12 +124,12 @@ export async function reconcileMarkdownDiagramUri(uri, alt = '') {
   return renderedPrefabDataUri(spec, svg);
 }
 
-export async function enhanceMarkdownPrefabPreview(previewContainer) {
+export async function enhanceMarkdownPrefabPreview(previewContainer, { onSpecCommit = null } = {}) {
   if (!previewContainer?.querySelectorAll) return;
   const doc = previewContainer.ownerDocument || globalThis.document;
   ensureMarkdownPrefabStyles(doc);
   const reducedMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-  const { extractPrefabSpecFromDataUri } = await import('./chinese/zh-menu.js');
+  const { extractPrefabSpecFromDataUri, renderedPrefabDataUri, markdownPrefabBlockForSpec } = await import('./chinese/zh-menu.js');
   const imgs = [...previewContainer.querySelectorAll('img[src^="data:image/svg+xml"]')];
   for (const img of imgs) {
     const src = img.getAttribute('src') || '';
@@ -153,6 +159,70 @@ export async function enhanceMarkdownPrefabPreview(previewContainer) {
       const fresh = await reconcileMarkdownDiagramUri(src, alt).catch(() => src);
       if (fresh && fresh !== src) img.setAttribute('src', fresh);
       if (img.dataset) img.dataset.ncReconciled = img.getAttribute('src') || fresh || src;
+    }
+
+    const interactiveParams = extractSpecParams(spec);
+    if (interactiveParams.length > 0 && img.dataset?.ncParamsMounted !== '1') {
+      if (img.dataset) img.dataset.ncParamsMounted = '1';
+      let currentSpec = spec;
+      const paramHost = doc.createElement('div');
+      paramHost.className = 'nc-md-prefab-params-host';
+      if (wrap) wrap.append(paramHost);
+      else img.insertAdjacentElement?.('afterend', paramHost);
+
+      const renderUpdated = async (nextValues, { signal } = {}) => {
+        const nextSpec = applyParamValuesToSpec(currentSpec, nextValues);
+        const { ensureModuleLoaded } = await import('./prefab-registry.js');
+        const { prefabSvg } = await import('./prefabs.js');
+        await ensureModuleLoaded(nextSpec).catch(() => {});
+        if (signal?.aborted) return null;
+        let out = null;
+        if (nextSpec.type === 'r_figure' && globalThis.window?.notecompleteRBridge) {
+          try {
+            const { buildPresetRCode } = await import('./prefabs/r-math/render.js');
+            const rCode = buildPresetRCode(nextSpec);
+            const res = await globalThis.window.notecompleteRBridge.evalFigure({
+              rCode,
+              width: nextSpec.width || 480,
+              height: nextSpec.height || 300,
+              bg: '#ffffff',
+            });
+            if (signal?.aborted) return null;
+            if (res?.ok && res.svg) {
+              const withCache = { ...nextSpec, cache: { svg: res.svg, stdout: res.stdout || '', generatedAt: new Date().toISOString(), rVersion: res.rVersion || '' } };
+              out = prefabSvg(withCache);
+              currentSpec = withCache;
+            }
+          } catch { /* fall back to JS preview */ }
+        }
+        if (!out) {
+          const previewSpec = nextSpec.type === 'r_figure' ? { ...nextSpec, cache: null } : nextSpec;
+          out = prefabSvg(previewSpec);
+          currentSpec = nextSpec;
+        }
+        if (!out?.svg || signal?.aborted) return null;
+        const nextUri = renderedPrefabDataUri(currentSpec, out.svg);
+        if (nextUri) img.setAttribute('src', nextUri);
+        return { spec: currentSpec, uri: nextUri };
+      };
+
+      const runner = createParamRunner({
+        delayMs: spec.type === 'r_figure' ? 140 : 40,
+        render: renderUpdated,
+      });
+
+      mountPrefabParamControls(paramHost, spec, {
+        onChange: (values) => { runner.schedule(values); },
+        onReset: (values) => { runner.schedule(values); },
+        onKeep: typeof onSpecCommit === 'function'
+          ? async (values) => {
+              const res = await renderUpdated(values);
+              if (!res?.spec) return;
+              const block = await markdownPrefabBlockForSpec(res.spec).catch(() => '');
+              if (block) onSpecCommit(img, block, res.spec);
+            }
+          : null,
+      });
     }
   }
 }
@@ -584,12 +654,21 @@ export function attachMarkdownPrefabContextMenu({
   }
   if (previewContainer) {
     let enhanceQueued = false;
+    const onSpecCommit = (img, nextBlock) => {
+      const allImgs = [...previewContainer.querySelectorAll('img[src^="data:image/svg+xml"]')];
+      const occurrence = allImgs.indexOf(img);
+      const md = String(getText() || '');
+      const matches = findPrefabMatches(md);
+      const hit = matches[occurrence];
+      if (!hit) return;
+      setText(`${md.slice(0, hit.index)}${nextBlock}${md.slice(hit.index + hit.full.length)}`);
+    };
     const queueEnhance = () => {
       if (enhanceQueued) return;
       enhanceQueued = true;
       queueMicrotask(() => {
         enhanceQueued = false;
-        enhanceMarkdownPrefabPreview(previewContainer).catch(() => {});
+        enhanceMarkdownPrefabPreview(previewContainer, { onSpecCommit }).catch(() => {});
       });
     };
     queueEnhance();

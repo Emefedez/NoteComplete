@@ -1,5 +1,12 @@
 import { editorShell, field, textInput, numberInput, selectInput, checkInput, button, make } from '../kit/index.js';
 import { PRESET_LABELS, normalize, buildPresetRCode, render } from './render.js';
+import {
+  extractSpecParams,
+  applyParamValuesToSpec,
+  createParamRunner,
+  mountPrefabParamControls,
+  buildParamEditorSection,
+} from '../../prefab-params.js';
 
 export function open(root, { spec, editing, host }) {
   let model = normalize(spec);
@@ -46,8 +53,73 @@ export function open(root, { spec, editing, host }) {
     change({ params: { ...model.params, [key]: val } }, false);
   }
 
-  function effectiveCode() {
-    return model.preset === 'custom' ? model.rCode : buildPresetRCode(model);
+  function effectiveCode(target = model) {
+    return buildPresetRCode(target);
+  }
+
+  let paramStrip = null;
+  const liveRunner = createParamRunner({
+    delayMs: 140,
+    render: async (values, { signal }) => {
+      const nextModel = normalize(applyParamValuesToSpec(model, values));
+      if (window.notecompleteRBridge && (nextModel.preset !== 'custom' || trustedCustom)) {
+        const rCode = effectiveCode(nextModel);
+        const res = await window.notecompleteRBridge.evalFigure({
+          rCode,
+          width: nextModel.width,
+          height: nextModel.height,
+          bg: '#ffffff',
+        });
+        if (signal?.aborted) return null;
+        if (res?.ok && res.svg) {
+          model = normalize({
+            ...nextModel,
+            cache: {
+              svg: res.svg,
+              stdout: res.stdout || '',
+              generatedAt: new Date().toISOString(),
+              rVersion: res.rVersion || '',
+            },
+          });
+          renderSvgOnly();
+          shell.say(`Updated via ${res.backend || 'R'} in ${res.elapsedMs ?? 0} ms`);
+          return model;
+        }
+      }
+      if (signal?.aborted) return null;
+      model = normalize({ ...nextModel, cache: null });
+      renderSvgOnly();
+      return model;
+    },
+  });
+
+  function renderSvgOnly() {
+    const svgHost = shell.canvas.querySelector('.nc-r-svg-host') || shell.canvas;
+    svgHost.innerHTML = render(model).svg;
+  }
+
+  function mountControls() {
+    if (paramStrip) { paramStrip.destroy(); paramStrip = null; }
+    const controlsHost = shell.canvas.querySelector('.nc-r-params-host');
+    if (!controlsHost) return;
+    controlsHost.replaceChildren();
+    if (!extractSpecParams(model).length) return;
+    paramStrip = mountPrefabParamControls(controlsHost, model, {
+      onChange: (values) => {
+        const previewModel = normalize({ ...applyParamValuesToSpec(model, values), cache: null });
+        const svgHost = shell.canvas.querySelector('.nc-r-svg-host');
+        if (svgHost && !model.cache?.svg) svgHost.innerHTML = render(previewModel).svg;
+        liveRunner.schedule(values);
+      },
+      onKeep: (values) => {
+        liveRunner.cancel();
+        change(applyParamValuesToSpec(model, values), true);
+        shell.say('Saved current parameter values.');
+      },
+      onReset: (values) => {
+        liveRunner.schedule(values);
+      },
+    });
   }
 
   async function runInR() {
@@ -104,8 +176,16 @@ export function open(root, { spec, editing, host }) {
   }
 
   function draw(rebuild) {
-    shell.canvas.innerHTML = render(model).svg;
+    let svgHost = shell.canvas.querySelector('.nc-r-svg-host');
+    let paramsHost = shell.canvas.querySelector('.nc-r-params-host');
+    if (!svgHost || !paramsHost) {
+      svgHost = make('div', { className: 'nc-r-svg-host' });
+      paramsHost = make('div', { className: 'nc-r-params-host', style: 'width:100%;max-width:560px;' });
+      shell.canvas.replaceChildren(svgHost, paramsHost);
+    }
+    svgHost.innerHTML = render(model).svg;
     shell.history(past.length > 0, future.length > 0);
+    if (rebuild || !paramStrip) mountControls();
     if (rebuild) panel();
   }
 
@@ -203,6 +283,16 @@ export function open(root, { spec, editing, host }) {
         })
       : null;
 
+    const paramEditor = buildParamEditorSection(document, {
+      params: extractSpecParams(model),
+      getSource: () => effectiveCode(),
+      lang: 'r',
+      onChange: (nextParamDefs) => {
+        change({ paramDefs: nextParamDefs }, false);
+        mountControls();
+      },
+    });
+
     shell.panel.replaceChildren(
       actionsRow,
       field('Preset', selectInput(Object.entries(PRESET_LABELS), model.preset, (preset) => {
@@ -211,6 +301,10 @@ export function open(root, { spec, editing, host }) {
       })),
       field('Title', textInput(model.title, (title) => change({ title }, false), { placeholder: 'Figure title' })),
       ...presetFields(),
+      make('details', { open: extractSpecParams(model).length > 0 },
+        make('summary', { textContent: 'Interactive parameters (sliders & fields)' }),
+        paramEditor?.el || '',
+      ),
       make('h4', { textContent: 'Size' }),
       field('Width', numberInput(model.width, (width) => change({ width }, false), { min: 200, max: 1200, step: 20 })),
       field('Height', numberInput(model.height, (height) => change({ height }, false), { min: 140, max: 900, step: 20 })),
@@ -224,5 +318,11 @@ export function open(root, { spec, editing, host }) {
 
   panel();
   draw(false);
-  return { destroy: () => shell.destroy() };
+  return {
+    destroy: () => {
+      liveRunner.cancel();
+      paramStrip?.destroy();
+      shell.destroy();
+    },
+  };
 }

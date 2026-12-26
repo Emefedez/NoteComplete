@@ -33,7 +33,8 @@
     "notes",
     "references",
     "json",
-    "export"
+    "export",
+    "params"
   ],
   "prefabs": [
     {

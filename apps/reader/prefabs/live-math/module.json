@@ -9,6 +9,7 @@
   "output": "picture",
   "types": ["live-math"],
   "names": { "live-math": "Live Math sheet" },
+  "capabilities": ["params"],
   "groups": { "maths": "Maths" },
   "prefabs": [
     {

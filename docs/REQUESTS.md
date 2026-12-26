@@ -130,3 +130,5 @@
 - [!] 2.2.14 — Prefab animation toggle + v2 PNG iTXt/SVG interpreter metadata + migration tool + static .noteful/PDF export fidelity, prefab dark mode, cleaner Markdown Open-in-editor pill, UML arrowhead angle fix, and Markdown diagram box-shape parity (69/69 tests passing)
 
 - [!] 2.2.15 — GitHub Flavored Markdown alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] + aliases) with inline icons, light/dark styling, and PDF print rules (alerts + rich-text + print tests passing)
+
+- [!] 2.2.16 — Interactive prefab parameters (sliders & fields for Graph, Chart, Live-Math, and R prefabs with Suggest-from-code & static export) and fix inline math pipes inside Markdown tables (49+ prefab-params & rich-text tests passing)

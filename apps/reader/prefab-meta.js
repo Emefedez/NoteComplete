@@ -5,6 +5,8 @@
  * Zero external dependencies — works in both browser and Node.js.
  */
 
+import { normalizeParams, extractSpecParams } from './prefab-params.js';
+
 export const PREFAB_META_SCHEMA_VERSION = 2;
 export const PNG_PREFAB_META_KEYWORD = 'notecomplete-prefab-meta';
 export const DEFAULT_ANIMATION_OPTIONS = Object.freeze({
@@ -256,6 +258,11 @@ export function buildInterpreterBlock(spec, opts = {}) {
 
   const capabilities = ['static-svg'];
   if (animation.enabled) capabilities.push('animated-prefab');
+  const interactiveParams =
+    opts.params !== undefined
+      ? normalizeParams(opts.params)
+      : extractSpecParams(isPlainObject(spec) && Array.isArray(spec.params) ? spec : innerSpec);
+  if (interactiveParams.length > 0) capabilities.push('interactive-params');
   if (Array.isArray(opts.capabilities)) {
     for (const cap of opts.capabilities) {
       if (typeof cap === 'string' && cap && !capabilities.includes(cap)) {
@@ -302,12 +309,19 @@ export function wrapPrefabPayload(spec, opts = {}) {
   }
 
   const animation = normalizePrefabAnimation(animationInput);
-  const interpreter = buildInterpreterBlock(innerSpec, { ...opts, animation });
+  const resolvedParams =
+    opts.params !== undefined
+      ? normalizeParams(opts.params)
+      : alreadyV2 && Array.isArray(parsed.params)
+        ? normalizeParams(parsed.params)
+        : extractSpecParams(innerSpec);
+  const interpreter = buildInterpreterBlock(innerSpec, { ...opts, animation, params: resolvedParams });
 
   return {
     schemaVersion: PREFAB_META_SCHEMA_VERSION,
     spec: innerSpec,
     animation,
+    ...(resolvedParams.length ? { params: resolvedParams } : {}),
     interpreter,
   };
 }
@@ -325,7 +339,10 @@ export function unwrapPrefabPayload(raw) {
     const animation = normalizePrefabAnimation(
       parsed.animation !== undefined ? parsed.animation : spec
     );
-    const baseInterpreter = buildInterpreterBlock(spec, { animation });
+    const params = Array.isArray(parsed.params)
+      ? normalizeParams(parsed.params)
+      : extractSpecParams(spec);
+    const baseInterpreter = buildInterpreterBlock(spec, { animation, params });
     const interpreter = isPlainObject(parsed.interpreter)
       ? { ...baseInterpreter, ...cloneValue(parsed.interpreter) }
       : baseInterpreter;
@@ -334,18 +351,21 @@ export function unwrapPrefabPayload(raw) {
       isLegacy: false,
       spec,
       animation,
+      ...(params.length ? { params } : {}),
       interpreter,
     };
   }
 
   const spec = cloneValue(parsed);
   const animation = normalizePrefabAnimation(spec);
-  const interpreter = buildInterpreterBlock(spec, { animation });
+  const params = extractSpecParams(spec);
+  const interpreter = buildInterpreterBlock(spec, { animation, params });
   return {
     schemaVersion: 1,
     isLegacy: true,
     spec,
     animation,
+    ...(params.length ? { params } : {}),
     interpreter,
   };
 }
@@ -354,10 +374,14 @@ function normalizePayloadForEmbedding(payload) {
   const parsed = parseMaybeJson(payload);
   if (!isPlainObject(parsed)) return null;
   if (isV2Container(parsed) && hasValidInterpreter(parsed)) {
+    const params = Array.isArray(parsed.params)
+      ? normalizeParams(parsed.params)
+      : extractSpecParams(parsed.spec);
     return {
       schemaVersion: PREFAB_META_SCHEMA_VERSION,
       spec: cloneValue(parsed.spec),
       animation: normalizePrefabAnimation(parsed.animation ?? parsed.spec),
+      ...(params.length ? { params } : {}),
       interpreter: cloneValue(parsed.interpreter),
     };
   }

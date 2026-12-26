@@ -115,7 +115,29 @@ export function normalizeMarkdown(markdown, { links = true, wikilinks = true } =
     const label = alias?.trim() || (cleanAnchor ? `${cleanTarget}#${cleanAnchor}` : cleanTarget);
     return `[${escapeMdLabel(label)}](${encodeWikilinkHref(cleanTarget, cleanAnchor)})`;
   }) : segment;
-  const rewriteSegment = segment0 => linkWikilinks(linkBarePaths(segment0)
+  const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+  const escapeTableMathPipes = segment => {
+    const lines = segment.split('\n');
+    const inTable = new Uint8Array(lines.length);
+    for (let i = 1; i < lines.length; i++) {
+      if (!TABLE_SEP_RE.test(lines[i])) continue;
+      if (lines[i - 1].includes('|')) inTable[i - 1] = 1;
+      for (let j = i + 1; j < lines.length && lines[j].trim() && lines[j].includes('|'); j++) inTable[j] = 1;
+    }
+    for (let i = 0; i < lines.length; i++) {
+      if (!inTable[i] && !/^\s*\|/.test(lines[i])) continue;
+      if (!lines[i].includes('$') || !lines[i].includes('|')) continue;
+      lines[i] = lines[i].replace(/(?<!\\)\$(?!\$)((?:\\.|[^\\$\n])+?)\$(?![$\d])/g, (whole, body) => {
+        if (!body.includes('|')) return whole;
+        const safe = body
+          .replace(/\\\|(?=[A-Za-z])|\\\|/g, m => (m.length > 2 ? m : '\\Vert '))
+          .replace(/(?<!\\)\|([A-Za-z])?/g, (_m, next) => (next ? `\\vert ${next}` : '\\vert'));
+        return `$${safe}$`;
+      });
+    }
+    return lines.join('\n');
+  };
+  const rewriteSegment = segment0 => escapeTableMathPipes(linkWikilinks(linkBarePaths(segment0)
     .replace(/(!?)\[([^\]]*)\]\(<([^>\n]+)>\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(((?:file:\/\/|\/|[A-Za-z]:[/\\])(?:[^()\n]|\([^()\n]*\))+?)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
     .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (whole, bang, label, url) => rewriteLink(whole, bang, label, url))
@@ -125,7 +147,7 @@ export function normalizeMarkdown(markdown, { links = true, wikilinks = true } =
       if (displayDollar != null) return `$$${displayDollar.replace(/\n\s*\n/g, '\n')}$$`;
       if (inlineDollar != null && !/^\d+\s+[A-Za-z]{2,}/.test(inlineDollar.trim())) return `$${inlineDollar.trim()}$`;
       return whole;
-    }));
+    })));
   return String(markdown ?? '')
     .split(/(`{3,}[\s\S]*?`{3,}|~{3,}[\s\S]*?~{3,}|``[^`\n]+``|`[^`\n]+`)/g)
     .map((part, i) => (i % 2 === 1 ? part : rewriteSegment(part)))

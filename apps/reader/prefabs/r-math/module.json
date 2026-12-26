@@ -10,6 +10,7 @@
   "types": ["r_figure"],
   "names": { "r_figure": "R figure" },
   "editor": "editor.js",
+  "capabilities": ["params"],
   "groups": { "stats": "Statistics & R" },
   "prefabs": [
     {

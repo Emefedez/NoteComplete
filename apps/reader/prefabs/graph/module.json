@@ -10,6 +10,7 @@
   "legacyKind": "graph",
   "types": [],
   "editor": "graph",
+  "capabilities": ["params"],
   "prefabs": [
     {
       "id": "graph",

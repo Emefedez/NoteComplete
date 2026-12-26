@@ -1,5 +1,6 @@
 import { escapeHtml } from '../kit/svg.js';
 import { evaluateLiveMathSheet } from '../../math/live-math.js';
+import { extractSpecParams, paramsToValues, substituteParams } from '../../prefab-params.js';
 
 const ROW_H = 26;
 const PAD_X = 14;
@@ -11,18 +12,23 @@ export function normalize(raw = {}) {
     : typeof raw.lines === 'string'
       ? raw.lines.split(/\r?\n/)
       : ['S = 1600', 't = 40', 'v = S / t ='];
+  const params = extractSpecParams(raw);
   return {
     type: 'live-math',
     title: String(raw.title ?? ''),
     angleUnit: raw.angleUnit === 'deg' ? 'deg' : 'rad',
     lines: lines.slice(0, 40),
+    ...(params.length ? { params } : {}),
   };
 }
 
 export function render(raw = {}) {
   const spec = normalize(raw);
+  const effectiveLines = spec.params?.length
+    ? substituteParams(spec.lines.join('\n'), paramsToValues(spec.params), 'live-math').split('\n')
+    : spec.lines;
   const { results } = evaluateLiveMathSheet(
-    spec.lines.map((text, i) => ({ id: `r${i}`, text })),
+    effectiveLines.map((text, i) => ({ id: `r${i}`, text })),
     { angleUnit: spec.angleUnit }
   );
 
