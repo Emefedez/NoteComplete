@@ -149,6 +149,8 @@ test('index.html cleans up File exam items, keeps Study exam items, uses doubleC
   assert.match(nav, /id="navExamHtml"[^>]*data-icon="exam"/);
   assert.match(nav, /id="navExamHtml"[\s\S]*?><span>HTML<\/span><\/button/);
   assert.match(nav, /id="pagesSpread"[^>]*data-icon="spread"[^>]*aria-pressed="false"/);
+  assert.match(indexHtml, /script-src[^;]*https:\/\/webr\.r-wasm\.org/);
+  assert.match(indexHtml, /worker-src[^;]*https:\/\/webr\.r-wasm\.org/);
 });
 
 test('style.css defines 2-up spread grid layout, navExamHtml pill, scratch-open-chat, and window-large styles', () => {
@@ -162,6 +164,7 @@ test('style.css defines 2-up spread grid layout, navExamHtml pill, scratch-open-
   assert.match(styleCss, /\.scratch-open-chat\s*\{/);
   assert.match(styleCss, /\.chat-panel\.window-large\s+\.chat-messages\s*\{/);
   assert.match(styleCss, /\.screen-window\.window-large[\s\S]*?max-width:\s*none\s*!important;[\s\S]*?max-height:\s*none\s*!important;[\s\S]*?--window-floor:\s*55;/);
+  assert.match(styleCss, /\.screen-window\.window-large\s*>\s*\.window-head\s*\{[^}]*min-height:\s*26px\s*!important;/);
 });
 
 test('spreadFitWidth computes single-page and 2-up fit widths cleanly', () => {

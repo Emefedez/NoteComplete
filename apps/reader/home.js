@@ -7,6 +7,7 @@ import { noteFacts, matches, SIZES, PERIODS, SORTS, TYPES, compareNotes } from '
 import { migrator } from './migrate.js';
 import { entryTitle, entrySourceLabel, plainTitle } from './library.js';
 import { isTextName, isOfficeName, isMediaName, isImageName } from './text-types.js';
+import { isTypstName, isTypstCoverUrl, typstCoverDataUrl } from './typst-sync.js';
 import { fileCoverSvg, hasStaticFileCover, inkNoteCoverSvg, webCoverSvg } from './file-covers.js';
 import { localMember, webMember, starButton, folderLevel, formatChip } from './groups.js';
 import { hideDuplicates, setHideDuplicates } from './duplicate-copies.js';
@@ -23,6 +24,19 @@ import { contentSearcher } from './content-search.js';
 const CATEGORY_ICONS = { types: 'note', period: 'clock', sources: 'cloud', sizes: 'storage', tags: 'hash' };
 export const TEXT_COVER = 'data-cover="text2"';
 const OFFICE_PREVIEW_RE = /\.(docx|doc|docm|dotx|odt|fodt|rtf)$/i;
+const hasTypstCompiler = () => typeof globalThis.window?.notecompleteTypst?.compileSvg === 'function';
+function isStaleCover(name, url, includeOffice = false) {
+  if (!url) return false;
+  if (isTypstName(name)) {
+    if (isTypstCoverUrl(url)) return false;
+    if (hasTypstCompiler()) return true;
+    return !String(url).includes(encodeURIComponent(TEXT_COVER));
+  }
+  if (isTextName(name) || (includeOffice && OFFICE_PREVIEW_RE.test(name))) {
+    return !String(url).includes(encodeURIComponent(TEXT_COVER));
+  }
+  return false;
+}
 export function textCoverSvg(text, badge = '') {
   const W = 240, H = 320, X = 20, usable = W - 2 * X;
   const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -411,7 +425,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
           cover.classList.add('missing');
         } else {
           library.cover(coverKey(entry)).then(async url => {
-            if (url && isTextName(entry.name || '') && !String(url).includes(encodeURIComponent(TEXT_COVER))) url = null;
+            if (isStaleCover(entry.name || '', url)) url = null;
             if (url) {
               cover.classList.remove('missing');
               cover.src = url;
@@ -419,7 +433,8 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
               try {
                 const file = await library.open(entry);
                 if (file) {
-                  await rememberCover(coverKey(entry), file);
+                  const filePath = entry.path || (library?.pathOf ? await library.pathOf(entry).catch(() => '') : '');
+                  await rememberCover(coverKey(entry), file, { filePath });
                   const next = await library.cover(coverKey(entry));
                   if (next) { cover.classList.remove('missing'); cover.src = next; return; }
                 }
@@ -1391,12 +1406,12 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
     if (!/\.noteful$/i.test(file.name) || await library.facts(key)) return;
     try { await library.saveFacts(key, await noteFacts(blobReader(file), file.size)); } catch {   }
   }
-  async function rememberCover(key, file) {
+  async function rememberCover(key, file, opts = {}) {
     try {
       if (!key || !file) return;
       const name = file.name || '';
       const kept = await library.cover(key);
-      if (kept && !((isTextName(name) || OFFICE_PREVIEW_RE.test(name)) && !String(kept).includes(encodeURIComponent(TEXT_COVER)))) return;
+      if (kept && !isStaleCover(name, kept, true)) return;
       if (/\.nfedit$/i.test(name)) return;
       if (isImageName(name) || file.type?.startsWith('image/')) {
         const url = await shrink(file);
@@ -1461,6 +1476,23 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         && !(/\.tar$/i.test(name) && isNotePackageTar(new Uint8Array(await file.slice(0, 1024).arrayBuffer())))) {
         const url = fileCoverSvg(name);
         if (url) await library.saveCover(key, url);
+        return;
+      }
+      if (isTypstName(name)) {
+        const source = await file.text();
+        if (hasTypstCompiler()) {
+          try {
+            const filePath = opts?.filePath || file.path || (typeof key === 'string' && key.startsWith('local:') ? key.slice(6) : '') || '';
+            const res = await globalThis.window.notecompleteTypst.compileSvg({ source, filePath });
+            const coverUrl = res?.ok && res.pages?.[0] ? typstCoverDataUrl(res.pages[0]) : null;
+            if (coverUrl) {
+              await library.saveCover(key, coverUrl);
+              return;
+            }
+          } catch {   }
+        }
+        const svg = textCoverSvg(source.slice(0, 4000));
+        await library.saveCover(key, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
         return;
       }
       if (isTextName(name)) {

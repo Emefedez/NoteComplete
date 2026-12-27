@@ -48,7 +48,7 @@ ready
 // (engine.js) never passes for one of this worker's.
 let state = Math.floor(Math.random() * 2 ** 40);
 // Operations that leave the note as it is. Any other, also one that fails, moves the state on.
-const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "attachPdfSource", "composeNoteFile", "createPdfNoteWithTapes", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
+const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "attachPdfSource", "composeNoteFile", "createPdfNoteWithTapes", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getTypst", "setTypst", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
 
 // The page as it now is: what `view` and every edit but a drawn line answer with.
 const view = (page) => Object.assign(JSON.parse(session.view(page)), { engine_state: state });
@@ -121,6 +121,8 @@ const standalone = {
           result.added_audio = addedMeta.map((meta, i) => ({ ...meta, bytes: candidate.project_added_audio_bytes(i) }));
         }
       }
+      const typst = JSON.parse(candidate.typst());
+      if (typst?.source) result.has_typst = true;
       session?.free();
       session = candidate;
       forgetPdf();
@@ -270,6 +272,11 @@ const onDocument = {
   getExam: () => JSON.parse(session.exam()),
   setExam(args) {
     session.set_exam(JSON.stringify(args.exam || {}));
+    return true;
+  },
+  getTypst: () => JSON.parse(session.typst()),
+  setTypst(args) {
+    session.set_typst(JSON.stringify(args.typst || {}));
     return true;
   },
   digest: () => session.history_digest(),

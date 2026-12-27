@@ -167,3 +167,38 @@ fn broken_archives_are_refused() {
         e.save_project().unwrap().as_bytes()
     ));
 }
+
+#[test]
+fn typst_metadata_round_trips_and_existing_projects_stay_compatible() {
+    let legacy = Editor::open_project(EDITING_DEMO).unwrap();
+    assert!(legacy.typst().is_empty());
+
+    let mut e = Editor::open(BLANK).unwrap();
+    assert!(e.typst().is_empty());
+    let plain_json = e.save_project().unwrap();
+    assert!(!plain_json.contains("\"typst\""));
+    assert!(Editor::open_project(&plain_json).unwrap().typst().is_empty());
+
+    let typst = noteful_core::ProjectTypst {
+        source: "= Lecture 1\n$E = m c^2$".into(),
+        file_path: "lectures/week1.typ".into(),
+        title: "Lecture 1".into(),
+    };
+    e.set_typst(typst.clone());
+    assert_eq!(e.typst(), &typst);
+
+    let archive = e.save_project_archive().unwrap();
+    let from_archive = Editor::open_project_bytes(&archive).unwrap();
+    assert_eq!(from_archive.typst(), &typst);
+
+    let json = e.save_project().unwrap();
+    let from_json = Editor::open_project(&json).unwrap();
+    assert_eq!(from_json.typst(), &typst);
+
+    let filtered = Editor::open_project_bytes(
+        &e.export_filtered_project_archive(ProjectExportOptions::default())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(filtered.typst(), &typst);
+}

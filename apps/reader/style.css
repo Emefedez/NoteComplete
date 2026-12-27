@@ -481,9 +481,11 @@ main {
 
 /* Typst Split Editor & Live SVG Preview */
 #textView.text-typst #textLayout { display: none; }
-.typst-pdf-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-height: 28px; padding: 0 9px; border-radius: var(--radius, 6px); font-size: 12px; font-weight: 500; background: var(--accent-soft); color: var(--accent); }
+.typst-pdf-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-height: 28px; padding: 0 9px; border-radius: var(--radius, 6px); font-size: 12px; font-weight: 500; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
 .typst-pdf-btn:hover:not(:disabled) { filter: brightness(0.96); }
 .typst-pdf-btn:disabled { opacity: 0.55; cursor: progress; }
+.typst-draw-btn { background: var(--accent); color: #fff; }
+.typst-back-btn { background: var(--accent); color: #fff; }
 .notes-render.text-doc.text-typst-preview { padding: 0; background: var(--canvas, var(--fill)); }
 #textView.split-preview #textBody.text-typst-preview { padding: 0; }
 .typst-preview-shell { display: flex; flex-direction: column; min-height: 100%; }
@@ -6095,6 +6097,12 @@ h2[data-icon] > svg, h3[data-icon] > svg, h4[data-icon] > svg { width: 1.15em; h
   --window-floor: 55;
 }
 .screen-window.window-large > .panel-grip { display: none; }
+.screen-window.window-large > .window-head { min-height: 26px !important; max-height: 30px; padding-block: 2px !important; padding-inline: 10px 6px; gap: 4px; margin: 0 !important; }
+.screen-window.window-large > .window-head :is(h2, h3, strong) { font-size: 12px; line-height: 1.2; }
+.screen-window.window-large > .window-head > :is(button, a, .icon-button) { min-height: 0; height: 22px; padding-block: 0; }
+.screen-window.window-large > .window-head > :is(button.icon-button, .float-close) { width: 24px; }
+.screen-window.window-large > .window-head > select { min-height: 0; height: 22px; padding-block: 0; font-size: 11.5px; }
+.screen-window.window-large > .window-head svg { width: 13px; height: 13px; }
 .window-head { max-height: 96px; transition: min-height .16s ease, max-height .16s ease, padding .16s ease; }
 .screen-window.tucked > .window-head { min-height: 0 !important; max-height: 20px; padding-block: 0 !important; margin: 0 !important; }
 .screen-window.tucked > .window-head > :is(select, input, .muted, .quiz-bar) { display: none; }

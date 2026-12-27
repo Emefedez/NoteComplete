@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isTypstName,
+  TYPST_COVER_MARKER,
+  isTypstCoverUrl,
+  typstCoverDataUrl,
   stripTypstMarkup,
   indexTypstSource,
   findPreviewMatchForLine,
@@ -222,4 +225,33 @@ test('scopeSvgIds prefixes SVG IDs and references per page', () => {
   assert.match(scoped, /url\(#tp2_c0\)/);
   assert.match(scoped, /xlink:href="#tp2_g1"/);
   assert.match(scoped, /href="#tp2_g1"/);
+});
+
+test('typstCoverDataUrl tags compiled SVG with marker, validates input, and is idempotent', () => {
+  assert.equal(typstCoverDataUrl(''), null);
+  assert.equal(typstCoverDataUrl('   '), null);
+  assert.equal(typstCoverDataUrl(null), null);
+  assert.equal(typstCoverDataUrl('<div>not an svg</div>'), null);
+
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140"><rect width="100" height="140"/></svg>';
+  const url = typstCoverDataUrl(svg);
+  assert.ok(url?.startsWith('data:image/svg+xml;charset=utf-8,'));
+  assert.equal(isTypstCoverUrl(url), true);
+  const decoded = decodeURIComponent(url.slice('data:image/svg+xml;charset=utf-8,'.length));
+  assert.ok(decoded.includes(TYPST_COVER_MARKER));
+  assert.equal(decoded.split(TYPST_COVER_MARKER).length - 1, 1);
+
+  // Idempotent when marker is already present
+  const url2 = typstCoverDataUrl(decoded);
+  assert.equal(url2, url);
+  const decoded2 = decodeURIComponent(url2.slice('data:image/svg+xml;charset=utf-8,'.length));
+  assert.equal(decoded2.split(TYPST_COVER_MARKER).length - 1, 1);
+});
+
+test('isTypstCoverUrl recognizes both raw and URI-encoded markers', () => {
+  assert.equal(isTypstCoverUrl(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg ${TYPST_COVER_MARKER}></svg>`)}`), true);
+  assert.equal(isTypstCoverUrl(`data:image/svg+xml;utf8,<svg ${TYPST_COVER_MARKER}></svg>`), true);
+  assert.equal(isTypstCoverUrl('data:image/svg+xml;utf8,%3Csvg%20data-cover%3D%22text2%22%3E%3C%2Fsvg%3E'), false);
+  assert.equal(isTypstCoverUrl(''), false);
+  assert.equal(isTypstCoverUrl(null), false);
 });
