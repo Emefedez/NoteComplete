@@ -6092,7 +6092,7 @@ h2[data-icon] > svg, h3[data-icon] > svg, h4[data-icon] > svg { width: 1.15em; h
   border-radius: 0 !important;
   border: 0 !important;
   box-shadow: none !important;
-  --window-floor: 72;
+  --window-floor: 55;
 }
 .screen-window.window-large > .panel-grip { display: none; }
 .window-head { max-height: 96px; transition: min-height .16s ease, max-height .16s ease, padding .16s ease; }

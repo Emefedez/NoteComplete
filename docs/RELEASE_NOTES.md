@@ -1,3 +1,7 @@
+## What's new in 2.2.27
+
+- Keep the top tab and command bar (`#commandBar`) visible and clickable when a floating window is fullscreened so you can switch between workspaces and documents without resizing
+
 ## What's new in 2.2.26
 
 - Make the floating window two-arrow fullscreen button expand edge-to-edge over the entire viewport (including UML/prefab dialogs and window resize) with restore back to prior size

@@ -161,7 +161,7 @@ test('style.css defines 2-up spread grid layout, navExamHtml pill, scratch-open-
   assert.match(styleCss, /\.pages-spread-toggle\[aria-pressed="true"\]\s*\{/);
   assert.match(styleCss, /\.scratch-open-chat\s*\{/);
   assert.match(styleCss, /\.chat-panel\.window-large\s+\.chat-messages\s*\{/);
-  assert.match(styleCss, /\.screen-window\.window-large[\s\S]*?max-width:\s*none\s*!important;[\s\S]*?max-height:\s*none\s*!important;[\s\S]*?--window-floor:\s*72;/);
+  assert.match(styleCss, /\.screen-window\.window-large[\s\S]*?max-width:\s*none\s*!important;[\s\S]*?max-height:\s*none\s*!important;[\s\S]*?--window-floor:\s*55;/);
 });
 
 test('spreadFitWidth computes single-page and 2-up fit widths cleanly', () => {

@@ -275,6 +275,34 @@ test('floatingWindow openLarge expands inside screen() without overwriting saved
   });
 });
 
+test('floatingWindow openLarge keeps #commandBar (tabs) visible at the top of the viewport', async () => {
+  await withFakeGlobals(['panel', 'closeBtn', 'commandBar'], ({ byId, createEl }) => {
+    const commandBar = byId.get('commandBar');
+    commandBar.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1440, height: 38, bottom: 38, right: 1440 });
+    const panel = byId.get('panel');
+    panel.hidden = true;
+    const head = createEl('div');
+    const close = byId.get('closeBtn');
+    head.append(close);
+    panel.append(head);
+
+    const win = floatingWindow(panel, {
+      key: 'notecomplete-uml-window',
+      head,
+      close,
+      label: 'UML Diagram',
+      minHeight: 220,
+      screen: () => ({ left: 0, top: 0, width: 1440, height: 900 }),
+    });
+
+    win.openLarge();
+    assert.equal(panel.style.left, '0px');
+    assert.equal(panel.style.top, '38px');
+    assert.equal(panel.style.width, '1440px');
+    assert.equal(panel.style.height, '862px');
+  });
+});
+
 test('normalizeThreadMessages clones valid turns and falls back to Markdown', () => {
   const orig = [
     { role: 'user', content: 'What is a B-tree?' },

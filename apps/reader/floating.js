@@ -147,13 +147,29 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
       try { localStorage.setItem(key, JSON.stringify(keep)); } catch {   }
     }
   }
+  function fullRect() {
+    const a = area();
+    const rect = largeRect(a, { ratio: 1, min });
+    if (!fixed()) return rect;
+    const bar = typeof doc.getElementById === 'function'
+      ? doc.getElementById('commandBar')
+      : (typeof doc.querySelector === 'function' ? doc.querySelector('header.chrome.command-bar') : null);
+    const r = bar?.getBoundingClientRect?.();
+    const z = uiZoom();
+    const barBottom = r && r.height > 0 ? Math.max(0, Math.round(r.bottom / z)) : 0;
+    const insetTop = barBottom - a.top;
+    if (insetTop > 0 && insetTop < a.height) {
+      return { left: 0, top: insetTop, width: a.width, height: Math.max(Math.min(min.height, a.height - insetTop), a.height - insetTop) };
+    }
+    return rect;
+  }
   const saved = () => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const visible = () => enabled() && !el.hidden && (el.tagName !== 'DIALOG' || el.open) && !el.classList.contains('in-tray');
   function place() {
     if (!visible()) return;
     if (large) {
       if (!el.classList.contains('screen-window')) el.classList.add('screen-window');
-      apply(largeRect(area(), { ratio: 1, min }), false);
+      apply(fullRect(), false);
       return;
     }
     const s = saved();
@@ -354,7 +370,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
     if (next === large) {
       if (next && visible()) {
         if (!el.classList.contains('screen-window')) el.classList.add('screen-window');
-        apply(largeRect(area(), { ratio: 1, min }), false);
+        apply(fullRect(), false);
         raise(el);
       }
       return;
@@ -372,7 +388,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
       if (trayed.delete(el)) renderTray();
       if (visible()) {
         if (!el.classList.contains('screen-window')) el.classList.add('screen-window');
-        apply(largeRect(area(), { ratio: 1, min }), false);
+        apply(fullRect(), false);
         raise(el);
       }
       return;
@@ -409,7 +425,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   }).observe(el, { attributes: true, attributeFilter: ['hidden', 'open', 'class'] });
   addEventListener('resize', () => {
     if (!visible()) return;
-    if (large) apply(largeRect(area(), { ratio: 1, min }), false);
+    if (large) apply(fullRect(), false);
     else if (el.style.left) apply(current());
   });
   let fitting = 0;
