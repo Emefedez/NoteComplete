@@ -207,6 +207,8 @@ pub(crate) struct Project {
     pub(crate) added_audio: Vec<ProjectAddedAudio>,
     #[serde(default, skip_serializing_if = "ProjectExam::is_empty")]
     pub(crate) exam: ProjectExam,
+    #[serde(default, skip_serializing_if = "ProjectTypst::is_empty")]
+    pub(crate) typst: ProjectTypst,
     #[serde(default, skip_serializing_if = "ProjectChinese::is_empty")]
     pub(crate) chinese: ProjectChinese,
 }
@@ -258,6 +260,22 @@ pub struct ProjectExam {
 impl ProjectExam {
     pub fn is_empty(&self) -> bool {
         self.html.is_empty() && self.source.is_none()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectTypst {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub file_path: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+}
+impl ProjectTypst {
+    pub fn is_empty(&self) -> bool {
+        self.source.is_empty() && self.file_path.is_empty() && self.title.is_empty()
     }
 }
 fn is_zero(n: &usize) -> bool {
@@ -352,6 +370,7 @@ pub struct Editor {
     pub(crate) study: ProjectStudy,
     pub(crate) added_audio: Vec<(crate::AddedAudio, Vec<u8>)>,
     pub(crate) exam: ProjectExam,
+    pub(crate) typst: ProjectTypst,
     pub(crate) chinese: ProjectChinese,
     pub(crate) added_svg: std::cell::RefCell<Vec<Option<Box<str>>>>,
     pub(crate) layers_at: std::cell::RefCell<Option<(usize, Vec<crate::Layer>)>>,
@@ -503,6 +522,7 @@ impl Editor {
             study: ProjectStudy::default(),
             added_audio: Vec::new(),
             exam: ProjectExam::default(),
+            typst: ProjectTypst::default(),
             chinese: ProjectChinese::default(),
             added_svg: Default::default(),
             layers_at: Default::default(),
@@ -870,7 +890,7 @@ impl Editor {
     }
     fn serialize_project(mut project: Project) -> Result<String> {
         project.format = "noteful-re-project".to_owned();
-        project.version = if !project.chinese.is_empty() {
+        project.version = if !project.chinese.is_empty() || !project.typst.is_empty() {
             14
         } else if project.origin.is_some() {
             13
@@ -963,6 +983,7 @@ impl Editor {
             study: self.study.clone(),
             added_audio: Self::encode_added_audio(&self.added_audio, inline),
             exam: self.exam.clone(),
+            typst: self.typst.clone(),
             chinese: self.chinese.clone(),
         }
     }
@@ -1089,6 +1110,7 @@ impl Editor {
             study,
             added_audio,
             exam,
+            typst: self.typst.clone(),
             chinese: self.chinese.clone(),
         };
         Ok((project, source_bytes))
@@ -1308,6 +1330,12 @@ impl Editor {
         }
         self.exam = exam;
         Ok(())
+    }
+    pub fn typst(&self) -> &ProjectTypst {
+        &self.typst
+    }
+    pub fn set_typst(&mut self, typst: ProjectTypst) {
+        self.typst = typst;
     }
     pub fn set_ink_words(&mut self, slot: usize, words: Vec<crate::InkWord>) -> Result<()> {
         if slot >= self.scene.pages.len() || !crate::pages::words_valid(&words) {
@@ -1549,6 +1577,7 @@ impl Editor {
         }
         editor.set_added_audio(decoded_audio)?;
         editor.set_exam(project.exam)?;
+        editor.set_typst(project.typst);
         editor.set_chinese(project.chinese)?;
         Ok(editor)
     }

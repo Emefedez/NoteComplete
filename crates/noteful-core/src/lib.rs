@@ -69,7 +69,7 @@ pub use text::{decode_rich_text, text_svg, RichText, TextRun};
 
 pub use editor::{
     ChineseReading, Editor, Line, Origin, ProjectAddedAudio, ProjectBreakdown, ProjectChinese,
-    ProjectExam, ProjectExportOptions, ProjectStudy,
+    ProjectExam, ProjectExportOptions, ProjectStudy, ProjectTypst,
 };
 pub use scene::{Page, Scene, TAPE_OPEN};
 

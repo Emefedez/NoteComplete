@@ -543,6 +543,20 @@ impl EditorSession {
         };
         Ok(self.inner.set_exam(parsed)?)
     }
+    /// Linked Typst source metadata kept inside a `.nfedit` project (`{source, file_path, title}`).
+    pub fn typst(&self) -> Result<String, Failure> {
+        Ok(serde_json::to_string(self.inner.typst())?)
+    }
+    /// Sets the linked Typst source metadata (`{source, file_path, title}` JSON) on the project.
+    pub fn set_typst(&mut self, json: &str) -> Result<(), Failure> {
+        let parsed: noteful_core::ProjectTypst = if json.trim().is_empty() {
+            noteful_core::ProjectTypst::default()
+        } else {
+            serde_json::from_str(json)?
+        };
+        self.inner.set_typst(parsed);
+        Ok(())
+    }
     /// Keeps text recognized in the handwriting (OCR) of page slots, so it is saved with
     /// the note: `pages` is JSON {slot: [{text, bounds}]}. A page the note refuses (a slot
     /// it does not have, or words that are not valid) is skipped and the others are kept;

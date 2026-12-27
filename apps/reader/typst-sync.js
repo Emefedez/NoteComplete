@@ -7,6 +7,28 @@ export function isTypstName(name) {
   return /\.typ$/i.test(String(name || ''));
 }
 
+export const TYPST_COVER_MARKER = 'data-cover="typst1"';
+
+export function isTypstCoverUrl(url) {
+  const s = String(url || '');
+  if (!s) return false;
+  return s.includes(encodeURIComponent(TYPST_COVER_MARKER)) || s.includes(TYPST_COVER_MARKER);
+}
+
+export function typstCoverDataUrl(svgText) {
+  const raw = String(svgText || '').trim();
+  if (!raw) return null;
+  const openMatch = /<svg\b[^>]*>/i.exec(raw);
+  if (!openMatch) return null;
+  const openTag = openMatch[0];
+  const taggedSvg = openTag.includes(TYPST_COVER_MARKER)
+    ? raw
+    : raw.slice(0, openMatch.index)
+      + openTag.replace(/^<svg\b/i, (m) => `${m} ${TYPST_COVER_MARKER}`)
+      + raw.slice(openMatch.index + openTag.length);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(taggedSvg)}`;
+}
+
 const NON_ASCII_RE = /[^\x00-\x7f]/;
 const NEEDS_NFD_RE = /[\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff]/;
 const DIACRITIC_RE = /\p{M}/gu;

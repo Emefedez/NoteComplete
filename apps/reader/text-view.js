@@ -84,6 +84,9 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
   let text = '', name = '', key = '', markdown = false, renders = 0, editing = false, splitPreview = false, mde = null, code = null, ime = null, mount = 0, splitTimer = 0, diagramUrl = '', diagramDoc = null, lastDiagramSvg = '', diagramBar = null, helpSheet = null;
   let typstCompileSeq = 0, typstLastPages = [], typstRenderedPages = [], typstRenderedCards = [], typstRenderedScoped = false, typstPageTexts = [], typstIndex = null, typstIndexSource = null, typstDiagExpanded = true, typstSyncTimer = 0, typstStatusCache = null, typstBandTimer = 0, typstFlashTimer = 0;
   const typstPdfBtn = root?.querySelector?.('#textTypstPdf') || null;
+  const typstDrawOverBtn = root?.querySelector?.('#textTypstDrawOver') || null;
+  const typstBackBtn = root?.querySelector?.('#textTypstBackToNote') || null;
+  let typstOverlayMode = false;
   const isTypst = () => Boolean((typst?.is || isTypstName)(key || name));
   const turboButton = root?.querySelector?.('#textTurbo');
   const vppPanel = root?.querySelector?.('#vppExplorerPanel');
@@ -398,6 +401,8 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     }
     if (linesBtn) linesBtn.hidden = !canSplit || typ;
     if (typstPdfBtn) typstPdfBtn.hidden = !typ;
+    if (typstDrawOverBtn) typstDrawOverBtn.hidden = !typ || typstOverlayMode;
+    if (typstBackBtn) typstBackBtn.hidden = !typ || !typstOverlayMode;
     root?.classList?.toggle('split-preview', inSplit);
     root?.classList?.toggle('text-markdown-edit', canSplit && !typ);
     root?.classList?.toggle('text-typst', typ);
@@ -955,6 +960,7 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     const ok = Boolean(res?.ok && Array.isArray(res.pages) && res.pages.length > 0);
     if (ok) {
       typstLastPages = res.pages;
+      if (typstLastPages[0]) typst.onPreview?.(typstLastPages[0]);
     }
 
     const top = body.scrollTop;
@@ -1018,6 +1024,28 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     }
   }
   if (typstPdfBtn) typstPdfBtn.onclick = () => { void exportTypstPdf(); };
+  if (typstDrawOverBtn) {
+    typstDrawOverBtn.onclick = async () => {
+      if (!isTypst() || !typst?.onDrawOver) return;
+      typstDrawOverBtn.disabled = true;
+      try {
+        await typst.onDrawOver({ source: text, filePath: typst.getFilePath?.() || '', name: name || key || 'document.typ' });
+      } finally {
+        typstDrawOverBtn.disabled = false;
+      }
+    };
+  }
+  if (typstBackBtn) {
+    typstBackBtn.onclick = async () => {
+      if (!typst?.onBackToNote) return;
+      typstBackBtn.disabled = true;
+      try {
+        await typst.onBackToNote({ source: text });
+      } finally {
+        typstBackBtn.disabled = false;
+      }
+    };
+  }
   async function renderDiagram(token) {
     if (diagram.mount) {
       const host = body.ownerDocument.createElement('div');
@@ -1543,7 +1571,12 @@ export function textViewer({ root, body, editorHost, title, format, edit, ruby =
     rerender() { return editing ? undefined : render(); },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
-    close() { explorer?.control.destroy(); explorer = null; syncVppPanel(); stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; typstCompileSeq++; typstLastPages = []; typstRenderedPages = []; typstRenderedCards = []; typstRenderedScoped = false; typstPageTexts = []; typstIndex = null; typstIndexSource = null; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.classList.remove('text-typst'); body.classList.remove('text-typst-preview'); if (typstPdfBtn) typstPdfBtn.hidden = true; root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
+    close() { explorer?.control.destroy(); explorer = null; syncVppPanel(); stopEditing(); helpSheet?.destroy?.(); helpSheet = null; renders++; typstCompileSeq++; typstLastPages = []; typstRenderedPages = []; typstRenderedCards = []; typstRenderedScoped = false; typstPageTexts = []; typstIndex = null; typstIndexSource = null; typstOverlayMode = false; releaseTurbo(); dropDiagramDoc(); releaseDiagram(); root.classList.remove('text-typst'); body.classList.remove('text-typst-preview'); if (typstPdfBtn) typstPdfBtn.hidden = true; if (typstDrawOverBtn) typstDrawOverBtn.hidden = true; if (typstBackBtn) typstBackBtn.hidden = true; root.hidden = true; body.replaceChildren(); previewText = null; sourceMap = null; text = ''; name = ''; },
+    exportTypstPdf,
+    setTypstOverlayMode(active) {
+      typstOverlayMode = Boolean(active);
+      syncSplitLayout();
+    },
     get diagram() { return isDiagram(); },
     get typst() { return isTypst(); },
     diagramModel: () => diagramDoc?.model?.() || null,
