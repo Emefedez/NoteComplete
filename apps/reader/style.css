@@ -6058,6 +6058,9 @@ body.kb-open .select-menu {
 .prefab-picker.float-dialog.floating { width: min(1040px, calc(100vw - 36px)); height: fit-content; }
 .pk-dialog.float-dialog.floating { width: min(1220px, calc(100vw - 36px)); height: min(860px, calc(100dvh - 64px)); }
 .pk-dialog.float-dialog.floating > .panel-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.uml-dialog.float-dialog.floating { width: min(1220px, calc(100vw - 36px)); height: min(860px, calc(100dvh - 64px)); }
+.uml-dialog.float-dialog.floating > .panel-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.uml-dialog.float-dialog.floating .uml-host { flex: 1 1 auto; min-height: 0; height: 100%; }
 .print-dialog.float-dialog.floating { width: min(1060px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 24px)); }
 .float-dialog.floating.auto-float-dialog.has-body > .panel-body { padding: 14px 18px 16px; gap: 10px; }
 #writingRoomDialog.float-dialog.floating,
@@ -6081,6 +6084,17 @@ h2[data-icon] > svg, h3[data-icon] > svg, h4[data-icon] > svg { width: 1.15em; h
 .folder-skip-recent-opt { margin: 4px 0 6px 6px; font-size: 12px; color: var(--muted); }
 .screen-window.pushed { min-width: 0 !important; min-height: 0 !important; }
 .screen-window.over-bar, .pk-window.over-bar { --window-floor: 41; }
+.screen-window.window-large,
+.float-dialog.floating.window-large,
+.deck-dialog.floating.window-large {
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  --window-floor: 72;
+}
+.screen-window.window-large > .panel-grip { display: none; }
 .window-head { max-height: 96px; transition: min-height .16s ease, max-height .16s ease, padding .16s ease; }
 .screen-window.tucked > .window-head { min-height: 0 !important; max-height: 20px; padding-block: 0 !important; margin: 0 !important; }
 .screen-window.tucked > .window-head > :is(select, input, .muted, .quiz-bar) { display: none; }

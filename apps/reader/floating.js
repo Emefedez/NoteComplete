@@ -409,7 +409,7 @@ export function floatingWindow(el, { key, head, close, label, compact = null, en
   }).observe(el, { attributes: true, attributeFilter: ['hidden', 'open', 'class'] });
   addEventListener('resize', () => {
     if (!visible()) return;
-    if (large) apply(largeRect(area(), { min }), false);
+    if (large) apply(largeRect(area(), { ratio: 1, min }), false);
     else if (el.style.left) apply(current());
   });
   let fitting = 0;

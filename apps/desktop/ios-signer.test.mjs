@@ -9,6 +9,8 @@ import {
   createIosSigner,
   findDisableHeartbeatNetmuxdPids,
   installNoteCompleteWithPymobiledevice,
+  isExpiredAppleSessionError,
+  isTransientAppleGsaError,
   isTwoFactorPrompt,
   isUnixSocketAlive,
   SEVEN_DAYS_MS,
@@ -418,4 +420,17 @@ test('isUnixSocketAlive distinguishes active sockets from dead/missing paths', a
     if (server) await new Promise((resolve) => server.close(resolve));
     await cleanup();
   }
+});
+
+test('isTransientAppleGsaError and isExpiredAppleSessionError classify plumesign Apple errors', () => {
+  assert.equal(
+    isTransientAppleGsaError('Error: HTTP request error 503 attempting to connect to https://gsa.apple.com/grandslam/GsService2'),
+    true,
+  );
+  assert.equal(isTransientAppleGsaError('Error: Invalid Apple ID or password'), false);
+  assert.equal(
+    isExpiredAppleSessionError('Error: Developer API error 1100 (HTTP Some(200)): Your session has expired. Please log in.'),
+    true,
+  );
+  assert.equal(isExpiredAppleSessionError('No devices connected'), false);
 });

@@ -178,6 +178,16 @@ export async function installNoteCompleteWithPymobiledevice(runExec, bin, connec
   };
 }
 
+export function isTransientAppleGsaError(text) {
+  const s = String(text || '');
+  return /(?:HTTP\s+(?:request|status(?:\s+server)?)\s+error\s+50[234]|503\s+Service\s+Temporarily\s+Unavailable)/i.test(s)
+    && /gsa\.apple\.com|grandslam\/GsService2/i.test(s);
+}
+
+export function isExpiredAppleSessionError(text) {
+  return /Developer API error 1100|session has expired/i.test(String(text || ''));
+}
+
 export function isTwoFactorPrompt(text) {
   const lines = String(text || '').split(/\r?\n/);
   for (const line of lines) {
@@ -1027,14 +1037,38 @@ export function createIosSigner({
           finish(await onSuccess({ stdout: out.trim(), stderr: err.trim() }));
         } else {
           const detail = (err || out).trim().split(/\r?\n/).filter((l) => !/press any key/i.test(l)).slice(-4).join(' · ');
+          const gsa503 = isTransientAppleGsaError(detail);
           finish({
             ok: false,
+            transientGsaError: gsa503,
+            sessionExpired: isExpiredAppleSessionError(detail),
             message: detail || `${label} exited with code ${code}.`,
-            installHint: 'Check that your iPad is unlocked, trusted, and your Apple ID / password is valid.',
+            installHint: gsa503
+              ? 'Apple\'s authentication server (gsa.apple.com) temporarily rejected the request with HTTP 503. Wait a moment and retry, or switch networks/VPN if Apple is rate-limiting your IP.'
+              : 'Check that your iPad is unlocked, trusted, and your Apple ID / password is valid.',
           });
         }
       });
     });
+  }
+
+  async function runPlumesignLogin(plumeBin, cleanId, cleanPw, env, { onSuccess, maxRetries = 2, retryDelayMs = 1500 } = {}) {
+    let lastRes = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, retryDelayMs * attempt));
+      }
+      lastRes = await runInteractiveProcess(
+        plumeBin,
+        ['account', 'login', '-u', cleanId, '-p', cleanPw],
+        env,
+        { label: 'plumesign', onSuccess },
+      );
+      if (lastRes?.ok || lastRes?.needsTwoFactor || !lastRes?.transientGsaError) {
+        return lastRes;
+      }
+    }
+    return lastRes;
   }
 
   async function plumesignHasAccount(plumeBin) {
@@ -1060,12 +1094,12 @@ export function createIosSigner({
       return { ok: true, message: 'Apple ID login saved securely (encrypted local vault).' };
     }
     const env = buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' });
-    return await runInteractiveProcess(
+    return await runPlumesignLogin(
       plumeBin,
-      ['account', 'login', '-u', cleanId, '-p', cleanPw],
+      cleanId,
+      cleanPw,
       env,
       {
-        label: 'plumesign',
         onSuccess: async () => ({
           ok: true,
           message: `Signed in to Apple Developer account (${cleanId}) via plumesign & saved securely.`,
@@ -1126,18 +1160,22 @@ export function createIosSigner({
       // Preferred modern signer: plumesign (Impactor CLI with modern Apple GSA + Anisette v3)
       if (plumeBin && typeof execFile !== 'function') {
         await ensureOnDemandNetmuxd(tools);
-        const alreadyLoggedIn = await plumesignHasAccount(plumeBin);
-        let finalAppleId = String(appleId || '').trim();
-        let finalPassword = String(password || '');
-        if (!alreadyLoggedIn && (!finalAppleId || !finalPassword) && (useSaved || !finalPassword)) {
-          const saved = await readSavedPassword();
-          if (saved && (!finalAppleId || finalAppleId === saved.appleId)) {
-            finalAppleId = saved.appleId;
-            finalPassword = saved.password;
+        const env = buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' });
+        const resolvePlumeCreds = async () => {
+          let id = String(appleId || '').trim();
+          let pw = String(password || '');
+          if ((!id || !pw) && (useSaved || !pw)) {
+            const saved = await readSavedPassword();
+            if (saved && (!id || id === saved.appleId)) {
+              id = saved.appleId;
+              pw = saved.password;
+            }
           }
-        }
-        if (!alreadyLoggedIn) {
-          if (!finalAppleId || !finalPassword) {
+          return { id, pw };
+        };
+        const ensurePlumeLogin = async () => {
+          const { id, pw } = await resolvePlumeCreds();
+          if (!id || !pw) {
             return {
               ok: false,
               needsCredentials: true,
@@ -1146,17 +1184,16 @@ export function createIosSigner({
               message: 'Sign in with your Apple ID first (enter Apple ID + password and click Save & Sign In).',
             };
           }
-          if (remember) await saveCredentials(finalAppleId, finalPassword).catch(() => {});
-          const loginRes = await runInteractiveProcess(
-            plumeBin,
-            ['account', 'login', '-u', finalAppleId, '-p', finalPassword],
-            buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' }),
-            { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
-          );
+          if (remember) await saveCredentials(id, pw).catch(() => {});
+          return await runPlumesignLogin(plumeBin, id, pw, env, { onSuccess: async () => ({ ok: true }) });
+        };
+
+        const alreadyLoggedIn = await plumesignHasAccount(plumeBin);
+        if (!alreadyLoggedIn) {
+          const loginRes = await ensurePlumeLogin();
           if (!loginRes?.ok) return loginRes;
         }
 
-        const env = buildToolEnv(platform, { TZ: 'UTC', RUST_LOG: 'info' });
         const pymdBin = tools.pymobiledevice3?.installed ? (tools.pymobiledevice3.path || 'pymobiledevice3') : null;
         const netmuxdSock = defaultNetmuxdSockPath(env);
         const useNetmuxdInstall = Boolean(pymdBin && netmuxdSock && existsSync(netmuxdSock));
@@ -1166,12 +1203,23 @@ export function createIosSigner({
           await runExec(plumeBin, ['account', 'register-device', '--udid', targetUdid, '--name', 'NoteComplete iPad'], { timeout: 30_000, env }).catch(() => {});
           // 2. Sign IPA offline with plumesign (no /var/run/usbmuxd needed)
           const signedPath = path.join(signerDir, `NoteComplete-signed-${cachedIpa.version}.ipa`);
-          const signRes = await runInteractiveProcess(
+          let signRes = await runInteractiveProcess(
             plumeBin,
             ['sign', '--package', cachedIpa.path, '--apple-id', '--output', signedPath],
             env,
             { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
           );
+          if (!signRes?.ok && signRes?.sessionExpired) {
+            const relogin = await ensurePlumeLogin();
+            if (!relogin?.ok) return relogin;
+            await runExec(plumeBin, ['account', 'register-device', '--udid', targetUdid, '--name', 'NoteComplete iPad'], { timeout: 30_000, env }).catch(() => {});
+            signRes = await runInteractiveProcess(
+              plumeBin,
+              ['sign', '--package', cachedIpa.path, '--apple-id', '--output', signedPath],
+              env,
+              { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
+            );
+          }
           if (!signRes?.ok) return signRes;
           const result = await installNoteCompleteWithPymobiledevice(
             runExec, pymdBin, ['--usbmux', netmuxdSock, '--udid', targetUdid], signedPath, cachedIpa.version, { env },
@@ -1369,11 +1417,12 @@ export function createIosSigner({
         if (!finalAppleId || !finalPassword) {
           return { ok: false, needsCredentials: true, message: `Sign in with your Apple ID first to install/renew ${label}.` };
         }
-        const loginRes = await runInteractiveProcess(
+        const loginRes = await runPlumesignLogin(
           plumeBin,
-          ['account', 'login', '-u', finalAppleId, '-p', finalPassword],
+          finalAppleId,
+          finalPassword,
           env,
-          { label: 'plumesign', onSuccess: async () => ({ ok: true }) },
+          { onSuccess: async () => ({ ok: true }) },
         );
         if (!loginRes?.ok) return loginRes;
       }

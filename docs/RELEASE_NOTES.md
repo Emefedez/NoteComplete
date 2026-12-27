@@ -1,3 +1,8 @@
+## What's new in 2.2.26
+
+- Make the floating window two-arrow fullscreen button expand edge-to-edge over the entire viewport (including UML/prefab dialogs and window resize) with restore back to prior size
+- Retry transient Apple GSA HTTP 503 errors and auto-relogin expired `plumesign` sessions (`Developer API error 1100`) during wireless iPad sync
+
 ## What's new in 2.2.25
 
 - Move floating window fill-viewport icon to the left of other window controls and publish updated installers
