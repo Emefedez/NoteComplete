@@ -366,15 +366,22 @@ export function pageExporter({
     return printMarkdown({ upToLine: readUpToLine() });
   }
   // File → Print / Ctrl+P: a proper preview window. Sections can be unchecked or clicked
-  // in the preview to gray them out, reduced color re-renders it, and Print lives here.
+  // in the preview to gray them out, reduced color re-renders it, and Style PDF is Step 2.
   let preview = null;
+  function syncPrintSteps(step = 'sections') {
+    const isMd = preview?.kind === 'markdown';
+    const onStyles = isMd && step === 'styles';
+    if ($('printStepNext')) $('printStepNext').hidden = !isMd || onStyles;
+    if ($('printStepBack')) $('printStepBack').hidden = !onStyles;
+    if ($('printDialogGo')) $('printDialogGo').classList?.toggle?.('primary', !isMd || onStyles);
+  }
   const styles = $ && setupPrintStyles($, nextStyle => {
     if (preview?.kind !== 'markdown') return;
     preview.printStyle = nextStyle;
     const frameDoc = $('printFrame')?.contentDocument;
     updatePreviewStyle(frameDoc);
     updatePageCount(markPageBreaks());
-  });
+  }, (step) => syncPrintSteps(step));
   function buildPreviewStyleSpec() {
     if (!preview) return 0;
     return composeStyleSpec(preview.printStyle, preview.sectionOverrides);
@@ -730,7 +737,7 @@ export function pageExporter({
     populateSectionList(sections, Boolean(limited?.notesText));
     renderPreview();
   }
-  async function openPrintDialog() {
+  async function openPrintDialog({ initialStep = 'sections' } = {}) {
     const dialog = $?.('printDialog');
     if (!dialog?.showModal || busy()) return printDocument();
     const { pages, title } = documentInfo();
@@ -759,6 +766,7 @@ export function pageExporter({
           reduced: false,
         };
         styles?.open(false);
+        syncPrintSteps('sections');
         if ($('printMdTools')) $('printMdTools').hidden = true;
         if ($('printMdSep')) $('printMdSep').hidden = true;
         if ($('printLineWrap')) $('printLineWrap').hidden = true;
@@ -800,7 +808,8 @@ export function pageExporter({
         trimHover: null,
         reduced: readReducedColor(),
       };
-      styles?.open(true, preview.printStyle);
+      styles?.open(true, preview.printStyle, { initialStep });
+      syncPrintSteps(initialStep);
       if ($('printMdTools')) $('printMdTools').hidden = false;
       if ($('printMdSep')) $('printMdSep').hidden = false;
       if ($('printLineWrap')) $('printLineWrap').hidden = false;
@@ -875,8 +884,15 @@ export function pageExporter({
       markdownPdf({ keepSource: $('keepMarkdownSource')?.checked !== false, upToLine: readUpToLine() });
     };
     if ($('printPages')) $('printPages').onclick = () => { closeMenus(); if (!busy()) printInk(); };
-    if ($('printMarkdown')) $('printMarkdown').onclick = () => { closeMenus(); if (!busy()) printMarkdown({ upToLine: readUpToLine() }); };
+    if ($('printMarkdown')) $('printMarkdown').onclick = () => {
+      closeMenus();
+      if (busy()) return;
+      if ($('printDialog')?.showModal) return openPrintDialog({ initialStep: 'styles' });
+      printMarkdown({ upToLine: readUpToLine() });
+    };
     if ($('printDoc')) $('printDoc').onclick = () => { closeMenus(); if (!busy()) openPrintDialog(); };
+    if ($('printStepNext')) $('printStepNext').onclick = () => styles?.openStep?.('styles');
+    if ($('printStepBack')) $('printStepBack').onclick = () => styles?.openStep?.('sections');
     if ($('printDialog')) {
       for (const id of ['printDialogCancel', 'printDialogClose']) {
         if ($(id)) $(id).onclick = () => $('printDialog').close();

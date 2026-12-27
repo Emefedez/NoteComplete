@@ -28,8 +28,8 @@ export async function printHtmlToPrinter({ BrowserWindow, html, parent: owner = 
     // keeps GTK/Wayland happy without flashing a bare preview window behind the OS dialog.
     show: true,
     parent,
-    width: 320,
-    height: 120,
+    width: 794,
+    height: 1123,
     frame: false,
     opacity: 0,
     skipTaskbar: true,

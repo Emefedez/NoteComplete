@@ -849,10 +849,77 @@ function makeOption(label, value, doc) {
   return opt;
 }
 
-export function setupPrintStyles($, onChange) {
+const PRESET_DESCRIPTIONS = Object.freeze({
+  default: 'Clean A4 flow',
+  cheatsheet: '2-column dense',
+  academic: 'Serif · justified',
+  'lecture-notes': 'Accent bars',
+  'slides-handout': 'Framed cards',
+  'minimal-ink': 'Zero-fill B&W',
+});
+
+export function stylePreviewSvg(theme = BUILTIN_PRESETS.default) {
+  const t = theme || BUILTIN_PRESETS.default;
+  const p = t.palette || {};
+  const h = t.headings || {};
+  const l = t.layout || {};
+  const accent = p.accent || '#2563eb';
+  const text = p.text || '#1f2937';
+  const muted = p.muted || '#64748b';
+  const border = p.border || '#cbd5e1';
+  const surface = p.zeroFills ? '#ffffff' : (p.surface || '#f8fafc');
+  const cols = l.columns > 1 || ((t.mask || 0) & 8) ? 2 : 1;
+  const card = Boolean(l.cardSections);
+  const style = h.style || (t.id === 'default' ? 'plain' : 'banner');
+  const header = style === 'banner'
+    ? `<rect x="8" y="8" width="84" height="10" rx="2" fill="${accent}"/><rect x="12" y="11.5" width="38" height="3" rx="1" fill="#fff"/>`
+    : style === 'accent-bar'
+      ? `<rect x="8" y="8" width="3" height="11" rx="1" fill="${accent}"/><rect x="14" y="10" width="44" height="3.5" rx="1" fill="${text}"/><rect x="14" y="15.5" width="28" height="2" rx="1" fill="${muted}"/>`
+      : style === 'underline'
+        ? `<rect x="8" y="10" width="46" height="3.5" rx="1" fill="${text}"/><line x1="8" y1="16.5" x2="92" y2="16.5" stroke="${accent}" stroke-width="1.2"/>`
+        : style === 'card-band'
+          ? `<rect x="8" y="8" width="84" height="8" rx="1.5" fill="${surface}" stroke="${border}" stroke-width="0.7"/><rect x="12" y="10.5" width="34" height="3" rx="1" fill="${accent}"/>`
+          : `<rect x="8" y="10" width="42" height="3.5" rx="1" fill="${text}"/><rect x="8" y="15.5" width="26" height="2" rx="1" fill="${muted}" opacity="0.65"/>`;
+  const body = cols === 2
+    ? `<line x1="50" y1="22" x2="50" y2="70" stroke="${border}" stroke-width="0.6"/>`
+      + `<rect x="8" y="23" width="38" height="2.4" rx="1" fill="${text}" opacity="0.78"/>`
+      + `<rect x="8" y="28" width="35" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="8" y="32.5" width="37" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="8" y="39" width="38" height="11" rx="1.5" fill="${surface}" stroke="${border}" stroke-width="0.6"/>`
+      + `<rect x="8" y="54" width="34" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="8" y="58.5" width="37" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="54" y="23" width="38" height="2.4" rx="1" fill="${text}" opacity="0.78"/>`
+      + `<rect x="54" y="28" width="36" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="54" y="32.5" width="33" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="54" y="39" width="38" height="2.4" rx="1" fill="${accent}" opacity="0.8"/>`
+      + `<rect x="54" y="44" width="36" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="54" y="48.5" width="35" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      + `<rect x="54" y="54" width="38" height="11" rx="1.5" fill="${surface}" stroke="${border}" stroke-width="0.6"/>`
+    : card
+      ? `<rect x="8" y="21" width="84" height="21" rx="2" fill="#fff" stroke="${border}" stroke-width="0.8"/>`
+        + `<rect x="12" y="25" width="34" height="2.6" rx="1" fill="${accent}"/>`
+        + `<rect x="12" y="30" width="72" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+        + `<rect x="12" y="34.5" width="60" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+        + `<rect x="8" y="46" width="84" height="22" rx="2" fill="#fff" stroke="${border}" stroke-width="0.8"/>`
+        + `<rect x="12" y="50" width="30" height="2.6" rx="1" fill="${accent}"/>`
+        + `<rect x="12" y="55" width="70" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+        + `<rect x="12" y="59.5" width="54" height="2" rx="1" fill="${muted}" opacity="0.55"/>`
+      : `<rect x="8" y="23" width="80" height="2.2" rx="1" fill="${muted}" opacity="0.65"/>`
+        + `<rect x="8" y="28" width="84" height="2.2" rx="1" fill="${muted}" opacity="0.55"/>`
+        + `<rect x="8" y="33" width="68" height="2.2" rx="1" fill="${muted}" opacity="0.55"/>`
+        + `<rect x="8" y="40" width="84" height="14" rx="1.5" fill="${surface}" stroke="${border}" stroke-width="0.6"/>`
+        + `<line x1="8" y1="45" x2="92" y2="45" stroke="${border}" stroke-width="0.6"/>`
+        + `<rect x="12" y="41.5" width="24" height="2" rx="0.8" fill="${accent}"/>`
+        + `<rect x="8" y="59" width="78" height="2.2" rx="1" fill="${muted}" opacity="0.55"/>`
+        + `<rect x="8" y="64" width="62" height="2.2" rx="1" fill="${muted}" opacity="0.55"/>`;
+  return `<svg viewBox="0 0 100 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="76" fill="#ffffff"/>${header}${body}</svg>`;
+}
+
+export function setupPrintStyles($, onChange, onStepChange = null) {
   const panel = $('printStyles');
   if (!panel?.querySelector) return null;
   const preset = $('printStylePreset'), name = $('printStyleName'), message = $('printStyleMessage');
+  const cardsHost = $('printStyleCards');
   const boxes = [...panel.querySelectorAll('input[type=checkbox]')];
   let styles = [], base = 'default', mask = 0, selected = 'default', history = [];
 
@@ -862,9 +929,11 @@ export function setupPrintStyles($, onChange) {
     $('printSectionCount').hidden = show;
     for (const [id, active] of [['printStylesTab', show], ['printSectionsTab', !show]]) {
       const button = $(id);
+      if (!button) continue;
       button.setAttribute('aria-selected', String(active));
       button.tabIndex = active ? 0 : -1;
     }
+    onStepChange?.(show ? 'styles' : 'sections');
   }
 
   function currentSpec() {
@@ -901,6 +970,51 @@ export function setupPrintStyles($, onChange) {
   }
   load();
 
+  function renderCards() {
+    if (!cardsHost?.replaceChildren) return;
+    const doc = cardsHost.ownerDocument || globalThis.document;
+    const items = [
+      ...BUILTIN_PRESET_LIST.map((p) => ({
+        value: p.id,
+        name: p.name,
+        desc: PRESET_DESCRIPTIONS[p.id] || 'Built-in style',
+        theme: p,
+      })),
+      ...styles.map((item, i) => ({
+        value: `saved:${i}`,
+        name: item.name,
+        desc: item.legacyV1 ? 'Saved custom' : `Based on ${BUILTIN_PRESETS[item.extends]?.name || 'Custom'}`,
+        theme: item.legacyV1 ? { ...BUILTIN_PRESETS.default, mask: item.mask } : { ...(BUILTIN_PRESETS[item.extends] || BUILTIN_PRESETS.default), ...item },
+      })),
+    ];
+    cardsHost.replaceChildren(...items.map((item) => {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'print-style-card';
+      btn.setAttribute('role', 'option');
+      btn.dataset.styleValue = item.value;
+      btn.setAttribute('aria-selected', String(selected === item.value));
+      const thumb = doc.createElement('span');
+      thumb.className = 'print-style-thumb';
+      thumb.innerHTML = stylePreviewSvg(item.theme);
+      const meta = doc.createElement('span');
+      meta.className = 'print-style-card-meta';
+      const title = doc.createElement('span');
+      title.className = 'print-style-card-name';
+      title.textContent = item.name;
+      const desc = doc.createElement('span');
+      desc.className = 'print-style-card-desc';
+      desc.textContent = item.desc;
+      meta.append(title, desc);
+      btn.append(thumb, meta);
+      btn.onclick = () => {
+        preset.value = item.value;
+        preset.onchange?.();
+      };
+      return btn;
+    }));
+  }
+
   function options() {
     const doc = preset.ownerDocument || globalThis.document;
     preset.replaceChildren(
@@ -909,6 +1023,7 @@ export function setupPrintStyles($, onChange) {
       makeOption('Custom', 'custom', doc),
     );
     if (preset.lastElementChild) preset.lastElementChild.disabled = true;
+    renderCards();
   }
 
   function selectedSavedIndex() {
@@ -919,6 +1034,11 @@ export function setupPrintStyles($, onChange) {
   function sync() {
     boxes.forEach((box, i) => { box.checked = Boolean(mask & (1 << i)); });
     preset.value = selected;
+    if (cardsHost?.querySelectorAll) {
+      for (const card of cardsHost.querySelectorAll('.print-style-card')) {
+        card.setAttribute('aria-selected', String(card.dataset.styleValue === selected));
+      }
+    }
     const idx = selectedSavedIndex();
     $('printStyleRemove').disabled = !(idx >= 0 && styles[idx]);
     $('printStyleUndo').disabled = !history.length;
@@ -1048,7 +1168,10 @@ export function setupPrintStyles($, onChange) {
         ...styles.map((s) => ({ id: s.id, name: s.name })),
       ];
     },
-    open(markdown, current = 0) {
+    openStep(step) {
+      tab(step === 'styles');
+    },
+    open(markdown, current = 0, { initialStep = 'sections' } = {}) {
       $('printStyleTabs').hidden = !markdown;
       $('printSectionsTitle').hidden = markdown;
       const list = $('printSectionList');
@@ -1059,8 +1182,7 @@ export function setupPrintStyles($, onChange) {
         list.removeAttribute('role');
         list.removeAttribute('aria-labelledby');
       }
-      tab(false);
-      if (!markdown) return;
+      if (!markdown) { tab(false); return; }
       load();
       options();
       history = [];
@@ -1098,6 +1220,7 @@ export function setupPrintStyles($, onChange) {
       else selected = 'custom';
       message.textContent = '';
       sync();
+      tab(initialStep === 'styles');
     },
   };
 }

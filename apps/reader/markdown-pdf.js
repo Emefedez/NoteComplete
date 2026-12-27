@@ -40,8 +40,10 @@ export const MARKDOWN_PRINT_CSS = `
   blockquote.markdown-alert .markdown-alert-title { display: flex; align-items: center; gap: .45em; margin: 0 0 .35em; font-weight: 600; line-height: 1.25; color: var(--alert-color); }
   blockquote.markdown-alert .markdown-alert-title:last-child { margin-bottom: 0; }
   blockquote.markdown-alert .markdown-alert-icon { width: 15px; height: 15px; flex: 0 0 auto; fill: currentColor; }
-  img { max-width: 100%; }
+  img { max-width: 100%; height: auto; }
   .md-doc img { max-height: 245mm; object-fit: contain; }
+  .md-doc > p > img:only-child, .md-doc figure > img, .md-doc .nc-prefab-figure > img, .md-doc .nc-prefab-figure > svg { display: block; margin: .4em auto; max-width: 100%; height: auto; }
+  @media print { html, body { width: 100% !important; min-width: 0 !important; } }
   ruby rt { font-size: .6em; }
   /* The same three marks as style.css (md-highlight.js sets --hl / --hl-strong). */
   mark.md-hl { background: color-mix(in srgb, var(--hl, #fff169) 78%, transparent); border-radius: 3px; padding: 0 1px; -webkit-box-decoration-break: clone; }
@@ -302,7 +304,9 @@ export function printViaIframe(html, doc = typeof document !== 'undefined' ? doc
   if (!doc?.body) throw Error('Printing is not available here.');
   const iframe = doc.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  // Give the hidden print iframe full A4 dimensions so images/SVGs and multi-column
+  // layouts are never constrained to a 0x0 viewport before print pagination.
+  iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:210mm;height:297mm;border:0;visibility:hidden;pointer-events:none';
   doc.body.appendChild(iframe);
   let done = false;
   const finish = () => {
@@ -311,9 +315,18 @@ export function printViaIframe(html, doc = typeof document !== 'undefined' ? doc
     iframe.remove();
   };
   const fail = (error) => { finish(); throw error; };
-  iframe.onload = () => {
+  iframe.onload = async () => {
     const win = iframe.contentWindow;
     if (!win) return fail(Error('Printing is not available here.'));
+    try {
+      const imgs = [...(iframe.contentDocument?.querySelectorAll?.('img') || [])];
+      if (imgs.length) {
+        await Promise.race([
+          Promise.all(imgs.map((img) => img.decode?.().catch(() => {}))),
+          new Promise((r) => setTimeout(r, 1500)),
+        ]);
+      }
+    } catch { /* proceed with print */ }
     win.focus();
     win.onafterprint = finish;
     try { win.print(); } catch (error) { return fail(error); }

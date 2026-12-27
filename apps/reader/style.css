@@ -2543,7 +2543,29 @@ body.bar-compact .job-ready { min-height: 22px; padding: 0 8px; font-size: 11px;
 #printStyleTabs { display: flex; padding: 2px; gap: 2px; border-radius: var(--radius); background: var(--fill); }
 #printStyleTabs button { min-height: var(--control); padding: 0 10px; font-size: 12.5px; background: transparent; }
 #printStyleTabs button[aria-selected=true] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #0002; }
-#printStyles { display: grid; align-content: start; gap: 12px; padding: 12px; min-height: 0; overflow: auto; font-size: 13px; }
+#printStyles { display: grid; align-content: start; gap: 10px; padding: 10px 12px; min-height: 0; overflow: auto; font-size: 13px; }
+.print-style-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.print-style-card {
+  display: flex; flex-direction: column; gap: 5px; padding: 6px;
+  border: 1.5px solid var(--line); border-radius: 9px; background: var(--surface);
+  color: var(--ink); text-align: left; cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+.print-style-card:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.print-style-card[aria-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.print-style-thumb {
+  width: 100%; aspect-ratio: 210 / 160; border-radius: 5px;
+  border: 1px solid rgba(15, 23, 42, 0.14); background: #fff; overflow: hidden;
+  display: block; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.print-style-thumb svg { display: block; width: 100%; height: 100%; }
+.print-style-card-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.print-style-card-name { font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.print-style-card-desc { font-size: 10.5px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #printStyles fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); }
 #printStyles legend { font-weight: 600; padding-inline: 4px; }
 #printStyles label { display: flex; align-items: center; gap: 4px; min-height: var(--control); font-size: 12px; }

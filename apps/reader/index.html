@@ -2624,14 +2624,15 @@
     <aside class="print-sections" aria-label="Document sections">
       <div class="print-sections-head">
         <span id="printSectionsTitle" class="print-sections-title" data-icon="pages">Sections</span>
-        <div id="printStyleTabs" role="tablist" aria-label="Preview controls" class="segmented" hidden>
-          <button type="button" id="printSectionsTab" role="tab" aria-controls="printSectionList" aria-selected="true">Sections</button>
-          <button type="button" id="printStylesTab" role="tab" aria-controls="printStyles" aria-selected="false" tabindex="-1">Styles</button>
+        <div id="printStyleTabs" role="tablist" aria-label="Preview steps" class="segmented" hidden>
+          <button type="button" id="printSectionsTab" role="tab" aria-controls="printSectionList" aria-selected="true">1. Sections</button>
+          <button type="button" id="printStylesTab" role="tab" aria-controls="printStyles" aria-selected="false" tabindex="-1">2. Style PDF</button>
         </div>
         <span id="printSectionCount" class="print-count-pill"></span>
       </div>
       <ul id="printSectionList" class="print-section-list"></ul>
       <section id="printStyles" role="tabpanel" aria-labelledby="printStylesTab" hidden>
+        <div id="printStyleCards" class="print-style-cards" role="listbox" aria-label="Print style previews"></div>
         <div class="print-style-row">
           <select id="printStylePreset" aria-label="Document style" data-native></select>
           <button type="button" id="printStyleUndo" disabled>Undo</button>
@@ -2664,6 +2665,8 @@
     <span id="printStatus" class="print-status muted"></span>
     <span class="spacer"></span>
     <button id="printDialogCancel" type="button" data-icon="close">Cancel</button>
+    <button id="printStepBack" type="button" hidden>← Sections</button>
+    <button id="printStepNext" type="button" class="primary" hidden>Next: Style PDF →</button>
     <button id="printDialogPdf" type="button" data-icon="export">Save PDF…</button>
     <button id="printDialogGo" type="button" class="primary" data-icon="print">Print…</button>
   </div>
