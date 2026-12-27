@@ -1,3 +1,7 @@
+## What's new in 2.2.28
+
+- Typst preview draw-over (.nfedit ink overlay with in-place PDF recompile, compiled Typst covers, compact fullscreen header, WebR CSP & doc polish)
+
 ## What's new in 2.2.27
 
 - Keep the top tab and command bar (`#commandBar`) visible and clickable when a floating window is fullscreened so you can switch between workspaces and documents without resizing
