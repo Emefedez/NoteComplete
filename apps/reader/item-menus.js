@@ -14,7 +14,7 @@ import { PREFABS, recentPrefabs } from "./prefabs.js";
 import { pageZhEntries, pageZhPicture, pageZhLongPress } from "./chinese/zh-menu.js";
 import { getSharedUmlClip, readUmlClipFromText } from "./uml-clipboard.js";
 
-export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, action, blankPageEntries, busy, call, cancelGesture, compoundLabel, copyItem, currentClip, editCompound, editTextItem, importImages, insertCompound, insertPrefab, insertShapeAt, insertUml, pageCanvas, palettes, pasteClip, pasteFromPicture, pasteUmlIntoPage, patchItem, pickColor, pickWhole, pictureClip, point, quick, removeItem, restackItem, selection, setTapeMode, startTouchPdfSelect, status, tapeOpen, textBox, toggleTape, app }) {
+export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, action, addBlankPage, blankPageEntries, busy, call, cancelGesture, compoundLabel, copyItem, currentClip, editCompound, editTextItem, importImages, insertCompound, insertPrefab, insertShapeAt, insertUml, pageCanvas, palettes, pasteClip, pasteFromPicture, pasteUmlIntoPage, patchItem, pickColor, pickWhole, pictureClip, point, quick, removeItem, restackItem, selection, setPage, setTapeMode, startResizeDrag, startTouchPdfSelect, status, tapeOpen, textBox, toggleTape, app }) {
   // Colours and thickness of a shape or stroke, from its menu: the same change as the selection's
   // fields (one undo step). A closed shape's fill (rectangle, ellipse, triangle, star) changes too.
   const hexOf = (rgba) => "#" + rgba.slice(0, 3).map((n) => Math.round(n * 255).toString(16).padStart(2, "0")).join("");
@@ -236,17 +236,24 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
   }
   // The page menu's entries (menu-config.js keeps which, and their order).
   const PAGE_ACTIONS = [
-    { id: "prefab", label: "Insert prefab here…", icon: "graph" },
-    { id: "shape", label: "Insert shape", icon: "shape" },
-    { id: "image", label: "Insert image…", icon: "image" },
-    { id: "text", label: "Insert text here", icon: "text" },
-    { id: "uml", label: "Insert UML diagram here…", icon: "uml" },
-    { id: "table", label: "Insert table here…", icon: "table" },
-    { id: "export", label: "Export this page", icon: "export" },
-    { id: "tape", label: "Tape (lift or cover all)", icon: "tape" },
-    { id: "quick", label: "Quick menu", icon: "menu" },
-    { id: "undo", label: "Undo", icon: "undo" },
-    { id: "redo", label: "Redo", icon: "redo" },
+    { id: "prefab", label: "Insert prefab here…", icon: "graph", group: "tools" },
+    { id: "shape", label: "Insert shape", icon: "shape", group: "tools" },
+    { id: "image", label: "Insert image…", icon: "image", group: "tools" },
+    { id: "text", label: "Insert text here", icon: "text", group: "tools" },
+    { id: "uml", label: "Insert UML diagram here…", icon: "uml", group: "tools" },
+    { id: "table", label: "Insert table here…", icon: "table", group: "tools" },
+    { id: "export", label: "Export this page", icon: "export", group: "tools" },
+    { id: "tape", label: "Tape (lift or cover all)", icon: "tape", group: "tools" },
+    { id: "quick", label: "Quick menu", icon: "menu", group: "tools" },
+    { id: "bookmark", label: "Toggle page bookmark", icon: "star", group: "tools" },
+    { id: "undo", label: "Undo", icon: "undo", group: "tools" },
+    { id: "redo", label: "Redo", icon: "redo", group: "tools" },
+    { id: "insert-page", label: "Insert blank page before / after", icon: "plus", group: "page" },
+    { id: "delete-page", label: "Delete page", icon: "trash", group: "page" },
+    { id: "resize-page", label: "Resize & writing room", icon: "maximize", group: "page" },
+    { id: "page-size", label: "Page size…", icon: "fit", group: "page" },
+    { id: "writing-room", label: "Writing room…", icon: "crop", group: "page" },
+    { id: "page-bg", label: "Change page background…", icon: "pdfBg", group: "page" },
   ];
   function pageEntry(id, p, at, x, y, { hasTape = false } = {}) {
     const box = [at[0], at[1], 0, 0];
@@ -255,6 +262,8 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       const choice = PREFABS.find((q) => q.id === id.slice(7));
       return choice && { label: `Insert ${choice.label}`, icon: choice.icon || "graph", run: () => insertPrefab(p, box, choice) };
     }
+    const onThisPage = (run) => () => { setPage?.(p.index); run(); };
+    const resizable = !app.doc?.canvas && !$("resizePage")?.disabled;
     switch (id) {
       case "prefab": return { label: "Insert prefab here…", short: "Prefab", icon: "graph", key: "⇧X", run: () => insertPrefab(p, box), subtitle: "Recently used", submenu: () => {
         const recent = recentPrefabs(6);
@@ -270,8 +279,18 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       case "export": return { ...exportEntries(`${app.doc.title || "Note"} - page ${p.index + 1}`, (scale, type, quality) => pagePicture(p.index, scale, type, quality)), label: "Export this page" };
       case "tape": return !hasTape && p.view?.tapes?.length ? { label: "Tape", icon: "tape", submenu: tapeEntries(p, p.view.tapes[0])[1].submenu } : null;
       case "quick": return { label: "Quick menu", icon: "menu", key: "⇧S", run: () => quick.open(x, y) };
+      case "bookmark": return { label: "Toggle page bookmark", icon: "star", run: onThisPage(() => $("navBookmarkAdd")?.click()) };
       case "undo": return { label: "Undo", icon: "undo", key: "Ctrl Z", disabled: $("undo").disabled, run: () => $("undo").click() };
       case "redo": return { label: "Redo", icon: "redo", key: "Ctrl Shift Z", disabled: $("redo").disabled, run: () => $("redo").click() };
+      case "insert-page": return !app.doc?.canvas && addBlankPage ? { pair: [
+        { label: "Insert blank page before", short: "Page before", icon: "plus", run: () => addBlankPage(p.index, true) },
+        { label: "Insert blank page after", short: "Page after", icon: "plus", run: () => addBlankPage(p.index) },
+      ] } : null;
+      case "delete-page": return !app.doc?.canvas ? { label: "Delete page", icon: "trash", danger: true, disabled: app.panels.length <= 1, run: () => { if (!busy() && !app.editing) return action("deletePage", { index: p.index }); } } : null;
+      case "resize-page": return resizable && startResizeDrag ? { label: "Resize & writing room", short: "Resize", icon: "maximize", run: onThisPage(startResizeDrag) } : null;
+      case "page-size": return resizable ? { label: "Page size…", icon: "fit", run: onThisPage(() => $("resizePage").click()) } : null;
+      case "writing-room": return resizable ? { label: "Writing room…", icon: "crop", run: onThisPage(() => $("writingRoom").click()) } : null;
+      case "page-bg": return !app.doc?.canvas && !$("changePageBg")?.disabled ? { label: "Change page background…", icon: "pdfBg", run: onThisPage(() => $("changePageBg").click()) } : null;
     }
     return null;
   }
@@ -356,7 +375,6 @@ export function itemMenus({ $, ITEM_NAMES, SHAPE_NAMES, SWATCHES, WIDTH_LADDER, 
       "-",
       ...pairUp(pageMenuOrder(), (id) => pageEntry(id, p, at, x, y, { hasTape: Boolean(tape) })),
       "-",
-      ...(app.doc.canvas ? [] : [...blankPageEntries(p.index), "-"]),
       { label: "Customize this menu…", icon: "settings", run: customizePageMenuNow },
     ], { title: tape ? "Tape" : `Page ${p.index + 1}` });
     addWhenRead(menu);

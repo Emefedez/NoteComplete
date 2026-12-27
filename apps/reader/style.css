@@ -5852,7 +5852,9 @@ body.dark .prefab-editor-picture { background: #14171c; }
 .context-menu button.checked .context-swatch { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
 .menu-config { width: min(460px, calc(100vw - 24px)); }
 .menu-config-list { display: flex; flex-direction: column; gap: 4px; max-height: min(50dvh, 420px); overflow: auto; margin: 0; padding: 0; list-style: none; }
-.menu-config-list li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.menu-config-list li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: grab; }
+.menu-config-list li.dragging { opacity: 0.45; cursor: grabbing; }
+.menu-config-list li.drag-over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .menu-config-list li.divider { border-style: dashed; color: var(--muted); }
 .menu-config-list li > svg { flex: none; width: 17px; height: 17px; }
 .menu-config-list li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

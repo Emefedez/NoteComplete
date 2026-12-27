@@ -1,3 +1,7 @@
+## What's new in 2.2.30
+
+- Unified page resize & writing room right-click menu item with Size…/Writing room… bar controls and upgraded customizable page menu window with drag-to-reorder & page actions
+
 ## What's new in 2.2.29
 
 - **Typst Recent previews & Draw Over polish:** Compile only page 1 (`--pages 1`) without cancelling concurrent Recent covers, debounce & deduplicate live Typst cover updates, and fix in-place PDF background recompile (`doc.pages` count, `action()` dispatch, re-entrancy guard, and `.nfedit` path isolation)

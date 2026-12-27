@@ -1323,11 +1323,7 @@ function blankPageEntries(index, { scroll = false } = {}) {
     { label: "Delete page", icon: "trash", danger: true, disabled: panels.length <= 1,
       run: () => { if (!busy() && !editing) return action("deletePage", { index }); } },
     resizable && "-",
-    resizable && { pair: [
-      { label: "Page size…", icon: "fit", run: onThisPage(() => $("resizePage").click()) },
-      { label: "Resize by dragging the borders", short: "Drag borders", icon: "maximize", run: onThisPage(startResizeDrag) },
-    ] },
-    resizable && { label: "Writing room…", icon: "crop", run: onThisPage(() => $("writingRoom").click()) },
+    resizable && { label: "Resize & writing room", short: "Resize", icon: "maximize", run: onThisPage(startResizeDrag) },
     !$("changePageBg")?.disabled && { label: "Change page background…", icon: "pdfBg", run: onThisPage(() => $("changePageBg").click()) },
   ].filter(Boolean);
 }
@@ -9873,6 +9869,15 @@ function resizeFrame(p) {
   frame.className = "page-resize-frame";
   const label = document.createElement("div");
   label.className = "page-resize-label";
+  const sizeBtn = document.createElement("button");
+  sizeBtn.type = "button";
+  sizeBtn.className = "page-resize-wr";
+  sizeBtn.textContent = "Size…";
+  sizeBtn.title = "Page size presets & exact dimensions";
+  sizeBtn.onclick = () => {
+    endResizeDrag();
+    $("resizePage")?.click();
+  };
   const wrBtn = document.createElement("button");
   wrBtn.type = "button";
   wrBtn.className = "page-resize-wr";
@@ -9901,7 +9906,7 @@ function resizeFrame(p) {
     frame.style.height = `${(size[1] / p.size[1]) * 100}%`;
     text.textContent = `${mm(size[0])} × ${mm(size[1])} mm`;
   };
-  label.append(text, wrBtn, done, cancel);
+  label.append(text, sizeBtn, wrBtn, done, cancel);
   frame.append(label);
   const HANDLE_TITLES = {
     n: "Drag top edge to expand top margin",
@@ -10877,6 +10882,7 @@ const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
   SWATCHES,
   WIDTH_LADDER,
   action,
+  addBlankPage,
   blankPageEntries,
   busy,
   call,
@@ -10905,7 +10911,9 @@ const { itemMenu, itemPicture, longPress, pageMenu } = itemMenus({
   removeItem,
   restackItem,
   selection,
+  setPage,
   setTapeMode,
+  startResizeDrag,
   startTouchPdfSelect: async (p, x, y) => {
     if (!p?.el) return false;
     if (!p.textLayer && p.view) await find.selectable(p, { immediate: true });

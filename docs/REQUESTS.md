@@ -152,3 +152,5 @@
 - [!] 2.2.25 — Move floating window fill-viewport icon to the left of other window controls and publish updated installers (verified live GitHub Pages web app + floating tests)
 
 - [!] 2.2.28 — Typst preview draw-over (.nfedit ink overlay with in-place PDF recompile, compiled Typst covers, compact fullscreen header, WebR CSP & doc polish) (15/15 typst JS tests + 6/6 Rust project_v13 tests + noteful-wasm check passing)
+
+- [!] 2.2.30 — Unified page resize & writing room right-click menu item with Size…/Writing room… bar controls and upgraded customizable page menu window with drag-to-reorder & page actions (menu-config, item-menus, app.js)
