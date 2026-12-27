@@ -146,6 +146,13 @@ function invokeExec(execFn, file, args, options, stdinText = null, { binaryStdou
   });
 }
 
+function normalizePages(pages) {
+  if (pages === undefined || pages === null || pages === '') return null;
+  const raw = String(pages).trim();
+  if (!/^[1-9]\d*(?:-(?:[1-9]\d*)?)?(?:,[1-9]\d*(?:-(?:[1-9]\d*)?)?)*$/.test(raw)) return null;
+  return raw;
+}
+
 function toUnpooledBytes(buf) {
   return buf.byteLength === buf.buffer.byteLength
     ? new Uint8Array(buf.buffer)
@@ -212,7 +219,7 @@ export function createTypstBridge({ execFile = null, platform = process.platform
       : { ok: false, pages: [], warnings: [], errors: [error], stderr: '', durationMs };
   }
 
-  async function compile(kind, { source, filePath } = {}) {
+  async function compile(kind, { source, filePath, pages: requestedPages, noCancel = false } = {}) {
     const started = performance.now();
     const elapsed = () => Math.round((performance.now() - started) * 100) / 100;
 
@@ -223,7 +230,7 @@ export function createTypstBridge({ execFile = null, platform = process.platform
       return invalidSourceResult(kind, 'Typst source is too large.', elapsed());
     }
 
-    const svgKey = kind === 'svg' ? (typeof filePath === 'string' ? filePath : '') : null;
+    const svgKey = kind === 'svg' && !noCancel ? (typeof filePath === 'string' ? filePath : '') : null;
     let state = null;
     if (svgKey !== null) {
       const prev = activeSvgCompiles.get(svgKey);
@@ -274,7 +281,10 @@ export function createTypstBridge({ execFile = null, platform = process.platform
         : kind === 'pdf'
           ? path.join(tmpDir, 'out.pdf')
           : path.join(tmpDir, 'page-{p}.svg');
-      const args = ['compile', '--format', kind, '--root', rootDir, '-', outputTarget];
+      const pagesArg = normalizePages(requestedPages);
+      const args = ['compile', '--format', kind];
+      if (pagesArg) args.push('--pages', pagesArg);
+      args.push('--root', rootDir, '-', outputTarget);
       const { error, stdout, stderr } = await invokeExec(execFn, tool.path, args, {
         env: tool.env,
         cwd: rootDir,

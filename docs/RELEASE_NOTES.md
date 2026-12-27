@@ -1,6 +1,13 @@
+## What's new in 2.2.29
+
+- **Typst Recent previews & Draw Over polish:** Compile only page 1 (`--pages 1`) without cancelling concurrent Recent covers, debounce & deduplicate live Typst cover updates, and fix in-place PDF background recompile (`doc.pages` count, `action()` dispatch, re-entrancy guard, and `.nfedit` path isolation)
+
 ## What's new in 2.2.28
 
-- Typst preview draw-over (.nfedit ink overlay with in-place PDF recompile, compiled Typst covers, compact fullscreen header, WebR CSP & doc polish)
+- **Typst Recent previews & Draw Over:** `.typ` files now show compiled page-1 preview thumbnails in Recent (via `--pages 1` + debounced cover updates), keep **Export PDF** available everywhere, and add **Draw over** to render `.typ` as a PDF inside an editable `.nfedit` with embedded Typst source so you can jump back via **Typst** in the top bar, re-edit, and update the PDF background in-place without losing ink
+- **Compact fullscreen window headers:** Fullscreened floating windows shrink their title bar to a slim `26px` strip
+- **WebR CSP fix:** Allow `https://webr.r-wasm.org` in `script-src` and `worker-src` so in-browser WebR loads cleanly
+- **Docs & README cleanup:** Streamlined `README.md` with radial Quick Menu (`Shift+S`) screenshot and Ko-fi badge, and removed stale planning docs
 
 ## What's new in 2.2.27
 

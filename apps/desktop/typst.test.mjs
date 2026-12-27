@@ -214,6 +214,57 @@ test('createTypstBridge cancels superseded in-flight compileSvg processes', asyn
   assert.deepEqual(r2.pages, ['<svg data-page="2"/>']);
 });
 
+test('createTypstBridge supports --pages and noCancel for concurrent cover compiles', async () => {
+  const seenArgs = [];
+  const pending = [];
+  const mockExec = (_bin, args, _opts, cb) => {
+    if (args[0] === '--version') {
+      cb(null, 'typst 0.15.1\n', '');
+      return {};
+    }
+    seenArgs.push(args);
+    const outDir = path.dirname(args[args.length - 1]);
+    let killed = false;
+    pending.push({
+      finish: async (svg) => {
+        if (killed) return;
+        await writeFile(path.join(outDir, 'page-1.svg'), svg);
+        cb(null, '', '');
+      },
+    });
+    return {
+      stdin: { on() {}, end() {} },
+      kill() {
+        killed = true;
+        cb(Object.assign(new Error('killed'), { killed: true }), '', '');
+      },
+    };
+  };
+
+  const bridge = createTypstBridge({ execFile: mockExec });
+  await bridge.status();
+
+  const p1 = bridge.compileSvg({ source: '= Card 1', pages: '1', noCancel: true });
+  const p2 = bridge.compileSvg({ source: '= Card 2', pages: 1, noCancel: true });
+  const p3 = bridge.compileSvg({ source: '= Card 3', pages: '--evil', noCancel: true });
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(pending.length, 3, 'all three concurrent cover compiles should remain active');
+  await pending[0].finish('<svg data-card="1"/>');
+  await pending[1].finish('<svg data-card="2"/>');
+  await pending[2].finish('<svg data-card="3"/>');
+
+  const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(r3.ok, true);
+  assert.deepEqual(r1.pages, ['<svg data-card="1"/>']);
+  assert.deepEqual(r2.pages, ['<svg data-card="2"/>']);
+  assert.ok(seenArgs[0].includes('--pages') && seenArgs[0][seenArgs[0].indexOf('--pages') + 1] === '1');
+  assert.ok(seenArgs[1].includes('--pages') && seenArgs[1][seenArgs[1].indexOf('--pages') + 1] === '1');
+  assert.equal(seenArgs[2].includes('--pages'), false, 'invalid pages spec should be ignored');
+});
+
 const REAL_TYPST = '/home/m1-max/.local/bin/typst';
 const REAL_CV = '/home/m1-max/Documents/CV/main.typ';
 

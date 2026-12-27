@@ -177,7 +177,10 @@ fn typst_metadata_round_trips_and_existing_projects_stay_compatible() {
     assert!(e.typst().is_empty());
     let plain_json = e.save_project().unwrap();
     assert!(!plain_json.contains("\"typst\""));
-    assert!(Editor::open_project(&plain_json).unwrap().typst().is_empty());
+    assert!(Editor::open_project(&plain_json)
+        .unwrap()
+        .typst()
+        .is_empty());
 
     let typst = noteful_core::ProjectTypst {
         source: "= Lecture 1\n$E = m c^2$".into(),

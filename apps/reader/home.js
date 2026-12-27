@@ -1483,7 +1483,7 @@ export function homeScreen({ library, drive, dropbox = null, moodle = null, gith
         if (hasTypstCompiler()) {
           try {
             const filePath = opts?.filePath || file.path || (typeof key === 'string' && key.startsWith('local:') ? key.slice(6) : '') || '';
-            const res = await globalThis.window.notecompleteTypst.compileSvg({ source, filePath });
+            const res = await globalThis.window.notecompleteTypst.compileSvg({ source, filePath, pages: '1', noCancel: true });
             const coverUrl = res?.ok && res.pages?.[0] ? typstCoverDataUrl(res.pages[0]) : null;
             if (coverUrl) {
               await library.saveCover(key, coverUrl);

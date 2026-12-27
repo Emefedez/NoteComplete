@@ -1016,6 +1016,10 @@ function reset({ opening = false, keepSession = false } = {}) {
   saveFileHandle = null;
   embeddedExam = null;
   embeddedTypst = null;
+  clearTimeout(typstCoverTimer);
+  typstCoverTimer = null;
+  typstCoverLastKey = "";
+  typstCoverLastSvg = "";
   htmlView?.close();
   textView?.close();
   textFinder?.close();
@@ -7624,6 +7628,9 @@ const loadTailwind = () => (tailwindScript ||= fetch("vendor/tailwind/tailwind.j
 }).catch((error) => { tailwindScript = null; status(error.message, true); throw error; }));
 let embeddedExam = null;
 let embeddedTypst = null;
+let typstCoverTimer = null;
+let typstCoverLastKey = "";
+let typstCoverLastSvg = "";
 function resolveRelativeLocalPath(baseFilePath, rawHref) {
   const hashIdx = rawHref.indexOf("#");
   const rawPath = hashIdx >= 0 ? rawHref.slice(0, hashIdx) : rawHref;
@@ -7779,10 +7786,19 @@ const textView = textViewer({
       await download(data, name, "application/pdf");
     },
     onPreview: (svgText) => {
-      const url = typstCoverDataUrl(svgText);
-      if (url && docMember?.key && !embeddedTypst?.active) {
-        void library.saveCover(coverKey(docMember), url).catch(() => {});
-      }
+      if (!svgText || !docMember?.key || embeddedTypst?.active) return;
+      const targetKey = coverKey(docMember);
+      if (targetKey === typstCoverLastKey && svgText === typstCoverLastSvg) return;
+      clearTimeout(typstCoverTimer);
+      const delay = targetKey === typstCoverLastKey ? 1500 : 250;
+      typstCoverTimer = setTimeout(() => {
+        typstCoverTimer = null;
+        if (targetKey === typstCoverLastKey && svgText === typstCoverLastSvg) return;
+        typstCoverLastKey = targetKey;
+        typstCoverLastSvg = svgText;
+        const url = typstCoverDataUrl(svgText);
+        if (url) void library.saveCover(targetKey, url).catch(() => {});
+      }, delay);
     },
     onDrawOver: (info) => drawOverTypst(info),
     onBackToNote: (info) => closeEmbeddedTypst(info),
@@ -7821,7 +7837,8 @@ const textView = textViewer({
     const newlyDirty = !dirty || !changed;
     dirty = changed = true;
     $("textSave").hidden = false;
-    if (newlyDirty) { tabBar.update({ title: textView.name, dirty: true }); sendInbox?.publish(); }
+    const tabTitle = embeddedTypst?.active ? (doc?.title || $("title").textContent) : textView.name;
+    if (newlyDirty) { tabBar.update({ title: tabTitle, dirty: true }); sendInbox?.publish(); }
   },
 });
 const markdownAudioAlias = (identity) => `markdown-audio:${identity}`;
@@ -8181,6 +8198,8 @@ async function drawOverTypst({ source, filePath = "", name = "document.typ" } = 
   const baseTitle = String(name || "document.typ").split(/[/\\]/).pop().replace(/\.typ$/i, "") || "Typst";
   const overlayName = typstOverlayFileName(name);
   const pdfFile = new File([pdfBytes], overlayName, { type: "application/pdf" });
+  notePath = noteEntryKey = "";
+  setDocMember(null);
   await load(pdfFile, { kind: "pdf", title: baseTitle, sizes, bytes: pdfBytes });
   if (doc) {
     await call("setTypst", { typst: { source: String(source || ""), file_path: filePath || "", title: baseTitle } });
@@ -8194,11 +8213,12 @@ async function drawOverTypst({ source, filePath = "", name = "document.typ" } = 
   }
 }
 async function openEmbeddedTypst() {
-  if (!doc) return;
+  if (!doc || embeddedTypst?.active) return;
   const data = await call("getTypst").catch(() => null);
   if (!data?.source) { status("No embedded Typst source is saved inside this note.", true); return; }
   embeddedTypst = {
     active: true,
+    closing: false,
     originalSource: data.source,
     filePath: data.file_path || "",
     title: data.title || doc.title || $("title").textContent || "Typst",
@@ -8211,54 +8231,63 @@ async function openEmbeddedTypst() {
   documentControls();
 }
 async function closeEmbeddedTypst({ source } = {}) {
-  if (!embeddedTypst?.active || !doc) return;
-  const nextSource = typeof source === "string" ? source : textView.text;
-  const modified = nextSource !== embeddedTypst.originalSource;
-  if (modified) {
-    if (!window.notecompleteTypst?.compilePdf) {
-      status("Typst CLI is not available to re-render the PDF.", true);
-      return;
-    }
-    status("Recompiling Typst PDF background…");
-    let res;
-    try {
-      res = await window.notecompleteTypst.compilePdf({ source: nextSource, filePath: embeddedTypst.filePath });
-    } catch (err) {
-      status(`Typst compile failed: ${err?.message || err}`, true);
-      return;
-    }
-    if (!res?.ok || !res?.bytes) {
-      status(`Typst compile failed: ${res?.errors?.[0]?.message || res?.stderr || "Fix the Typst error to update the PDF."}`, true);
-      return;
-    }
-    const pdfBytes = res.bytes instanceof Uint8Array ? res.bytes : new Uint8Array(res.bytes);
-    const pdfSizes = await measurePdfSizes(pdfBytes);
-    const plan = buildTypstRecompilePlan({
-      existingPageCount: doc.pages.length,
-      pdfSizes,
-      pdfResourceId: `typst-${Date.now()}`,
-      pdfBase64: uint8ToBase64(pdfBytes),
-    });
-    if (plan.pagesToInsert.length) {
-      const inserted = await call("insertPages", {
-        at: doc.pages.length,
-        pages: plan.pagesToInsert.map((p) => ({ size: [p.width, p.height] })),
+  if (!embeddedTypst?.active || embeddedTypst.closing || !doc) return;
+  embeddedTypst.closing = true;
+  try {
+    const nextSource = typeof source === "string" ? source : textView.text;
+    const modified = nextSource !== embeddedTypst.originalSource;
+    if (modified) {
+      if (!window.notecompleteTypst?.compilePdf) {
+        status("Typst CLI is not available to re-render the PDF.", true);
+        return;
+      }
+      status("Recompiling Typst PDF background…");
+      let res;
+      try {
+        res = await window.notecompleteTypst.compilePdf({ source: nextSource, filePath: embeddedTypst.filePath });
+      } catch (err) {
+        status(`Typst compile failed: ${err?.message || err}`, true);
+        return;
+      }
+      if (!res?.ok || !res?.bytes) {
+        status(`Typst compile failed: ${res?.errors?.[0]?.message || res?.stderr || "Fix the Typst error to update the PDF."}`, true);
+        return;
+      }
+      const pdfBytes = res.bytes instanceof Uint8Array ? res.bytes : new Uint8Array(res.bytes);
+      const pdfSizes = await measurePdfSizes(pdfBytes);
+      const existingPages = Number(doc.pages) || 0;
+      const plan = buildTypstRecompilePlan({
+        existingPageCount: existingPages,
+        pdfSizes,
+        pdfResourceId: `typst-${Date.now()}`,
+        pdfBase64: uint8ToBase64(pdfBytes),
       });
-      showEdit(inserted, "insertPages");
+      if (plan.pagesToInsert.length) {
+        await action("insertPages", {
+          at: existingPages,
+          pages: plan.pagesToInsert.map((p) => ({ size: [p.width, p.height] })),
+        });
+      }
+      if (plan.backgroundPages.length) {
+        await action("setPageBackgrounds", { pages: plan.backgroundPages, pdf: plan.pdf });
+      }
+      await call("setTypst", { typst: { source: nextSource, file_path: embeddedTypst.filePath, title: embeddedTypst.title } });
+      doc.has_typst = true;
+      dirty = true;
+      changed = true;
     }
-    const updated = await call("setPageBackgrounds", { pages: plan.backgroundPages, pdf: plan.pdf });
-    showEdit(updated, "setPageBackgrounds");
-    await call("setTypst", { typst: { source: nextSource, file_path: embeddedTypst.filePath, title: embeddedTypst.title } });
-    doc.has_typst = true;
-    dirty = true;
-    changed = true;
+    embeddedTypst = null;
+    textView.close();
+    $("textSave").hidden = true;
+    if (docMember) groupList.mount($("pagesGroupSlot"));
+    showDocument();
+    documentControls();
+    savedState();
+    tabBar.update({ title: doc.title || $("title").textContent, dirty: dirty && changed }); sendInbox?.publish();
+    status(modified ? "Updated Typst PDF background — ink preserved." : "Returned to note.");
+  } finally {
+    if (embeddedTypst) embeddedTypst.closing = false;
   }
-  embeddedTypst = null;
-  textView.close();
-  if (docMember) groupList.mount($("pagesGroupSlot"));
-  showDocument();
-  documentControls();
-  status(modified ? "Updated Typst PDF background — ink preserved." : "Returned to note.");
 }
 $("htmlExportCopy").onclick = async () => {
   const html = htmlView.text || embeddedExam?.data?.html;
