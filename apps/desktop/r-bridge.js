@@ -195,11 +195,52 @@ function findExecutable(names, extraPaths = []) {
   }) || null;
 }
 
+function compareRVersionDesc(a, b) {
+  const parse = (s) => {
+    const m = /^R-(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(String(s || ''));
+    return m ? [Number(m[1]) || 0, Number(m[2]) || 0, Number(m[3]) || 0] : null;
+  };
+  const va = parse(a), vb = parse(b);
+  if (va && vb) {
+    for (let i = 0; i < 3; i++) if (va[i] !== vb[i]) return vb[i] - va[i];
+  } else if (va) return -1;
+  else if (vb) return 1;
+  return String(b).localeCompare(String(a));
+}
+
+export function findWindowsRDirs(env = process.env, home = os.homedir(), arch = process.arch) {
+  const dirs = [];
+  const pushHome = (rHome) => {
+    if (!rHome) return;
+    const sub = arch === 'ia32' ? ['bin\\i386', 'bin', 'bin\\x64'] : ['bin\\x64', 'bin', 'bin\\i386'];
+    for (const rel of sub) dirs.push(path.join(rHome, rel));
+  };
+  if (env.R_HOME) pushHome(env.R_HOME);
+  const roots = [
+    path.join(env.ProgramFiles || 'C:\\Program Files', 'R'),
+    path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Programs', 'R'),
+    path.join(env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'R'),
+    'C:\\R',
+  ];
+  for (const root of roots) {
+    try {
+      const entries = readdirSync(root, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && /^R-/i.test(d.name))
+        .map((d) => d.name)
+        .sort(compareRVersionDesc);
+      for (const entry of entries) pushHome(path.join(root, entry));
+    } catch { }
+  }
+  pushHome(path.join(env.SCOOP || path.join(home, 'scoop'), 'apps', 'r', 'current'));
+  return [...new Set(dirs)];
+}
+
 export function findRscript() {
+  if (process.env.RSCRIPT_PATH && existsSync(process.env.RSCRIPT_PATH)) return process.env.RSCRIPT_PATH;
   const isWin = process.platform === 'win32';
   const names = isWin ? ['Rscript.exe', 'Rscript.bat'] : ['Rscript'];
   const extra = isWin
-    ? []
+    ? findWindowsRDirs()
     : ['/usr/bin', '/usr/local/bin', '/opt/homebrew/bin', '/Library/Frameworks/R.framework/Resources/bin'];
   return findExecutable(names, extra);
 }

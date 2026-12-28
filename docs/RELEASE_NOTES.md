@@ -1,3 +1,7 @@
+## What's new in 2.2.36
+
+- Improved Windows R detection in `r-bridge.js` (`RSCRIPT_PATH`, `R_HOME`, `Program Files\R\R-*\bin\x64`, `%LOCALAPPDATA%\Programs\R`, and Scoop, sorted newest R version first).
+
 ## What's new in 2.2.35
 
 - **Text box formatting controls:** Added line spacing (`Line: Auto` / `0.9×`–`2.0×`), truncate (`…`), fit-to-box (`Fit`), and apply-LaTeX-to-formulas (`TeX`, plus `\(...\)` / `\[...\]` support) to the text box format toolbar.
