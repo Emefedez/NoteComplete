@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARKDOWN_PRINT_CSS, PRINT_CSS, PRINT_PREVIEW_CSS, markdownPdfHtml } from './markdown-pdf.js';
+import { MARKDOWN_PRINT_CSS, PRINT_CSS, PRINT_PREVIEW_CSS, markdownPdfHtml, detectBackgroundColor, enhancePrintPixels } from './markdown-pdf.js';
 
 test('the print stylesheet keeps the app mark styles and page setup', () => {
   assert.match(PRINT_CSS, /@page\s*\{\s*size:\s*210mm 297mm/);
@@ -70,3 +70,43 @@ function makeEl(ownerDocument, tag = 'div') {
     addEventListener() {},
   };
 }
+
+test('enhancePrintPixels sharpens dark-mode handwriting without black halos and preserves colored ink saturation', () => {
+  const w = 11, h = 7;
+  const data = new Uint8ClampedArray(w * h * 4);
+  // Fill dark Apple Notes background (#1c1c1e = 28,28,30)
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 28; data[i + 1] = 28; data[i + 2] = 30; data[i + 3] = 255;
+  }
+  const setPx = (x, y, r, g, b) => {
+    const i = (y * w + x) * 4;
+    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+  };
+  // Soft upscaled white stroke on row 2 (blurred edge at x=4, x=6; peak at x=5)
+  setPx(4, 2, 110, 110, 112);
+  setPx(5, 2, 245, 245, 245);
+  setPx(6, 2, 110, 110, 112);
+  // Washed-out salmon/blue ink stroke on row 4
+  setPx(4, 4, 100, 145, 195);
+  setPx(5, 4, 130, 185, 235);
+  setPx(6, 4, 100, 145, 195);
+
+  const bg = detectBackgroundColor(data, w, h);
+  assert.deepEqual(bg, { r: 28, g: 28, b: 30, dark: true });
+
+  const beforeBlueChroma = 235 - 130;
+  enhancePrintPixels(data, w, h, { scale: 2, bg });
+
+  // No pixel anywhere may drop below the dark background (zero black halo!)
+  for (let i = 0; i < data.length; i += 4) {
+    assert.ok(data[i] >= 28 && data[i + 1] >= 28 && data[i + 2] >= 30,
+      `pixel ${i / 4} dropped below background: (${data[i]},${data[i + 1]},${data[i + 2]})`);
+  }
+  // White stroke center stays crisp and bright
+  const peak = (2 * w + 5) * 4;
+  assert.ok(data[peak] >= 245);
+  // Colored stroke gets richer saturation (higher chroma) while preserving blue dominance
+  const blue = (4 * w + 5) * 4;
+  assert.ok(data[blue + 2] > data[blue + 1] && data[blue + 1] > data[blue]);
+  assert.ok((data[blue + 2] - data[blue]) > beforeBlueChroma);
+});

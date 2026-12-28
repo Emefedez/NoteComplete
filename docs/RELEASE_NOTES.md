@@ -1,3 +1,7 @@
+## What's new in 2.2.33
+
+- Improved Apple Notes PDF import quality: force light-mode rendering (`prefers-color-scheme: light`) in the iCloud import window so iCloud serves untouched light-mode drawings instead of washed-out dark-mode conversions, and replaced the halo-prone unsharp mask in PDF image upscaling with overshoot-clamped luminance sharpening (up to 3× / 300 DPI) with chroma preservation.
+
 ## What's new in 2.2.32
 
 - Automatically fall back to the first available Antigravity model (and cache it for the session) when Antigravity runs with "Tool default" and fails with `plan model not specified`.

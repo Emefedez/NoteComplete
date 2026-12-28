@@ -173,35 +173,81 @@ async function inlineBlobs(root) {
   }
 }
 
-// Increase local edge contrast after interpolation. Work in strips to limit memory.
-function sharpenPrintImage(canvas, scale) {
-  const ctx = canvas.getContext('2d');
-  const radius = Math.max(1, Math.round(scale));
-  const pad = 3 * radius;
-  const strip = canvas.ownerDocument.createElement('canvas');
-  strip.width = canvas.width;
-  strip.height = 192 + 2 * pad;
-  const blur = strip.getContext('2d', { willReadFrequently: true });
-  blur.filter = `blur(${radius}px)`;
-  // A separate source keeps each strip independent of previously sharpened pixels.
-  const source = canvas.cloneNode(false);
-  source.getContext('2d').drawImage(canvas, 0, 0);
-  for (let y = 0; y < canvas.height; y += 192) {
-    const height = Math.min(192, canvas.height - y);
-    blur.clearRect(0, 0, strip.width, strip.height);
-    blur.drawImage(source, 0, pad - y);
-    const original = ctx.getImageData(0, y, canvas.width, height);
-    const blurred = blur.getImageData(0, pad, canvas.width, height).data;
-    const pixels = original.data;
-    for (let i = 0; i < pixels.length; i += 4) {
-      for (let channel = 0; channel < 3; channel++) {
-        const j = i + channel;
-        const detail = pixels[j] - blurred[j];
-        if (Math.abs(detail) >= 3) pixels[j] += 1.7 * detail;
-      }
-    }
-    ctx.putImageData(original, 0, y);
+const clampByte = (v) => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
+
+export function detectBackgroundColor(data, width, height) {
+  if (!data?.length || width <= 0 || height <= 0) return { r: 255, g: 255, b: 255, dark: false };
+  const pts = [
+    [0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1],
+    [width >> 1, 0], [width >> 1, height - 1], [0, height >> 1], [width - 1, height >> 1],
+  ];
+  const rs = [], gs = [], bs = [];
+  for (const [x, y] of pts) {
+    const i = (y * width + x) * 4;
+    if (data[i + 3] < 128) continue;
+    rs.push(data[i]); gs.push(data[i + 1]); bs.push(data[i + 2]);
   }
+  if (!rs.length) return { r: 255, g: 255, b: 255, dark: false };
+  const med = (arr) => arr.sort((a, b) => a - b)[arr.length >> 1];
+  const r = med(rs), g = med(gs), b = med(bs);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return { r, g, b, dark: lum < 80 };
+}
+
+// Halo-free, overshoot-clamped luminance sharpening + gentle chroma recovery for upscaled handwriting.
+export function enhancePrintPixels(data, width, height, { scale = 1, bg = null } = {}) {
+  const n = width * height;
+  if (n < 9) return;
+  const background = bg || detectBackgroundColor(data, width, height);
+  const lum = new Float32Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    lum[p] = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  }
+  const strength = Math.min(2.2, 1.15 + 0.45 * Math.max(1, scale));
+  const satBoost = background.dark ? 1.24 : 1.12;
+  for (let y = 1; y < height - 1; y++) {
+    const row = y * width;
+    for (let x = 1; x < width - 1; x++) {
+      const p = row + x;
+      const l00 = lum[p - width - 1], l01 = lum[p - width], l02 = lum[p - width + 1];
+      const l10 = lum[p - 1],         l11 = lum[p],         l12 = lum[p + 1];
+      const l20 = lum[p + width - 1], l21 = lum[p + width], l22 = lum[p + width + 1];
+      const avg = (l00 + 2 * l01 + l02 + 2 * l10 + 4 * l11 + 2 * l12 + l20 + 2 * l21 + l22) / 16;
+      const minL = Math.min(l00, l01, l02, l10, l11, l12, l20, l21, l22);
+      const maxL = Math.max(l00, l01, l02, l10, l11, l12, l20, l21, l22);
+      const detail = l11 - avg;
+      let newL = l11;
+      if (Math.abs(detail) >= 2) {
+        newL = l11 + strength * detail;
+        if (newL < minL) newL = minL;
+        else if (newL > maxL) newL = maxL;
+      }
+      const i = p * 4;
+      let r = data[i], g = data[i + 1], b = data[i + 2];
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (background.dark && chroma < 8 && Math.abs(r - background.r) < 6 && Math.abs(g - background.g) < 6 && Math.abs(b - background.b) < 6) {
+        data[i] = background.r; data[i + 1] = background.g; data[i + 2] = background.b;
+        continue;
+      }
+      const dL = newL - l11;
+      r += dL; g += dL; b += dL;
+      if (chroma >= 16) {
+        r = newL + (r - newL) * satBoost;
+        g = newL + (g - newL) * satBoost;
+        b = newL + (b - newL) * satBoost;
+      }
+      data[i] = clampByte(r);
+      data[i + 1] = clampByte(g);
+      data[i + 2] = clampByte(b);
+    }
+  }
+}
+
+function sharpenPrintImage(canvas, scale, bg) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  enhancePrintPixels(imgData.data, canvas.width, canvas.height, { scale, bg });
+  ctx.putImageData(imgData, 0, 0);
 }
 
 // A drawing-only Apple Note already has page boundaries: one attachment per sheet.
@@ -218,18 +264,24 @@ async function fitAttachmentPages(holder) {
     const page = 'drawing' + index;
     styles.push(`@page ${page} { size: ${widthMm + 8}mm ${heightMm + 8}mm; margin: 4mm; }`);
     // Resample small originals to print resolution, bounding memory for long drawings.
-    const scale = Math.min(2, widthMm * 300 / (25.4 * w), Math.sqrt(16000000 / (w * h)));
+    const scale = Math.min(3, widthMm * 300 / (25.4 * w), Math.sqrt(16000000 / (w * h)));
     if (scale > 1) {
+      const probe = holder.ownerDocument.createElement('canvas');
+      probe.width = Math.min(w, 64);
+      probe.height = Math.min(h, 64);
+      const pctx = probe.getContext('2d', { willReadFrequently: true });
+      pctx.drawImage(img, 0, 0, probe.width, probe.height);
+      const bg = detectBackgroundColor(pctx.getImageData(0, 0, probe.width, probe.height).data, probe.width, probe.height);
       const canvas = holder.ownerDocument.createElement('canvas');
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = `rgb(${bg.r}, ${bg.g}, ${bg.b})`;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      sharpenPrintImage(canvas, scale);
+      sharpenPrintImage(canvas, scale, bg);
       img.src = canvas.toDataURL('image/png');
     }
     const sheet = holder.ownerDocument.createElement('div');

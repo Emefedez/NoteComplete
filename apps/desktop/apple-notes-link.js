@@ -84,8 +84,8 @@ function readEditorAttachments(controller) {
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     const ctx = canvas.getContext('2d');
-    if ((content.isDrawing || content.isSketch) && matchMedia('(prefers-color-scheme: dark)').matches) {
-      ctx.fillStyle = '#1c1c1e';
+    if (content.isDrawing || content.isSketch) {
+      ctx.fillStyle = matchMedia('(prefers-color-scheme: dark)').matches ? '#1c1c1e' : '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(img, 0, 0);
@@ -283,6 +283,11 @@ export async function importAppleNoteFromUrl({
       if (dbg && typeof dbg.attach === 'function') {
         dbg.attach('1.3');
         dbg.sendCommand('Network.enable').catch(() => {});
+        // Force light color scheme so iCloud Notes serves crisp light-mode drawings
+        // instead of dark-mode inverted ink on #1c1c1e.
+        dbg.sendCommand('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: 'light' }],
+        }).catch(() => {});
         const pendingIds = new Set();
         dbg.on('message', (_ev, method, params) => {
           if (resolved) return;
