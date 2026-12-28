@@ -190,4 +190,79 @@ test('notes3 waits for every drawing and replaces placeholders in document order
   assert.equal(result.notes[0].title, 'Drawings');
   assert.match(result.notes[0].markdown, /First[\s\S]*base64,a\)[\s\S]*Second[\s\S]*base64,b\)/);
   assert.ok(!result.notes[0].markdown.includes('\uFFFC'));
+  assert.equal(result.notes[0].attachments.length, 2);
+  assert.equal(result.notes[0].attachments[0].id, 'a');
+  assert.equal(result.notes[0].attachments[0].width, 3);
+  assert.equal(result.notes[0].attachments[0].height, 4);
+  assert.equal(result.notes[0].attachments[0].pngDataUrl, 'data:image/png;base64,a');
+});
+
+test('notes3 captures UTI, vectorData, and fallbackPDF bytes alongside PNGs without breaking PNG capture', async () => {
+  const vecBytes = new Uint8Array([0x08, 0x02, 0x1a, 0x02, 0xaa, 0xbb]);
+  const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+  const frames = new Map([
+    ['d1', {
+      currentContent: {
+        isDrawing: true,
+        attachment: {
+          id: 'd1',
+          typeUTI: 'com.apple.drawing.2',
+          mergeableData: vecBytes,
+          fallbackPDF: { downloadURL: 'https://cvws.icloud-content.com/test.pdf' },
+        },
+        image: { naturalWidth: 640, naturalHeight: 480, id: 'd1' },
+      },
+    }],
+  ]);
+  const controller = {
+    note: {
+      Title: 'Vector Note',
+      TopoTextString: 'Intro\n\uFFFC',
+      getOrderedAttachmentInfo: () => [{ attachmentIdentifier: 'd1', typeUTI: 'com.apple.drawing.2' }],
+    },
+    textController: { frames },
+  };
+  const frame = {
+    executeJavaScript(script) {
+      return runInNewContext(script, {
+        URL,
+        Uint8Array,
+        ArrayBuffer,
+        setTimeout,
+        clearTimeout,
+        AbortController,
+        matchMedia: () => ({ matches: false }),
+        fetch: async () => ({ ok: true, arrayBuffer: async () => pdfBytes.buffer }),
+        location: { href: 'https://www.icloud.com/applications/notes3/current/en-us/index.html' },
+        document: {
+          querySelector: sel => sel === '.notes-note-editor-view-controller' ? { view: { viewController: controller } } : null,
+          createElement() {
+            let id;
+            return {
+              getContext: () => ({ fillRect() {}, drawImage: img => { id = img.id; } }),
+              toDataURL: () => 'data:image/png;base64,' + id,
+            };
+          },
+        },
+      });
+    },
+  };
+  class Window {
+    webContents = { setWindowOpenHandler() {}, mainFrame: { framesInSubtree: [frame] } };
+    on() {}
+    async loadURL() {}
+    isDestroyed() { return false; }
+    destroy() {}
+  }
+  const result = await importAppleNoteFromUrl({ BrowserWindow: Window, url: 'https://www.icloud.com/notes/0123456789', pollIntervalMs: 5, timeoutMs: 1000 });
+  assert.equal(result.notes[0].title, 'Vector Note');
+  assert.match(result.notes[0].markdown, /data:image\/png;base64,d1/);
+  assert.equal(result.notes[0].attachments.length, 1);
+  assert.equal(result.notes[0].attachments[0].id, 'd1');
+  assert.equal(result.notes[0].attachments[0].uti, 'com.apple.drawing.2');
+  assert.equal(result.notes[0].attachments[0].width, 640);
+  assert.equal(result.notes[0].attachments[0].height, 480);
+  assert.equal(result.notes[0].attachments[0].vectorData.length, 1);
+  assert.deepEqual(result.notes[0].attachments[0].vectorData[0], vecBytes);
+  assert.deepEqual(result.notes[0].attachments[0].pdfBytes, pdfBytes);
 });

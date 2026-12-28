@@ -8,6 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const APPLE_EPOCH_MS = 978307200 * 1000;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DRAWING_UTIS = new Set([
+  'com.apple.drawing',
+  'com.apple.drawing.2',
+  'com.apple.paper',
+  'com.apple.drawing.legacy',
+]);
 
 let protoMod = null;
 async function getProtoMod() {
@@ -100,26 +106,46 @@ export async function readAppleNotesSqlite(dbPath) {
       };
 
       const attachments = {};
+      const drawingsByNoteId = new Map();
       if (cols.has('ZIDENTIFIER') && cols.has('ZTYPEUTI')) {
         const aCols = ['ZIDENTIFIER as id', 'ZTYPEUTI as uti'];
         if (cols.has('ZTITLE')) aCols.push('ZTITLE as title');
         if (cols.has('ZFILENAME')) aCols.push('ZFILENAME as filename');
         if (cols.has('ZALTTEXT')) aCols.push('ZALTTEXT as altText');
+        if (cols.has('ZNOTE')) aCols.push('ZNOTE as noteId');
         const mergeCol = cols.has('ZMERGEABLEDATA1') ? 'ZMERGEABLEDATA1' : (cols.has('ZMERGEABLEDATA') ? 'ZMERGEABLEDATA' : null);
-        if (mergeCol) aCols.push(`CASE WHEN ZTYPEUTI = 'com.apple.notes.table' THEN ${mergeCol} END as mergeable`);
+        if (mergeCol) {
+          aCols.push(
+            `CASE WHEN ZTYPEUTI IN ('com.apple.notes.table', 'com.apple.drawing', 'com.apple.drawing.2', 'com.apple.paper', 'com.apple.drawing.legacy') THEN ${mergeCol} END as mergeable`,
+          );
+        }
         const aRows = db.prepare(`SELECT ${aCols.join(', ')} FROM ZICCLOUDSYNCINGOBJECT WHERE ZIDENTIFIER IS NOT NULL AND ZTYPEUTI IS NOT NULL`).iterate();
         for (const a of aRows) {
           if (!a.id) continue;
+          const id = String(a.id);
           const uti = String(a.uti || '');
           let tableMd = '';
-          if (a.mergeable?.length) tableMd = decodeTable(maybeGunzip(a.mergeable));
-          attachments[String(a.id)] = {
+          let vectorData = null;
+          if (a.mergeable?.length) {
+            if (uti === 'com.apple.notes.table') {
+              tableMd = decodeTable(maybeGunzip(a.mergeable));
+            } else if (DRAWING_UTIS.has(uti)) {
+              vectorData = [new Uint8Array(a.mergeable)];
+            }
+          }
+          attachments[id] = {
             title: a.title ? String(a.title) : '',
             filename: a.filename ? String(a.filename) : '',
             altText: a.altText ? String(a.altText) : '',
             uti,
             markdown: tableMd,
+            vectorData,
           };
+          if (DRAWING_UTIS.has(uti) && a.noteId != null) {
+            const nid = Number(a.noteId);
+            if (!drawingsByNoteId.has(nid)) drawingsByNoteId.set(nid, []);
+            drawingsByNoteId.get(nid).push(id);
+          }
         }
       }
 
@@ -154,25 +180,58 @@ export async function readAppleNotesSqlite(dbPath) {
         const folder = folderPathOf(r.folderId);
         let markdown = '';
         let decodedTitle = '';
+        const referencedIds = [];
+        const referencedSet = new Set();
         if (r.zdata?.length) {
-          const decoded = decodeProto(maybeGunzip(r.zdata), { attachments });
+          const trackedAttachments = new Proxy(attachments, {
+            get(target, prop, receiver) {
+              if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(target, prop)) {
+                if (!referencedSet.has(prop)) {
+                  referencedSet.add(prop);
+                  referencedIds.push(prop);
+                }
+              }
+              return Reflect.get(target, prop, receiver);
+            },
+          });
+          const decoded = decodeProto(maybeGunzip(r.zdata), { attachments: trackedAttachments });
           markdown = decoded.markdown;
           decodedTitle = decoded.title;
+        }
+        const linkedDrawings = drawingsByNoteId.get(Number(r.id)) || [];
+        for (const id of linkedDrawings) {
+          if (!referencedSet.has(id)) {
+            referencedSet.add(id);
+            referencedIds.push(id);
+          }
+        }
+        const noteAttachments = [];
+        for (const id of referencedIds) {
+          const att = attachments[id];
+          if (att && DRAWING_UTIS.has(att.uti)) {
+            noteAttachments.push({
+              id,
+              uti: att.uti,
+              vectorData: att.vectorData || [],
+            });
+          }
         }
         const title = String(r.title || decodedTitle || 'Apple Note').trim();
         if (!markdown) {
           markdown = [title, r.snippet ? String(r.snippet).trim() : ''].filter(Boolean).join('\n\n');
         }
-        if (!markdown.trim()) continue;
+        if (!markdown.trim() && !noteAttachments.length) continue;
         folderSet.add(folder);
-        notes.push({
+        const noteObj = {
           title,
           folder,
           markdown,
           createdAt: r.created ? Math.round(APPLE_EPOCH_MS + Number(r.created) * 1000) : 0,
           modifiedAt: r.modified ? Math.round(APPLE_EPOCH_MS + Number(r.modified) * 1000) : 0,
           pinned: Number(r.pinned) === 1,
-        });
+        };
+        if (noteAttachments.length) noteObj.attachments = noteAttachments;
+        notes.push(noteObj);
       }
 
       return {

@@ -57,7 +57,7 @@ export function extractCloudKitNoteFromJson(payload, decodeAppleNoteProto, fallb
 }
 
 // Runs inside the notes3 frame, where the editor owns the decoded attachment images.
-function readEditorAttachments(controller) {
+async function readEditorAttachments(controller) {
   const note = controller?.note;
   if (!note?.TopoTextString) return undefined;
   const text = note.TopoTextString.toString();
@@ -76,7 +76,48 @@ function readEditorAttachments(controller) {
   }
   if (!ordered.every(item => images.has(item.attachmentIdentifier))) return null;
 
+  const toBytes = (val) => {
+    if (!val) return null;
+    if (val instanceof Uint8Array) return val.byteLength ? val : null;
+    if (val instanceof ArrayBuffer) return val.byteLength ? new Uint8Array(val) : null;
+    if (ArrayBuffer.isView(val)) {
+      return val.byteLength ? new Uint8Array(val.buffer, val.byteOffset, val.byteLength) : null;
+    }
+    return null;
+  };
+  const collectBuffers = (val, out) => {
+    if (!val) return;
+    const direct = toBytes(val);
+    if (direct) { out.push(direct); return; }
+    if (Array.isArray(val)) {
+      for (const el of val) collectBuffers(el, out);
+      return;
+    }
+    if (typeof val === 'object') {
+      const inner = toBytes(val.data) || toBytes(val.bytes) || toBytes(val.buffer);
+      if (inner) out.push(inner);
+    }
+  };
+  const fetchBytesWithTimeout = async (url, ms = 1500) => {
+    if (typeof url !== 'string' || !/^(?:https?:|blob:)/i.test(url) || typeof fetch !== 'function') return null;
+    let timer = null;
+    try {
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const req = fetch(url, ac ? { signal: ac.signal } : undefined).then(r => (r.ok ? r.arrayBuffer() : null));
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => { try { ac?.abort(); } catch {} resolve(null); }, ms);
+      });
+      const buf = await Promise.race([req, timeout]);
+      return buf && buf.byteLength ? new Uint8Array(buf) : null;
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
   const parts = [slots[0]];
+  const attachments = [];
   for (const [index, item] of ordered.entries()) {
     const content = images.get(item.attachmentIdentifier);
     const img = content.image;
@@ -89,9 +130,52 @@ function readEditorAttachments(controller) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(img, 0, 0);
-    parts.push('\n\n![Attachment ' + (index + 1) + '](' + canvas.toDataURL('image/png') + ')\n\n', slots[index + 1]);
+    const pngDataUrl = canvas.toDataURL('image/png');
+    parts.push('\n\n![Attachment ' + (index + 1) + '](' + pngDataUrl + ')\n\n', slots[index + 1]);
+
+    const attEntry = {
+      id: String(item.attachmentIdentifier || content.attachment?.id || ''),
+      uti: '',
+      pngDataUrl,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+    };
+    try {
+      const att = content.attachment || {};
+      attEntry.uti = String(
+        att.typeUTI || att.uti || item.typeUTI || (content.isDrawing ? 'com.apple.drawing.2' : content.isSketch ? 'com.apple.drawing' : ''),
+      );
+      const vectorBufs = [];
+      for (const candidate of [
+        att.mergeableData,
+        att.mergeableData1,
+        att.drawingData,
+        att.paperAssets,
+        att.drawing,
+        content.mergeableData,
+        content.drawingData,
+      ]) {
+        collectBuffers(candidate, vectorBufs);
+      }
+      if (vectorBufs.length) attEntry.vectorData = vectorBufs;
+
+      const pdfCandidate = att.fallbackPDF || att.fallbackPdf || att.pdfData || att.fallbackPDFData || att.fallbackPDFUrl || att.fallbackPdfUrl;
+      if (pdfCandidate) {
+        const directPdf = toBytes(pdfCandidate) || toBytes(pdfCandidate?.data) || toBytes(pdfCandidate?.bytes);
+        if (directPdf) {
+          attEntry.pdfBytes = directPdf;
+        } else {
+          const pdfUrl = typeof pdfCandidate === 'string'
+            ? pdfCandidate
+            : (pdfCandidate.downloadURL || pdfCandidate.url || pdfCandidate.href || '');
+          const fetched = await fetchBytesWithTimeout(pdfUrl, 1500);
+          if (fetched) attEntry.pdfBytes = fetched;
+        }
+      }
+    } catch { /* never break PNG capture */ }
+    attachments.push(attEntry);
   }
-  return { title: note.Title || 'Apple Note', markdown: parts.join('').trim(), textLen: text.length };
+  return { title: note.Title || 'Apple Note', markdown: parts.join('').trim(), textLen: text.length, attachments };
 }
 
 const FRAME_EXTRACT_SCRIPT = `(async () => {
@@ -103,7 +187,7 @@ const FRAME_EXTRACT_SCRIPT = `(async () => {
     if (document.querySelector('input[type="password"], #account_name_text_field, iframe[src*="idmsa.apple.com"]')) return null;
 
     const controller = document.querySelector('.notes-note-editor-view-controller')?.view?.viewController;
-    const attachmentNote = (${readEditorAttachments.toString()})(controller);
+    const attachmentNote = await (${readEditorAttachments.toString()})(controller);
     if (attachmentNote !== undefined) return attachmentNote;
 
     // The invitation page has a main/article too. Only inspect the Notes editor.
@@ -328,7 +412,26 @@ export async function importAppleNoteFromUrl({
         try {
           const hit = await frame.executeJavaScript(FRAME_EXTRACT_SCRIPT, true);
           if (hit?.markdown) {
-            finish({ notes: [{ title: hit.title, markdown: hit.markdown, folder: 'Apple Notes' }], lockedCount: 0, sourceUrl: parsed.url });
+            const noteObj = { title: hit.title, markdown: hit.markdown, folder: 'Apple Notes' };
+            if (Array.isArray(hit.attachments) && hit.attachments.length) {
+              noteObj.attachments = hit.attachments.map((att) => {
+                const norm = {
+                  id: String(att.id || ''),
+                  uti: String(att.uti || ''),
+                  pngDataUrl: att.pngDataUrl || '',
+                  width: Number(att.width) || 0,
+                  height: Number(att.height) || 0,
+                };
+                if (Array.isArray(att.vectorData) && att.vectorData.length) {
+                  norm.vectorData = att.vectorData.map((b) => new Uint8Array(b));
+                }
+                if (att.pdfBytes && att.pdfBytes.byteLength) {
+                  norm.pdfBytes = new Uint8Array(att.pdfBytes);
+                }
+                return norm;
+              });
+            }
+            finish({ notes: [noteObj], lockedCount: 0, sourceUrl: parsed.url });
             return;
           }
           if (hit?.html && (!best || hit.textLen > best.textLen)) best = hit;

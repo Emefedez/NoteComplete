@@ -2747,12 +2747,18 @@
 
 <dialog id="appleNotesDialog" class="ocr-dialog apple-notes-dialog" aria-labelledby="appleNotesTitle">
   <h2 id="appleNotesTitle" data-icon="note">Import Apple Notes</h2>
-  <label class="ocr-languages">Save as
+  <label id="appleNotesFormatLabel" class="ocr-languages apple-notes-format-label">Save as
     <select id="appleNotesFormat">
       <option value="markdown">Markdown with images (.md)</option>
       <option value="pdf">PDF (.pdf)</option>
+      <option value="nfedit">NoteComplete project (.nfedit)</option>
+      <option value="nfedit-vector">⚠ Editable strokes (.nfedit) — Experimental</option>
     </select>
   </label>
+  <div id="appleNotesExperimentalNotice" class="apple-notes-experimental-notice" role="note" hidden>
+    <svg class="apple-notes-warn-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19L12 3.5ZM12 10v4.5M12 17.2h.01"/></svg>
+    <span>Experimental: reconstructs editable vector strokes from Apple Notes drawings when available, and falls back to clean page backgrounds otherwise.</span>
+  </div>
   <div id="appleNotesLinkWrap" class="apple-notes-link" hidden>
     <label for="appleNotesLinkInput">Shared iCloud link</label>
     <div class="apple-notes-link-row">

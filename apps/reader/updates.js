@@ -13,8 +13,8 @@ export function updateNotice({ bridge = globalThis.notecompleteUpdates, status }
     offer = result;
     delete $('updateGo').dataset.restart;
     if (result.install === 'reader') {
-      $('updateText').textContent = 'Reader update ready';
-      $('updateChip').title = `Reload NoteComplete to apply the reader update to ${result.version}`;
+      $('updateText').textContent = `Update ${result.version} ready`;
+      $('updateChip').title = `Reload NoteComplete to apply the fast update to ${result.version}`;
       $('updateGo').dataset.restart = '1';
       buttons('Reload', true, false);
       $('updateChip').hidden = false;

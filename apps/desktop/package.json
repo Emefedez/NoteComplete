@@ -1,11 +1,11 @@
 {
   "name": "notecomplete-desktop",
-  "version": "2.2.33",
+  "version": "2.2.34",
   "private": true,
   "description": "NoteComplete document reader and editor",
   "author": "NoteComplete contributors",
   "type": "module",
-  "main": "main.js",
+  "main": "boot.js",
   "scripts": {
     "stage": "node stage.mjs",
     "start": "electron .",
@@ -25,7 +25,10 @@
       "output": "dist"
     },
     "files": [
+      "boot.js",
       "main.js",
+      "desktop-update.js",
+      "desktop-manifest.json",
       "permissions.js",
       "asset-path.js",
       "archive-download.js",

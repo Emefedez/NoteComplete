@@ -8,11 +8,13 @@ const base = 'https://emefedez.github.io/NoteComplete/';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 const manifestAt = async root => JSON.parse(await readFile(path.join(root, 'precache.json'), 'utf8'));
 
-export async function readerUpdater({ bundled, storage, version, fetcher = fetch }) {
+export async function readerUpdater({ bundled, storage, version, fetcher = fetch, allowDesktopShell = false }) {
   const original = await manifestAt(bundled).catch(() => null);
   const marker = path.join(storage, 'current.json');
-  const compatible = manifest => original?.native?.desktop &&
-    manifest?.native?.desktop === original.native.desktop &&
+  const nativeMatches = manifest =>
+    (original?.native?.desktop && manifest?.native?.desktop === original.native.desktop) ||
+    (allowDesktopShell && original?.native?.desktopShell && manifest?.native?.desktopShell === original.native.desktopShell);
+  const compatible = manifest => nativeMatches(manifest) &&
     /^\d+\.\d+\.\d+$/.test(manifest.version) &&
     (manifest.version === version || newer(manifest.version, version));
   let root = bundled, current = original;

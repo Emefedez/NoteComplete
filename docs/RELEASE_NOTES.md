@@ -1,3 +1,8 @@
+## What's new in 2.2.34
+
+- **Apple Notes → `.nfedit` imports:** Added both standard `NoteComplete project (.nfedit)` (using light-mode drawings / `FallbackPDF`) and `⚠ Editable strokes (.nfedit) — Experimental` (PencilKit/PaperKit vector stroke reconstruction from iCloud & `NoteStore.sqlite`, styled with a warning icon and yellow tint when selected, with automatic clean-page fallback).
+- **Desktop fast partial upgrades (Windows, macOS, Linux):** Added `boot.js` and `desktop-update.js` plus `desktop-update.json` publishing so desktop apps can fast-patch both `apps/reader/` and `apps/desktop/*.js` + `agent-runtime/` on reload without downloading a full reinstaller whenever the Electron/Rust native shell hasn't changed.
+
 ## What's new in 2.2.33
 
 - Improved Apple Notes PDF import quality: force light-mode rendering (`prefers-color-scheme: light`) in the iCloud import window so iCloud serves untouched light-mode drawings instead of washed-out dark-mode conversions, and replaced the halo-prone unsharp mask in PDF image upscaling with overshoot-clamped luminance sharpening (up to 3× / 300 DPI) with chroma preservation.

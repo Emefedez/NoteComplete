@@ -43,10 +43,45 @@ async function nativeFingerprint(paths) {
   return hash.digest('hex');
 }
 manifest.version = version;
+const desktopShellHash = createHash('sha256');
+const desktopPkg = JSON.parse(await readFile(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'));
+desktopShellHash.update(JSON.stringify({
+  electron: desktopPkg.devDependencies?.electron || '',
+  dependencies: desktopPkg.dependencies || {},
+}));
+desktopShellHash.update(await nativeFingerprint(['crates/noteful-cli', 'crates/noteful-core', 'crates/noteful-import', 'Cargo.toml', 'Cargo.lock']));
+const desktopShell = desktopShellHash.digest('hex');
+
 manifest.native = {
   desktop: await nativeFingerprint(['apps/desktop', 'agent-runtime', 'crates/noteful-cli', 'crates/noteful-core', 'crates/noteful-import', 'Cargo.toml', 'Cargo.lock']),
+  desktopShell,
   mobile: await nativeFingerprint(['apps/mobile']),
 };
 await writeFile(path.join(destination, 'precache.json'), JSON.stringify(manifest) + '\n');
+
+// Build desktop-manifest.json for fast partial JS upgrades on Windows, macOS, and Linux.
+const desktopFiles = {};
+const { stdout: trackedDesktop } = await promisify(execFile)('git', ['ls-files', '-z', '--', 'apps/desktop', 'agent-runtime'], { cwd: repo, encoding: 'utf8' });
+for (const name of trackedDesktop.split('\0').filter(Boolean)) {
+  if (/\.test\.m?js$|\.md$/i.test(name)) continue;
+  let rel = '';
+  if (name.startsWith('apps/desktop/')) {
+    rel = name.slice('apps/desktop/'.length);
+    if (rel === 'boot.js' || rel === 'stage.mjs' || rel === 'desktop-manifest.json' || rel === 'package.json' || rel === 'package-lock.json') continue;
+    if (rel.startsWith('reader/') || rel.startsWith('icons/') || rel.startsWith('dist/')) continue;
+    if (!/\.(?:m?js|cjs|sh|ps1|json)$/i.test(rel)) continue;
+  } else if (name.startsWith('agent-runtime/')) {
+    if (!/\.(?:m?js|cjs|json)$/i.test(name)) continue;
+    rel = name;
+  } else {
+    continue;
+  }
+  const data = await readFile(path.join(repo, name));
+  desktopFiles[rel] = createHash('sha256').update(data).digest('hex').slice(0, 16);
+}
+await writeFile(
+  fileURLToPath(new URL('./desktop-manifest.json', import.meta.url)),
+  JSON.stringify({ version, native: { desktopShell }, files: desktopFiles }) + '\n',
+);
 
 console.log('Staged reader assets; original notes and development dependencies excluded.');

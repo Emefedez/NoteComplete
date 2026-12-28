@@ -12178,6 +12178,9 @@ $("importAnyFile").onchange = async () => {
   const dlg = $("appleNotesDialog");
   const openBtn = $("importAppleNotes");
   if (!dlg || !openBtn) return;
+  const formatSel = $("appleNotesFormat");
+  const formatLabel = $("appleNotesFormatLabel");
+  const experimentalNotice = $("appleNotesExperimentalNotice");
   const linkWrap = $("appleNotesLinkWrap");
   const linkInput = $("appleNotesLinkInput");
   const linkBtn = $("appleNotesFromLink");
@@ -12191,9 +12194,18 @@ $("importAnyFile").onchange = async () => {
   const closeBtn = $("appleNotesClose");
   let firstImported = null;
 
+  const syncFormatNotice = () => {
+    const isExp = formatSel?.value === "nfedit-vector";
+    formatSel?.classList.toggle("is-experimental", isExp);
+    formatLabel?.classList.toggle("is-experimental", isExp);
+    if (experimentalNotice) experimentalNotice.hidden = !isExp;
+  };
+  if (formatSel) formatSel.onchange = syncFormatNotice;
+  syncFormatNotice();
+
   const setStatus = (t) => { if (stEl) stEl.textContent = t; };
   const setBusy = (on) => {
-    $("appleNotesFormat").disabled = on;
+    if (formatSel) formatSel.disabled = on;
     if (linkInput) linkInput.disabled = on;
     if (linkBtn) linkBtn.disabled = on;
     if (macBtn) macBtn.disabled = on;
@@ -12222,13 +12234,32 @@ $("importAnyFile").onchange = async () => {
 
     firstImported = null;
     let savedCount = 0;
+    let totalVectorStrokes = 0;
+    let totalFallbackPages = 0;
     const folderNames = new Set();
+    const format = formatSel?.value || "markdown";
     for (let i = 0; i < notes.length; i++) {
       const n = notes[i];
       setStatus(`Importing ${i + 1} / ${notes.length}: ${n.title}…`);
       const fileName = sanitizeNoteFilename(n.title, `Apple Note ${i + 1}`);
       let file;
-      if ($("appleNotesFormat").value === "pdf") {
+      if (format === "nfedit" || format === "nfedit-vector") {
+        const [{ buildAppleNoteNfedit }, { markdownPdfHtml, renderMarkdownPdf }] = await Promise.all([
+          import("./apple-notes-nfedit.js"),
+          import("./markdown-pdf.js"),
+        ]);
+        const built = await buildAppleNoteNfedit({
+          note: n,
+          mode: format,
+          call,
+          markdownPdfHtml,
+          renderMarkdownPdf,
+          readPdfSizes: measurePdfSizes,
+        });
+        file = new File([built.bytes], built.fileName, { type: "application/octet-stream" });
+        totalVectorStrokes += built.stats?.vectorStrokes || 0;
+        totalFallbackPages += built.stats?.fallbackPages || 0;
+      } else if (format === "pdf") {
         const { markdownPdfHtml, renderMarkdownPdf } = await import("./markdown-pdf.js");
         const html = await markdownPdfHtml({ fitImages: true, title: n.title, documentText: n.markdown, toHtml: text => call("markdownHtml", { text }) });
         const bytes = await renderMarkdownPdf(html, n.title, { call });
@@ -12251,8 +12282,13 @@ $("importAnyFile").onchange = async () => {
     if (typeof home?.renderRecent === "function") home.renderRecent();
     const lockedMsg = result?.lockedCount ? ` (${result.lockedCount} password-locked skipped)` : "";
     const folderMsg = folderNames.size ? ` into ${folderNames.size} folder${folderNames.size === 1 ? "" : "s"}` : "";
-    setStatus(`Imported ${savedCount} Apple Note${savedCount === 1 ? "" : "s"}${folderMsg}${lockedMsg}.`);
-    status(`Imported ${savedCount} Apple Note${savedCount === 1 ? "" : "s"}.`);
+    const vectorMsg = format === "nfedit-vector"
+      ? (totalVectorStrokes > 0
+        ? ` · ${totalVectorStrokes} editable stroke${totalVectorStrokes === 1 ? "" : "s"} reconstructed${totalFallbackPages ? `, ${totalFallbackPages} fallback page${totalFallbackPages === 1 ? "" : "s"}` : ""}`
+        : " · used clean page backgrounds")
+      : "";
+    setStatus(`Imported ${savedCount} Apple Note${savedCount === 1 ? "" : "s"}${folderMsg}${vectorMsg}${lockedMsg}.`);
+    status(`Imported ${savedCount} Apple Note${savedCount === 1 ? "" : "s"}${vectorMsg}.`);
     if (openFirstBtn) openFirstBtn.hidden = !firstImported;
   }
 
@@ -12274,6 +12310,7 @@ $("importAnyFile").onchange = async () => {
       if (linkWrap) linkWrap.hidden = false;
       if (sqliteBtn) sqliteBtn.hidden = !bridge?.pickSqlite;
       if (linkInput) linkInput.value = url;
+      syncFormatNotice();
       dlg.showModal();
       linkBtn?.focus();
       return;
@@ -12306,6 +12343,7 @@ $("importAnyFile").onchange = async () => {
     firstImported = null;
     if (openFirstBtn) openFirstBtn.hidden = true;
     setStatus("");
+    syncFormatNotice();
     const bridge = window.notecompleteAppleNotes;
     if (linkWrap) linkWrap.hidden = !bridge?.importLink;
     if (linkInput) linkInput.value = "";

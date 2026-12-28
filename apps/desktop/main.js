@@ -21,6 +21,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { tabStore, findDropTarget } from './tabs.js';
 import { readerUpdater } from './reader-update.js';
+import { desktopUpdater } from './desktop-update.js';
 import { newer, updater } from './updater.js';
 import { branchBuilder } from './branch-build.js';
 import { saveSession, takeSession, sessionOf, readLastDocuments, writeLastDocuments } from './session.js';
@@ -45,7 +46,8 @@ const collabServer = () => import('./collab-server.js');
 const home = 'notecomplete://reader/';
 const log = appLog(path.join(app.getPath('userData'), 'logs'));
 log.write(`[NC] start ${app.getVersion()} pid ${process.pid}`);
-const root = fileURLToPath(new URL('./reader/', import.meta.url));
+const bundledDir = process.env.NOTECOMPLETE_BUNDLED_DIR || path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(bundledDir, 'reader');
 const appIcon = path.join(root, 'icon-512.png');
 const windowIcon = process.platform === 'darwin' ? undefined : appIcon;
 if (process.platform === 'win32') app.setAppUserModelId('com.notecomplete.desktop');
@@ -627,8 +629,12 @@ app.on('second-instance', (_event, argv, workingDirectory) => {
 });
 app.whenReady().then(async () => {
   if (!primary) return;
+  const desktopUp = app.isPackaged ? await desktopUpdater({
+    bundled: bundledDir, storage: path.join(app.getPath('userData'), 'desktop-updates'), version: app.getVersion(),
+  }) : null;
   const reader = app.isPackaged ? await readerUpdater({
     bundled: root, storage: path.join(app.getPath('userData'), 'reader-updates'), version: app.getVersion(),
+    allowDesktopShell: !!desktopUp?.shell,
   }) : null;
   if (reader?.root && reader.root !== root) {
     prefabs = prefabFolder({ settingsFile: path.join(app.getPath('userData'), 'prefab-modules.json'), shipped: path.join(reader.root, 'prefabs') });
@@ -1153,17 +1159,23 @@ app.whenReady().then(async () => {
   let opening = null, openedAt = 0, downloaded = null;
   async function checkRelease(manual) {
     const settings = await updates.settings();
-    if (reader && (manual || settings.checkOnOpen)) {
-      const version = await reader.check().catch(error => {
-        log.write?.(`reader update: ${error.message}`);
-        return null;
-      });
-      if (version) return { current: reader.version, version, install: 'reader' };
+    const activeVersion = [reader?.version, desktopUp?.version, app.getVersion()]
+      .filter(Boolean)
+      .sort((a, b) => (newer(a, b) ? -1 : newer(b, a) ? 1 : 0))[0] || app.getVersion();
+    if ((reader || desktopUp) && (manual || settings.checkOnOpen)) {
+      const [readerVer, desktopVer] = await Promise.all([
+        reader ? reader.check().catch(error => { log.write?.(`reader update: ${error.message}`); return null; }) : null,
+        desktopUp ? desktopUp.check().catch(error => { log.write?.(`desktop update: ${error.message}`); return null; }) : null,
+      ]);
+      const version = readerVer && desktopVer
+        ? (newer(desktopVer, readerVer) ? desktopVer : readerVer)
+        : (readerVer || desktopVer);
+      if (version) return { current: activeVersion, version, install: 'reader' };
     }
     const result = await updates.check({ manual });
-    if (reader) {
-      result.current = reader.version;
-      if (result.version && !newer(result.version, reader.version)) return { current: reader.version };
+    if (reader || desktopUp) {
+      result.current = activeVersion;
+      if (result.version && !newer(result.version, activeVersion)) return { current: activeVersion };
     }
     if (result.install !== 'download' || result.skipped) return result;
     try {

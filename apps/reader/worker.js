@@ -48,7 +48,7 @@ ready
 // (engine.js) never passes for one of this worker's.
 let state = Math.floor(Math.random() * 2 ** 40);
 // Operations that leave the note as it is. Any other, also one that fails, moves the state on.
-const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "attachPdfSource", "composeNoteFile", "createPdfNoteWithTapes", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getTypst", "setTypst", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
+const READS = new Set(["view", "copyItems", "save", "projectBreakdown", "exportFilteredProject", "pick", "pickLock", "pickTimed", "selection", "getMarkdown", "exportMarkdown", "exportNotecomplete", "export", "contentDigest", "audio", "pdf", "pdfResources", "digest", "historyMark", "prefixDigest", "compactPreview", "markdownHtml", "dialect", "composePreview", "md5", "jpegPagesPdf", "attachPdfSource", "composeNoteFile", "createPdfNoteWithTapes", "createVectorNote", "extractNoteSummary", "extractNotePdf", "getExam", "setExam", "getTypst", "setTypst", "getChinese", "setChinese", "saveFile", "pdfBlocks", "pdfWithout", "pdfIsolate", "pdfFont", "pdfFontMissing", "pdfEditClose"]);
 
 // The page as it now is: what `view` and every edit but a drawn line answer with.
 const view = (page) => Object.assign(JSON.parse(session.view(page)), { engine_state: state });
@@ -145,6 +145,46 @@ const standalone = {
   composePreview: (args) => JSON.parse(compose_preview(args.markdown, JSON.stringify(args.options || {}), args.max || 3)),
   composeNoteFile: (args) => composedFile(JSON.parse(compose_note_file(args.title || "Untitled note", args.markdown || "", JSON.stringify(args.options || {}), args.exam ? JSON.stringify(args.exam) : undefined))),
   createPdfNoteWithTapes: (args) => project_archive_from_json(create_pdf_note_with_tapes(args.title || "Exam", JSON.stringify(args.sizes || []), new Uint8Array(args.pdf || []), JSON.stringify(args.tapes || []), args.exam ? JSON.stringify(args.exam) : undefined)),
+  // Build a standalone .nfedit project archive with explicit page sizes, optional PDF
+  // background, editable vector strokes, optional images, and optional Markdown text.
+  createVectorNote(args) {
+    const title = String(args.title || "Apple Note").slice(0, 512);
+    const sizes = Array.isArray(args.sizes) && args.sizes.length
+      ? args.sizes
+      : [[595.28 * (11 / 6), 841.89 * (11 / 6)]];
+    const rawPdf = args.pdf;
+    const pdf = rawPdf instanceof Uint8Array
+      ? rawPdf
+      : (rawPdf && (rawPdf.byteLength || rawPdf.length))
+        ? new Uint8Array(rawPdf)
+        : new Uint8Array(0);
+    const strokes = Array.isArray(args.strokes) ? args.strokes : [];
+    const images = Array.isArray(args.images) ? args.images : [];
+    let temp;
+    try {
+      temp = EditorSession.create_document(title, JSON.stringify(sizes), pdf);
+      if (typeof args.markdown === "string" && args.markdown) {
+        temp.set_markdown(args.markdown);
+      }
+      for (const entry of strokes) {
+        const page = Number(entry?.page ?? 0);
+        if (!Number.isInteger(page) || page < 0 || page >= sizes.length) continue;
+        const line = entry?.line;
+        if (!line || !Array.isArray(line.points) || !line.points.length) continue;
+        temp.draw(page, JSON.stringify(line));
+      }
+      for (const entry of images) {
+        const page = Number(entry?.page ?? 0);
+        if (!Number.isInteger(page) || page < 0 || page >= sizes.length) continue;
+        const image = entry?.image;
+        if (!image) continue;
+        temp.add_image(page, JSON.stringify(image));
+      }
+      return temp.save_project_archive();
+    } finally {
+      temp?.free();
+    }
+  },
   extractNoteSummary: (args) => JSON.parse(extract_note_summary(new Uint8Array(args.bytes || []), args.maxPages || 0)),
   extractNotePdf: (args) => extract_note_pdf(new Uint8Array(args.bytes || []), args.pdfId || ""),
   md5: (args) => md5_hex(new Uint8Array(args.bytes)),
@@ -351,7 +391,7 @@ const onDocument = {
 };
 
 // Replies that are bytes made for this message: their buffer is handed over, not copied.
-const TRANSFERRED = new Set(["jpegPagesPdf", "attachPdfSource", "convertToProject", "exportNotecomplete", "export", "audio", "pdf", "pdfWithout", "pdfIsolate", "pdfFont"]);
+const TRANSFERRED = new Set(["jpegPagesPdf", "attachPdfSource", "convertToProject", "createVectorNote", "exportNotecomplete", "export", "audio", "pdf", "pdfWithout", "pdfIsolate", "pdfFont"]);
 
 self.onmessage = async ({ data: { id, op, page = 0, ...args } }) => {
   try {
