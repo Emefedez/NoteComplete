@@ -305,3 +305,21 @@ test('textBoxController docks format bar for Text tool and keeps Tab inside the 
   assert.equal(area.value, 'abc  ');
   await controller.close();
 });
+
+test('lineHeightRatioOf, truncateTextToBox, and fitTextStyleToBox handle line spacing, truncation, and fitting', async () => {
+  const { lineHeightRatioOf, truncateTextToBox, fitTextStyleToBox } = await import('./text-box.js');
+  assert.equal(lineHeightRatioOf({ size: 16 }), '');
+  assert.equal(lineHeightRatioOf({ size: 16, lineHeight: 24 }), '1.5');
+  assert.equal(lineHeightRatioOf({ size: 20, lineHeight: 23 }), '1.15');
+
+  const measure = (line, st = { size: 16 }) => line.length * (st.size * 0.5);
+  const longText = 'Esta es una frase bastante larga que no cabe en una caja pequena de una sola linea.';
+  const truncated = truncateTextToBox(longText, { size: 16, wrap: true }, 120, 40, (l) => measure(l, { size: 16 }));
+  assert.ok(truncated.endsWith('…'));
+  assert.ok(truncated.length < longText.length);
+
+  const fitted = fitTextStyleToBox(longText, { size: 24, lineHeight: 36, wrap: true }, 140, 80, measure);
+  assert.ok(fitted.size < 24);
+  assert.ok(fitted.size >= 4);
+  assert.ok(Math.abs(fitted.lineHeight / fitted.size - 1.5) < 0.05);
+});

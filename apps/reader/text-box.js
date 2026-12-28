@@ -4,7 +4,7 @@
 // A format bar sits on the box while typing, and on a selected text box with
 // Select: font, size, bold, italic and colour apply at once. The last style
 // used is the one new boxes start with.
-import { mathSize, previewMath } from "./math-boxes.js";
+import { mathSize, previewMath, wrapLatexParts } from "./math-boxes.js";
 import { matrix as itemMatrix, point as mapPoint } from "./selection-geometry.js";
 import { mathKeypad } from "./math-keypad.js";
 import { mathField, styleField, mounted, focusField } from "./math-field.js";
@@ -102,6 +102,93 @@ export function wrapPieces(word) {
   });
   if (piece) pieces.push(piece);
   return pieces.length ? pieces : [""];
+}
+
+export const LINE_HEIGHT_PRESETS = [0, 0.9, 1.0, 1.15, 1.3, 1.5, 1.8, 2.0];
+export function lineHeightRatioOf(style) {
+  if (!style?.lineHeight || !(style.size > 0)) return "";
+  const ratio = style.lineHeight / style.size;
+  let best = LINE_HEIGHT_PRESETS[1], bestDiff = Infinity;
+  for (const r of LINE_HEIGHT_PRESETS) {
+    if (!r) continue;
+    const diff = Math.abs(r - ratio);
+    if (diff < bestDiff) { bestDiff = diff; best = r; }
+  }
+  return bestDiff <= 0.12 ? String(best) : String(Math.round(ratio * 100) / 100);
+}
+
+function truncateLine(line, maxW, widthOf) {
+  if (widthOf(line) <= maxW) return line;
+  const ell = "…";
+  const ellW = widthOf(ell);
+  if (ellW >= maxW) return ell;
+  const chars = [...line];
+  let lo = 0, hi = chars.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (widthOf(chars.slice(0, mid).join("").trimEnd()) + ellW <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return chars.slice(0, lo).join("").trimEnd() + ell;
+}
+
+export function truncateTextToBox(text, style, maxWidth, maxHeight = Infinity, measure = null) {
+  const source = String(text ?? "");
+  if (!source) return source;
+  const widthOf = measure || (() => {
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = cssFont(style);
+    return (line) => context.measureText(line).width;
+  })();
+  const innerW = Math.max(12, maxWidth - 12);
+  if (style.wrap === false) {
+    return source.split("\n").map((l) => truncateLine(l, innerW, widthOf)).join("\n");
+  }
+  const wrapped = wrapText(source, style, innerW, widthOf, false).split("\n");
+  const adv = lineAdvance(style);
+  const maxLines = Number.isFinite(maxHeight) && maxHeight > 0
+    ? Math.max(1, Math.floor((maxHeight - 8 - (style.lineHeight > 0 ? style.size * 1.3 - adv : 0)) / Math.max(1, adv)))
+    : wrapped.length;
+  if (wrapped.length <= maxLines) {
+    return wrapped.map((l) => truncateLine(l, innerW, widthOf)).join("\n");
+  }
+  const kept = wrapped.slice(0, maxLines);
+  kept[kept.length - 1] = truncateLine(kept[kept.length - 1].replace(/\s+$/, "") + "…", innerW, widthOf);
+  return kept.join("\n");
+}
+
+export function fitTextStyleToBox(text, style, maxWidth, maxHeight = Infinity, measure = null) {
+  const source = String(text ?? "");
+  if (!source.trim() || !(maxWidth > 12)) return { ...style };
+  const ratio = style.lineHeight > 0 && style.size > 0 ? style.lineHeight / style.size : 0;
+  const withSize = (sz) => ({
+    ...style,
+    size: clampSize(Math.round(sz * 2) / 2),
+    ...(ratio > 0 ? { lineHeight: Math.round(sz * ratio * 100) / 100 } : {}),
+  });
+  const fits = (sz) => {
+    const candidate = withSize(sz);
+    const widthOf = measure
+      ? (line) => measure(line, candidate)
+      : (() => {
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = cssFont(candidate);
+        return (line) => context.measureText(line).width;
+      })();
+    const wrapped = candidate.wrap === false
+      ? source
+      : wrapText(source, candidate, Math.max(12, maxWidth - 12), widthOf, false);
+    const [w, h] = textBoxSize(wrapped, candidate, widthOf);
+    return w <= maxWidth + 1 && (!Number.isFinite(maxHeight) || maxHeight <= 0 || h <= maxHeight + 1);
+  };
+  if (fits(style.size)) return { ...style };
+  let lo = 4, hi = Math.max(4, style.size);
+  for (let iter = 0; iter < 16; iter++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  return withSize(lo);
 }
 
 export const hexColor = (rgba) => "#" + rgba.slice(0, 3).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
@@ -287,6 +374,13 @@ export function textBoxController({
     $("textItalic").setAttribute("aria-pressed", String(!!style.italic));
     $("textMath").setAttribute("aria-pressed", String(!!style.math));
     if ($("textWrap")) { $("textWrap").disabled = !!style.math; $("textWrap").setAttribute("aria-pressed", String(style.wrap !== false)); }
+    if ($("textLineHeight")) {
+      const sel = $("textLineHeight");
+      const val = lineHeightRatioOf(style);
+      if (val && ![...sel.options].some((o) => o.value === val)) sel.add(new Option(`${val}×`, val));
+      sel.value = val;
+    }
+    if ($("textTruncate")) $("textTruncate").disabled = !!style.math;
     const hex = hexColor(style.rgba);
     $("textColor").value = hex;
     for (const b of $("textSwatches").children) b.setAttribute("aria-checked", String(b.dataset.color.toLowerCase() === hex));
@@ -388,6 +482,10 @@ export function textBoxController({
       syncTextFormatControls(textDefaults);
       return;
     }
+    const prevSize = t.style.size;
+    if ("size" in change && !("lineHeight" in change) && t.style.lineHeight > 0 && prevSize > 0) {
+      change = { ...change, lineHeight: Math.round((t.style.lineHeight / prevSize) * change.size * 100) / 100 };
+    }
     Object.assign(t.style, change);
     // Math and a PDF's line spacing are the box's own: new boxes start as plain text, with
     // the usual spacing, and in the last font that is not one PDF's subset.
@@ -408,6 +506,72 @@ export function textBoxController({
   $("textBold").onclick = () => changeTextStyle({ bold: !(textFormatTarget?.style ?? textDefaults).bold });
   $("textItalic").onclick = () => changeTextStyle({ italic: !(textFormatTarget?.style ?? textDefaults).italic });
   $("textMath").onclick = () => changeTextStyle({ math: !(textFormatTarget?.style ?? textDefaults).math });
+  if ($("textLineHeight")) {
+    $("textLineHeight").onchange = () => {
+      const ratio = Number($("textLineHeight").value);
+      const sz = (textFormatTarget?.style ?? textDefaults).size || 16;
+      changeTextStyle({ lineHeight: Number.isFinite(ratio) && ratio > 0 ? Math.round(sz * ratio * 100) / 100 : 0 });
+    };
+  }
+  const activeBoxContext = () => {
+    if (textEditor?.area) {
+      const p = textFormatTarget?.p;
+      const w = textFormatTarget?.style?.boxWidth || (p ? Math.max(24, p.size[0] - textEditor.bx - 8) : 240);
+      const h = p ? Math.max(24, p.size[1] - textEditor.by - 8) : Infinity;
+      return { kind: "editor", area: textEditor.area, text: textEditor.area.value, style: textFormatTarget.style, width: w, height: h };
+    }
+    const item = selection.item, p = item && getPanels()[item.page];
+    const existing = item?.kind === "text" && (p?.view?.texts || []).find((t) => t.id === item.id);
+    if (existing && textFormatTarget) {
+      return { kind: "selected", p, existing, text: editableText(existing), style: textFormatTarget.style, width: existing.bounds[2], height: existing.bounds[3] };
+    }
+    return null;
+  };
+  if ($("textTruncate")) {
+    $("textTruncate").onclick = async () => {
+      const ctx = activeBoxContext();
+      if (!ctx || !ctx.text.trim()) return;
+      const truncated = truncateTextToBox(ctx.text, ctx.style, ctx.width, ctx.height);
+      if (truncated === ctx.text) return status?.("Text already fits inside the box.");
+      if (ctx.kind === "editor") {
+        ctx.area.value = truncated;
+        ctx.area.dispatchEvent(new Event("input", { bubbles: true }));
+      } else {
+        await updateBox(ctx.p, ctx.existing, truncated, ctx.style, []);
+      }
+      status?.("Truncated text to fit the box.");
+    };
+  }
+  if ($("textFit")) {
+    $("textFit").onclick = async () => {
+      const ctx = activeBoxContext();
+      if (!ctx || !ctx.text.trim()) return;
+      const fitted = fitTextStyleToBox(ctx.text, ctx.style, ctx.width, ctx.height);
+      if (fitted.size === ctx.style.size && fitted.lineHeight === ctx.style.lineHeight) {
+        return status?.("Text already fits at this size.");
+      }
+      changeTextStyle({ size: fitted.size, ...(fitted.lineHeight > 0 ? { lineHeight: fitted.lineHeight } : {}) });
+      status?.(`Fitted text size to ${sizeText(fitted.size)} pt.`);
+    };
+  }
+  if ($("textAutoLatex")) {
+    $("textAutoLatex").onclick = async () => {
+      const ctx = activeBoxContext();
+      if (!ctx || !ctx.text.trim()) return;
+      const wrapped = wrapLatexParts(ctx.text);
+      if (ctx.kind === "editor") {
+        ctx.area.value = wrapped;
+        ctx.area.dispatchEvent(new Event("input", { bubbles: true }));
+        changeTextStyle({ math: true });
+      } else {
+        const next = { ...ctx.style, math: true };
+        Object.assign(textFormatTarget.style, next);
+        syncTextFormatControls(next);
+        await updateBox(ctx.p, ctx.existing, wrapped, next, []);
+      }
+      status?.("Applied LaTeX to formula parts.");
+    };
+  }
   // The font menu: the five built in, the fonts imported on this device, a box's own font
   // (from a PDF, or imported elsewhere), and Import font… at the end.
   const IMPORT = "__import__";

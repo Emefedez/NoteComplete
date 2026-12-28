@@ -1464,7 +1464,8 @@
             <h2>Notes</h2>
             <div id="notesHeadStrip" class="notes-head-strip" role="toolbar" aria-label="Notes actions">
               <button id="notesMarker" type="button" class="icon-button" data-icon="pageMarker" aria-label="Insert page marker" title="Tie what follows to the page you are on"></button>
-              <button id="notesPreview" type="button" class="icon-button" data-icon="eye" aria-label="Preview formatted notes" aria-pressed="false" title="Show the notes formatted"></button>
+              <button id="notesSplit" type="button" class="notes-mode-btn" aria-label="Live split Markdown preview" aria-pressed="false" title="Show editor and live Markdown preview together">Split</button>
+              <button id="notesPreview" type="button" class="icon-button" data-icon="eye" aria-label="Preview formatted notes" aria-pressed="false" title="Show formatted Markdown preview only"></button>
               <label class="notes-follow" title="Scroll the notes to the section of the page you are reading"><input id="notesFollow" type="checkbox" checked /> Follow</label>
               <button id="notesTraceBtn" type="button" class="fmt-trace" title="Generate &amp; insert stroke order trace prefab for highlighted Chinese characters" hidden>笔</button>
               <button id="notesHelpBtn" type="button" class="icon-button" data-icon="help" aria-label="Notes cheat sheet" title="What the keys and Markdown do (?)"></button>
@@ -1892,10 +1893,23 @@
     <option value="Comic Sans MS">Comic Sans</option>
   </select>
   <span class="size-field"><input id="textSize" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Size" title="Size: type it, or use the arrows (↑ ↓)" /><span class="size-steps"><button id="textSizeUp" type="button" tabindex="-1" aria-label="Bigger" title="Bigger (↑)" data-icon="collapse"></button><button id="textSizeDown" type="button" tabindex="-1" aria-label="Smaller" title="Smaller (↓)" data-icon="collapse"></button></span></span>
+  <select id="textLineHeight" class="text-line-height" data-native aria-label="Line spacing" title="Line spacing (interlineado)">
+    <option value="">Line: Auto</option>
+    <option value="0.9">0.9×</option>
+    <option value="1">1.0×</option>
+    <option value="1.15">1.15×</option>
+    <option value="1.3">1.3×</option>
+    <option value="1.5">1.5×</option>
+    <option value="1.8">1.8×</option>
+    <option value="2">2.0×</option>
+  </select>
   <button id="textWrap" type="button" class="icon-button" data-icon="wrap" aria-label="Wrap lines" aria-pressed="true" title="Automatically wrap lines within the text box"></button>
+  <button id="textTruncate" type="button" class="fmt-action" aria-label="Truncate text to box" title="Truncate overflowing text with … to fit the text box">…</button>
+  <button id="textFit" type="button" class="fmt-action" aria-label="Fit text to box" title="Force text to fit inside the text box by shrinking font size">Fit</button>
   <button id="textBold" type="button" class="fmt-bold" aria-pressed="false" title="Bold">B</button>
   <button id="textItalic" type="button" class="fmt-italic" aria-pressed="false" title="Italic">I</button>
   <button id="textMath" type="button" class="fmt-math" aria-pressed="false" title="Math: the text is LaTeX, typeset (the whole box, or the parts between $…$ and $$…$$)">∑</button>
+  <button id="textAutoLatex" type="button" class="fmt-action" aria-label="Apply LaTeX to LaTeX parts" title="Apply LaTeX to LaTeX parts: wrap formulas (\frac, x^2, \(…\), etc.) in $…$ and enable Math">TeX</button>
   <span id="zhTextSubOptions" class="zh-sub-options" hidden>
     <button id="zhRubyToggle" type="button" class="fmt-ruby" aria-pressed="false" data-palette="Pinyin over characters: on or off" title="Pinyin over Chinese characters (saved per note with Chinese; exports keep it when it is on)">拼</button>
     <button id="zhTraceToggle" type="button" class="fmt-trace" title="Stroke order: open the stroke order editor (with English meanings &amp; variants) and insert the stroke order prefab">笔</button>

@@ -5,18 +5,61 @@ import { evaluateLiveMathSheet } from './math/live-math.js';
 const XHTML = 'http://www.w3.org/1999/xhtml', SVG = 'http://www.w3.org/2000/svg';
 const katexCache = createRenderCache({ maxEntries: 1500, maxBytes: 6 * 1024 * 1024 });
 
+const DELIM_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^$\n]+?)(?<!\\)\$/g;
+
 export function mathSegments(text) {
   const source = String(text ?? '');
-  if (!/(^|[^\\])\$/.test(source)) return source.trim() ? [{ tex: source.trim(), display: true }] : [];
-  const parts = [], pattern = /\$\$([\s\S]+?)\$\$|(?<!\\)\$([^$\n]+?)(?<!\\)\$/g;
+  if (!/(^|[^\\])\$|\\\[|\\\(/s.test(source)) return source.trim() ? [{ tex: source.trim(), display: true }] : [];
+  const parts = [];
   let at = 0;
-  for (const m of source.matchAll(pattern)) {
+  for (const m of source.matchAll(DELIM_RE)) {
     if (m.index > at) parts.push({ text: source.slice(at, m.index).replaceAll('\\$', '$') });
-    parts.push(m[1] != null ? { tex: m[1].trim(), display: true } : { tex: m[2].trim(), display: false });
+    if (m[1] != null) parts.push({ tex: m[1].trim(), display: true });
+    else if (m[2] != null) parts.push({ tex: m[2].trim(), display: true });
+    else if (m[3] != null) parts.push({ tex: m[3].trim(), display: false });
+    else parts.push({ tex: m[4].trim(), display: false });
     at = m.index + m[0].length;
   }
   if (at < source.length) parts.push({ text: source.slice(at).replaceAll('\\$', '$') });
   return parts.filter((p) => p.tex || p.text);
+}
+
+// Detect LaTeX commands and inline math tokens in plain text and wrap only those parts in $...$.
+const LATEX_CMD = /\\[a-zA-Z]+(?:\s*(?:\[[^\]\n]*\]|\{(?:[^{}]|\{[^{}]*\})*\}|[_^](?:\{(?:[^{}]|\{[^{}]*\})*\}|[a-zA-Z0-9])))*/;
+const SUB_SUP = /\b[a-zA-Z0-9)]+(?:[_^](?:\{(?:[^{}]|\{[^{}]*\})*\}|[a-zA-Z0-9+-]+))+/;
+const MATH_ATOM = `(?:${LATEX_CMD.source}|${SUB_SUP.source})`;
+const LATEX_OP = `\\\\(?:le|ge|leq|geq|neq|ne|approx|equiv|sim|cdot|times|div|pm|mp|to|rightarrow|Rightarrow|leftarrow|Leftarrow|iff|in|notin|subset|subseteq|cup|cap|land|lor|dots|ldots|cdots|,)\\b`;
+const MATH_OP = `(?:\\s*(?:[=+\\-*/<>|,:;]|${LATEX_OP})\\s*)`;
+const MATH_RHS = `(?:${MATH_ATOM}|[a-zA-Z0-9]+\\([^()\n]{1,40}\\)|\\([^()\n]{1,60}\\)|[0-9]+(?:\\.[0-9]+)?|[a-zA-Z](?![a-zA-Z]))`;
+const MATH_LHS = `(?:[a-zA-Z](?:\\([a-zA-Z0-9,\\s]{1,16}\\))?\\s*=\\s*|(?:\\b[a-zA-Z](?![a-zA-Z])|\\b[0-9]+(?:\\.[0-9]+)?)\\s+(?=${LATEX_OP}))`;
+const MATH_EXPR_RE = new RegExp(
+  `(?:(?:${MATH_LHS})?${MATH_ATOM}(?:\\s+${MATH_RHS}|${MATH_OP}${MATH_RHS})*)`,
+  'g',
+);
+
+export function wrapLatexParts(text) {
+  const source = String(text ?? '');
+  if (!source.trim()) return source;
+  // Preserve existing $...$, $$...$$, and normalize \(...\) / \[...\] into $...$ / $$...$$.
+  let out = '';
+  let at = 0;
+  const wrapPlain = (chunk) => chunk.replace(MATH_EXPR_RE, (match) => {
+    const trimmed = match.trim();
+    if (!trimmed) return match;
+    const lead = match.slice(0, match.indexOf(trimmed));
+    const trail = match.slice(match.indexOf(trimmed) + trimmed.length);
+    return `${lead}$${trimmed}$${trail}`;
+  });
+  for (const m of source.matchAll(DELIM_RE)) {
+    if (m.index > at) out += wrapPlain(source.slice(at, m.index));
+    if (m[1] != null) out += `$$${m[1]}$$`;
+    else if (m[2] != null) out += `$$${m[2].trim()}$$`;
+    else if (m[3] != null) out += `$${m[3].trim()}$`;
+    else out += `$${m[4]}$`;
+    at = m.index + m[0].length;
+  }
+  if (at < source.length) out += wrapPlain(source.slice(at));
+  return out;
 }
 
 export function mathHtml(katex, text) {

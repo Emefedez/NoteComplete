@@ -1,3 +1,8 @@
+## What's new in 2.2.35
+
+- **Text box formatting controls:** Added line spacing (`Line: Auto` / `0.9×`–`2.0×`), truncate (`…`), fit-to-box (`Fit`), and apply-LaTeX-to-formulas (`TeX`, plus `\(...\)` / `\[...\]` support) to the text box format toolbar.
+- **Side notes live Markdown preview:** Added a `Split` mode alongside `Preview` in the side Notes panel with live debounced Markdown rendering and saved view mode preference.
+
 ## What's new in 2.2.34
 
 - **Apple Notes → `.nfedit` imports:** Added both standard `NoteComplete project (.nfedit)` (using light-mode drawings / `FallbackPDF`) and `⚠ Editable strokes (.nfedit) — Experimental` (PencilKit/PaperKit vector stroke reconstruction from iCloud & `NoteStore.sqlite`, styled with a warning icon and yellow tint when selected, with automatic clean-page fallback).

@@ -84,14 +84,16 @@ export function indentNotes(text, first, last, outdent = false) {
 }
 
 export function notesController({ call, jump, currentPage, store, status, editPrefab = null, choosePrefab = null }) {
-  let text = '', key = '', editor = null, bar = null, saveTimer = 0, previewing = false, core = true;
+  let text = '', key = '', editor = null, bar = null, saveTimer = 0, previewTimer = 0, viewMode = 'edit', core = true;
+  const isPreviewVisible = () => viewMode === 'preview' || viewMode === 'split';
+  const isEditorVisible = () => viewMode === 'edit' || viewMode === 'split';
   let shared = null;
   const panel = $('notesPanel');
   const mdEl = () => $('notesEditor').querySelector('.TinyMDE');
   const finder = textFind({
     bar: $('notesFindBar'), input: $('notesFindInput'), count: $('notesFindCount'),
     prev: $('notesFindPrev'), next: $('notesFindNext'), close: $('notesFindClose'),
-    root: () => previewing ? $('notesRender') : mdEl(), toggleButton: null, markName: 'notes-find',
+    root: () => viewMode === 'preview' ? $('notesRender') : mdEl(), toggleButton: null, markName: 'notes-find',
   });
   panel.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return;
@@ -190,6 +192,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       text = event.content;
       if (shared) shared.local(text);
       if (!shared || shared.persist) save();
+      if (viewMode === 'split' && !panel.hidden) scheduleRender();
       requestAnimationFrame(markLines);
     });
     $('notesEditor').querySelector('.TinyMDE')?.setAttribute('contenteditable', String(!shared || shared.canEdit));
@@ -209,15 +212,25 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     $('notesEditor').replaceChildren();
   }
   async function render() {
+    clearTimeout(previewTimer);
+    previewTimer = 0;
     await renderMarkdown($('notesRender'), text, value => call('markdownHtml', { text: value }));
     follow(currentPage());
   }
+  function scheduleRender() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => { if (isPreviewVisible() && !panel.hidden) render(); }, 180);
+  }
   function follow(index) {
     if (!core || panel.hidden || !$('notesFollow').checked) return;
-    const target = previewing
-      ? $('notesRender').querySelector(`.md-page[data-page="${index + 1}"]`)
-      : (() => { const line = markerLine(text, index + 1); return line == null ? null : $('notesEditor').querySelector('.TinyMDE')?.children[line]; })();
-    target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (isPreviewVisible()) {
+      $('notesRender').querySelector(`.md-page[data-page="${index + 1}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+    if (isEditorVisible()) {
+      const line = markerLine(text, index + 1);
+      const target = line == null ? null : $('notesEditor').querySelector('.TinyMDE')?.children[line];
+      target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
   }
   $('notesEditor').addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
@@ -258,7 +271,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
         editor.setContent(text);
         requestAnimationFrame(markLines);
       }
-      if (previewing && !panel.hidden) render();
+      if (isPreviewVisible() && !panel.hidden) render();
       if (shared) shared.local(text);
       if (!shared || shared.persist) save();
     },
@@ -274,16 +287,25 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     editor.paste(`${line.trim() ? '\n' : ''}<!-- page ${n} -->\n`, at, at);
     status(`Notes after this line belong to page ${n}.`);
   };
-  $('notesPreview').onclick = () => {
-    previewing = !previewing;
+  function applyViewMode(nextMode, { persist = true } = {}) {
+    viewMode = ['edit', 'split', 'preview'].includes(nextMode) ? nextMode : 'edit';
+    if (persist) try { localStorage.setItem('notecomplete-notes-view-mode', viewMode); } catch { }
     finder.refresh();
-    $('notesPreview').setAttribute('aria-pressed', String(previewing));
-    $('notesEditor').hidden = $('notesCommands').hidden = previewing;
-    $('notesMarker').hidden = previewing || !core;
-    $('notesRender').hidden = !previewing;
-    if (previewing) render();
-    else mount().catch(error => status(error.message, true));
-  };
+    panel.classList.toggle('notes-split', viewMode === 'split');
+    $('notesPreview').setAttribute('aria-pressed', String(viewMode === 'preview'));
+    if ($('notesSplit')) $('notesSplit').setAttribute('aria-pressed', String(viewMode === 'split'));
+    $('notesEditor').hidden = $('notesCommands').hidden = !isEditorVisible();
+    $('notesMarker').hidden = !isEditorVisible() || !core;
+    $('notesRender').hidden = !isPreviewVisible();
+    if (isPreviewVisible() && !panel.hidden) render();
+    if (isEditorVisible() && !panel.hidden) mount().catch(error => status(error.message, true));
+  }
+  try {
+    const savedMode = localStorage.getItem('notecomplete-notes-view-mode');
+    if (savedMode && ['edit', 'split', 'preview'].includes(savedMode)) applyViewMode(savedMode, { persist: false });
+  } catch { }
+  $('notesPreview').onclick = () => applyViewMode(viewMode === 'preview' ? 'edit' : 'preview');
+  if ($('notesSplit')) $('notesSplit').onclick = () => applyViewMode(viewMode === 'split' ? 'edit' : 'split');
   return {
     async load(fingerprint, { core: inCore = true } = {}) {
       if (saveTimer) await flush();
@@ -291,7 +313,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       core = inCore;
       key = fingerprint ? `notes:${fingerprint}` : '';
       mdEl()?.__zhIme?.refresh();
-      $('notesMarker').hidden = previewing || !core;
+      $('notesMarker').hidden = !isEditorVisible() || !core;
       panel.querySelector('.notes-follow').hidden = !core;
       const inFile = core ? await call('getMarkdown').catch(() => '') : '';
       const kept = key ? await store.get('settings', key).catch(() => '') : '';
@@ -306,14 +328,14 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       }
       if (core && text && !inFile) await call('setMarkdown', { text }).catch((e) => console.warn('Set markdown:', e));
       if (text && inFile && key && kept !== inFile) store.set('settings', key, text).catch((e) => console.warn('Save notes:', e));
-      if (editor && placeholderChanged) { unmount(); if (!panel.hidden && !previewing) await mount().catch(error => status(error.message, true)); }
+      if (editor && placeholderChanged) { unmount(); if (!panel.hidden && isEditorVisible()) await mount().catch(error => status(error.message, true)); }
       else if (editor) { editor.setContent(text); requestAnimationFrame(markLines); }
-      if (previewing && !panel.hidden) render();
+      if (isPreviewVisible() && !panel.hidden) render();
     },
     async open() {
       panel.hidden = false;
-      if (previewing) render();
-      else await mount().catch(error => status(error.message, true));
+      if (isPreviewVisible()) render();
+      if (isEditorVisible()) await mount().catch(error => status(error.message, true));
     },
     async close() {
       finder.close();
@@ -328,7 +350,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
       text = session.text();
       if (editor) { shared.applying = true; editor.setContent(text); shared.applying = false; requestAnimationFrame(markLines); }
       $('notesEditor').querySelector('.TinyMDE')?.setAttribute('contenteditable', String(session.canEdit));
-      if (previewing && !panel.hidden) render();
+      if (isPreviewVisible() && !panel.hidden) render();
       if (session.persist) save();
     },
     unshare() {
@@ -351,7 +373,8 @@ export function notesController({ call, jump, currentPage, store, status, editPr
           editor.setSelection(move(caret), anchor ? move(anchor) : null);
         }
         requestAnimationFrame(markLines);
-      } else if (previewing && !panel.hidden) render();
+      }
+      if (isPreviewVisible() && !panel.hidden) render();
       if (shared.persist) save();
     },
     caret() {
@@ -385,7 +408,7 @@ export function notesController({ call, jump, currentPage, store, status, editPr
     async append(markdown) {
       text = text.trim() ? `${text.replace(/\s+$/, '')}\n\n${markdown}\n` : `${markdown}\n`;
       if (editor) editor.setContent(text);
-      else if (previewing && !panel.hidden) render();
+      if (isPreviewVisible() && !panel.hidden) render();
       await flush();
     },
     get visible() { return !panel.hidden; },
