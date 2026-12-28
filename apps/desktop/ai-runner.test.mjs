@@ -268,3 +268,34 @@ test('Antigravity gets the notecomplete plugin only when its own settings lack t
   assert.equal(await antigravityHasServer(home), false);
   await rm(home, { recursive: true, force: true });
 });
+
+test('Antigravity allows notecomplete MCP tools in headless mode, offloads long prompts, and reports denied permissions', async () => {
+  const { antigravityAnswer, antigravityFailure } = await import('./ai-runner.js');
+  const withMcp = invocation('antigravity', { prompt: 'Q', images: [], dir: '/t', model: '', mcp: '/app/noteful', stream: true });
+  const settingsIdx = withMcp.args.indexOf('--settings');
+  assert.ok(settingsIdx >= 0, 'passes --settings when MCP is enabled');
+  assert.deepEqual(JSON.parse(withMcp.args[settingsIdx + 1]), { permissions: { allow: ['mcp(notecomplete/*)'] } });
+  assert.ok(!withMcp.args.includes('--dangerously-skip-permissions'));
+  const withoutMcp = invocation('antigravity', { prompt: 'Q', images: [], dir: '/t', model: '' });
+  assert.equal(withoutMcp.args.includes('--settings'), false);
+
+  const big = invocation('antigravity', { prompt: 'x'.repeat(25000), images: [], dir: '/t', model: '', mcp: '/app/noteful', agyHasServer: true });
+  assert.equal(big.files.length, 1);
+  assert.equal(big.files[0][0], 'prompt.md');
+  assert.equal(big.files[0][1].length, 25000);
+  assert.ok(big.args[big.args.indexOf('-p') + 1].length < 500);
+
+  const deniedStream = [
+    '{"event":"step_update","step_update":{"step_index":1,"step_type":"tool","tool_name":"call_mcp_tool"}}',
+    '{"event":"result","result":{"status":"SUCCESS","response":"","denied_actions":[{"action":"mcp","display_name":"McpTool"}]}}',
+  ].join('\n');
+  assert.equal(antigravityAnswer(deniedStream, true), '');
+  assert.match(antigravityFailure(deniedStream, true), /permission.*mcp/i);
+
+  const deltaFallback = [
+    '{"event":"step_update","step_update":{"step_index":1,"step_type":"agent_response","text_delta":"Hola "}}',
+    '{"event":"step_update","step_update":{"step_index":1,"step_type":"agent_response","text_delta":"mundo"}}',
+    '{"event":"result","result":{"status":"SUCCESS","response":""}}',
+  ].join('\n');
+  assert.equal(antigravityAnswer(deltaFallback, true), 'Hola mundo');
+});

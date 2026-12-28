@@ -152,6 +152,44 @@ async function museHasServer(binary, cwd) {
   return access(entry.command, constants.X_OK).then(() => true, () => false);
 }
 
+export function antigravityAnswer(out, stream = true) {
+  if (!stream) return JSON.parse(out).response;
+  let final = '', deltas = '', stepIndex = null;
+  for (const line of out.split('\n')) {
+    let value;
+    try { value = JSON.parse(line); } catch { continue; }
+    if (value.event === 'result' && typeof value.result?.response === 'string') final = value.result.response;
+    const step = value.event === 'step_update' ? value.step_update : null;
+    if (step?.step_type === 'agent_response' && typeof step.text_delta === 'string') {
+      if (step.step_index !== stepIndex) { stepIndex = step.step_index; deltas = ''; }
+      deltas += step.text_delta;
+    }
+  }
+  return final.trim() ? final : deltas;
+}
+
+export function antigravityFailure(out, stream = true) {
+  const inspect = (res) => {
+    if (!res) return '';
+    if (typeof res.error === 'string' && res.error.trim()) return res.error.trim();
+    if (Array.isArray(res.denied_actions) && res.denied_actions.length) {
+      const actions = [...new Set(res.denied_actions.map(a => a?.action || a?.display_name).filter(Boolean))];
+      return `a tool required permission (${actions.join(', ') || 'tool'}) that headless mode auto-denied`;
+    }
+    return '';
+  };
+  if (!stream) {
+    try { return inspect(JSON.parse(out)); } catch { return ''; }
+  }
+  for (const line of out.split('\n').reverse()) {
+    try {
+      const value = JSON.parse(line);
+      if (value.event === 'result') return inspect(value.result);
+    } catch { /* ignore */ }
+  }
+  return '';
+}
+
 export const MCP_USE = 'Call the notecomplete MCP tools directly by name (note_outline, page_text, page_image, search_note, read_notes, write_notes, add_prefab, create_markdown…); do not list or read MCP resources, and if one call fails, try the tool itself before saying the tools are unavailable.';
 
 export function invocation(provider, { prompt, images, attachedPaths = [], dir, model, mcp, stream = false, agyHasServer = false, museServerReady = false, outDir = '' }) {
@@ -166,13 +204,26 @@ export function invocation(provider, { prompt, images, attachedPaths = [], dir, 
     return { args, stdin: prompt + listed, parse: out => (stream ? lastFinal(provider, out) : JSON.parse(out).result) };
   }
   if (provider === 'antigravity') {
-    const args = ['-p', prompt + listed, '--output-format', stream ? 'stream-json' : 'json', ...extraDirs.flatMap(d => ['--add-dir', d]), '--print-timeout', '3600s'];
-    if (model) args.push('--model', model);
+    const fullPrompt = prompt + listed;
     const files = mcp && !agyHasServer ? [
       ['.agents/plugins/notecomplete/plugin.json', JSON.stringify({ name: 'notecomplete', description: 'Read and edit NoteComplete notes' })],
       ['.agents/plugins/notecomplete/mcp_config.json', JSON.stringify({ mcpServers: { notecomplete: { command: mcp, args: ['mcp'] } } })],
     ] : [];
-    return { args, stdin: null, files, parse: out => (stream ? lastFinal(provider, out) : JSON.parse(out).response) };
+    let cliPrompt = fullPrompt;
+    if (fullPrompt.length > 24000) {
+      files.push(['prompt.md', fullPrompt]);
+      cliPrompt = `Read and follow the full instructions and question in ${path.join(dir, 'prompt.md')}.`;
+    }
+    const args = ['-p', cliPrompt, '--output-format', stream ? 'stream-json' : 'json', ...extraDirs.flatMap(d => ['--add-dir', d]), '--print-timeout', '3600s'];
+    if (mcp) args.push('--settings', JSON.stringify({ permissions: { allow: ['mcp(notecomplete/*)'] } }));
+    if (model) args.push('--model', model);
+    return {
+      args,
+      stdin: null,
+      files,
+      parse: out => antigravityAnswer(out, stream),
+      failure: out => antigravityFailure(out, stream),
+    };
   }
   if (provider === 'codex') {
     const last = path.join(dir, 'answer.txt');
@@ -387,10 +438,13 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museW
           await writeFile(path.join(dir, name), content);
         }
         const t3Env = t3Acquired && t3?.baseUrl ? { NOTECOMPLETE_T3_URL: t3.baseUrl } : {};
+        let stderr = '';
         const output = await new Promise((resolve, reject) => {
           if (entry.cancelled) return reject(Error('The AI request was stopped.'));
           const child = spawn(binary, call.args, { cwd: dir, env: { ...process.env, NO_COLOR: '1', ...t3Env, ...call.env }, stdio: ['pipe', 'pipe', 'pipe'] });
           entry.child = child;
+          child.stdout.setEncoding('utf8');
+          child.stderr.setEncoding('utf8');
           let out = '', err = '', pending = '';
           let timedOut = false;
           const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
@@ -420,6 +474,7 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museW
           child.on('error', reject);
           child.on('close', async (code, signal) => {
             clearTimeout(timer);
+            stderr = err;
             if (entry.cancelled) return reject(Error('The AI request was stopped.'));
             if (signal || code) {
               if (out.trim()) {
@@ -442,7 +497,10 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museW
         const parsed = await call.parse(output);
         const made = outDir ? (await readdir(outDir).catch(() => [])).filter(f => !before.has(f)) : [];
         const text = typeof parsed === 'string' && made.length ? `${parsed.trim()}\n\nSaved: ${made.map(f => `[${f.replace(/[[\]]/g, '')}](${pathToFileURL(path.join(outDir, f)).href.replace(/[()]/g, c => (c === '(' ? '%28' : '%29'))})`).join(', ')}` : parsed;
-        if (typeof text !== 'string' || !text.trim()) throw Error(`${PROVIDERS[provider].label} returned no answer.`);
+        if (typeof text !== 'string' || !text.trim()) {
+          const detail = call.failure?.(output) || tail(stderr);
+          throw Error(detail ? `${PROVIDERS[provider].label} failed: ${detail}` : `${PROVIDERS[provider].label} returned no answer.`);
+        }
         return { text };
       } finally {
         if (t3Acquired) t3?.release?.();

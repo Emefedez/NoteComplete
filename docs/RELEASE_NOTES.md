@@ -1,3 +1,7 @@
+## What's new in 2.2.31
+
+- Fixed Antigravity Ask AI failing with "Antigravity returned no answer" on Windows (especially on follow-up questions) by allowing `mcp(notecomplete/*)` in headless session settings, offloading oversized prompts to `prompt.md` to avoid Windows command-line limits, falling back to streamed response deltas when `result.response` is empty, and surfacing permission/stderr diagnostics.
+
 ## What's new in 2.2.30
 
 - Unified page resize & writing room right-click menu item with Size…/Writing room… bar controls and upgraded customizable page menu window with drag-to-reorder & page actions
