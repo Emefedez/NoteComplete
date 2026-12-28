@@ -1,3 +1,7 @@
+## What's new in 2.2.32
+
+- Automatically fall back to the first available Antigravity model (and cache it for the session) when Antigravity runs with "Tool default" and fails with `plan model not specified`.
+
 ## What's new in 2.2.31
 
 - Fixed Antigravity Ask AI failing with "Antigravity returned no answer" on Windows (especially on follow-up questions) by allowing `mcp(notecomplete/*)` in headless session settings, offloading oversized prompts to `prompt.md` to avoid Windows command-line limits, falling back to streamed response deltas when `result.response` is empty, and surfacing permission/stderr diagnostics.

@@ -299,3 +299,34 @@ test('Antigravity allows notecomplete MCP tools in headless mode, offloads long 
   ].join('\n');
   assert.equal(antigravityAnswer(deltaFallback, true), 'Hola mundo');
 });
+
+test('Antigravity retries with the first available model when no default plan model is configured', async (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX shell stub');
+  const bin = await mkdtemp(path.join(tmpdir(), 'nc-agy-model-'));
+  const fake = path.join(bin, 'agy');
+  const log = path.join(bin, 'calls.log');
+  await writeFile(fake, `#!/bin/sh
+if [ "$1" = models ]; then
+  printf 'gemini-4-neon-high\\tGemini Neon (High)\\n'
+  exit 0
+fi
+model=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --model ]; then model="$2"; shift; fi
+  shift
+done
+printf '%s\\n' "\${model:-none}" >> "${log}"
+if [ -z "$model" ]; then
+  echo 'error: failed to construct executor: plan model not specified; you must specify a valid model' >&2
+  exit 1
+fi
+printf '{"event":"result","result":{"status":"SUCCESS","response":"ok:%s"}}\\n' "$model"
+`, { mode: 0o755 });
+  const runner = aiRunner({ tools: async () => ({ claude: null, antigravity: fake, codex: null }) });
+  const first = await runner.run('w1', { provider: 'antigravity', prompt: 'Q1' }, () => {});
+  assert.equal(first.text, 'ok:gemini-4-neon-high');
+  const second = await runner.run('w1', { provider: 'antigravity', prompt: 'Q2' }, () => {});
+  assert.equal(second.text, 'ok:gemini-4-neon-high');
+  const calls = await (await import('node:fs/promises')).readFile(log, 'utf8');
+  assert.deepEqual(calls.trim().split('\n'), ['none', 'gemini-4-neon-high', 'gemini-4-neon-high']);
+});

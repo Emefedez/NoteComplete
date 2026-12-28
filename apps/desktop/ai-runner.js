@@ -312,6 +312,7 @@ const tail = text => text.trim().split('\n').slice(-4).join(' ').slice(0, 400);
 
 export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museWorkspace = null } = {}) {
   let found;
+  let agyFallbackModel = '';
   const running = new Map();
   const children = owner => running.get(owner) || running.set(owner, new Set()).get(owner);
   const models = new Map(), asking = new Set();
@@ -322,7 +323,7 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museW
     const probe = await t3.probeHttpBackend?.().catch(() => ({ running: false }));
     return !!probe?.running;
   };
-  return {
+  const api = {
     tools: async () => (found ||= await tools()),
     owners: () => running.size,
     async providers() {
@@ -432,76 +433,93 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museW
         const outDir = provider === 'opencode' ? path.join(homedir(), 'Documents', 'NoteComplete', 'AI files') : '';
         if (outDir) await mkdir(outDir, { recursive: true }).catch(() => {});
         const before = outDir ? new Set(await readdir(outDir).catch(() => [])) : null;
-        const call = invocation(provider, { prompt: prompt + mcpHint, images: files, attachedPaths, dir, model, mcp, stream, agyHasServer, museServerReady, outDir });
-        for (const [name, content] of call.files || []) {
-          await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
-          await writeFile(path.join(dir, name), content);
-        }
         const t3Env = t3Acquired && t3?.baseUrl ? { NOTECOMPLETE_T3_URL: t3.baseUrl } : {};
-        let stderr = '';
-        const output = await new Promise((resolve, reject) => {
-          if (entry.cancelled) return reject(Error('The AI request was stopped.'));
-          const child = spawn(binary, call.args, { cwd: dir, env: { ...process.env, NO_COLOR: '1', ...t3Env, ...call.env }, stdio: ['pipe', 'pipe', 'pipe'] });
-          entry.child = child;
-          child.stdout.setEncoding('utf8');
-          child.stderr.setEncoding('utf8');
-          let out = '', err = '', pending = '';
-          let timedOut = false;
-          const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
-          let timer = null;
-          const bumpIdle = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-              timedOut = true;
-              terminateProcess(child);
-            }, IDLE_TIMEOUT_MS);
-          };
-          bumpIdle();
-          child.stdout.on('data', d => {
-            bumpIdle();
-            out += d;
-            if (!stream) return;
-            pending += d;
-            const lines = pending.split('\n');
-            pending = lines.pop();
-            for (const line of lines) {
-              const { delta, activity } = streamLine(provider, line);
-              if (delta) onDelta(delta);
-              else if (activity && onActivity) onActivity(activity);
-            }
-          });
-          child.stderr.on('data', d => { bumpIdle(); err += d; });
-          child.on('error', reject);
-          child.on('close', async (code, signal) => {
-            clearTimeout(timer);
-            stderr = err;
+        const invoke = async (useModel) => {
+          const call = invocation(provider, { prompt: prompt + mcpHint, images: files, attachedPaths, dir, model: useModel, mcp, stream, agyHasServer, museServerReady, outDir });
+          for (const [name, content] of call.files || []) {
+            await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
+            await writeFile(path.join(dir, name), content);
+          }
+          let stderr = '';
+          const output = await new Promise((resolve, reject) => {
             if (entry.cancelled) return reject(Error('The AI request was stopped.'));
-            if (signal || code) {
-              if (out.trim()) {
-                try {
-                  const text = await call.parse(out);
-                  if (typeof text === 'string' && text.trim()) return resolve(out);
-                } catch {   }
+            const child = spawn(binary, call.args, { cwd: dir, env: { ...process.env, NO_COLOR: '1', ...t3Env, ...call.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+            entry.child = child;
+            child.stdout.setEncoding('utf8');
+            child.stderr.setEncoding('utf8');
+            let out = '', err = '', pending = '';
+            let timedOut = false;
+            const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+            let timer = null;
+            const bumpIdle = () => {
+              clearTimeout(timer);
+              timer = setTimeout(() => {
+                timedOut = true;
+                terminateProcess(child);
+              }, IDLE_TIMEOUT_MS);
+            };
+            bumpIdle();
+            child.stdout.on('data', d => {
+              bumpIdle();
+              out += d;
+              if (!stream) return;
+              pending += d;
+              const lines = pending.split('\n');
+              pending = lines.pop();
+              for (const line of lines) {
+                const { delta, activity } = streamLine(provider, line);
+                if (delta) onDelta(delta);
+                else if (activity && onActivity) onActivity(activity);
               }
-              if (timedOut) reject(Error('Timed out after 10 minutes without AI output. Saved progress can be resumed or restarted.'));
-              else if (signal) reject(Error('The AI request was stopped.'));
-              else reject(Error(`${PROVIDERS[provider].label} failed: ${call.failure?.(out) || tail(err || out) || `exit ${code}`}`));
-              return;
-            }
-            resolve(out);
+            });
+            child.stderr.on('data', d => { bumpIdle(); err += d; });
+            child.on('error', reject);
+            child.on('close', async (code, signal) => {
+              clearTimeout(timer);
+              stderr = err;
+              if (entry.cancelled) return reject(Error('The AI request was stopped.'));
+              if (signal || code) {
+                if (out.trim()) {
+                  try {
+                    const text = await call.parse(out);
+                    if (typeof text === 'string' && text.trim()) return resolve(out);
+                  } catch {   }
+                }
+                if (timedOut) reject(Error('Timed out after 10 minutes without AI output. Saved progress can be resumed or restarted.'));
+                else if (signal) reject(Error('The AI request was stopped.'));
+                else reject(Error(`${PROVIDERS[provider].label} failed: ${call.failure?.(out) || tail(err || out) || `exit ${code}`}`));
+                return;
+              }
+              resolve(out);
+            });
+            child.stdin.on('error', () => {});
+            if (call.stdin != null) child.stdin.end(call.stdin);
+            else child.stdin.end();
           });
-          child.stdin.on('error', () => {});
-          if (call.stdin != null) child.stdin.end(call.stdin);
-          else child.stdin.end();
-        });
-        const parsed = await call.parse(output);
-        const made = outDir ? (await readdir(outDir).catch(() => [])).filter(f => !before.has(f)) : [];
-        const text = typeof parsed === 'string' && made.length ? `${parsed.trim()}\n\nSaved: ${made.map(f => `[${f.replace(/[[\]]/g, '')}](${pathToFileURL(path.join(outDir, f)).href.replace(/[()]/g, c => (c === '(' ? '%28' : '%29'))})`).join(', ')}` : parsed;
-        if (typeof text !== 'string' || !text.trim()) {
-          const detail = call.failure?.(output) || tail(stderr);
-          throw Error(detail ? `${PROVIDERS[provider].label} failed: ${detail}` : `${PROVIDERS[provider].label} returned no answer.`);
+          const parsed = await call.parse(output);
+          const made = outDir ? (await readdir(outDir).catch(() => [])).filter(f => !before.has(f)) : [];
+          const text = typeof parsed === 'string' && made.length ? `${parsed.trim()}\n\nSaved: ${made.map(f => `[${f.replace(/[[\]]/g, '')}](${pathToFileURL(path.join(outDir, f)).href.replace(/[()]/g, c => (c === '(' ? '%28' : '%29'))})`).join(', ')}` : parsed;
+          if (typeof text !== 'string' || !text.trim()) {
+            const detail = call.failure?.(output) || tail(stderr);
+            throw Error(detail ? `${PROVIDERS[provider].label} failed: ${detail}` : `${PROVIDERS[provider].label} returned no answer.`);
+          }
+          return { text };
+        };
+        const activeModel = provider === 'antigravity' && !model && agyFallbackModel ? agyFallbackModel : model;
+        try {
+          return await invoke(activeModel);
+        } catch (error) {
+          if (provider === 'antigravity' && !activeModel && !entry.cancelled && /plan model not specified/i.test(error?.message || '')) {
+            const available = await api.models('antigravity');
+            const fallback = available[0]?.id || '';
+            if (fallback) {
+              agyFallbackModel = fallback;
+              onActivity?.(`Selecting Antigravity model (${available[0].label || fallback})…`);
+              return await invoke(fallback);
+            }
+          }
+          throw error;
         }
-        return { text };
       } finally {
         if (t3Acquired) t3?.release?.();
         children(owner).delete(entry);
@@ -510,4 +528,5 @@ export function aiRunner({ tools = findTools, mcpBinary = null, t3 = null, museW
       }
     },
   };
+  return api;
 }
