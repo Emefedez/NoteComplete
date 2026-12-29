@@ -297,6 +297,12 @@ test('traceRasterToStrokes supports normal (fuller) and thin strokeWeight option
   const thin = traceRasterToStrokes(rgba, w, h, { targetWidthPt: 60, lightMode: true, strokeWeight: 'thin' });
   assert.ok(normal?.strokes.length >= 1);
   assert.ok(thin?.strokes.length >= 1);
-  assert.ok(normal.strokes[0].width > thin.strokes[0].width,
-    `expected normal width (${normal.strokes[0].width}) > thin width (${thin.strokes[0].width})`);
+  const maxNormal = Math.max(...normal.strokes.map((s) => s.width));
+  const maxThin = Math.max(...thin.strokes.map((s) => s.width));
+  assert.ok(maxNormal > maxThin,
+    `expected normal width (${maxNormal}) > thin width (${maxThin})`);
+  for (const preset of ['v8', 'v6', 'v7']) {
+    const res = traceRasterToStrokes(rgba, w, h, { targetWidthPt: 60, lightMode: true, tracerPreset: preset });
+    assert.ok(res?.strokes.length >= 1, `expected preset ${preset} to produce strokes`);
+  }
 });

@@ -1,3 +1,7 @@
+## What's new in 2.2.42
+
+- **Improved v8 default Apple Notes tracer + Legacy dropdown:** New default `v8` tracer applies a 3×3 sharpening pre-pass and loop-preserving neutral-ink threshold (`dist >= 112`) so small digits (`8`, `6`, `4`, `e`, `a`) and printed headings stay open and legible instead of fusing into blobs, plus a compact **Tracer** dropdown in the experimental vector panel to switch to **Legacy: v6** or **Legacy: v7** anytime.
+
 ## What's new in 2.2.41
 
 - **Matched light-mode PDF colors & higher resolution:** `enhancePrintPixels` (`normalizeLight`) now maps dark-mode Apple Notes ink using the exact same non-inverted HSL light-mode palette as vector tracing, and `fitAttachmentPages` allows up to 4.5× high-resolution upscaling (25 MP cap) for crisp PDF pages.

@@ -1181,6 +1181,29 @@ function upscaleRgba2x(rgba, w, h) {
   return { rgba: out, width: nw, height: nh };
 }
 
+function sharpenRgba(rgba, w, h, amount = 0.85) {
+  const out = new Uint8ClampedArray(rgba);
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const idx = (row + x) * 4;
+      if (rgba[idx + 3] < 80) continue;
+      for (let c = 0; c < 3; c++) {
+        const center = rgba[idx + c];
+        const avg = (
+          rgba[((row - w) + x) * 4 + c] +
+          rgba[((row + w) + x) * 4 + c] +
+          rgba[(row + x - 1) * 4 + c] +
+          rgba[(row + x + 1) * 4 + c]
+        ) * 0.25;
+        const v = center + (center - avg) * amount;
+        out[idx + c] = v < 0 ? 0 : (v > 255 ? 255 : v);
+      }
+    }
+  }
+  return out;
+}
+
 function chaikinSmooth(pts) {
   if (pts.length < 3) return pts;
   const out = [pts[0]];
@@ -1203,13 +1226,19 @@ function chaikinSmooth(pts) {
  * @param {number} height
  * @param {{ targetWidthPt?: number, lightMode?: boolean, simplifyEps?: number }} [options]
  */
-export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps = 0.45, strokeWeight = 'normal' } = {}) {
+export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps, strokeWeight = 'normal', tracerPreset = 'v8' } = {}) {
   if (!rgba?.length || width < 4 || height < 4) return null;
+  const preset = tracerPreset === 'v6' || tracerPreset === 'v7' ? tracerPreset : 'v8';
+  const eps = Number.isFinite(simplifyEps) ? simplifyEps : (preset === 'v7' ? 0.45 : 0.85);
+  const useSharpen = preset === 'v8';
+  const baseDist = preset === 'v6' ? 76 : (preset === 'v7' ? 66 : 64);
+  const neutralDist = preset === 'v8' ? 112 : baseDist;
   let srcRgba = rgba, w = width, h = height;
   // Upscale low-res captures 2x for sub-pixel centerline precision on small text & exponents.
   if (w < 850 && w * h * 4 <= 8_000_000) {
     const up = upscaleRgba2x(srcRgba, w, h);
-    srcRgba = up.rgba; w = up.width; h = up.height;
+    srcRgba = useSharpen ? sharpenRgba(up.rgba, up.width, up.height, 0.9) : up.rgba;
+    w = up.width; h = up.height;
   }
   const bg = detectRasterBg(srcRgba, w, h);
   const n = w * h;
@@ -1225,7 +1254,7 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
     if (srcRgba[i + 3] < 80) continue;
     const r = srcRgba[i], g = srcRgba[i + 1], b = srcRgba[i + 2];
     const dist = Math.hypot(r - bg.r, g - bg.g, b - bg.b);
-    if (dist < 66) continue;
+    if (dist < baseDist) continue;
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     const chroma = max - min;
     let bucket = 0;
@@ -1238,6 +1267,9 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
       else if (hue < 265) bucket = 5;            // blue
       else bucket = 6;                           // purple / magenta
       anyChromatic[p] = 1;
+    } else if (dist < neutralDist) {
+      // Higher threshold for neutral ink keeps tight letter loops (8, 6, e, a) open instead of fusing.
+      continue;
     }
     masks[bucket][p] = 1;
     counts[bucket]++;
@@ -1353,15 +1385,15 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
         const d0 = Math.hypot(rawPath[rawPath.length - 1].x - rawPath[0].x, rawPath[rawPath.length - 1].y - rawPath[0].y);
         if (d0 < 0.6 && rawPath[0].r < 1.8) continue;
       }
-      const smoothed = chaikinSmooth(rdpSimplify(rawPath, simplifyEps * 0.8));
-      const simp = rdpSimplify(smoothed, simplifyEps * 0.4);
+      const smoothed = chaikinSmooth(rdpSimplify(rawPath, eps * 0.8));
+      const simp = rdpSimplify(smoothed, eps * 0.4);
       if (simp.length < 2) continue;
       const radii = rawPath.map((pt) => pt.r).sort((x, y) => x - y);
       const medR = radii[radii.length >> 1] || 1;
       // Exact Chamfer diameter: a k-pixel-wide stroke has center dt = (k + 1) / 2 => k = 2*dt - 1.
-      // Normal weight applies a 1.15x ink-body boost to match Apple Pencil's rendered stroke width
-      // without closing small letter loops; 'thin' uses 0.95x for finer, crisp ink lines.
-      const weightMult = strokeWeight === 'thin' ? 0.95 : 1.15;
+      const weightMult = preset === 'v8'
+        ? (strokeWeight === 'thin' ? 0.9 : 1.18)
+        : (preset === 'v7' ? (strokeWeight === 'thin' ? 0.95 : 1.15) : (strokeWeight === 'thin' ? 0.85 : 1.15));
       const medDiamPx = Math.max(0.8, 2 * medR - 1);
       const strokeW = Math.max(0.8, Math.min(18, medDiamPx * weightMult * ptScale));
       const isHighlighter = b === 2 && strokeW > 9;

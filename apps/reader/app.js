@@ -12252,6 +12252,7 @@ $("importAnyFile").onchange = async () => {
           note: n,
           mode: format,
           strokeWeight: $("appleNotesThinStrokes")?.checked ? "thin" : "normal",
+          tracerPreset: $("appleNotesTracerPreset")?.value || "v8",
           call,
           markdownPdfHtml,
           renderMarkdownPdf,
