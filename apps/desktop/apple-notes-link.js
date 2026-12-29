@@ -367,10 +367,29 @@ export async function importAppleNoteFromUrl({
       if (dbg && typeof dbg.attach === 'function') {
         dbg.attach('1.3');
         dbg.sendCommand('Network.enable').catch(() => {});
-        // Force light color scheme so iCloud Notes serves crisp light-mode drawings
-        // instead of dark-mode inverted ink on #1c1c1e.
+        dbg.sendCommand('Page.enable').catch(() => {});
+        // Force light color scheme across main frame and child iframes (including notes3)
+        // before iCloud's main.js runs, so iCloud serves crisp light-mode FallbackImages
+        // instead of running lightImageToDarkImage.
         dbg.sendCommand('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-color-scheme', value: 'light' }],
+        }).catch(() => {});
+        dbg.sendCommand('Page.addScriptToEvaluateOnNewDocument', {
+          source: `(() => {
+            try {
+              const orig = window.matchMedia.bind(window);
+              window.matchMedia = (q) => {
+                const s = String(q || '');
+                if (/prefers-color-scheme\\s*:\\s*dark/i.test(s)) {
+                  return { matches: false, media: s, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } };
+                }
+                if (/prefers-color-scheme\\s*:\\s*light/i.test(s)) {
+                  return { matches: true, media: s, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } };
+                }
+                return orig(q);
+              };
+            } catch {}
+          })();`,
         }).catch(() => {});
         const pendingIds = new Set();
         dbg.on('message', (_ev, method, params) => {

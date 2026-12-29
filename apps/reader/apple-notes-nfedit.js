@@ -305,8 +305,30 @@ export async function buildAppleNoteNfedit({
       decoded = await decodeVectors(note?.attachments || [], note);
     } else {
       const mod = await import('./apple-notes-vectors.js');
+      let attachments = Array.isArray(note?.attachments) && note.attachments.length
+        ? note.attachments
+        : [];
+      if (!attachments.length && typeof note?.markdown === 'string') {
+        const inlineImgs = [...note.markdown.matchAll(/!\[[^\]]*\]\((data:image\/[^)\s]+)\)/g)];
+        attachments = inlineImgs.map((m, idx) => ({ id: `inline-${idx + 1}`, pngDataUrl: m[1] }));
+      }
       if (typeof mod?.extractVectorPagesFromAttachments === 'function') {
-        decoded = await mod.extractVectorPagesFromAttachments(note?.attachments || []);
+        decoded = await mod.extractVectorPagesFromAttachments(attachments);
+      }
+      // For any page with no PencilKit binary strokes, trace its raster PNG into editable strokes.
+      if (Array.isArray(decoded) && typeof mod?.traceImageDataUrlToStrokes === 'function') {
+        for (const page of decoded) {
+          if ((!page.strokes || !page.strokes.length) && page.fallbackPngDataUrl) {
+            const traced = await mod.traceImageDataUrlToStrokes(page.fallbackPngDataUrl).catch(() => null);
+            if (traced?.strokes?.length) {
+              page.width = traced.width;
+              page.height = traced.height;
+              page.originX = traced.originX;
+              page.originY = traced.originY;
+              page.strokes = traced.strokes;
+            }
+          }
+        }
       }
     }
   } catch {

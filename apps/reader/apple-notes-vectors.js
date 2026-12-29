@@ -921,3 +921,489 @@ export async function extractVectorPagesFromAttachments(attachments) {
 
   return pages;
 }
+
+// ============================================================================
+// Color-aware raster-to-vector stroke tracer (for iCloud web PNG fallbacks)
+// ============================================================================
+
+function rgbToHsl(r, g, b) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+  else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+  else h = ((rn - gn) / d + 4) / 6;
+  return [h * 360, s, l];
+}
+
+function hslToHex(h, s, l) {
+  const hn = ((h % 360) + 360) % 360 / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue2rgb = (t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const r = Math.round(hue2rgb(hn + 1 / 3) * 255);
+  const g = Math.round(hue2rgb(hn) * 255);
+  const b = Math.round(hue2rgb(hn - 1 / 3) * 255);
+  return `#${[r, g, b].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function detectRasterBg(rgba, width, height) {
+  const rs = [], gs = [], bs = [];
+  const stepX = Math.max(1, width >> 4);
+  const stepY = Math.max(1, height >> 4);
+  const sample = (x, y) => {
+    const i = (y * width + x) * 4;
+    if (rgba[i + 3] < 128) return;
+    rs.push(rgba[i]); gs.push(rgba[i + 1]); bs.push(rgba[i + 2]);
+  };
+  for (let x = 0; x < width; x += stepX) { sample(x, 0); sample(x, height - 1); }
+  for (let y = 0; y < height; y += stepY) { sample(0, y); sample(width - 1, y); }
+  if (!rs.length) return { r: 255, g: 255, b: 255, dark: false };
+  const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+  const r = med(rs), g = med(gs), b = med(bs);
+  return { r, g, b, dark: (0.2126 * r + 0.7152 * g + 0.0722 * b) < 85 };
+}
+
+function zhangSuenThin(mask, w, h) {
+  const skel = new Uint8Array(mask);
+  const toClear = new Uint8Array(w * h);
+  for (let iter = 0; iter < 32; iter++) {
+    let changed = false;
+    for (let step = 0; step < 2; step++) {
+      let count = 0;
+      for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x++) {
+          const idx = row + x;
+          if (!skel[idx]) continue;
+          const p2 = skel[idx - w];
+          const p3 = skel[idx - w + 1];
+          const p4 = skel[idx + 1];
+          const p5 = skel[idx + w + 1];
+          const p6 = skel[idx + w];
+          const p7 = skel[idx + w - 1];
+          const p8 = skel[idx - 1];
+          const p9 = skel[idx - w - 1];
+          const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+          if (b < 2 || b > 6) continue;
+          const a = (!p2 && p3 ? 1 : 0) + (!p3 && p4 ? 1 : 0) + (!p4 && p5 ? 1 : 0) + (!p5 && p6 ? 1 : 0)
+            + (!p6 && p7 ? 1 : 0) + (!p7 && p8 ? 1 : 0) + (!p8 && p9 ? 1 : 0) + (!p9 && p2 ? 1 : 0);
+          if (a !== 1) continue;
+          if (step === 0) {
+            if (p2 * p4 * p6 !== 0 || p4 * p6 * p8 !== 0) continue;
+          } else {
+            if (p2 * p4 * p8 !== 0 || p2 * p6 * p8 !== 0) continue;
+          }
+          toClear[idx] = 1;
+          count++;
+        }
+      }
+      if (count > 0) {
+        changed = true;
+        for (let i = 0; i < skel.length; i++) {
+          if (toClear[i]) { skel[i] = 0; toClear[i] = 0; }
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return skel;
+}
+
+function chamferDistance(mask, w, h) {
+  const dt = new Float32Array(w * h);
+  const INF = 1e6;
+  for (let i = 0; i < mask.length; i++) dt[i] = mask[i] ? INF : 0;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      if (!dt[idx]) continue;
+      let v = dt[idx];
+      if (x > 0) v = Math.min(v, dt[idx - 1] + 1);
+      if (y > 0) v = Math.min(v, dt[idx - w] + 1);
+      if (x > 0 && y > 0) v = Math.min(v, dt[idx - w - 1] + 1.414);
+      if (x < w - 1 && y > 0) v = Math.min(v, dt[idx - w + 1] + 1.414);
+      dt[idx] = v;
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) {
+    const row = y * w;
+    for (let x = w - 1; x >= 0; x--) {
+      const idx = row + x;
+      if (!dt[idx]) continue;
+      let v = dt[idx];
+      if (x < w - 1) v = Math.min(v, dt[idx + 1] + 1);
+      if (y < h - 1) v = Math.min(v, dt[idx + w] + 1);
+      if (x < w - 1 && y < h - 1) v = Math.min(v, dt[idx + w + 1] + 1.414);
+      if (x > 0 && y < h - 1) v = Math.min(v, dt[idx + w - 1] + 1.414);
+      dt[idx] = v;
+    }
+  }
+  return dt;
+}
+
+function rdpSimplify(pts, eps) {
+  if (pts.length <= 2) return pts;
+  const first = pts[0], last = pts[pts.length - 1];
+  const dx = last.x - first.x, dy = last.y - first.y;
+  const lenSq = dx * dx + dy * dy;
+  let maxDist = -1, maxIdx = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    let d;
+    if (lenSq < 1e-9) {
+      d = Math.hypot(pts[i].x - first.x, pts[i].y - first.y);
+    } else {
+      const t = Math.max(0, Math.min(1, ((pts[i].x - first.x) * dx + (pts[i].y - first.y) * dy) / lenSq));
+      d = Math.hypot(pts[i].x - (first.x + t * dx), pts[i].y - (first.y + t * dy));
+    }
+    if (d > maxDist) { maxDist = d; maxIdx = i; }
+  }
+  if (maxDist > eps) {
+    const left = rdpSimplify(pts.slice(0, maxIdx + 1), eps);
+    const right = rdpSimplify(pts.slice(maxIdx), eps);
+    return left.slice(0, -1).concat(right);
+  }
+  return [first, last];
+}
+
+function traceSkeletonPolylines(skel, dt, w, h) {
+  const visited = new Uint8Array(w * h);
+  const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  const neighborsOf = (x, y) => {
+    const out = [];
+    for (const [dx, dy] of dirs) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < w && ny >= 0 && ny < h && skel[ny * w + nx]) out.push([nx, ny]);
+    }
+    return out;
+  };
+  const degree = new Uint8Array(w * h);
+  const seeds = [];
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (!skel[idx]) continue;
+      const deg = neighborsOf(x, y).length;
+      degree[idx] = deg;
+      if (deg === 1 || deg === 0) seeds.push([x, y, 0]);
+      else if (deg >= 3) seeds.push([x, y, 1]);
+    }
+  }
+  // Prefer endpoints (deg 0/1) first, then junctions, then remaining loop pixels.
+  seeds.sort((a, b) => a[2] - b[2]);
+
+  const paths = [];
+  const walkFrom = (sx, sy) => {
+    const sIdx = sy * w + sx;
+    if (visited[sIdx] && degree[sIdx] <= 2) return;
+    const nbs = neighborsOf(sx, sy).filter(([nx, ny]) => !visited[ny * w + nx]);
+    if (!nbs.length) {
+      if (!visited[sIdx]) {
+        visited[sIdx] = 1;
+        const r = Math.max(0.8, dt[sIdx]);
+        paths.push([{ x: sx, y: sy, r }, { x: sx + 0.1, y: sy, r }]);
+      }
+      return;
+    }
+    visited[sIdx] = 1;
+    for (const [nx0, ny0] of nbs) {
+      if (visited[ny0 * w + nx0]) continue;
+      const pts = [{ x: sx, y: sy, r: Math.max(0.8, dt[sIdx]) }];
+      let cx = nx0, cy = ny0;
+      let prevDx = cx - sx, prevDy = cy - sy;
+      while (true) {
+        const cIdx = cy * w + cx;
+        visited[cIdx] = 1;
+        pts.push({ x: cx, y: cy, r: Math.max(0.8, dt[cIdx]) });
+        const nexts = neighborsOf(cx, cy).filter(([nx, ny]) => !visited[ny * w + nx]);
+        if (!nexts.length) break;
+        // Pick neighbor most aligned with current direction for smooth stroke continuation.
+        let best = nexts[0], bestDot = -2;
+        const pLen = Math.hypot(prevDx, prevDy) || 1;
+        for (const cand of nexts) {
+          const cdx = cand[0] - cx, cdy = cand[1] - cy;
+          const dot = (cdx * prevDx + cdy * prevDy) / (pLen * (Math.hypot(cdx, cdy) || 1));
+          if (dot > bestDot) { bestDot = dot; best = cand; }
+        }
+        prevDx = best[0] - cx;
+        prevDy = best[1] - cy;
+        cx = best[0];
+        cy = best[1];
+        if (pts.length > 4000) break;
+      }
+      if (pts.length >= 2) paths.push(pts);
+    }
+  };
+
+  for (const [x, y] of seeds) walkFrom(x, y);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (skel[y * w + x] && !visited[y * w + x]) walkFrom(x, y);
+    }
+  }
+  return paths;
+}
+
+function upscaleRgba2x(rgba, w, h) {
+  const nw = w * 2, nh = h * 2;
+  const out = new Uint8ClampedArray(nw * nh * 4);
+  for (let y = 0; y < nh; y++) {
+    const sy = Math.min(h - 1, y * 0.5);
+    const y0 = Math.floor(sy), y1 = Math.min(h - 1, y0 + 1);
+    const fy = sy - y0;
+    for (let x = 0; x < nw; x++) {
+      const sx = Math.min(w - 1, x * 0.5);
+      const x0 = Math.floor(sx), x1 = Math.min(w - 1, x0 + 1);
+      const fx = sx - x0;
+      const i00 = (y0 * w + x0) * 4, i10 = (y0 * w + x1) * 4;
+      const i01 = (y1 * w + x0) * 4, i11 = (y1 * w + x1) * 4;
+      const o = (y * nw + x) * 4;
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+      out[o] = rgba[i00] * w00 + rgba[i10] * w10 + rgba[i01] * w01 + rgba[i11] * w11;
+      out[o + 1] = rgba[i00 + 1] * w00 + rgba[i10 + 1] * w10 + rgba[i01 + 1] * w01 + rgba[i11 + 1] * w11;
+      out[o + 2] = rgba[i00 + 2] * w00 + rgba[i10 + 2] * w10 + rgba[i01 + 2] * w01 + rgba[i11 + 2] * w11;
+      out[o + 3] = rgba[i00 + 3] * w00 + rgba[i10 + 3] * w10 + rgba[i01 + 3] * w01 + rgba[i11 + 3] * w11;
+    }
+  }
+  return { rgba: out, width: nw, height: nh };
+}
+
+function chaikinSmooth(pts) {
+  if (pts.length < 3) return pts;
+  const out = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    out.push({ x: 0.75 * a.x + 0.25 * b.x, y: 0.75 * a.y + 0.25 * b.y, r: 0.75 * a.r + 0.25 * b.r });
+    out.push({ x: 0.25 * a.x + 0.75 * b.x, y: 0.25 * a.y + 0.75 * b.y, r: 0.25 * a.r + 0.75 * b.r });
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/**
+ * Trace a raster handwriting image (RGBA pixel buffer) into editable vector strokes.
+ * Separates ink from background, groups strokes by color bucket, runs Zhang-Suen
+ * centerline thinning + distance-transform width estimation, and simplifies curves.
+ *
+ * @param {Uint8ClampedArray|Uint8Array} rgba
+ * @param {number} width
+ * @param {number} height
+ * @param {{ targetWidthPt?: number, lightMode?: boolean, simplifyEps?: number }} [options]
+ */
+export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps = 0.85 } = {}) {
+  if (!rgba?.length || width < 4 || height < 4) return null;
+  let srcRgba = rgba, w = width, h = height;
+  // Upscale low-res captures 2x for sub-pixel centerline precision on small text & exponents.
+  if (w < 850 && w * h * 4 <= 8_000_000) {
+    const up = upscaleRgba2x(srcRgba, w, h);
+    srcRgba = up.rgba; w = up.width; h = up.height;
+  }
+  const bg = detectRasterBg(srcRgba, w, h);
+  const n = w * h;
+  // 7 buckets: 0 = neutral ink, 1..6 = hue sectors (red, orange/yellow, green, cyan, blue, purple)
+  const masks = Array.from({ length: 7 }, () => new Uint8Array(n));
+  const anyChromatic = new Uint8Array(n);
+  const counts = new Int32Array(7);
+  const sumR = new Float64Array(7);
+  const sumG = new Float64Array(7);
+  const sumB = new Float64Array(7);
+
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    if (srcRgba[i + 3] < 80) continue;
+    const r = srcRgba[i], g = srcRgba[i + 1], b = srcRgba[i + 2];
+    const dist = Math.hypot(r - bg.r, g - bg.g, b - bg.b);
+    if (dist < 62) continue;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const chroma = max - min;
+    let bucket = 0;
+    if (chroma >= 22) {
+      const [hue] = rgbToHsl(r, g, b);
+      if (hue < 22 || hue >= 330) bucket = 1;    // red / pink
+      else if (hue < 72) bucket = 2;             // orange / yellow
+      else if (hue < 165) bucket = 3;            // green
+      else if (hue < 205) bucket = 4;            // cyan
+      else if (hue < 265) bucket = 5;            // blue
+      else bucket = 6;                           // purple / magenta
+      anyChromatic[p] = 1;
+    }
+    masks[bucket][p] = 1;
+    counts[bucket]++;
+    sumR[bucket] += r;
+    sumG[bucket] += g;
+    sumB[bucket] += b;
+  }
+
+  // Remove anti-aliased fringe pixels in neutral bucket 0 that sit right next to chromatic ink
+  // (prevents stray black speckles around colored letters).
+  if (counts[0] > 0) {
+    const m0 = masks[0];
+    for (let y = 2; y < h - 2; y++) {
+      const row = y * w;
+      for (let x = 2; x < w - 2; x++) {
+        const idx = row + x;
+        if (!m0[idx]) continue;
+        // If pixel is faint (low contrast) and within 2px of a chromatic stroke, drop from neutral bucket.
+        const i = idx * 4;
+        const dist = Math.hypot(srcRgba[i] - bg.r, srcRgba[i + 1] - bg.g, srcRgba[i + 2] - bg.b);
+        if (dist < 135) {
+          let nearChroma = false;
+          for (let dy = -2; dy <= 2 && !nearChroma; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              if (anyChromatic[idx + dy * w + dx]) { nearChroma = true; break; }
+            }
+          }
+          if (nearChroma) { m0[idx] = 0; counts[0]--; }
+        }
+      }
+    }
+  }
+
+  const ptScale = targetWidthPt / w;
+  const underStrokes = [];
+  const penStrokes = [];
+
+  for (let b = 0; b < 7; b++) {
+    if (counts[b] < 8) continue;
+    const avgR = sumR[b] / counts[b];
+    const avgG = sumG[b] / counts[b];
+    const avgB = sumB[b] / counts[b];
+    let color;
+    if (b === 0) {
+      color = (bg.dark && lightMode) ? '#1a1c20' : hslToHex(0, 0, Math.max(0.08, Math.min(0.92, (0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB) / 255)));
+    } else {
+      const [hue, s, l] = rgbToHsl(avgR, avgG, avgB);
+      color = (bg.dark && lightMode)
+        ? hslToHex(hue, Math.min(0.92, Math.max(0.65, s)), Math.min(0.44, Math.max(0.28, 1 - l * 0.78)))
+        : hslToHex(hue, Math.min(0.95, s * 1.1), l);
+    }
+
+    // For yellow/orange bucket (b === 2), detect filled highlighter boxes (high fill density & area)
+    // and emit a single clean horizontal highlighter stroke instead of messy skeleton branches.
+    if (b === 2) {
+      const m2 = masks[2];
+      const seen = new Uint8Array(n);
+      const stack = [];
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const start = y * w + x;
+          if (!m2[start] || seen[start]) continue;
+          seen[start] = 1;
+          stack.push(start);
+          let minX = x, maxX = x, minY = y, maxY = y;
+          const pixels = [];
+          while (stack.length) {
+            const cur = stack.pop();
+            pixels.push(cur);
+            const cx = cur % w, cy = (cur / w) | 0;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+            for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              const nx = cx + dx, ny = cy + dy;
+              if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                const ni = ny * w + nx;
+                if (m2[ni] && !seen[ni]) { seen[ni] = 1; stack.push(ni); }
+              }
+            }
+          }
+          const bw = maxX - minX + 1, bh = maxY - minY + 1;
+          const fillRatio = pixels.length / Math.max(1, bw * bh);
+          if (bw >= 24 && bh >= 16 && fillRatio >= 0.32) {
+            // Clear these pixels from skeletonization and emit one clean highlighter stroke.
+            for (const px of pixels) m2[px] = 0;
+            const cy = (minY + maxY) * 0.5;
+            const pad = Math.min(bw * 0.35, bh * 0.45);
+            const hlW = Math.max(8, Math.min(60, bh * ptScale * 0.92));
+            underStrokes.push({
+              tool: 'marker',
+              color: '#f2c94c',
+              opacity: 0.42,
+              width: Math.round(hlW * 100) / 100,
+              points: [
+                { x: Math.round((minX + pad) * ptScale * 100) / 100, y: Math.round(cy * ptScale * 100) / 100, p: 1 },
+                { x: Math.round((maxX - pad) * ptScale * 100) / 100, y: Math.round(cy * ptScale * 100) / 100, p: 1 },
+              ],
+            });
+          }
+        }
+      }
+    }
+
+    const dt = chamferDistance(masks[b], w, h);
+    const skel = zhangSuenThin(masks[b], w, h);
+    const paths = traceSkeletonPolylines(skel, dt, w, h);
+
+    for (const rawPath of paths) {
+      // Skip tiny 1-pixel stray dust specks
+      if (rawPath.length <= 2) {
+        const d0 = Math.hypot(rawPath[rawPath.length - 1].x - rawPath[0].x, rawPath[rawPath.length - 1].y - rawPath[0].y);
+        if (d0 < 0.6 && rawPath[0].r < 1.8) continue;
+      }
+      const smoothed = chaikinSmooth(rdpSimplify(rawPath, simplifyEps * 0.8));
+      const simp = rdpSimplify(smoothed, simplifyEps * 0.4);
+      if (simp.length < 2) continue;
+      const radii = rawPath.map((pt) => pt.r).sort((x, y) => x - y);
+      const medR = radii[radii.length >> 1] || 1;
+      const strokeW = Math.max(0.85, Math.min(14, medR * 1.36 * ptScale));
+      const isHighlighter = b === 2 && strokeW > 9;
+      const strokeObj = {
+        tool: isHighlighter ? 'marker' : 'pen',
+        color,
+        opacity: isHighlighter ? 0.35 : 1,
+        width: Math.round(strokeW * 100) / 100,
+        points: simp.map((pt) => ({
+          x: Math.round(pt.x * ptScale * 100) / 100,
+          y: Math.round(pt.y * ptScale * 100) / 100,
+          p: Math.max(0.5, Math.min(1.35, pt.r / Math.max(0.9, medR))),
+        })),
+      };
+      if (isHighlighter) underStrokes.push(strokeObj);
+      else penStrokes.push(strokeObj);
+    }
+  }
+
+  const strokes = [...underStrokes, ...penStrokes];
+  if (!strokes.length) return null;
+  return {
+    width: Math.round(targetWidthPt * 100) / 100,
+    height: Math.round(h * ptScale * 100) / 100,
+    originX: 0,
+    originY: 0,
+    strokes,
+  };
+}
+
+/**
+ * Browser helper: decode a PNG/JPEG data URL via Image + Canvas and trace it to editable vector strokes.
+ */
+export async function traceImageDataUrlToStrokes(dataUrl, options = {}) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || !dataUrl) return null;
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const maxDim = 2400;
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  const { data } = ctx.getImageData(0, 0, w, h);
+  return traceRasterToStrokes(data, w, h, options);
+}

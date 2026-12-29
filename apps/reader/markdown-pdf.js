@@ -194,8 +194,8 @@ export function detectBackgroundColor(data, width, height) {
   return { r, g, b, dark: lum < 80 };
 }
 
-// Halo-free, overshoot-clamped luminance sharpening + gentle chroma recovery for upscaled handwriting.
-export function enhancePrintPixels(data, width, height, { scale = 1, bg = null } = {}) {
+// Halo-free, overshoot-clamped luminance sharpening + optional dark-to-light paper normalization.
+export function enhancePrintPixels(data, width, height, { scale = 1, bg = null, normalizeLight = false } = {}) {
   const n = width * height;
   if (n < 9) return;
   const background = bg || detectBackgroundColor(data, width, height);
@@ -205,6 +205,8 @@ export function enhancePrintPixels(data, width, height, { scale = 1, bg = null }
   }
   const strength = Math.min(2.2, 1.15 + 0.45 * Math.max(1, scale));
   const satBoost = background.dark ? 1.24 : 1.12;
+  const bgLum = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b;
+  const invSpan = 255 / Math.max(1, 255 - bgLum);
   for (let y = 1; y < height - 1; y++) {
     const row = y * width;
     for (let x = 1; x < width - 1; x++) {
@@ -225,13 +227,32 @@ export function enhancePrintPixels(data, width, height, { scale = 1, bg = null }
       const i = p * 4;
       let r = data[i], g = data[i + 1], b = data[i + 2];
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      if (background.dark && chroma < 8 && Math.abs(r - background.r) < 6 && Math.abs(g - background.g) < 6 && Math.abs(b - background.b) < 6) {
-        data[i] = background.r; data[i + 1] = background.g; data[i + 2] = background.b;
+      if (background.dark && chroma < 8 && Math.abs(r - background.r) < 8 && Math.abs(g - background.g) < 8 && Math.abs(b - background.b) < 8) {
+        if (normalizeLight) { data[i] = 255; data[i + 1] = 255; data[i + 2] = 255; }
+        else { data[i] = background.r; data[i + 1] = background.g; data[i + 2] = background.b; }
         continue;
       }
       const dL = newL - l11;
       r += dL; g += dL; b += dL;
-      if (chroma >= 16) {
+      if (background.dark && normalizeLight) {
+        // Flip dark-mode luminance cleanly onto pure white paper while preserving ink hue!
+        const targetL = clampByte(255 - (newL - bgLum) * invSpan);
+        const shift = targetL - newL;
+        if (chroma < 20) {
+          r = targetL; g = targetL; b = targetL;
+        } else {
+          // Keep hue & boost saturation so colored ink looks rich on white paper.
+          const cBoost = 1.25;
+          r = targetL + (r - newL) * cBoost;
+          g = targetL + (g - newL) * cBoost;
+          b = targetL + (b - newL) * cBoost;
+          if (Math.max(r, g, b) > 255 || Math.min(r, g, b) < 0) {
+            r = Math.max(0, Math.min(255, r + shift * 0.15));
+            g = Math.max(0, Math.min(255, g + shift * 0.15));
+            b = Math.max(0, Math.min(255, b + shift * 0.15));
+          }
+        }
+      } else if (chroma >= 16) {
         r = newL + (r - newL) * satBoost;
         g = newL + (g - newL) * satBoost;
         b = newL + (b - newL) * satBoost;
@@ -241,12 +262,27 @@ export function enhancePrintPixels(data, width, height, { scale = 1, bg = null }
       data[i + 2] = clampByte(b);
     }
   }
+  // Clean 1px border when normalizing dark-mode drawings to white paper.
+  if (background.dark && normalizeLight) {
+    for (let x = 0; x < width; x++) {
+      for (const y of [0, height - 1]) {
+        const i = (y * width + x) * 4;
+        data[i] = 255; data[i + 1] = 255; data[i + 2] = 255;
+      }
+    }
+    for (let y = 0; y < height; y++) {
+      for (const x of [0, width - 1]) {
+        const i = (y * width + x) * 4;
+        data[i] = 255; data[i + 1] = 255; data[i + 2] = 255;
+      }
+    }
+  }
 }
 
 function sharpenPrintImage(canvas, scale, bg) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  enhancePrintPixels(imgData.data, canvas.width, canvas.height, { scale, bg });
+  enhancePrintPixels(imgData.data, canvas.width, canvas.height, { scale, bg, normalizeLight: !!bg?.dark });
   ctx.putImageData(imgData, 0, 0);
 }
 

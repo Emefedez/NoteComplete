@@ -1,3 +1,8 @@
+## What's new in 2.2.39
+
+- **Apple Notes raster-to-vector stroke tracing:** `⚠ Editable strokes (.nfedit) — Experimental` now traces iCloud web PNG drawings into real editable, color-separated `.nfedit` strokes (2× sub-pixel centerline thinning, distance-transform widths, Chaikin smoothing, and clean single-pass yellow highlighter boxes) when PencilKit binary data isn't available.
+- **Crisp light-mode Apple Notes PDFs:** Force `prefers-color-scheme: light` across all frames (including the `notes3` iframe) in `apple-notes-link.js`, and automatically normalize dark-mode Apple Notes drawings to crisp white paper with vivid ink and zero halos in `markdown-pdf.js`.
+
 ## What's new in 2.2.38
 
 - **Single updater folder:** Windows/macOS installer downloads now always reuse `Downloads/NoteComplete-update/` (replacing the previous installer and cleaning up legacy `NoteComplete-update-XXXXXX` folders instead of creating duplicate copies).
