@@ -86,7 +86,7 @@ import { enhanceSelects, refreshSelects } from "./select.js";
 import { decorateIcons, icon } from "./icons.js";
 import { qualitySettings } from "./quality.js";
 import { PdfBackgrounds, backgroundPlacement, openPdf, copyCanvas } from "./pdf-background.js";
-import { PRESETS, SPACE, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
+import { PRESETS, SPACE, UNITS_PER_POINT, insertAt, unitsToMm, mmToUnits } from "./insert-pages.js";
 import {
   identityTransform,
   normalizeTransform,

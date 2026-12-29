@@ -1,3 +1,7 @@
+## What's new in 2.2.37
+
+- Fixed `UNITS_PER_POINT is not defined` error when importing Apple Notes as `.nfedit` (missing `UNITS_PER_POINT` import in `apps/reader/app.js`).
+
 ## What's new in 2.2.36
 
 - Improved Windows R detection in `r-bridge.js` (`RSCRIPT_PATH`, `R_HOME`, `Program Files\R\R-*\bin\x64`, `%LOCALAPPDATA%\Programs\R`, and Scoop, sorted newest R version first).
