@@ -11112,6 +11112,8 @@ $("studyInstructions").onclick = () => { closeMenus(); openInstructions(); };
 const chat = chatController({
   instructionScope: () => documentScope(instructionResource()),
   ...studyDeps,
+  scratchList: () => scratch.list(),
+  scratchRemove: (id) => scratch.remove(id),
   selection,
   selectedText: () => textSource.selected(),
   providers: () => ai.providers(),

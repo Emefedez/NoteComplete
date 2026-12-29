@@ -76,7 +76,7 @@ export function normalizeThreadMessages(messages = [], fallbackText = '') {
   return out;
 }
 
-export function chatController({ instructionScope = () => '', ai, pageCanvas, pageText, documentInfo, currentPage, selection, notePath, status, providers, markdown, toTextBox, toTablePrefab = null, notesText = async () => '', keep = null, selectedText = () => '', win = null, onNoteChanged = null }) {
+export function chatController({ instructionScope = () => '', ai, pageCanvas, pageText, documentInfo, currentPage, selection, notePath, status, providers, markdown, toTextBox, toTablePrefab = null, notesText = async () => '', keep = null, scratchList = null, scratchRemove = null, selectedText = () => '', win = null, onNoteChanged = null }) {
   const sectioned = () => documentInfo().unit === 'section';
   let revision = 0, useInstructions = true;
   let history = [], busy = false, attachments = [], attachedDocs = [], topic = '', conversation = newId(), chatTitle = '', follow = null;
@@ -562,10 +562,13 @@ export function chatController({ instructionScope = () => '', ai, pageCanvas, pa
     writeSavedConversations(list);
     if ($('chatHistoryPanel') && !$('chatHistoryPanel').hidden) renderHistoryPanel();
   }
-  function deleteSavedConversation(id) {
+  async function deleteSavedConversation(id, fromScratch = false) {
     const list = loadSavedConversations().filter(c => c.id !== id);
     writeSavedConversations(list);
-    renderHistoryPanel();
+    if (fromScratch && typeof scratchRemove === 'function') {
+      await scratchRemove(id).catch(() => {});
+    }
+    await renderHistoryPanel();
   }
   function formatHistoryTime(ts) {
     if (!ts) return '';
@@ -584,22 +587,51 @@ export function chatController({ instructionScope = () => '', ai, pageCanvas, pa
     if (p) p.hidden = true;
     if (b) b.setAttribute('aria-expanded', 'false');
   }
-  function renderHistoryPanel() {
+  async function loadMergedHistory() {
+    const localList = loadSavedConversations();
+    const scratchRaw = typeof scratchList === 'function' ? await scratchList().catch(() => []) : [];
+    const byId = new Map();
+    for (const s of (Array.isArray(scratchRaw) ? scratchRaw : [])) {
+      if (!s || !s.id) continue;
+      const msgs = normalizeThreadMessages(s.messages, s.text);
+      if (!msgs.length) continue;
+      byId.set(s.id, {
+        id: s.id,
+        title: String(s.title || msgs.find(m => m.role === 'user')?.content || 'Scratchpad').replace(/\s+/g, ' ').trim().slice(0, 90),
+        doc: '',
+        updatedAt: Number(s.at || 0),
+        messages: msgs,
+        text: s.text || '',
+        fromScratch: true,
+      });
+    }
+    for (const c of localList) {
+      if (byId.has(c.id)) {
+        const existing = byId.get(c.id);
+        if ((c.updatedAt || 0) > (existing.updatedAt || 0)) existing.updatedAt = c.updatedAt;
+        if (!existing.doc && c.doc) existing.doc = c.doc;
+      } else {
+        byId.set(c.id, { ...c, fromScratch: false });
+      }
+    }
+    return [...byId.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+  async function renderHistoryPanel() {
     const panel = $('chatHistoryPanel');
     if (!panel) return;
-    const list = loadSavedConversations();
+    const list = await loadMergedHistory();
     panel.replaceChildren();
     const head = document.createElement('div');
     head.className = 'chat-history-head';
     const heading = document.createElement('span');
     heading.textContent = list.length ? `Previous conversations (${list.length})` : 'Previous conversations';
     head.append(heading);
-    if (list.length) {
+    if (loadSavedConversations().length) {
       const clearAll = document.createElement('button');
       clearAll.type = 'button';
       clearAll.className = 'chat-history-clear-all';
-      clearAll.textContent = 'Clear all';
-      clearAll.onclick = () => { writeSavedConversations([]); renderHistoryPanel(); };
+      clearAll.textContent = 'Clear recent';
+      clearAll.onclick = () => { writeSavedConversations([]); void renderHistoryPanel(); };
       head.append(clearAll);
     }
     panel.append(head);
@@ -618,38 +650,47 @@ export function chatController({ instructionScope = () => '', ai, pageCanvas, pa
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.className = 'chat-history-open';
+      const titleRow = document.createElement('span');
+      titleRow.className = 'chat-history-title-row';
       const titleEl = document.createElement('span');
       titleEl.className = 'chat-history-title';
       titleEl.textContent = item.title;
+      titleRow.append(titleEl);
+      if (item.fromScratch) {
+        const badge = document.createElement('span');
+        badge.className = 'chat-history-badge';
+        badge.textContent = 'Scratchpad';
+        titleRow.append(badge);
+      }
       const metaEl = document.createElement('span');
       metaEl.className = 'chat-history-meta';
       const turns = Math.max(1, Math.ceil((item.messages?.length || 0) / 2));
       metaEl.textContent = [formatHistoryTime(item.updatedAt), `${turns} ${turns === 1 ? 'turn' : 'turns'}`, item.doc].filter(Boolean).join(' · ');
-      openBtn.append(titleEl, metaEl);
+      openBtn.append(titleRow, metaEl);
       openBtn.onclick = () => {
         closeHistoryPanel();
-        void openThread({ id: item.id, title: item.title, messages: item.messages });
+        void openThread({ id: item.id, title: item.title, messages: item.messages, text: item.text || '' });
       };
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'chat-history-del';
-      delBtn.title = 'Delete conversation';
+      delBtn.title = item.fromScratch ? 'Delete from scratchpad & history' : 'Delete conversation';
       delBtn.setAttribute('aria-label', `Delete conversation ${item.title}`);
       delBtn.textContent = '×';
-      delBtn.onclick = (e) => { e.stopPropagation(); deleteSavedConversation(item.id); };
+      delBtn.onclick = (e) => { e.stopPropagation(); void deleteSavedConversation(item.id, item.fromScratch); };
       li.append(openBtn, delBtn);
       ul.append(li);
     }
     panel.append(ul);
   }
   if ($('chatHistory')) {
-    $('chatHistory').onclick = () => {
+    $('chatHistory').onclick = async () => {
       const panel = $('chatHistoryPanel');
       if (!panel) return;
       const willOpen = panel.hidden;
       if (willOpen) {
         saveCurrentConversation();
-        renderHistoryPanel();
+        await renderHistoryPanel();
       }
       panel.hidden = !willOpen;
       $('chatHistory').setAttribute('aria-expanded', willOpen ? 'true' : 'false');

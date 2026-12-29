@@ -1,3 +1,7 @@
+## What's new in 2.2.48
+
+- **Reload Scratchpad conversations from Ask AI clock menu:** Conversations saved to the current document's Scratchpad now appear in the Ask AI **clock (`🕒`)** history dropdown with a `Scratchpad` badge, so you can reload, continue, or delete them directly from Ask AI.
+
 ## What's new in 2.2.47
 
 - **Reload current page:** Added a **Reload current page** button in the document page bar (and Command Palette) that invalidates and re-renders only the active page without restarting or reloading NoteComplete.

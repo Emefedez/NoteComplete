@@ -173,6 +173,17 @@ export function scratchpad({ store, key, markdown, status, notes, canNote = () =
   $('scratchClose').onclick = () => $('scratchDialog').close();
   return {
     keep,
+    async list() {
+      if (!key()) return [];
+      const items = await read();
+      return Array.isArray(items) ? items : [];
+    },
+    async remove(id) {
+      if (!key()) return;
+      const items = await read();
+      await store.set('settings', key(), items.filter(e => e.id !== id));
+      if ($('scratchDialog')?.open) await render();
+    },
     async open() {
       if (!key()) return status('Open a note first.', true);
       if (!$('scratchDialog').open) $('scratchDialog').showModal();

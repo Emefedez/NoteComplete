@@ -2118,12 +2118,28 @@ body.bar-compact .bar-ai { min-height: 22px; padding: 0 8px; }
   cursor: pointer;
   min-width: 0;
 }
+.chat-history-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
 .chat-history-title {
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+.chat-history-badge {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
 }
 .chat-history-meta {
   font-size: 10.5px;
