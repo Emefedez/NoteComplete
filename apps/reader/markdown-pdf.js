@@ -175,6 +175,36 @@ async function inlineBlobs(root) {
 
 const clampByte = (v) => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
 
+function rgbToHsl(r, g, b) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+  else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+  else h = ((rn - gn) / d + 4) / 6;
+  return [h * 360, s, l];
+}
+
+function hslToRgb(h, s, l) {
+  const hn = ((h % 360) + 360) % 360 / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue2rgb = (t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  return [hue2rgb(hn + 1 / 3) * 255, hue2rgb(hn) * 255, hue2rgb(hn - 1 / 3) * 255];
+}
+
 export function detectBackgroundColor(data, width, height) {
   if (!data?.length || width <= 0 || height <= 0) return { r: 255, g: 255, b: 255, dark: false };
   const pts = [
@@ -235,22 +265,26 @@ export function enhancePrintPixels(data, width, height, { scale = 1, bg = null, 
       const dL = newL - l11;
       r += dL; g += dL; b += dL;
       if (background.dark && normalizeLight) {
-        // Flip dark-mode luminance cleanly onto pure white paper while preserving ink hue!
-        const targetL = clampByte(255 - (newL - bgLum) * invSpan);
-        const shift = targetL - newL;
-        if (chroma < 20) {
-          r = targetL; g = targetL; b = targetL;
+        // Match the vector tracer's clean light-mode ink palette: map dark-mode ink via HSL
+        // and blend smoothly by ink coverage onto pure white (#ffffff) paper.
+        const distBg = Math.hypot(r - background.r, g - background.g, b - background.b);
+        const cov = Math.max(0, Math.min(1, (distBg - 8) / Math.max(1, 220 - bgLum)));
+        if (chroma < 22) {
+          const ink = 26;
+          r = 255 * (1 - cov) + ink * cov;
+          g = 255 * (1 - cov) + ink * cov;
+          b = 255 * (1 - cov) + ink * cov;
         } else {
-          // Keep hue & boost saturation so colored ink looks rich on white paper.
-          const cBoost = 1.25;
-          r = targetL + (r - newL) * cBoost;
-          g = targetL + (g - newL) * cBoost;
-          b = targetL + (b - newL) * cBoost;
-          if (Math.max(r, g, b) > 255 || Math.min(r, g, b) < 0) {
-            r = Math.max(0, Math.min(255, r + shift * 0.15));
-            g = Math.max(0, Math.min(255, g + shift * 0.15));
-            b = Math.max(0, Math.min(255, b + shift * 0.15));
-          }
+          const [hue, s, l] = rgbToHsl(clampByte(r), clampByte(g), clampByte(b));
+          const [ir, ig, ib] = hslToRgb(
+            hue,
+            Math.min(0.92, Math.max(0.65, s)),
+            Math.min(0.44, Math.max(0.28, 1 - l * 0.78)),
+          );
+          const cCov = Math.min(1, cov * 1.25);
+          r = 255 * (1 - cCov) + ir * cCov;
+          g = 255 * (1 - cCov) + ig * cCov;
+          b = 255 * (1 - cCov) + ib * cCov;
         }
       } else if (chroma >= 16) {
         r = newL + (r - newL) * satBoost;
@@ -299,8 +333,8 @@ async function fitAttachmentPages(holder) {
     const heightMm = widthMm * h / w;
     const page = 'drawing' + index;
     styles.push(`@page ${page} { size: ${widthMm + 8}mm ${heightMm + 8}mm; margin: 4mm; }`);
-    // Resample small originals to print resolution, bounding memory for long drawings.
-    const scale = Math.min(3, widthMm * 300 / (25.4 * w), Math.sqrt(16000000 / (w * h)));
+    // Resample small originals to print resolution (up to 4.5x / 300 DPI, bounded by 25 MP).
+    const scale = Math.min(4.5, widthMm * 300 / (25.4 * w), Math.sqrt(25000000 / (w * h)));
     if (scale > 1) {
       const probe = holder.ownerDocument.createElement('canvas');
       probe.width = Math.min(w, 64);

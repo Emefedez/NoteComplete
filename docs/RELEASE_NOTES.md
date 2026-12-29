@@ -1,3 +1,8 @@
+## What's new in 2.2.41
+
+- **Matched light-mode PDF colors & higher resolution:** `enhancePrintPixels` (`normalizeLight`) now maps dark-mode Apple Notes ink using the exact same non-inverted HSL light-mode palette as vector tracing, and `fitAttachmentPages` allows up to 4.5× high-resolution upscaling (25 MP cap) for crisp PDF pages.
+- **Fuller default traced strokes + thin option:** Default vector tracing uses a 1.15× ink-body boost with tighter curve fidelity (`simplifyEps = 0.45`) to match PDF handwriting thickness, while keeping the finer `0.95×` stroke style available via the new **Thin traced strokes** checkbox under experimental Apple Notes vector import.
+
 ## What's new in 2.2.40
 
 - **Full-res Apple Notes capture for PDF, `.nfedit`, and vector tracing:** Force `devicePixelRatio >= 2` and prefer higher-resolution `fallbackImage` / `previews` in `apple-notes-link.js` so iCloud serves Retina light-mode drawings even on 100%-DPI Windows screens.

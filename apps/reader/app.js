@@ -12251,6 +12251,7 @@ $("importAnyFile").onchange = async () => {
         const built = await buildAppleNoteNfedit({
           note: n,
           mode: format,
+          strokeWeight: $("appleNotesThinStrokes")?.checked ? "thin" : "normal",
           call,
           markdownPdfHtml,
           renderMarkdownPdf,

@@ -275,6 +275,7 @@ async function buildPdfBackedNfedit({ note, title, fileName, call, markdownPdfHt
 export async function buildAppleNoteNfedit({
   note,
   mode = 'nfedit',
+  strokeWeight = 'normal',
   call,
   markdownPdfHtml,
   renderMarkdownPdf,
@@ -319,7 +320,7 @@ export async function buildAppleNoteNfedit({
       if (Array.isArray(decoded) && typeof mod?.traceImageDataUrlToStrokes === 'function') {
         for (const page of decoded) {
           if ((!page.strokes || !page.strokes.length) && page.fallbackPngDataUrl) {
-            const traced = await mod.traceImageDataUrlToStrokes(page.fallbackPngDataUrl).catch(() => null);
+            const traced = await mod.traceImageDataUrlToStrokes(page.fallbackPngDataUrl, { strokeWeight }).catch(() => null);
             if (traced?.strokes?.length) {
               page.width = traced.width;
               page.height = traced.height;

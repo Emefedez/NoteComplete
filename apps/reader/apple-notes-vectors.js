@@ -1203,7 +1203,7 @@ function chaikinSmooth(pts) {
  * @param {number} height
  * @param {{ targetWidthPt?: number, lightMode?: boolean, simplifyEps?: number }} [options]
  */
-export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps = 0.85 } = {}) {
+export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps = 0.45, strokeWeight = 'normal' } = {}) {
   if (!rgba?.length || width < 4 || height < 4) return null;
   let srcRgba = rgba, w = width, h = height;
   // Upscale low-res captures 2x for sub-pixel centerline precision on small text & exponents.
@@ -1225,7 +1225,7 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
     if (srcRgba[i + 3] < 80) continue;
     const r = srcRgba[i], g = srcRgba[i + 1], b = srcRgba[i + 2];
     const dist = Math.hypot(r - bg.r, g - bg.g, b - bg.b);
-    if (dist < 62) continue;
+    if (dist < 66) continue;
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     const chroma = max - min;
     let bucket = 0;
@@ -1359,8 +1359,11 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
       const radii = rawPath.map((pt) => pt.r).sort((x, y) => x - y);
       const medR = radii[radii.length >> 1] || 1;
       // Exact Chamfer diameter: a k-pixel-wide stroke has center dt = (k + 1) / 2 => k = 2*dt - 1.
+      // Normal weight applies a 1.15x ink-body boost to match Apple Pencil's rendered stroke width
+      // without closing small letter loops; 'thin' uses 0.95x for finer, crisp ink lines.
+      const weightMult = strokeWeight === 'thin' ? 0.95 : 1.15;
       const medDiamPx = Math.max(0.8, 2 * medR - 1);
-      const strokeW = Math.max(0.7, Math.min(16, medDiamPx * ptScale));
+      const strokeW = Math.max(0.8, Math.min(18, medDiamPx * weightMult * ptScale));
       const isHighlighter = b === 2 && strokeW > 9;
       const strokeObj = {
         tool: isHighlighter ? 'marker' : 'pen',

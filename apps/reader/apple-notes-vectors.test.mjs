@@ -5,6 +5,7 @@ import {
   maybeGunzip,
   decodePencilKitDrawing,
   extractVectorPagesFromAttachments,
+  traceRasterToStrokes,
 } from './apple-notes-vectors.js';
 
 function encodeVarint(n) {
@@ -277,4 +278,25 @@ test('extractVectorPagesFromAttachments decodes vector data and preserves PNG/PD
   assert.deepEqual(pages[1].strokes, []);
   assert.equal(pages[1].fallbackPngDataUrl, 'data:image/png;base64,BBB');
   assert.equal(pages[1].fallbackPdfBytes, null);
+});
+
+test('traceRasterToStrokes supports normal (fuller) and thin strokeWeight options', () => {
+  const w = 60, h = 40;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 28; rgba[i + 1] = 28; rgba[i + 2] = 30; rgba[i + 3] = 255;
+  }
+  // Draw a 4px-tall bright blue horizontal stroke on dark background
+  for (let y = 18; y <= 21; y++) {
+    for (let x = 8; x <= 52; x++) {
+      const i = (y * w + x) * 4;
+      rgba[i] = 80; rgba[i + 1] = 170; rgba[i + 2] = 255; rgba[i + 3] = 255;
+    }
+  }
+  const normal = traceRasterToStrokes(rgba, w, h, { targetWidthPt: 60, lightMode: true, strokeWeight: 'normal' });
+  const thin = traceRasterToStrokes(rgba, w, h, { targetWidthPt: 60, lightMode: true, strokeWeight: 'thin' });
+  assert.ok(normal?.strokes.length >= 1);
+  assert.ok(thin?.strokes.length >= 1);
+  assert.ok(normal.strokes[0].width > thin.strokes[0].width,
+    `expected normal width (${normal.strokes[0].width}) > thin width (${thin.strokes[0].width})`);
 });

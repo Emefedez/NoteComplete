@@ -110,3 +110,32 @@ test('enhancePrintPixels sharpens dark-mode handwriting without black halos and 
   assert.ok(data[blue + 2] > data[blue + 1] && data[blue + 1] > data[blue]);
   assert.ok((data[blue + 2] - data[blue]) > beforeBlueChroma);
 });
+
+test('enhancePrintPixels normalizeLight maps dark-mode ink to rich non-inverted light-mode palette', () => {
+  const w = 11, h = 7;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 28; data[i + 1] = 28; data[i + 2] = 30; data[i + 3] = 255;
+  }
+  const setPx = (x, y, r, g, b) => {
+    const i = (y * w + x) * 4;
+    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+  };
+  // White neutral ink at (5,2) and bright blue ink at (5,4)
+  setPx(5, 2, 245, 245, 245);
+  setPx(5, 4, 80, 175, 255);
+
+  const bg = detectBackgroundColor(data, w, h);
+  enhancePrintPixels(data, w, h, { scale: 2, bg, normalizeLight: true });
+
+  // Background becomes pure white paper
+  assert.equal(data[0], 255);
+  assert.equal(data[1], 255);
+  assert.equal(data[2], 255);
+  // White neutral ink becomes dark charcoal
+  const ink = (2 * w + 5) * 4;
+  assert.ok(data[ink] < 50 && data[ink + 1] < 50 && data[ink + 2] < 50);
+  // Blue ink stays rich blue (NOT inverted to orange!)
+  const blue = (4 * w + 5) * 4;
+  assert.ok(data[blue + 2] > data[blue] + 80, `expected blue dominance, got (${data[blue]},${data[blue + 1]},${data[blue + 2]})`);
+});
