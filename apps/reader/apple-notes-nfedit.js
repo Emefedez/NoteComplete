@@ -272,13 +272,15 @@ async function buildPdfBackedNfedit({ note, title, fileName, call, markdownPdfHt
  *   a native `.nfedit` project via `createVectorNote`, falling back gracefully to
  *   clean PDF-backed `.nfedit` pages whenever no decodable strokes are found.
  */
-async function buildLightUnderlayPdf(rawPages, sizes, { title, call }) {
+async function buildLightUnderlayPdf(rawPages, sizes, { title, call, smoothness = 0.5 }) {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
   if (!rawPages.some((p) => p?.fallbackPngDataUrl)) return null;
-  const [{ detectBackgroundColor, enhancePrintPixels }, { packPages }] = await Promise.all([
+  const [{ detectBackgroundColor, enhancePrintPixels }, { healHorizontalTileSeams }, { packPages }] = await Promise.all([
     import('./markdown-pdf.js'),
+    import('./apple-notes-vectors.js'),
     import('./page-export.js'),
   ]);
+  const smoothClamped = Math.max(0, Math.min(1, Number.isFinite(Number(smoothness)) ? Number(smoothness) : 0.5));
   const jpegs = [];
   for (let i = 0; i < rawPages.length; i++) {
     const p = rawPages[i];
@@ -293,15 +295,25 @@ async function buildLightUnderlayPdf(rawPages, sizes, { title, call }) {
       await img.decode();
       const nw = img.naturalWidth || 1;
       const nh = img.naturalHeight || 1;
+      // Heal 1-3px horizontal iCloud tile seams at native 1x resolution before upscaling
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = nw;
+      srcCanvas.height = nh;
+      const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      srcCtx.drawImage(img, 0, 0, nw, nh);
+      const srcImg = srcCtx.getImageData(0, 0, nw, nh);
+      healHorizontalTileSeams(srcImg.data, nw, nh);
+      srcCtx.putImageData(srcImg, 0, 0);
+
       const scale = Math.max(1, Math.min(4, Math.sqrt(20_000_000 / Math.max(1, nw * nh))));
       widthPx = Math.max(1, Math.round(nw * scale));
       heightPx = Math.max(1, Math.round(nh * scale));
       canvas.width = widthPx;
       canvas.height = heightPx;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, widthPx, heightPx);
+      ctx.imageSmoothingEnabled = smoothClamped > 0.12;
+      ctx.imageSmoothingQuality = smoothClamped >= 0.5 ? 'high' : 'medium';
+      ctx.drawImage(srcCanvas, 0, 0, widthPx, heightPx);
       const imgData = ctx.getImageData(0, 0, widthPx, heightPx);
       const bg = detectBackgroundColor(imgData.data, widthPx, heightPx);
       enhancePrintPixels(imgData.data, widthPx, heightPx, { scale, bg, normalizeLight: true });
@@ -410,6 +422,8 @@ export async function buildHybridPdf({
   note,
   includePdfBase = true,
   strokeWeight = 'normal',
+  strokeScale = 1.0,
+  smoothness = 0.5,
   tracerPreset = 'v8',
   smartPageBreaks = true,
   call,
@@ -432,11 +446,12 @@ export async function buildHybridPdf({
     return toUint8Array(await renderMarkdownPdf(html, title, { call }));
   }
 
-  const [{ detectBackgroundColor, enhancePrintPixels }, { traceRasterToStrokes }, { packPages }] = await Promise.all([
+  const [{ detectBackgroundColor, enhancePrintPixels }, { traceRasterToStrokes, healHorizontalTileSeams }, { packPages }] = await Promise.all([
     import('./markdown-pdf.js'),
     import('./apple-notes-vectors.js'),
     import('./page-export.js'),
   ]);
+  const smoothClamped = Math.max(0, Math.min(1, Number.isFinite(Number(smoothness)) ? Number(smoothness) : 0.5));
 
   const jpegs = [];
   for (const dataUrl of pngUrls) {
@@ -446,7 +461,17 @@ export async function buildHybridPdf({
     const nw = img.naturalWidth || 1;
     const nh = img.naturalHeight || 1;
 
-    // 1) Trace strokes from original (capped at 2400px for speed)
+    // Heal 1-3px horizontal iCloud tile seams at native 1x resolution before tracing or upscaling
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = nw;
+    srcCanvas.height = nh;
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    srcCtx.drawImage(img, 0, 0, nw, nh);
+    const srcImg = srcCtx.getImageData(0, 0, nw, nh);
+    healHorizontalTileSeams(srcImg.data, nw, nh);
+    srcCtx.putImageData(srcImg, 0, 0);
+
+    // 1) Trace strokes from seam-healed original (capped at 2400px for speed)
     const traceScale = Math.min(1, 2400 / Math.max(nw, nh));
     const tw = Math.max(1, Math.round(nw * traceScale));
     const th = Math.max(1, Math.round(nh * traceScale));
@@ -454,11 +479,13 @@ export async function buildHybridPdf({
     tCanvas.width = tw;
     tCanvas.height = th;
     const tCtx = tCanvas.getContext('2d', { willReadFrequently: true });
-    tCtx.drawImage(img, 0, 0, tw, th);
+    tCtx.drawImage(srcCanvas, 0, 0, tw, th);
     const traced = traceRasterToStrokes(tCtx.getImageData(0, 0, tw, th).data, tw, th, {
       targetWidthPt: 595.28,
       lightMode: true,
       strokeWeight,
+      strokeScale,
+      smoothness: smoothClamped,
       tracerPreset,
     });
 
@@ -477,9 +504,9 @@ export async function buildHybridPdf({
     ctx.fillRect(0, 0, widthPx, heightPx);
 
     if (includePdfBase) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, widthPx, heightPx);
+      ctx.imageSmoothingEnabled = smoothClamped > 0.12;
+      ctx.imageSmoothingQuality = smoothClamped >= 0.5 ? 'high' : 'medium';
+      ctx.drawImage(srcCanvas, 0, 0, widthPx, heightPx);
       const imgData = ctx.getImageData(0, 0, widthPx, heightPx);
       const bg = detectBackgroundColor(imgData.data, widthPx, heightPx);
       enhancePrintPixels(imgData.data, widthPx, heightPx, { scale, bg, normalizeLight: true });
@@ -557,6 +584,8 @@ export async function buildAppleNoteNfedit({
   note,
   mode = 'nfedit',
   strokeWeight = 'normal',
+  strokeScale = 1.0,
+  smoothness = 0.5,
   tracerPreset = 'v8',
   pdfUnderlay = false,
   call,
@@ -604,7 +633,7 @@ export async function buildAppleNoteNfedit({
       if (Array.isArray(decoded) && typeof mod?.traceImageDataUrlToStrokes === 'function') {
         for (const page of decoded) {
           if ((!page.strokes || !page.strokes.length) && page.fallbackPngDataUrl) {
-            const traced = await mod.traceImageDataUrlToStrokes(page.fallbackPngDataUrl, { strokeWeight, tracerPreset }).catch(() => null);
+            const traced = await mod.traceImageDataUrlToStrokes(page.fallbackPngDataUrl, { strokeWeight, strokeScale, smoothness, tracerPreset }).catch(() => null);
             if (traced?.strokes?.length) {
               page.width = traced.width;
               page.height = traced.height;
@@ -654,8 +683,8 @@ export async function buildAppleNoteNfedit({
     if (pdfUnderlay) {
       try {
         underlayPdf = typeof buildUnderlayPdf === 'function'
-          ? toUint8Array(await buildUnderlayPdf(rawPages, sizes, { title, call }))
-          : await buildLightUnderlayPdf(rawPages, sizes, { title, call });
+          ? toUint8Array(await buildUnderlayPdf(rawPages, sizes, { title, call, smoothness }))
+          : await buildLightUnderlayPdf(rawPages, sizes, { title, call, smoothness });
       } catch {
         underlayPdf = null;
       }

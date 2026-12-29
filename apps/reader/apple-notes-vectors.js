@@ -1226,18 +1226,77 @@ function chaikinSmooth(pts) {
  * @param {number} height
  * @param {{ targetWidthPt?: number, lightMode?: boolean, simplifyEps?: number }} [options]
  */
-export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps, strokeWeight = 'normal', tracerPreset = 'v8' } = {}) {
+/**
+ * Heal 1–3 px horizontal tile seams that iCloud web sometimes leaves in FallbackImage
+ * rasters (a full row of background pixels cutting cleanly across ink strokes).
+ */
+export function healHorizontalTileSeams(rgba, width, height, bg = null) {
+  if (!rgba?.length || width < 8 || height < 8) return 0;
+  const b = bg || detectRasterBg(rgba, width, height);
+  const rowInk = new Int32Array(height);
+  for (let y = 0; y < height; y++) {
+    let c = 0;
+    const off = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      const i = off + x * 4;
+      if (rgba[i + 3] < 80) continue;
+      if (Math.hypot(rgba[i] - b.r, rgba[i + 1] - b.g, rgba[i + 2] - b.b) > 55) c++;
+    }
+    rowInk[y] = c;
+  }
+  const isInk = (x, y) => {
+    const i = (y * width + x) * 4;
+    return rgba[i + 3] >= 80 && Math.hypot(rgba[i] - b.r, rgba[i + 1] - b.g, rgba[i + 2] - b.b) > 55;
+  };
+  let healed = 0;
+  for (let y = 1; y < height - 1; y++) {
+    if (rowInk[y] > 2) continue;
+    let yEnd = y;
+    while (yEnd + 1 < height - 1 && yEnd - y < 2 && rowInk[yEnd + 1] <= 2) yEnd++;
+    const topY = y - 1;
+    const botY = yEnd + 1;
+    if (rowInk[topY] < 8 || rowInk[botY] < 8) { y = yEnd; continue; }
+    let bridged = 0;
+    for (let x = 0; x < width; x++) {
+      if (isInk(x, topY) && isInk(x, botY)) bridged++;
+    }
+    if (bridged >= 8) {
+      const span = botY - topY;
+      for (let ry = y; ry <= yEnd; ry++) {
+        const t = (ry - topY) / span;
+        for (let x = 0; x < width; x++) {
+          const i = (ry * width + x) * 4;
+          const up = (topY * width + x) * 4;
+          const dn = (botY * width + x) * 4;
+          rgba[i] = Math.round(rgba[up] * (1 - t) + rgba[dn] * t);
+          rgba[i + 1] = Math.round(rgba[up + 1] * (1 - t) + rgba[dn + 1] * t);
+          rgba[i + 2] = Math.round(rgba[up + 2] * (1 - t) + rgba[dn + 2] * t);
+          rgba[i + 3] = Math.round(rgba[up + 3] * (1 - t) + rgba[dn + 3] * t);
+        }
+        healed++;
+      }
+    }
+    y = yEnd;
+  }
+  return healed;
+}
+
+export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.28, lightMode = true, simplifyEps, strokeWeight = 'normal', strokeScale = 1.0, smoothness = 0.5, tracerPreset = 'v8' } = {}) {
   if (!rgba?.length || width < 4 || height < 4) return null;
   const preset = tracerPreset === 'v6' || tracerPreset === 'v7' ? tracerPreset : 'v8';
   const eps = Number.isFinite(simplifyEps) ? simplifyEps : (preset === 'v7' ? 0.45 : 0.85);
   const useSharpen = preset === 'v8';
+  const smoothClamped = Math.max(0, Math.min(1, Number.isFinite(Number(smoothness)) ? Number(smoothness) : 0.5));
+  const sharpenAmt = Math.max(0.25, Math.min(1.4, 1.35 - smoothClamped * 0.9));
+  const userStrokeScale = Math.max(0.5, Math.min(1.8, Number.isFinite(Number(strokeScale)) ? Number(strokeScale) : 1.0));
   const baseDist = preset === 'v6' ? 76 : (preset === 'v7' ? 66 : 64);
   const neutralDist = preset === 'v8' ? 112 : baseDist;
-  let srcRgba = rgba, w = width, h = height;
+  let srcRgba = new Uint8ClampedArray(rgba), w = width, h = height;
+  healHorizontalTileSeams(srcRgba, w, h);
   // Upscale low-res captures 2x for sub-pixel centerline precision on small text & exponents.
   if (w < 850 && w * h * 4 <= 8_000_000) {
     const up = upscaleRgba2x(srcRgba, w, h);
-    srcRgba = useSharpen ? sharpenRgba(up.rgba, up.width, up.height, 0.9) : up.rgba;
+    srcRgba = useSharpen ? sharpenRgba(up.rgba, up.width, up.height, sharpenAmt) : up.rgba;
     w = up.width; h = up.height;
   }
   const bg = detectRasterBg(srcRgba, w, h);
@@ -1391,9 +1450,10 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
       const radii = rawPath.map((pt) => pt.r).sort((x, y) => x - y);
       const medR = radii[radii.length >> 1] || 1;
       // Exact Chamfer diameter: a k-pixel-wide stroke has center dt = (k + 1) / 2 => k = 2*dt - 1.
-      const weightMult = preset === 'v8'
+      const baseMult = preset === 'v8'
         ? (strokeWeight === 'thin' ? 0.9 : 1.18)
         : (preset === 'v7' ? (strokeWeight === 'thin' ? 0.95 : 1.15) : (strokeWeight === 'thin' ? 0.85 : 1.15));
+      const weightMult = baseMult * userStrokeScale;
       const medDiamPx = Math.max(0.8, 2 * medR - 1);
       const strokeW = Math.max(0.8, Math.min(18, medDiamPx * weightMult * ptScale));
       const isHighlighter = b === 2 && strokeW > 9;

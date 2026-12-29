@@ -12185,8 +12185,78 @@ $("importAnyFile").onchange = async () => {
   const modeDescEl = $("appleNotesModeDesc");
   const smartBreaksLabel = $("appleNotesSmartBreaksLabel");
   const smartBreaksEl = $("appleNotesSmartBreaks");
+  const smoothEl = $("appleNotesUpscaleSmooth");
+  const smoothValEl = $("appleNotesSmoothVal");
+  const strokeScaleEl = $("appleNotesStrokeScale");
+  const strokeValEl = $("appleNotesStrokeVal");
+  const tracerPresetEl = $("appleNotesTracerPreset");
+  const thinStrokesEl = $("appleNotesThinStrokes");
+  const livePreviewCanvas = $("appleNotesLivePreview");
   const experimentalNotice = $("appleNotesExperimentalNotice");
   let selectedRenderMode = "hybrid";
+
+  const renderLiveFilterPreview = () => {
+    const smooth = Number(smoothEl?.value ?? 50) / 100;
+    const scale = Number(strokeScaleEl?.value ?? 1);
+    const preset = tracerPresetEl?.value || "v8";
+    const thin = Boolean(thinStrokesEl?.checked);
+    if (smoothValEl) {
+      smoothValEl.textContent = smooth <= 0.15 ? `Pixelated ${Math.round(smooth * 100)}%`
+        : (smooth >= 0.85 ? `Ultra smooth ${Math.round(smooth * 100)}%` : `Smooth ${Math.round(smooth * 100)}%`);
+    }
+    if (strokeValEl) strokeValEl.textContent = `${scale.toFixed(2)}×`;
+    if (!livePreviewCanvas) return;
+    const ctx = livePreviewCanvas.getContext("2d");
+    if (!ctx) return;
+    const W = livePreviewCanvas.width, H = livePreviewCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+
+    // Draw a tiny low-res source sample upscaled with the chosen Smooth vs Pixelated filter when in Hybrid mode
+    if (selectedRenderMode === "hybrid") {
+      const lo = document.createElement("canvas");
+      lo.width = 46; lo.height = 32;
+      const lctx = lo.getContext("2d");
+      lctx.fillStyle = "#ffffff";
+      lctx.fillRect(0, 0, 46, 32);
+      lctx.fillStyle = "#2b2f38";
+      lctx.font = "bold 6px sans-serif";
+      lctx.fillText("Ej. 5.1", 4, 8);
+      lctx.fillStyle = "#f2c94c";
+      lctx.fillRect(24, 18, 16, 8);
+      lctx.fillStyle = "#1a1c20";
+      lctx.font = "6px sans-serif";
+      lctx.fillText("k=1/12", 25, 24);
+      ctx.save();
+      ctx.imageSmoothingEnabled = smooth > 0.15;
+      ctx.imageSmoothingQuality = smooth >= 0.5 ? "high" : "low";
+      ctx.filter = smooth >= 0.7 ? `blur(${((smooth - 0.65) * 1.1).toFixed(2)}px)` : "none";
+      ctx.drawImage(lo, 0, 0, W, H);
+      ctx.restore();
+    }
+
+    // Overlay sample vector strokes reflecting stroke thickness, thin preset, and v6 overlay alpha
+    const mult = (thin ? 0.82 : 1.0) * scale;
+    const alpha = (selectedRenderMode === "hybrid" && preset === "v6") ? 0.65 : 1.0;
+    const strokePath = (color, baseW, pts) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(0.8, baseW * mult);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
+      ctx.restore();
+    };
+    strokePath("#c0263f", 3.0, [[16, 48], [26, 44], [38, 48], [52, 45], [68, 47]]);
+    strokePath("#1f8a4c", 2.6, [[16, 72], [22, 62], [28, 76], [36, 66], [48, 70], [62, 68]]);
+    strokePath("#1b6fd8", 2.6, [[16, 98], [30, 92], [44, 102], [58, 94], [78, 98], [98, 95]]);
+    strokePath("#1a1c20", 2.4, [[104, 84], [116, 84], [126, 84], [148, 84]]);
+  };
   const linkWrap = $("appleNotesLinkWrap");
   const linkInput = $("appleNotesLinkInput");
   const linkBtn = $("appleNotesFromLink");
@@ -12228,10 +12298,16 @@ $("importAnyFile").onchange = async () => {
     btn.onclick = () => {
       selectedRenderMode = btn.dataset.mode || "hybrid";
       syncFormatNotice();
+      renderLiveFilterPreview();
     };
   }
-  if (formatSel) formatSel.onchange = syncFormatNotice;
+  if (smoothEl) smoothEl.oninput = renderLiveFilterPreview;
+  if (strokeScaleEl) strokeScaleEl.oninput = renderLiveFilterPreview;
+  if (tracerPresetEl) tracerPresetEl.onchange = renderLiveFilterPreview;
+  if (thinStrokesEl) thinStrokesEl.onchange = renderLiveFilterPreview;
+  if (formatSel) formatSel.onchange = () => { syncFormatNotice(); renderLiveFilterPreview(); };
   syncFormatNotice();
+  renderLiveFilterPreview();
 
   const setStatus = (t) => { if (stEl) stEl.textContent = t; };
   const setBusy = (on) => {
@@ -12273,8 +12349,10 @@ $("importAnyFile").onchange = async () => {
       setStatus(`Importing ${i + 1} / ${notes.length}: ${n.title}…`);
       const fileName = sanitizeNoteFilename(n.title, `Apple Note ${i + 1}`);
       let file;
-      const strokeWeight = $("appleNotesThinStrokes")?.checked ? "thin" : "normal";
-      const tracerPreset = $("appleNotesTracerPreset")?.value || "v8";
+      const strokeWeight = thinStrokesEl?.checked ? "thin" : "normal";
+      const strokeScale = Number(strokeScaleEl?.value ?? 1) || 1;
+      const smoothness = Number(smoothEl?.value ?? 50) / 100;
+      const tracerPreset = tracerPresetEl?.value || "v8";
       if (format === "nfedit") {
         const [{ buildAppleNoteNfedit }, { markdownPdfHtml, renderMarkdownPdf }] = await Promise.all([
           import("./apple-notes-nfedit.js"),
@@ -12285,6 +12363,8 @@ $("importAnyFile").onchange = async () => {
           note: n,
           mode: nfMode,
           strokeWeight,
+          strokeScale,
+          smoothness,
           tracerPreset,
           pdfUnderlay: selectedRenderMode === "hybrid",
           call,
@@ -12304,6 +12384,8 @@ $("importAnyFile").onchange = async () => {
             note: n,
             includePdfBase: selectedRenderMode === "hybrid",
             strokeWeight,
+            strokeScale,
+            smoothness,
             tracerPreset,
             smartPageBreaks: smartBreaksEl ? smartBreaksEl.checked : true,
             call,

@@ -1,3 +1,8 @@
+## What's new in 2.2.46
+
+- **Automatic iCloud tile-seam healing (`healHorizontalTileSeams`):** Detects and smoothly interpolates 1–3 px horizontal blank tile seams that iCloud web leaves in `FallbackImage` rasters before upscaling or tracing.
+- **Polished Apple Notes Vector Studio GUI with live preview:** Added a live filter preview canvas alongside **Upscale filter (`Pixelated ↔ Smooth`)** and **Stroke thickness (`0.60×–1.60×`)** sliders for all vector modes (`Vector` and `PDF + Vector`).
+
 ## What's new in 2.2.45
 
 - **Smart page breaks toggle:** Added a **Smart page breaks (avoid cutting equations)** checkbox (enabled by default) in the Apple Notes import dialog so you can toggle whitespace-aware pagination on or off.

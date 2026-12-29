@@ -6,6 +6,7 @@ import {
   decodePencilKitDrawing,
   extractVectorPagesFromAttachments,
   traceRasterToStrokes,
+  healHorizontalTileSeams,
 } from './apple-notes-vectors.js';
 
 function encodeVarint(n) {
@@ -305,4 +306,26 @@ test('traceRasterToStrokes supports normal (fuller) and thin strokeWeight option
     const res = traceRasterToStrokes(rgba, w, h, { targetWidthPt: 60, lightMode: true, tracerPreset: preset });
     assert.ok(res?.strokes.length >= 1, `expected preset ${preset} to produce strokes`);
   }
+});
+
+test('healHorizontalTileSeams repairs 2px horizontal iCloud tile seams crossing ink strokes', () => {
+  const w = 40, h = 20;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 28; rgba[i + 1] = 28; rgba[i + 2] = 30; rgba[i + 3] = 255;
+  }
+  // Paint vertical ink bars across rows 3..16, then punch a 2px blank tile seam at rows 9..10
+  for (let y = 3; y <= 16; y++) {
+    if (y === 9 || y === 10) continue;
+    for (let x = 5; x < 30; x++) {
+      const i = (y * w + x) * 4;
+      rgba[i] = 240; rgba[i + 1] = 240; rgba[i + 2] = 240; rgba[i + 3] = 255;
+    }
+  }
+  const healed = healHorizontalTileSeams(rgba, w, h);
+  assert.equal(healed, 2);
+  // Seam rows 9 and 10 at x=12 should now be interpolated back to bright ink
+  const p9 = (9 * w + 12) * 4;
+  const p10 = (10 * w + 12) * 4;
+  assert.ok(rgba[p9] > 200 && rgba[p10] > 200, `expected healed ink > 200, got (${rgba[p9]}, ${rgba[p10]})`);
 });

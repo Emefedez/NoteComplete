@@ -2821,20 +2821,36 @@
     </button>
   </div>
   <label id="appleNotesSmartBreaksLabel" class="ocr-skip" style="margin:0 0 10px"><input id="appleNotesSmartBreaks" type="checkbox" checked /> Smart page breaks (avoid cutting equations)</label>
-  <div id="appleNotesExperimentalNotice" class="apple-notes-experimental-notice" role="note">
-    <svg class="apple-notes-warn-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19L12 3.5ZM12 10v4.5M12 17.2h.01"/></svg>
-    <div>
+  <div id="appleNotesExperimentalNotice" class="apple-notes-experimental-notice apple-notes-studio" role="note">
+    <div class="apple-notes-studio-head">
+      <svg class="apple-notes-warn-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19L12 3.5ZM12 10v4.5M12 17.2h.01"/></svg>
       <span id="appleNotesModeDesc">Hybrid 100: crisp light-mode PDF underneath editable vector strokes (also exports sharper PDFs).</span>
-      <div class="apple-notes-vector-opts">
-        <label class="ocr-skip" style="margin:0;gap:6px">
+    </div>
+    <div class="apple-notes-studio-body">
+      <div class="apple-notes-studio-controls">
+        <label class="apple-notes-ctrl-row">
           <span>Vector type</span>
-          <select id="appleNotesTracerPreset" style="font-size:11px;padding:1px 6px;border-radius:6px">
+          <select id="appleNotesTracerPreset">
             <option value="v8" selected>Default (v8 — sharpened)</option>
             <option value="v7">Legacy: v7</option>
             <option value="v6">Legacy: v6 (overlay)</option>
           </select>
         </label>
-        <label class="ocr-skip" style="margin:0"><input id="appleNotesThinStrokes" type="checkbox" /> Thin strokes</label>
+        <label class="apple-notes-slider-row">
+          <span class="apple-notes-slider-head"><span>Upscale filter</span><output id="appleNotesSmoothVal">Smooth 50%</output></span>
+          <input id="appleNotesUpscaleSmooth" type="range" min="0" max="100" step="5" value="50" />
+          <span class="apple-notes-slider-ends"><span>Pixelated</span><span>Smooth</span></span>
+        </label>
+        <label class="apple-notes-slider-row">
+          <span class="apple-notes-slider-head"><span>Stroke thickness</span><output id="appleNotesStrokeVal">1.00×</output></span>
+          <input id="appleNotesStrokeScale" type="range" min="0.6" max="1.6" step="0.05" value="1" />
+          <span class="apple-notes-slider-ends"><span>Thin</span><span>Bold</span></span>
+        </label>
+        <label class="ocr-skip" style="margin:2px 0 0"><input id="appleNotesThinStrokes" type="checkbox" /> Thin traced base preset</label>
+      </div>
+      <div class="apple-notes-studio-preview">
+        <canvas id="appleNotesLivePreview" width="184" height="128" aria-label="Live upscale and stroke preview"></canvas>
+        <span class="apple-notes-studio-preview-cap">Live filter preview</span>
       </div>
     </div>
   </div>
