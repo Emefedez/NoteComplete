@@ -607,6 +607,25 @@ function redrawPdfPages() {
     else if (panel.view) unmountPage(panel);
   }
 }
+async function reloadCurrentPage() {
+  if (!doc || !panels.length) {
+    if (textView?.hasDocument) { textView.rerender(); return; }
+    if (htmlView?.hasDocument && typeof htmlView.rerender === "function") { htmlView.rerender(); return; }
+    return;
+  }
+  const p = panels[page];
+  if (!p) return;
+  viewCache.invalidate(p.index);
+  dropDetail(p);
+  p.cachedPaper = null;
+  p.view = null;
+  p.pendingView = null;
+  p.token++;
+  backgrounds?.clear?.();
+  clearSvgImageCache();
+  await renderPage(p);
+}
+if ($("navReloadPage")) $("navReloadPage").onclick = () => void reloadCurrentPage();
 (function watchPixelRatio() {
   let timer;
   matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
@@ -9248,6 +9267,7 @@ function documentControls() {
   officeButton();
   for (const id of ["save", "native", "nativeMarkdown", "exportProject", "shareNoteQr", "exportPdf", "printPages", "exportOdt", "exportImage", "importImage", "gotoPage", "ocrOpen", "zhPage", "insertBlank", "insertPdf", "extendNotebook", "insertHandwritten", "resizePage", "writingRoom", "resizeDrag", "changePageBg", "pagesChangeBg", "navPageBg", "tapeReveal", "tapeCover", "tapeNote"])
     if ($(id)) $(id).disabled = !open;
+  if ($("navReloadPage")) $("navReloadPage").disabled = !(open || textView.hasDocument || htmlView.hasDocument);
   const markdownOdtName = markdownOfficeName();
   $("exportOdt").disabled = !(open || markdownOdtName);
   $("exportOdt").querySelector("small").textContent = markdownOdtName ? "Editable Markdown and equations" : "PDF Move Tool text blocks or visual pages";

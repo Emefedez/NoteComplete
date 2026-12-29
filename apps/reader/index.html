@@ -1190,6 +1190,16 @@
           aria-label="Change page background…"
           disabled
         ></button
+        ><button
+          id="navReloadPage"
+          type="button"
+          class="icon-button"
+          data-icon="restart"
+          data-palette="Reload current page"
+          title="Reload current page (without reloading the app)"
+          aria-label="Reload current page"
+          disabled
+        ></button
         ><label
           >Page
           <input
@@ -1350,7 +1360,7 @@
           </div>
         </aside>
         <aside id="chatPanel" class="chat-panel side-panel" aria-label="Ask AI" hidden>
-          <div class="chat-head"><strong data-icon="spark">Ask AI</strong><select id="chatProvider" data-native aria-label="AI tool"></select><select id="chatModel" data-native aria-label="Model" title="Model"></select><button id="chatInstructions" type="button" class="icon-button" data-icon="settings" aria-label="Ask AI instructions" title="Ask AI instructions and personalities"></button><button id="chatClear" type="button" class="icon-button" data-icon="plus" aria-label="New conversation" title="New conversation"></button><button id="chatClose" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div><input id="chatModelOther" class="model-other" type="text" autocomplete="off" placeholder="Model name, as the tool expects it" aria-label="Other model" hidden />
+          <div class="chat-head"><strong data-icon="spark">Ask AI</strong><select id="chatProvider" data-native aria-label="AI tool"></select><select id="chatModel" data-native aria-label="Model" title="Model"></select><button id="chatInstructions" type="button" class="icon-button" data-icon="settings" aria-label="Ask AI instructions" title="Ask AI instructions and personalities"></button><button id="chatHistory" type="button" class="icon-button" data-icon="clock" aria-label="Conversation history" aria-expanded="false" aria-controls="chatHistoryPanel" title="Previous conversations"></button><button id="chatClear" type="button" class="icon-button" data-icon="plus" aria-label="New conversation" title="New conversation"></button><button id="chatClose" type="button" class="icon-button" data-icon="close" aria-label="Close" title="Close"></button></div><div id="chatHistoryPanel" class="chat-history-panel" role="region" aria-label="Conversation history" hidden></div><input id="chatModelOther" class="model-other" type="text" autocomplete="off" placeholder="Model name, as the tool expects it" aria-label="Other model" hidden />
           <div class="chat-context"><span class="chat-context-label">Send</span>
             <label><input id="chatPage" type="checkbox" checked /> <span id="chatPageLabel">This page</span></label>
             <label><input id="chatSelection" type="checkbox" checked /> Selection</label>

@@ -441,6 +441,7 @@ export function chatController({ instructionScope = () => '', ai, pageCanvas, pa
         sentImages.length ? { role: 'user', content: question, images: sentImages } : { role: 'user', content: question },
         { role: 'assistant', content: text.trim() },
       );
+      saveCurrentConversation();
       waiting.querySelector('small')?.remove();
       dots.remove();
       await answer(waiting, text, { withTableButtons: true });
@@ -523,7 +524,140 @@ export function chatController({ instructionScope = () => '', ai, pageCanvas, pa
   $('chatStop').onclick = () => ai?.cancel('chat');
   $('chatNotes').onchange = () => { $('chatNotes').dataset.touched = '1'; };
   $('chatClose').onclick = close;
+  const CHAT_HISTORY_KEY = 'notecomplete-ai-conversations-v1';
+  const MAX_SAVED_CONVERSATIONS = 40;
+  function loadSavedConversations() {
+    try {
+      const raw = localStorage.getItem(CHAT_HISTORY_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter(c => c && typeof c.id === 'string' && Array.isArray(c.messages) && c.messages.length) : [];
+    } catch { return []; }
+  }
+  function writeSavedConversations(list) {
+    try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(list.slice(0, MAX_SAVED_CONVERSATIONS))); } catch {}
+  }
+  function compactMessagesForStorage(msgs) {
+    return msgs.map(m => {
+      const out = { role: m.role, content: String(m.content || '') };
+      if (Array.isArray(m.images) && m.images.length) {
+        const small = m.images.filter(u => typeof u === 'string' && u.length <= 32768);
+        if (small.length) out.images = small;
+      }
+      return out;
+    });
+  }
+  function saveCurrentConversation() {
+    if (!history.length || !conversation) return;
+    const firstUser = history.find(m => m.role === 'user')?.content || '';
+    const title = String(chatTitle || firstUser || 'Conversation').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Conversation';
+    const docLabel = typeof notePath === 'function' ? String(notePath() || '').split(/[\\/]/).pop() || '' : '';
+    const list = loadSavedConversations().filter(c => c.id !== conversation);
+    list.unshift({
+      id: conversation,
+      title,
+      doc: docLabel,
+      updatedAt: Date.now(),
+      messages: compactMessagesForStorage(history),
+    });
+    writeSavedConversations(list);
+    if ($('chatHistoryPanel') && !$('chatHistoryPanel').hidden) renderHistoryPanel();
+  }
+  function deleteSavedConversation(id) {
+    const list = loadSavedConversations().filter(c => c.id !== id);
+    writeSavedConversations(list);
+    renderHistoryPanel();
+  }
+  function formatHistoryTime(ts) {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts);
+      const now = new Date();
+      const sameDay = d.toDateString() === now.toDateString();
+      return sameDay
+        ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    } catch { return ''; }
+  }
+  function closeHistoryPanel() {
+    const p = $('chatHistoryPanel');
+    const b = $('chatHistory');
+    if (p) p.hidden = true;
+    if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  function renderHistoryPanel() {
+    const panel = $('chatHistoryPanel');
+    if (!panel) return;
+    const list = loadSavedConversations();
+    panel.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'chat-history-head';
+    const heading = document.createElement('span');
+    heading.textContent = list.length ? `Previous conversations (${list.length})` : 'Previous conversations';
+    head.append(heading);
+    if (list.length) {
+      const clearAll = document.createElement('button');
+      clearAll.type = 'button';
+      clearAll.className = 'chat-history-clear-all';
+      clearAll.textContent = 'Clear all';
+      clearAll.onclick = () => { writeSavedConversations([]); renderHistoryPanel(); };
+      head.append(clearAll);
+    }
+    panel.append(head);
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'chat-history-empty';
+      empty.textContent = 'No saved conversations yet.';
+      panel.append(empty);
+      return;
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'chat-history-list';
+    for (const item of list) {
+      const li = document.createElement('li');
+      li.className = 'chat-history-item' + (item.id === conversation ? ' is-current' : '');
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'chat-history-open';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'chat-history-title';
+      titleEl.textContent = item.title;
+      const metaEl = document.createElement('span');
+      metaEl.className = 'chat-history-meta';
+      const turns = Math.max(1, Math.ceil((item.messages?.length || 0) / 2));
+      metaEl.textContent = [formatHistoryTime(item.updatedAt), `${turns} ${turns === 1 ? 'turn' : 'turns'}`, item.doc].filter(Boolean).join(' · ');
+      openBtn.append(titleEl, metaEl);
+      openBtn.onclick = () => {
+        closeHistoryPanel();
+        void openThread({ id: item.id, title: item.title, messages: item.messages });
+      };
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'chat-history-del';
+      delBtn.title = 'Delete conversation';
+      delBtn.setAttribute('aria-label', `Delete conversation ${item.title}`);
+      delBtn.textContent = '×';
+      delBtn.onclick = (e) => { e.stopPropagation(); deleteSavedConversation(item.id); };
+      li.append(openBtn, delBtn);
+      ul.append(li);
+    }
+    panel.append(ul);
+  }
+  if ($('chatHistory')) {
+    $('chatHistory').onclick = () => {
+      const panel = $('chatHistoryPanel');
+      if (!panel) return;
+      const willOpen = panel.hidden;
+      if (willOpen) {
+        saveCurrentConversation();
+        renderHistoryPanel();
+      }
+      panel.hidden = !willOpen;
+      $('chatHistory').setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    };
+  }
   function resetDocument() {
+    saveCurrentConversation();
+    closeHistoryPanel();
     revision++;
     if (busy) ai?.cancel?.('chat');
     busy = false;

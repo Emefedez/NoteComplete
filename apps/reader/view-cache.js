@@ -26,6 +26,12 @@ export class ViewCache {
   pageGeneration(page) {
     return `${this.generation}:${this.pageGenerations.get(page) || 0}`;
   }
+  invalidate(page) {
+    if (!Number.isInteger(page)) return;
+    this.pageGenerations.set(page, (this.pageGenerations.get(page) || 0) + 1);
+    this.pending.delete(page);
+    this.drop(page);
+  }
   clear() {
     this.generation++;
     this.pageGenerations.clear();

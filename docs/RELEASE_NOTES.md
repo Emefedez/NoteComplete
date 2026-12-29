@@ -1,3 +1,8 @@
+## What's new in 2.2.47
+
+- **Reload current page:** Added a **Reload current page** button in the document page bar (and Command Palette) that invalidates and re-renders only the active page without restarting or reloading NoteComplete.
+- **Ask AI conversation history & new chat:** Added a **clock (`🕒`)** history button next to **`+`** (New conversation) in the Ask AI top bar to browse, resume, delete, or clear previous AI conversations (auto-saved locally).
+
 ## What's new in 2.2.46
 
 - **Automatic iCloud tile-seam healing (`healHorizontalTileSeams`):** Detects and smoothly interpolates 1–3 px horizontal blank tile seams that iCloud web leaves in `FallbackImage` rasters before upscaling or tracing.
