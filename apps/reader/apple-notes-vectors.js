@@ -1358,7 +1358,9 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
       if (simp.length < 2) continue;
       const radii = rawPath.map((pt) => pt.r).sort((x, y) => x - y);
       const medR = radii[radii.length >> 1] || 1;
-      const strokeW = Math.max(0.85, Math.min(14, medR * 1.36 * ptScale));
+      // Exact Chamfer diameter: a k-pixel-wide stroke has center dt = (k + 1) / 2 => k = 2*dt - 1.
+      const medDiamPx = Math.max(0.8, 2 * medR - 1);
+      const strokeW = Math.max(0.7, Math.min(16, medDiamPx * ptScale));
       const isHighlighter = b === 2 && strokeW > 9;
       const strokeObj = {
         tool: isHighlighter ? 'marker' : 'pen',
@@ -1368,7 +1370,7 @@ export function traceRasterToStrokes(rgba, width, height, { targetWidthPt = 595.
         points: simp.map((pt) => ({
           x: Math.round(pt.x * ptScale * 100) / 100,
           y: Math.round(pt.y * ptScale * 100) / 100,
-          p: Math.max(0.5, Math.min(1.35, pt.r / Math.max(0.9, medR))),
+          p: Math.max(0.45, Math.min(1.4, Math.max(0.7, 2 * pt.r - 1) / medDiamPx)),
         })),
       };
       if (isHighlighter) underStrokes.push(strokeObj);

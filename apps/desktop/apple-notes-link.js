@@ -116,11 +116,40 @@ async function readEditorAttachments(controller) {
     }
   };
 
+  const loadHigherResImage = async (att, currentImg) => {
+    if (!att || typeof Image === 'undefined') return currentImg;
+    const urls = [];
+    const pushUrl = (u) => { if (typeof u === 'string' && /^(?:https?:|blob:)/i.test(u) && !urls.includes(u)) urls.push(u); };
+    pushUrl(att.fallbackImage?.imageURL || att.fallbackImage?.downloadURL || att.fallbackImageURL);
+    if (Array.isArray(att.previews)) {
+      const sorted = [...att.previews].sort((a, b) => ((b?.pixelWidth || b?.width || 0) - (a?.pixelWidth || a?.width || 0)));
+      for (const p of sorted) {
+        if ((p?.pixelWidth || p?.width || 0) > (currentImg?.naturalWidth || 0)) {
+          pushUrl(p?.imageURL || p?.asset?.downloadURL);
+        }
+      }
+    }
+    for (const url of urls.slice(0, 2)) {
+      try {
+        const loaded = await new Promise((resolve) => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          const t = setTimeout(() => resolve(null), 2500);
+          im.onload = () => { clearTimeout(t); resolve(im); };
+          im.onerror = () => { clearTimeout(t); resolve(null); };
+          im.src = url;
+        });
+        if (loaded && loaded.naturalWidth > (currentImg?.naturalWidth || 0)) return loaded;
+      } catch { /* fallback to currentImg */ }
+    }
+    return currentImg;
+  };
+
   const parts = [slots[0]];
   const attachments = [];
   for (const [index, item] of ordered.entries()) {
     const content = images.get(item.attachmentIdentifier);
-    const img = content.image;
+    const img = await loadHigherResImage(content.attachment, content.image);
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
@@ -388,6 +417,10 @@ export async function importAppleNoteFromUrl({
                 }
                 return orig(q);
               };
+              const origDpr = Number(window.devicePixelRatio) || 1;
+              if (origDpr < 2) {
+                Object.defineProperty(window, 'devicePixelRatio', { get: () => 2, configurable: true });
+              }
             } catch {}
           })();`,
         }).catch(() => {});

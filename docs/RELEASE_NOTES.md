@@ -1,3 +1,8 @@
+## What's new in 2.2.40
+
+- **Full-res Apple Notes capture for PDF, `.nfedit`, and vector tracing:** Force `devicePixelRatio >= 2` and prefer higher-resolution `fallbackImage` / `previews` in `apple-notes-link.js` so iCloud serves Retina light-mode drawings even on 100%-DPI Windows screens.
+- **Accurate vector stroke thickness:** Use exact Chamfer stroke diameter (`2 * dt - 1`) in `traceRasterToStrokes` so thin printed/handwritten strokes stay thin and bold strokes keep their true weight.
+
 ## What's new in 2.2.39
 
 - **Apple Notes raster-to-vector stroke tracing:** `⚠ Editable strokes (.nfedit) — Experimental` now traces iCloud web PNG drawings into real editable, color-separated `.nfedit` strokes (2× sub-pixel centerline thinning, distance-transform widths, Chaikin smoothing, and clean single-pass yellow highlighter boxes) when PencilKit binary data isn't available.
