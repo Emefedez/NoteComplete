@@ -628,10 +628,14 @@ mod apple_notes_nfedit_tests {
         let archive = ed.save_project_archive().unwrap();
         let reopened = Editor::open_project_bytes(&archive).unwrap();
         let v = reopened.view(0).unwrap();
-        assert!(v.get("pdf_background").and_then(|b| b.as_object()).is_some());
+        assert!(v
+            .get("pdf_background")
+            .and_then(|b| b.as_object())
+            .is_some());
 
         // 2. Vector-stroke .nfedit matching normalizeStrokeLine JSON output (deny_unknown_fields)
-        let mut vec_ed = Editor::create_document("Apple Vector", &[[1100.0, 1466.6667]], &[]).unwrap();
+        let mut vec_ed =
+            Editor::create_document("Apple Vector", &[[1100.0, 1466.6667]], &[]).unwrap();
         vec_ed.set_markdown("# Apple Vector\n").unwrap();
         let pen_json = r#"{"points":[[18.33,36.66],[91.66,110.0]],"width":4.58,"rgba":[0.08,0.08,0.1,1.0],"tool":0,"layer":0,"pressure":[0.5,0.8]}"#;
         let hl_json = r#"{"points":[[20.0,40.0],[100.0,40.0]],"width":18.0,"rgba":[1.0,0.9,0.2,0.5],"tool":1,"layer":0}"#;
@@ -643,7 +647,10 @@ mod apple_notes_nfedit_tests {
         let vec_reopened = Editor::open_project_bytes(&vec_archive).unwrap();
         let v2 = vec_reopened.view(0).unwrap();
         let svg = v2.get("svg").and_then(|s| s.as_str()).unwrap_or("");
-        assert!(svg.contains("<path"), "expected rendered vector strokes in SVG");
+        assert!(
+            svg.contains("<path"),
+            "expected rendered vector strokes in SVG"
+        );
         assert_eq!(vec_reopened.markdown(), "# Apple Vector\n");
     }
 }
