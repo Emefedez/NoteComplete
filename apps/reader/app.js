@@ -12183,6 +12183,8 @@ $("importAnyFile").onchange = async () => {
   const modeTabsEl = $("appleNotesModeTabs");
   const modeTabBtns = modeTabsEl ? [...modeTabsEl.querySelectorAll(".apple-notes-mode-tab")] : [];
   const modeDescEl = $("appleNotesModeDesc");
+  const smartBreaksLabel = $("appleNotesSmartBreaksLabel");
+  const smartBreaksEl = $("appleNotesSmartBreaks");
   const experimentalNotice = $("appleNotesExperimentalNotice");
   let selectedRenderMode = "hybrid";
   const linkWrap = $("appleNotesLinkWrap");
@@ -12202,6 +12204,7 @@ $("importAnyFile").onchange = async () => {
     const fmt = formatSel?.value || "nfedit";
     const showTabs = fmt === "nfedit" || fmt === "pdf";
     if (modeTabsEl) modeTabsEl.hidden = !showTabs;
+    if (smartBreaksLabel) smartBreaksLabel.hidden = !showTabs;
     for (const btn of modeTabBtns) {
       const active = btn.dataset.mode === selectedRenderMode;
       btn.classList.toggle("is-active", active);
@@ -12302,6 +12305,7 @@ $("importAnyFile").onchange = async () => {
             includePdfBase: selectedRenderMode === "hybrid",
             strokeWeight,
             tracerPreset,
+            smartPageBreaks: smartBreaksEl ? smartBreaksEl.checked : true,
             call,
             markdownPdfHtml,
             renderMarkdownPdf,

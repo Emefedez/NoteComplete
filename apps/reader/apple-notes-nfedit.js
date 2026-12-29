@@ -411,6 +411,7 @@ export async function buildHybridPdf({
   includePdfBase = true,
   strokeWeight = 'normal',
   tracerPreset = 'v8',
+  smartPageBreaks = true,
   call,
   markdownPdfHtml,
   renderMarkdownPdf,
@@ -507,7 +508,7 @@ export async function buildHybridPdf({
     }
 
     const fullData = ctx.getImageData(0, 0, widthPx, heightPx).data;
-    const breaks = findSmartPageBreaks(fullData, widthPx, heightPx);
+    const breaks = smartPageBreaks ? findSmartPageBreaks(fullData, widthPx, heightPx) : [0, heightPx];
     const margin = breaks.length > 2 ? Math.max(12, Math.round(widthPx * 0.015)) : 0;
     for (let b = 0; b < breaks.length - 1; b++) {
       const y0 = breaks[b];

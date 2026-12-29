@@ -1,3 +1,7 @@
+## What's new in 2.2.45
+
+- **Smart page breaks toggle:** Added a **Smart page breaks (avoid cutting equations)** checkbox (enabled by default) in the Apple Notes import dialog so you can toggle whitespace-aware pagination on or off.
+
 ## What's new in 2.2.44
 
 - **Smart whitespace-aware pagination for Apple Notes Hybrid PDFs:** Tall continuous drawings now split cleanly at horizontal whitespace gaps (`findSmartPageBreaks`) instead of cutting through equations or handwritten lines, and trailing empty canvas space is trimmed automatically.
