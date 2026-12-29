@@ -272,16 +272,202 @@ async function buildPdfBackedNfedit({ note, title, fileName, call, markdownPdfHt
  *   a native `.nfedit` project via `createVectorNote`, falling back gracefully to
  *   clean PDF-backed `.nfedit` pages whenever no decodable strokes are found.
  */
-export async function buildAppleNoteNfedit({
+async function buildLightUnderlayPdf(rawPages, sizes, { title, call }) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  if (!rawPages.some((p) => p?.fallbackPngDataUrl)) return null;
+  const [{ detectBackgroundColor, enhancePrintPixels }, { packPages }] = await Promise.all([
+    import('./markdown-pdf.js'),
+    import('./page-export.js'),
+  ]);
+  const jpegs = [];
+  for (let i = 0; i < rawPages.length; i++) {
+    const p = rawPages[i];
+    const widthPt = sizes[i][0] / UNITS_PER_POINT;
+    const heightPt = sizes[i][1] / UNITS_PER_POINT;
+    const canvas = document.createElement('canvas');
+    let widthPx;
+    let heightPx;
+    if (p?.fallbackPngDataUrl) {
+      const img = new Image();
+      img.src = p.fallbackPngDataUrl;
+      await img.decode();
+      const nw = img.naturalWidth || 1;
+      const nh = img.naturalHeight || 1;
+      const scale = Math.max(1, Math.min(4, Math.sqrt(20_000_000 / Math.max(1, nw * nh))));
+      widthPx = Math.max(1, Math.round(nw * scale));
+      heightPx = Math.max(1, Math.round(nh * scale));
+      canvas.width = widthPx;
+      canvas.height = heightPx;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, widthPx, heightPx);
+      const imgData = ctx.getImageData(0, 0, widthPx, heightPx);
+      const bg = detectBackgroundColor(imgData.data, widthPx, heightPx);
+      enhancePrintPixels(imgData.data, widthPx, heightPx, { scale, bg, normalizeLight: true });
+      ctx.putImageData(imgData, 0, 0);
+    } else {
+      widthPx = Math.max(1, Math.round(widthPt * 2));
+      heightPx = Math.max(1, Math.round(heightPt * 2));
+      canvas.width = widthPx;
+      canvas.height = heightPx;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, widthPx, heightPx);
+    }
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!blob) return null;
+    jpegs.push({
+      bytes: new Uint8Array(await blob.arrayBuffer()),
+      widthPx,
+      heightPx,
+      widthPt,
+      heightPt,
+    });
+  }
+  const { data, layout } = packPages(jpegs);
+  const pdfOut = await call('jpegPagesPdf', { data, layout, title }, [data.buffer]);
+  return toUint8Array(pdfOut);
+}
+
+/**
+ * Render an Apple Note directly to a crisp high-res PDF using the Hybrid 100
+ * pipeline (4x light-mode PDF base + traced vector strokes drawn on top), or
+ * pure vector strokes rendered to PDF when `includePdfBase` is false.
+ * Falls back to `renderMarkdownPdf` when no raster drawing images exist.
+ */
+export async function buildHybridPdf({
   note,
-  mode = 'nfedit',
+  includePdfBase = true,
   strokeWeight = 'normal',
   tracerPreset = 'v8',
   call,
   markdownPdfHtml,
   renderMarkdownPdf,
+} = {}) {
+  const title = String(note?.title || 'Apple Note').trim() || 'Apple Note';
+  const rawAtts = Array.isArray(note?.attachments) ? note.attachments : [];
+  let pngUrls = rawAtts.map((a) => a?.pngDataUrl).filter(Boolean);
+  if (!pngUrls.length && typeof note?.markdown === 'string') {
+    pngUrls = [...note.markdown.matchAll(/!\[[^\]]*\]\((data:image\/[^)\s]+)\)/g)].map((m) => m[1]);
+  }
+  if (!pngUrls.length || typeof document === 'undefined' || typeof Image === 'undefined') {
+    const html = await markdownPdfHtml({
+      fitImages: true,
+      title,
+      documentText: typeof note?.markdown === 'string' ? note.markdown : '',
+      toHtml: (text) => call('markdownHtml', { text }),
+    });
+    return toUint8Array(await renderMarkdownPdf(html, title, { call }));
+  }
+
+  const [{ detectBackgroundColor, enhancePrintPixels }, { traceRasterToStrokes }, { packPages }] = await Promise.all([
+    import('./markdown-pdf.js'),
+    import('./apple-notes-vectors.js'),
+    import('./page-export.js'),
+  ]);
+
+  const jpegs = [];
+  for (const dataUrl of pngUrls) {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const nw = img.naturalWidth || 1;
+    const nh = img.naturalHeight || 1;
+
+    // 1) Trace strokes from original (capped at 2400px for speed)
+    const traceScale = Math.min(1, 2400 / Math.max(nw, nh));
+    const tw = Math.max(1, Math.round(nw * traceScale));
+    const th = Math.max(1, Math.round(nh * traceScale));
+    const tCanvas = document.createElement('canvas');
+    tCanvas.width = tw;
+    tCanvas.height = th;
+    const tCtx = tCanvas.getContext('2d', { willReadFrequently: true });
+    tCtx.drawImage(img, 0, 0, tw, th);
+    const traced = traceRasterToStrokes(tCtx.getImageData(0, 0, tw, th).data, tw, th, {
+      targetWidthPt: 595.28,
+      lightMode: true,
+      strokeWeight,
+      tracerPreset,
+    });
+
+    // 2) Render high-res light-mode canvas (4x cap, 20 MP max)
+    const scale = Math.max(1, Math.min(4, Math.sqrt(20_000_000 / Math.max(1, nw * nh))));
+    const widthPx = Math.max(1, Math.round(nw * scale));
+    const heightPx = Math.max(1, Math.round(nh * scale));
+    const widthPt = 595.28;
+    const heightPt = (heightPx / widthPx) * widthPt;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, widthPx, heightPx);
+
+    if (includePdfBase) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, widthPx, heightPx);
+      const imgData = ctx.getImageData(0, 0, widthPx, heightPx);
+      const bg = detectBackgroundColor(imgData.data, widthPx, heightPx);
+      enhancePrintPixels(imgData.data, widthPx, heightPx, { scale, bg, normalizeLight: true });
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    if (traced?.strokes?.length) {
+      const pxPerPt = widthPx / (traced.width || widthPt);
+      const overlayAlpha = (includePdfBase && tracerPreset === 'v6') ? 0.65 : 1.0;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const s of traced.strokes) {
+        if (!s.points || s.points.length < 2) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.05, Math.min(1, (s.opacity ?? 1) * overlayAlpha));
+        ctx.strokeStyle = s.color || '#1a1c20';
+        ctx.lineWidth = Math.max(0.5, (s.width || 1.5) * pxPerPt);
+        ctx.beginPath();
+        ctx.moveTo(s.points[0].x * pxPerPt, s.points[0].y * pxPerPt);
+        for (let k = 1; k < s.points.length; k++) {
+          ctx.lineTo(s.points[k].x * pxPerPt, s.points[k].y * pxPerPt);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (blob) {
+      jpegs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), widthPx, heightPx, widthPt, heightPt });
+    }
+  }
+
+  if (!jpegs.length) {
+    const html = await markdownPdfHtml({
+      fitImages: true,
+      title,
+      documentText: typeof note?.markdown === 'string' ? note.markdown : '',
+      toHtml: (text) => call('markdownHtml', { text }),
+    });
+    return toUint8Array(await renderMarkdownPdf(html, title, { call }));
+  }
+  const { data, layout } = packPages(jpegs);
+  const pdfOut = await call('jpegPagesPdf', { data, layout, title }, [data.buffer]);
+  return toUint8Array(pdfOut);
+}
+
+export async function buildAppleNoteNfedit({
+  note,
+  mode = 'nfedit',
+  strokeWeight = 'normal',
+  tracerPreset = 'v8',
+  pdfUnderlay = false,
+  call,
+  markdownPdfHtml,
+  renderMarkdownPdf,
   readPdfSizes,
   decodeVectors,
+  buildUnderlayPdf,
 } = {}) {
   if (typeof call !== 'function') {
     throw new Error('buildAppleNoteNfedit requires a worker `call` function.');
@@ -355,7 +541,10 @@ export async function buildAppleNoteNfedit({
     const pageStrokes = Array.isArray(p?.strokes) ? p.strokes : [];
     let addedForPage = 0;
     for (const s of pageStrokes) {
-      const line = normalizeStrokeLine(s, coordScale, origin);
+      const strokeIn = (pdfUnderlay && tracerPreset === 'v6' && s && s.tool !== 'marker')
+        ? { ...s, opacity: (Number.isFinite(Number(s.opacity)) ? Number(s.opacity) : 1) * 0.65 }
+        : s;
+      const line = normalizeStrokeLine(strokeIn, coordScale, origin);
       if (!line) continue;
       strokes.push({ page: pageIndex, line });
       addedForPage++;
@@ -364,12 +553,24 @@ export async function buildAppleNoteNfedit({
   }
 
   if (strokes.length > 0 && sizes.length > 0) {
-    const raw = await call('createVectorNote', {
+    let underlayPdf = null;
+    if (pdfUnderlay) {
+      try {
+        underlayPdf = typeof buildUnderlayPdf === 'function'
+          ? toUint8Array(await buildUnderlayPdf(rawPages, sizes, { title, call }))
+          : await buildLightUnderlayPdf(rawPages, sizes, { title, call });
+      } catch {
+        underlayPdf = null;
+      }
+    }
+    const createArgs = {
       title,
       sizes,
       strokes,
       markdown: typeof note?.markdown === 'string' ? note.markdown : '',
-    });
+    };
+    if (underlayPdf && underlayPdf.byteLength) createArgs.pdf = underlayPdf;
+    const raw = await call('createVectorNote', createArgs);
     const bytes = toUint8Array(raw);
     if (bytes && bytes.byteLength) {
       const fallbackPages = Math.max(0, sizes.length - vectorPages);
@@ -383,6 +584,7 @@ export async function buildAppleNoteNfedit({
           vectorPages,
           fallbackPages,
           usedFallback: false,
+          ...(underlayPdf?.byteLength ? { hasPdfUnderlay: true } : {}),
         },
       };
     }

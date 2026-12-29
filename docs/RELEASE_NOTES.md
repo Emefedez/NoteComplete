@@ -1,3 +1,8 @@
+## What's new in 2.2.43
+
+- **3-tab Apple Notes import picker with visual previews (`PDF`, `Vector`, `PDF + Vector`):** Pick your container (`.nfedit`, `.pdf`, or `.md`) and choose between **PDF**, **⚠ Vector**, and **⚠ PDF + Vector** (Hybrid 100, default) with mini visual previews right in the import dialog.
+- **Vector type selector & Hybrid 100 PDF export:** On **Vector** and **PDF + Vector**, choose **Default (v8 — sharpened)**, **Legacy: v7**, or **Legacy: v6 (overlay)** plus **Thin strokes**; **PDF + Vector** also exports Hybrid 100 directly to `.pdf` (crisp light-mode PDF base + traced vector strokes on top) for sharper PDFs than raster-only export.
+
 ## What's new in 2.2.42
 
 - **Improved v8 default Apple Notes tracer + Legacy dropdown:** New default `v8` tracer applies a 3×3 sharpening pre-pass and loop-preserving neutral-ink threshold (`dist >= 112`) so small digits (`8`, `6`, `4`, `e`, `a`) and printed headings stay open and legible instead of fusing into blobs, plus a compact **Tracer** dropdown in the experimental vector panel to switch to **Legacy: v6** or **Legacy: v7** anytime.

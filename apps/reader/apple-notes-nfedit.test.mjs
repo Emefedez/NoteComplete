@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAppleNoteNfedit,
+  buildHybridPdf,
   normalizeStrokeLine,
   DEFAULT_PAGE_SIZE_UNITS,
 } from './apple-notes-nfedit.js';
@@ -294,4 +295,45 @@ test('mode=nfedit-vector handles apple-notes-vectors.js page shape (originX/Y, o
   assert.equal(result.stats.vectorStrokes, 1);
   assert.equal(result.stats.usedFallback, false);
 });
+
+test('mode=nfedit-vector with pdfUnderlay embeds aligned light-mode PDF underneath vector strokes', async () => {
+  const calls = [];
+  const result = await buildAppleNoteNfedit({
+    note: { title: 'Hybrid Note', markdown: '', attachments: [{ id: 'a1' }] },
+    mode: 'nfedit-vector',
+    pdfUnderlay: true,
+    call: async (op, args) => {
+      calls.push({ op, args });
+      return FAKE_ARCHIVE;
+    },
+    decodeVectors: async () => ([
+      {
+        id: 'a1',
+        width: 500,
+        height: 700,
+        strokes: [{ tool: 'pen', color: '#111111', width: 2, points: [[10, 20], [30, 40]] }],
+        fallbackPngDataUrl: 'data:image/png;base64,AAA',
+      },
+    ]),
+    buildUnderlayPdf: async () => FAKE_PDF,
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].op, 'createVectorNote');
+  assert.deepEqual(calls[0].args.pdf, FAKE_PDF);
+  assert.equal(calls[0].args.strokes.length, 1);
+  assert.equal(result.stats.hasPdfUnderlay, true);
+});
+
+test('buildHybridPdf falls back to renderMarkdownPdf when no drawing images exist', async () => {
+  const bytes = await buildHybridPdf({
+    note: { title: 'Plain Note', markdown: '# Hello', attachments: [] },
+    includePdfBase: true,
+    call: async (op, args) => (op === 'markdownHtml' ? `<h1>${args.text}</h1>` : FAKE_PDF),
+    markdownPdfHtml: async ({ documentText, toHtml }) => toHtml(documentText),
+    renderMarkdownPdf: async () => FAKE_PDF,
+  });
+  assert.deepEqual(bytes, FAKE_PDF);
+});
+
 

@@ -12180,7 +12180,11 @@ $("importAnyFile").onchange = async () => {
   if (!dlg || !openBtn) return;
   const formatSel = $("appleNotesFormat");
   const formatLabel = $("appleNotesFormatLabel");
+  const modeTabsEl = $("appleNotesModeTabs");
+  const modeTabBtns = modeTabsEl ? [...modeTabsEl.querySelectorAll(".apple-notes-mode-tab")] : [];
+  const modeDescEl = $("appleNotesModeDesc");
   const experimentalNotice = $("appleNotesExperimentalNotice");
+  let selectedRenderMode = "hybrid";
   const linkWrap = $("appleNotesLinkWrap");
   const linkInput = $("appleNotesLinkInput");
   const linkBtn = $("appleNotesFromLink");
@@ -12195,11 +12199,34 @@ $("importAnyFile").onchange = async () => {
   let firstImported = null;
 
   const syncFormatNotice = () => {
-    const isExp = formatSel?.value === "nfedit-vector";
+    const fmt = formatSel?.value || "nfedit";
+    const showTabs = fmt === "nfedit" || fmt === "pdf";
+    if (modeTabsEl) modeTabsEl.hidden = !showTabs;
+    for (const btn of modeTabBtns) {
+      const active = btn.dataset.mode === selectedRenderMode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    const isExp = showTabs && selectedRenderMode !== "pdf";
     formatSel?.classList.toggle("is-experimental", isExp);
     formatLabel?.classList.toggle("is-experimental", isExp);
     if (experimentalNotice) experimentalNotice.hidden = !isExp;
+    if (modeDescEl) {
+      modeDescEl.textContent = selectedRenderMode === "hybrid"
+        ? (fmt === "pdf"
+          ? "Hybrid 100 PDF: renders crisp light-mode PDF with traced vector strokes on top — sharper than base PDF."
+          : "Hybrid 100: crisp light-mode PDF underneath editable vector strokes.")
+        : (fmt === "pdf"
+          ? "Vector PDF: renders traced editable strokes onto clean white PDF pages."
+          : "Vector only: reconstructs editable strokes on clean white pages (no PDF underlay).");
+    }
   };
+  for (const btn of modeTabBtns) {
+    btn.onclick = () => {
+      selectedRenderMode = btn.dataset.mode || "hybrid";
+      syncFormatNotice();
+    };
+  }
   if (formatSel) formatSel.onchange = syncFormatNotice;
   syncFormatNotice();
 
@@ -12243,16 +12270,20 @@ $("importAnyFile").onchange = async () => {
       setStatus(`Importing ${i + 1} / ${notes.length}: ${n.title}…`);
       const fileName = sanitizeNoteFilename(n.title, `Apple Note ${i + 1}`);
       let file;
-      if (format === "nfedit" || format === "nfedit-vector") {
+      const strokeWeight = $("appleNotesThinStrokes")?.checked ? "thin" : "normal";
+      const tracerPreset = $("appleNotesTracerPreset")?.value || "v8";
+      if (format === "nfedit") {
         const [{ buildAppleNoteNfedit }, { markdownPdfHtml, renderMarkdownPdf }] = await Promise.all([
           import("./apple-notes-nfedit.js"),
           import("./markdown-pdf.js"),
         ]);
+        const nfMode = selectedRenderMode === "pdf" ? "nfedit" : "nfedit-vector";
         const built = await buildAppleNoteNfedit({
           note: n,
-          mode: format,
-          strokeWeight: $("appleNotesThinStrokes")?.checked ? "thin" : "normal",
-          tracerPreset: $("appleNotesTracerPreset")?.value || "v8",
+          mode: nfMode,
+          strokeWeight,
+          tracerPreset,
+          pdfUnderlay: selectedRenderMode === "hybrid",
           call,
           markdownPdfHtml,
           renderMarkdownPdf,
@@ -12263,8 +12294,22 @@ $("importAnyFile").onchange = async () => {
         totalFallbackPages += built.stats?.fallbackPages || 0;
       } else if (format === "pdf") {
         const { markdownPdfHtml, renderMarkdownPdf } = await import("./markdown-pdf.js");
-        const html = await markdownPdfHtml({ fitImages: true, title: n.title, documentText: n.markdown, toHtml: text => call("markdownHtml", { text }) });
-        const bytes = await renderMarkdownPdf(html, n.title, { call });
+        let bytes;
+        if (selectedRenderMode === "hybrid" || selectedRenderMode === "vector") {
+          const { buildHybridPdf } = await import("./apple-notes-nfedit.js");
+          bytes = await buildHybridPdf({
+            note: n,
+            includePdfBase: selectedRenderMode === "hybrid",
+            strokeWeight,
+            tracerPreset,
+            call,
+            markdownPdfHtml,
+            renderMarkdownPdf,
+          });
+        } else {
+          const html = await markdownPdfHtml({ fitImages: true, title: n.title, documentText: n.markdown, toHtml: text => call("markdownHtml", { text }) });
+          bytes = await renderMarkdownPdf(html, n.title, { call });
+        }
         file = new File([bytes], fileName.replace(/\.md$/i, ".pdf"), { type: "application/pdf" });
       } else {
         file = new File([n.markdown], fileName, { type: "text/markdown" });

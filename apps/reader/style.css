@@ -5410,6 +5410,55 @@ button.nav-arrow svg { width: 16px; height: 16px; }
   line-height: 1.4;
 }
 .apple-notes-experimental-notice[hidden] { display: none; }
+.apple-notes-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.apple-notes-mode-tabs[hidden] { display: none; }
+.apple-notes-mode-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .12s, background .12s, box-shadow .12s;
+}
+.apple-notes-mode-tab:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.apple-notes-mode-tab.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.apple-notes-mode-tab.is-exp.is-active {
+  border-color: #d99b1e;
+  background: color-mix(in srgb, #f5b727 16%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #d99b1e 35%, transparent);
+}
+.apple-notes-mode-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 88 / 58;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.apple-notes-mode-preview svg { display: block; width: 100%; height: 100%; }
+.apple-notes-mode-title { font-size: 12px; font-weight: 650; line-height: 1.2; }
+.apple-notes-mode-sub { font-size: 10.5px; color: var(--muted); line-height: 1.2; }
+.apple-notes-vector-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+}
 .apple-notes-warn-icon { width: 16px; height: 16px; margin-top: 1px; color: #b87300; flex: none; }
 :root[data-theme="dark"] .apple-notes-format-label.is-experimental { color: #facc6b; }
 :root[data-theme="dark"] .apple-notes-dialog select#appleNotesFormat.is-experimental {
