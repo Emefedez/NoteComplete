@@ -1,3 +1,7 @@
+## What's new in 2.2.44
+
+- **Smart whitespace-aware pagination for Apple Notes Hybrid PDFs:** Tall continuous drawings now split cleanly at horizontal whitespace gaps (`findSmartPageBreaks`) instead of cutting through equations or handwritten lines, and trailing empty canvas space is trimmed automatically.
+
 ## What's new in 2.2.43
 
 - **3-tab Apple Notes import picker with visual previews (`PDF`, `Vector`, `PDF + Vector`):** Pick your container (`.nfedit`, `.pdf`, or `.md`) and choose between **PDF**, **⚠ Vector**, and **⚠ PDF + Vector** (Hybrid 100, default) with mini visual previews right in the import dialog.

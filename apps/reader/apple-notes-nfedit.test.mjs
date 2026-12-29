@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildAppleNoteNfedit,
   buildHybridPdf,
+  findSmartPageBreaks,
   normalizeStrokeLine,
   DEFAULT_PAGE_SIZE_UNITS,
 } from './apple-notes-nfedit.js';
@@ -334,6 +335,28 @@ test('buildHybridPdf falls back to renderMarkdownPdf when no drawing images exis
     renderMarkdownPdf: async () => FAKE_PDF,
   });
   assert.deepEqual(bytes, FAKE_PDF);
+});
+
+test('findSmartPageBreaks splits on whitespace gaps without cutting through ink bands and trims blank tails', () => {
+  const w = 100, h = 450;
+  const rgba = new Uint8ClampedArray(w * h * 4).fill(255);
+  const paintBand = (y0, y1) => {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = 10; x < 90; x++) {
+        const i = (y * w + x) * 4;
+        rgba[i] = 20; rgba[i + 1] = 20; rgba[i + 2] = 20; rgba[i + 3] = 255;
+      }
+    }
+  };
+  // Ink bands around targetH = 141: band right across 130..155, whitespace gap at 156..170, ink at 171..300, blank tail 301..449
+  paintBand(10, 155);
+  paintBand(171, 300);
+  const breaks = findSmartPageBreaks(rgba, w, h);
+  assert.equal(breaks[0], 0);
+  // First break must land inside the whitespace gap (156..170), NOT at 141 inside the ink band!
+  assert.ok(breaks[1] >= 156 && breaks[1] <= 170, `expected break in gap 156..170, got ${breaks[1]}`);
+  // Trailing blank space 301..449 should be trimmed well below 450
+  assert.ok(breaks.at(-1) < 340, `expected trimmed tail < 340, got ${breaks.at(-1)}`);
 });
 
 

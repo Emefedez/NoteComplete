@@ -331,9 +331,79 @@ async function buildLightUnderlayPdf(rawPages, sizes, { title, call }) {
 }
 
 /**
+ * Find clean whitespace-aware vertical page break Y coordinates for a tall light-mode
+ * RGBA canvas (`width x height`), avoiding slicing through handwritten lines or equations
+ * and trimming trailing blank canvas space.
+ */
+export function findSmartPageBreaks(rgba, width, height, { targetRatio = 841.89 / 595.28, bgThreshold = 242 } = {}) {
+  const targetH = Math.max(120, Math.round(width * targetRatio));
+  if (!rgba?.length || height <= targetH * 1.12) return [0, height];
+
+  const rowInk = new Int32Array(height);
+  const stepX = width > 800 ? 2 : 1;
+  for (let y = 0; y < height; y++) {
+    let ink = 0;
+    const rowOff = y * width * 4;
+    for (let x = 0; x < width; x += stepX) {
+      const i = rowOff + x * 4;
+      if (rgba[i] < bgThreshold || rgba[i + 1] < bgThreshold || rgba[i + 2] < bgThreshold) ink++;
+    }
+    rowInk[y] = ink;
+  }
+
+  // Trim empty trailing canvas rows (keep a small 48px tail after the last ink row).
+  let contentEnd = height;
+  for (let y = height - 1; y >= 0; y--) {
+    if (rowInk[y] > 2) {
+      contentEnd = Math.min(height, y + Math.max(24, Math.round(width * 0.03)));
+      break;
+    }
+  }
+  if (contentEnd <= targetH * 1.12) return [0, contentEnd];
+
+  const breaks = [0];
+  let cur = 0;
+  const minPageH = Math.round(targetH * 0.6);
+  const backWin = Math.round(targetH * 0.22);
+  const fwdWin = Math.round(targetH * 0.16);
+  while (cur + targetH + Math.round(targetH * 0.12) < contentEnd) {
+    const ideal = cur + targetH;
+    const lo = Math.max(cur + minPageH, ideal - backWin);
+    const hi = Math.min(contentEnd - Math.round(targetH * 0.12), ideal + fwdWin);
+    let bestY = ideal;
+    let bestScore = Infinity;
+    let y = lo;
+    while (y <= hi) {
+      if (rowInk[y] <= 2) {
+        const start = y;
+        while (y <= hi && rowInk[y] <= 2) y++;
+        const end = y - 1;
+        const gap = end - start + 1;
+        const mid = Math.round((start + end) / 2);
+        const score = Math.abs(mid - ideal) - Math.min(gap, 40) * 8;
+        if (score < bestScore) { bestScore = score; bestY = mid; }
+      } else {
+        y++;
+      }
+    }
+    if (bestScore === Infinity) {
+      let minInk = Infinity;
+      for (let ry = lo; ry <= hi; ry++) {
+        if (rowInk[ry] < minInk) { minInk = rowInk[ry]; bestY = ry; }
+      }
+    }
+    breaks.push(bestY);
+    cur = bestY;
+  }
+  breaks.push(contentEnd);
+  return breaks;
+}
+
+/**
  * Render an Apple Note directly to a crisp high-res PDF using the Hybrid 100
  * pipeline (4x light-mode PDF base + traced vector strokes drawn on top), or
  * pure vector strokes rendered to PDF when `includePdfBase` is false.
+ * Tall continuous drawings are automatically split at clean whitespace gaps.
  * Falls back to `renderMarkdownPdf` when no raster drawing images exist.
  */
 export async function buildHybridPdf({
@@ -436,9 +506,35 @@ export async function buildHybridPdf({
       }
     }
 
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-    if (blob) {
-      jpegs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), widthPx, heightPx, widthPt, heightPt });
+    const fullData = ctx.getImageData(0, 0, widthPx, heightPx).data;
+    const breaks = findSmartPageBreaks(fullData, widthPx, heightPx);
+    const margin = breaks.length > 2 ? Math.max(12, Math.round(widthPx * 0.015)) : 0;
+    for (let b = 0; b < breaks.length - 1; b++) {
+      const y0 = breaks[b];
+      const sliceH = breaks[b + 1] - y0;
+      if (sliceH <= 0) continue;
+      let pageCanvas = canvas;
+      let outH = heightPx;
+      if (breaks.length > 2 || y0 > 0 || sliceH < heightPx) {
+        outH = sliceH + margin * 2;
+        pageCanvas = document.createElement('canvas');
+        pageCanvas.width = widthPx;
+        pageCanvas.height = outH;
+        const pCtx = pageCanvas.getContext('2d');
+        pCtx.fillStyle = '#ffffff';
+        pCtx.fillRect(0, 0, widthPx, outH);
+        pCtx.drawImage(canvas, 0, y0, widthPx, sliceH, 0, margin, widthPx, sliceH);
+      }
+      const blob = await new Promise((resolve) => pageCanvas.toBlob(resolve, 'image/jpeg', 0.92));
+      if (blob) {
+        jpegs.push({
+          bytes: new Uint8Array(await blob.arrayBuffer()),
+          widthPx,
+          heightPx: outH,
+          widthPt,
+          heightPt: (outH / widthPx) * widthPt,
+        });
+      }
     }
   }
 
