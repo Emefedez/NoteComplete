@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { chmod, lstat, mkdir, mkdtemp, rename, rm, stat, writeFile, readFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile, readFile } from 'node:fs/promises';
 import { spawn as spawnProcess } from 'node:child_process';
 import { homedir } from 'node:os';
 
@@ -92,13 +92,16 @@ export function updater({ app, fetch = globalThis.fetch, stateFile, appImage = p
     if (!expected) throw Error(`The checksums do not list ${asset.name}; not installing it.`);
     const isInstaller = platform !== 'linux';
     const parent = isInstaller ? app.getPath('downloads') : path.dirname(appImage);
+    const updateDir = isInstaller ? path.join(parent, 'NoteComplete-update') : null;
     if (isInstaller) {
       const cached = (await state()).download;
-      if (cached?.asset === asset.name && /^NoteComplete-update-[a-zA-Z0-9]{6}$/.test(cached.directory)) {
-        const directory = path.join(parent, cached.directory);
-        const file = path.join(directory, asset.name);
+      const candidateDir = cached?.directory === 'NoteComplete-update' || /^NoteComplete-update-[a-zA-Z0-9]{6}$/.test(cached?.directory || '')
+        ? path.join(parent, cached.directory)
+        : updateDir;
+      if (cached?.asset === asset.name) {
+        const file = path.join(candidateDir, asset.name);
         try {
-          if ((await lstat(directory)).isDirectory() && (await lstat(file)).isFile()) {
+          if ((await lstat(candidateDir)).isDirectory() && (await lstat(file)).isFile()) {
             const hash = createHash('sha256');
             for await (const chunk of createReadStream(file)) hash.update(chunk);
             if (hash.digest('hex') === expected) return { version: release.tag_name.replace(/^v/i, ''), path: file };
@@ -108,15 +111,17 @@ export function updater({ app, fetch = globalThis.fetch, stateFile, appImage = p
     }
     const response = await fetch(asset.browser_download_url, { headers: { 'User-Agent': 'NoteComplete' } });
     if (!response.ok || !response.body) throw Error(`Download failed (${response.status}).`);
-    if (isInstaller) await mkdir(parent, { recursive: true });
-    const staging = await mkdtemp(path.join(parent, 'NoteComplete-update-'));
-    const partial = path.join(staging, 'download.partial');
+    if (isInstaller) await mkdir(updateDir, { recursive: true });
+    const staging = isInstaller ? updateDir : await mkdtemp(path.join(parent, 'NoteComplete-update-'));
+    const partial = path.join(staging, `download-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.partial`);
     const version = release.tag_name.replace(/^v/i, '');
     let saved = false;
+    let outStream = null;
     try {
       const total = Number(response.headers.get('content-length')) || asset.size || 0;
       const hash = createHash('sha256');
       let received = 0;
+      outStream = createWriteStream(partial, { flags: 'wx', mode: 0o600 });
       await pipeline(response.body, async function* (chunks) {
         for await (const chunk of chunks) {
           hash.update(chunk);
@@ -124,13 +129,23 @@ export function updater({ app, fetch = globalThis.fetch, stateFile, appImage = p
           progress(total ? received / total : 0);
           yield chunk;
         }
-      }, createWriteStream(partial, { flags: 'wx', mode: 0o600 }));
+      }, outStream);
       if (hash.digest('hex') !== expected) throw Error('The download does not match its checksum; not installing it.');
       if (isInstaller) {
-        const destination = path.join(staging, asset.name);
+        // Remove previous installer copies inside NoteComplete-update and any legacy random folders.
+        for (const entry of await readdir(updateDir).catch(() => [])) {
+          const full = path.join(updateDir, entry);
+          if (full !== partial) await rm(full, { recursive: true, force: true }).catch(() => {});
+        }
+        for (const entry of await readdir(parent).catch(() => [])) {
+          if (/^NoteComplete-update-[a-zA-Z0-9]{6}$/.test(entry)) {
+            await rm(path.join(parent, entry), { recursive: true, force: true }).catch(() => {});
+          }
+        }
+        const destination = path.join(updateDir, asset.name);
         await rename(partial, destination);
         saved = true;
-        await remember({ download: { asset: asset.name, directory: path.basename(staging) } });
+        await remember({ download: { asset: asset.name, directory: 'NoteComplete-update' } });
         return { version, path: destination };
       }
       const previous = `${appImage}.previous`;
@@ -141,7 +156,19 @@ export function updater({ app, fetch = globalThis.fetch, stateFile, appImage = p
       await remember({ available: null, installed: release.tag_name });
       return { version };
     } finally {
-      if (!saved) await rm(staging, { recursive: true, force: true });
+      if (!saved) {
+        if (outStream && !outStream.closed) {
+          outStream.destroy();
+          await new Promise(r => outStream.once('close', r));
+        }
+        if (isInstaller) {
+          await rm(partial, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+          const leftover = await readdir(updateDir).catch(() => []);
+          if (!leftover.length) await rm(updateDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+        } else {
+          await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+        }
+      }
     }
   }
   return {

@@ -1,3 +1,8 @@
+## What's new in 2.2.38
+
+- **Single updater folder:** Windows/macOS installer downloads now always reuse `Downloads/NoteComplete-update/` (replacing the previous installer and cleaning up legacy `NoteComplete-update-XXXXXX` folders instead of creating duplicate copies).
+- **Apple Notes `.nfedit` validation:** Validate `%PDF-` header and single-attachment guard before short-circuiting with `FallbackPDF`, plus added a real `noteful-core` Rust round-trip test verifying both PDF-backed and vector-stroke `.nfedit` archives.
+
 ## What's new in 2.2.37
 
 - Fixed `UNITS_PER_POINT is not defined` error when importing Apple Notes as `.nfedit` (missing `UNITS_PER_POINT` import in `apps/reader/app.js`).

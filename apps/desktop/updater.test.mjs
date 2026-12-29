@@ -148,18 +148,20 @@ for (const [platform, arch, assetName] of [
     const [one, two] = await Promise.all([u.install(), u.install()]);
     assert.deepEqual(one, two);
     assert.equal(one.version, '2.0.0');
-    assert.equal(path.dirname(path.dirname(one.path)), downloads);
+    assert.equal(path.dirname(one.path), path.join(downloads, 'NoteComplete-update'));
     assert.equal(path.basename(one.path), assetName);
     assert.deepEqual(await readFile(one.path), payload);
     const restarted = start();
     await restarted.check({ manual: true });
     assert.deepEqual(await restarted.install(), one);
     assert.equal(assetRequests, 3);
+    // Re-downloading replaces the installer inside the same NoteComplete-update folder.
     await writeFile(one.path, 'altered');
     const fresh = await restarted.install();
-    assert.notEqual(fresh.path, one.path);
+    assert.equal(fresh.path, one.path);
     assert.deepEqual(await readFile(fresh.path), payload);
-    assert.equal(await readFile(one.path, 'utf8'), 'altered');
+    assert.deepEqual(await readdir(downloads), ['NoteComplete-update']);
+    assert.deepEqual(await readdir(path.join(downloads, 'NoteComplete-update')), [assetName]);
   });
 }
 

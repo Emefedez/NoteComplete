@@ -614,3 +614,36 @@ impl Editor {
         Self::open_owned(out)
     }
 }
+
+#[cfg(test)]
+mod apple_notes_nfedit_tests {
+    use super::*;
+    use crate::Line;
+
+    #[test]
+    fn apple_notes_pdf_and_vector_nfedit_round_trip() {
+        // 1. Tall Apple Notes PDF-backed .nfedit (like 418x3082 drawing -> 190mm x 1401mm)
+        let pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+        let ed = Editor::create_document("Ejericios(Tipos)", &[[986.8, 7280.0]], pdf).unwrap();
+        let archive = ed.save_project_archive().unwrap();
+        let reopened = Editor::open_project_bytes(&archive).unwrap();
+        let v = reopened.view(0).unwrap();
+        assert!(v.get("pdf_background").and_then(|b| b.as_object()).is_some());
+
+        // 2. Vector-stroke .nfedit matching normalizeStrokeLine JSON output (deny_unknown_fields)
+        let mut vec_ed = Editor::create_document("Apple Vector", &[[1100.0, 1466.6667]], &[]).unwrap();
+        vec_ed.set_markdown("# Apple Vector\n").unwrap();
+        let pen_json = r#"{"points":[[18.33,36.66],[91.66,110.0]],"width":4.58,"rgba":[0.08,0.08,0.1,1.0],"tool":0,"layer":0,"pressure":[0.5,0.8]}"#;
+        let hl_json = r#"{"points":[[20.0,40.0],[100.0,40.0]],"width":18.0,"rgba":[1.0,0.9,0.2,0.5],"tool":1,"layer":0}"#;
+        let pen: Line = serde_json::from_str(pen_json).unwrap();
+        let hl: Line = serde_json::from_str(hl_json).unwrap();
+        vec_ed.add_line(0, pen).unwrap();
+        vec_ed.add_line(0, hl).unwrap();
+        let vec_archive = vec_ed.save_project_archive().unwrap();
+        let vec_reopened = Editor::open_project_bytes(&vec_archive).unwrap();
+        let v2 = vec_reopened.view(0).unwrap();
+        let svg = v2.get("svg").and_then(|s| s.as_str()).unwrap_or("");
+        assert!(svg.contains("<path"), "expected rendered vector strokes in SVG");
+        assert_eq!(vec_reopened.markdown(), "# Apple Vector\n");
+    }
+}

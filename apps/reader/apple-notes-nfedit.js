@@ -193,13 +193,16 @@ function nfeditFileName(title, fallback = 'Apple Note') {
   return sanitizeNoteFilename(title, fallback).replace(/\.md$/i, '.nfedit');
 }
 
+function hasPdfHeader(bytes) {
+  return bytes && bytes.byteLength >= 5 &&
+    bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+}
+
 function findAttachmentPdf(note) {
   const list = Array.isArray(note?.attachments) ? note.attachments : [];
-  for (const att of list) {
-    const bytes = toUint8Array(att?.pdfBytes);
-    if (bytes && bytes.byteLength > 0) return bytes;
-  }
-  return null;
+  if (list.length !== 1) return null;
+  const bytes = toUint8Array(list[0]?.pdfBytes);
+  return hasPdfHeader(bytes) ? bytes : null;
 }
 
 async function resolvePdfAndSizes({ note, title, call, markdownPdfHtml, renderMarkdownPdf, readPdfSizes }) {
